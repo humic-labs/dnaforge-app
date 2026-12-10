@@ -1,10 +1,7 @@
 import './workspace-sync-test-environment';
-import { parseScientificCloudHistory } from '@waypoint/scientific-objects';
-import { defineBlob } from '@waypoint/workspace-revisions';
-import { workspaceSyncScientificContentSha256 } from '../workspace-sync-scientific-history';
+import { savedHistoryClient, savedHistoryVersion } from './org-registry-saved-history-fixture';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { workspaceSyncManifestHashInput } from '@waypoint/share-bundle';
 
 vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn() }));
 
@@ -15,7 +12,6 @@ import {
 } from '../../shared/primers/primer-artifact';
 import { primerArtifactRegistryProjection } from '../../shared/primers/primer-artifact-projection';
 import type { OrgRegistryRecordReview } from '../org-registry-record-sync';
-import type { DesktopSyncClient, DesktopSyncRequestOptions } from '../desktop-sync-client';
 import { readOrganizationSavedPrimerSnapshot } from '../org-registry-saved-primer-snapshot';
 
 const ACCOUNT = '10000000-0000-4000-8000-000000000001';
@@ -105,7 +101,6 @@ async function historyFixture(scientific = false) {
     publications: [],
   };
   const makeVersion = (number: number, text: string) => {
-    const id = `60000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
     const manifest = {
       schemaVersion: 1 as const,
       files: [
@@ -117,77 +112,29 @@ async function historyFixture(scientific = false) {
         },
       ],
     };
-    const fileManifestSha256 = hash(workspaceSyncManifestHashInput(manifest));
-    const scientificHistory = parseScientificCloudHistory({
-      formatVersion: 1,
-      logicalWorkspaceId: HOME,
-      acceptedHead: null,
-      archive: defineBlob(new TextEncoder().encode('fixture archive')),
-    });
-    const version = {
-      id,
-      versionNumber: number,
-      representation: scientific ? ('scientific_manifest_v1' as const) : ('manifest_v1' as const),
-      ...(scientific ? { fileManifestSha256 } : {}),
-      manifestSchemaVersion: 1,
-      contentSha256: scientific
-        ? workspaceSyncScientificContentSha256(fileManifestSha256, scientificHistory)
-        : fileManifestSha256,
-      sizeBytes: Buffer.byteLength(text),
-      fileCount: 1,
-      createdAt: '2026-10-01T00:00:00.000Z',
-      finalizedAt: '2026-10-01T00:00:01.000Z',
-      createdBy: null,
-    };
     return {
       text,
-      version,
-      manifest,
-      workspaceId: HOME,
-      ...(scientific
-        ? { scientificHistory, fileManifestSha256, scientificBlobRefs: [scientificHistory.archive] }
-        : {}),
+      ...savedHistoryVersion(HOME, number, manifest, scientific),
       resourceIdentities: [{ path: PATH, resourceId: ENTITY }],
     };
   };
   const older = makeVersion(1, content),
     latest = makeVersion(2, serializePrimerArtifact(newer));
-  const requests: Array<{ path: string; options: DesktopSyncRequestOptions }> = [];
-  let accountId = ACCOUNT;
-  const assertAccount = vi.fn(async (expected: string) => {
-    if (expected !== accountId) throw new Error('The active account changed');
-  });
-  const requestStream = vi.fn(async (path: string, options: DesktopSyncRequestOptions) => {
-    requests.push({ path, options });
-    return new Response(path.includes(older.version.id) ? older.text : latest.text);
-  });
-  const client: DesktopSyncClient = {
-    getAccountId: async () => accountId,
-    assertAccount,
-    requestStream,
-    requestJson: async <T>(path: string, options: DesktopSyncRequestOptions) => {
-      requests.push({ path, options });
-      if (path.endsWith('/manifest'))
-        return (path.includes(older.version.id) ? older : latest) as T;
-      return {
-        workspaceId: HOME,
-        versions: path.includes('beforeVersionNumber=2') ? [older.version] : [latest.version],
-        nextBeforeVersionNumber: path.includes('beforeVersionNumber=2') ? null : 2,
-      } as T;
-    },
-  };
+  const transport = savedHistoryClient(
+    HOME,
+    ACCOUNT,
+    ORG,
+    older,
+    latest,
+    (version) => new Response(version.text)
+  );
   return {
     wanted,
     content,
     review,
-    client,
-    requests,
-    requestStream,
+    ...transport,
     older,
     latest,
-    switchAccount: () => {
-      accountId = ORG;
-    },
   };
 }
 

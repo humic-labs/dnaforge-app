@@ -1,11 +1,8 @@
 import './workspace-sync-test-environment';
+import { savedHistoryClient, savedHistoryVersion } from './org-registry-saved-history-fixture';
 import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
-import { parseScientificCloudHistory } from '@waypoint/scientific-objects';
-import { defineBlob } from '@waypoint/workspace-revisions';
-import { workspaceSyncScientificContentSha256 } from '../workspace-sync-scientific-history';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { workspaceSyncManifestHashInput } from '@waypoint/share-bundle';
 
 vi.mock('@sentry/electron/main', () => ({ captureMessage: vi.fn() }));
 
@@ -17,7 +14,6 @@ import {
 import { prepareSequencePackageRevision } from '../../db/sequence-package-versioning';
 import { readSequenceProductSummary } from '../../db/entity-substrate/sequence-product-summary-runtime';
 import { projectManagedSequenceRegistry } from '../../shared/managed-sequence-registry-projection';
-import type { DesktopSyncClient, DesktopSyncRequestOptions } from '../desktop-sync-client';
 import type { SavedSequenceReview } from '../org-registry-saved-sequence-snapshot-contract';
 import { readOrganizationSavedSequenceSnapshot } from '../org-registry-saved-sequence-snapshot';
 
@@ -139,7 +135,6 @@ async function fixture(
     ),
   ]);
   const makeVersion = (number: number, source: Map<string, Buffer>) => {
-    const id = `60000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
     const manifest = {
       schemaVersion: 1 as const,
       files: [...source]
@@ -151,38 +146,9 @@ async function fixture(
         }))
         .sort((a, b) => Buffer.compare(Buffer.from(a.path), Buffer.from(b.path))),
     };
-    const fileManifestSha256 = hash(workspaceSyncManifestHashInput(manifest));
-    const scientificHistory = parseScientificCloudHistory({
-      formatVersion: 1,
-      logicalWorkspaceId: HOME,
-      acceptedHead: null,
-      archive: defineBlob(new TextEncoder().encode('fixture archive')),
-    });
-    const version = {
-      id,
-      versionNumber: number,
-      representation: options.scientific
-        ? ('scientific_manifest_v1' as const)
-        : ('manifest_v1' as const),
-      ...(options.scientific ? { fileManifestSha256 } : {}),
-      manifestSchemaVersion: 1,
-      contentSha256: options.scientific
-        ? workspaceSyncScientificContentSha256(fileManifestSha256, scientificHistory)
-        : fileManifestSha256,
-      sizeBytes: manifest.files.reduce((n, file) => n + file.sizeBytes, 0),
-      fileCount: manifest.files.length,
-      createdAt: '2026-10-01T00:00:00.000Z',
-      finalizedAt: '2026-10-01T00:00:01.000Z',
-      createdBy: null,
-    };
     return {
       source,
-      workspaceId: HOME,
-      version,
-      manifest,
-      ...(options.scientific
-        ? { scientificHistory, fileManifestSha256, scientificBlobRefs: [scientificHistory.archive] }
-        : {}),
+      ...savedHistoryVersion(HOME, number, manifest, options.scientific),
       resourceIdentities: manifest.files.map((file, index) => ({
         path: file.path,
         resourceId: `70000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
@@ -202,38 +168,14 @@ async function fixture(
   latestFiles.set(MARKER, Buffer.from(serializeSequencePackageDocument(newer.document)));
   const older = makeVersion(1, files),
     latest = makeVersion(2, latestFiles);
-  const requests: Array<{ path: string; options: DesktopSyncRequestOptions }> = [];
-  let account = ACCOUNT;
-  const assertAccount = vi.fn(async (expected: string) => {
-    if (expected !== account) throw new Error('The active account changed');
-  });
-  const requestStream = vi.fn(async (path: string, options: DesktopSyncRequestOptions) => {
-    requests.push({ path, options });
-    const source = path.includes(older.version.id) ? older.source : latest.source;
-    const content = source.get(new URL(path, 'https://web.test').searchParams.get('path')!);
+  const transport = savedHistoryClient(HOME, ACCOUNT, ORG, older, latest, (version, path) => {
+    const content = version.source.get(new URL(path, 'https://web.test').searchParams.get('path')!);
     if (!content) throw new Error('Requested a missing fixture file');
     return new Response(new Uint8Array(content));
   });
-  const client: DesktopSyncClient = {
-    getAccountId: async () => account,
-    assertAccount,
-    requestStream,
-    requestJson: async <T>(path: string, options: DesktopSyncRequestOptions) => {
-      requests.push({ path, options });
-      if (path.endsWith('/manifest'))
-        return (path.includes(older.version.id) ? older : latest) as T;
-      return {
-        workspaceId: HOME,
-        versions: path.includes('beforeVersionNumber=2') ? [older.version] : [latest.version],
-        nextBeforeVersionNumber: path.includes('beforeVersionNumber=2') ? null : 2,
-      } as T;
-    },
-  };
   return {
     review,
-    client,
-    requests,
-    requestStream,
+    ...transport,
     older,
     latest,
     marker,
@@ -241,9 +183,6 @@ async function fixture(
     attachment,
     member,
     primerExports,
-    switchAccount: () => {
-      account = ORG;
-    },
   };
 }
 
