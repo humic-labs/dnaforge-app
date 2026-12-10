@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 
 import type { FileEntry } from '../hooks/useFileBrowser';
@@ -23,7 +23,7 @@ import {
 import { TREE_HIDDEN_COMPOUND_SUFFIXES } from '@waypoint/scientific-artifacts/shared/registry-file-types';
 import type { FileSelectionIntent } from './fileBrowserTypes';
 import type { FileBrowserTreeEntry } from './fileBrowserTypes';
-import { sortBrowserEntries } from './fileBrowserTreeUtils';
+import { folderGitStatus, sortBrowserEntries } from './fileBrowserTreeUtils';
 import { isApplePlatform } from './menuShortcuts';
 import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isHostedBrowserRuntime } from '../utils/environment';
@@ -434,30 +434,11 @@ function FilesystemTreeItem(props: Omit<FileTreeItemProps, 'entry'> & { entry: F
     ? (pathRelativeToBoundary(entry.path, rootPath) ?? entry.name)
     : entry.name;
   const gitFileStatus = gitStatusMap?.get(relativePath);
-
-  const dirGitStatus = useMemo(() => {
-    const aggregates = entry.isDirectory || Boolean(entry.packageKind);
-    if (!aggregates || !gitStatusMap || !relativePath) return undefined;
-    const prefix = relativePath + '/';
-    let worst: GitFileStatus | undefined;
-    const priority: Record<GitFileStatus, number> = {
-      deleted: 3,
-      modified: 2,
-      added: 1,
-      untracked: 1,
-      renamed: 0,
-    };
-    for (const [path, status] of gitStatusMap) {
-      if (path.startsWith(prefix)) {
-        if (!worst || priority[status] > priority[worst]) {
-          worst = status;
-        }
-      }
-    }
-    return worst;
-  }, [entry.isDirectory, entry.packageKind, gitStatusMap, relativePath]);
-
-  const effectiveGitStatus = gitFileStatus || dirGitStatus;
+  const effectiveGitStatus =
+    gitFileStatus ??
+    (entry.isDirectory || entry.packageKind
+      ? folderGitStatus(gitStatusMap, relativePath)
+      : undefined);
 
   const gitTextClass =
     effectiveGitStatus === 'modified'

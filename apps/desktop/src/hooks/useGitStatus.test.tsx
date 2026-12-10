@@ -27,6 +27,7 @@ describe('useGitStatus', () => {
     gitMocks.isGitRepo.mockResolvedValueOnce(false);
 
     const { result } = renderHook(() => useGitStatus(folderPath));
+    const tabs = renderHook(() => useGitStatus(folderPath));
 
     await waitFor(() => {
       expect(gitMocks.isGitRepo).toHaveBeenCalledTimes(1);
@@ -44,6 +45,8 @@ describe('useGitStatus', () => {
     await waitFor(() => {
       expect(result.current.isTracked).toBe(true);
       expect(result.current.statusMap.get('new-sequence.gb')).toBe('untracked');
+      expect(tabs.result.current.statusMap).toBe(result.current.statusMap);
+      expect(gitMocks.gitStatus).toHaveBeenCalledTimes(1);
     });
   });
 
