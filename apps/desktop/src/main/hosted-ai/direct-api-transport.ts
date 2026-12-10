@@ -30,6 +30,12 @@ import {
   type ProviderName,
 } from '../../shared/ai-providers';
 import { resolveDevAiEnvKey } from '../../shared/dev-ai-env-keys';
+import {
+  formatProviderErrorMessage,
+  nestedErrorMessage,
+  providerResponseMessage,
+} from '../../shared/provider-error-message';
+import { isUnknownRecord } from '../../shared/unknown-record';
 import { KEYRING_SERVICE } from '../../shared/keyring-service';
 import type { HostedResponsesStepInput } from '../hosted-codex/hosted-gateway-workflow';
 import { getDb } from '../ipc/database';
@@ -78,10 +84,6 @@ export interface DirectApiTransportOptions {
   readonly isPackaged?: boolean;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
 function isTruthyEnv(value: string | undefined): boolean {
   return ['1', 'true', 'yes'].includes((value ?? '').trim().toLowerCase());
 }
@@ -122,7 +124,7 @@ function resolveProviderMeta(
       const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed)) {
         for (const candidate of parsed) {
-          if (!isRecord(candidate)) continue;
+          if (!isUnknownRecord(candidate)) continue;
           try {
             const normalized = normalizeCustomProviderDefinition(
               candidate as unknown as CustomProviderDefinition
@@ -179,7 +181,7 @@ function extractMessageText(content: unknown): string {
       parts.push(part);
       continue;
     }
-    if (!isRecord(part)) continue;
+    if (!isUnknownRecord(part)) continue;
     if (typeof part.text === 'string') {
       parts.push(part.text);
     }
@@ -243,7 +245,7 @@ function translateStepInputToMessages(input: unknown): ModelMessage[] {
   };
 
   for (const item of input) {
-    if (!isRecord(item)) continue;
+    if (!isUnknownRecord(item)) continue;
     const itemType = item.type;
 
     if (itemType === 'reasoning') {
@@ -382,39 +384,31 @@ function toHostedUsage(usage: LanguageModelUsage | undefined): HostedUsage {
   };
 }
 
-function providerResponseMessage(responseBody: unknown): string | null {
-  if (typeof responseBody !== 'string') return null;
-  const trimmed = responseBody.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (isRecord(parsed)) {
-      const error = parsed.error;
-      if (typeof error === 'string' && error.trim()) return error.trim().slice(0, 1_500);
-      if (isRecord(error)) {
-        const nestedMessage = error.message;
-        if (typeof nestedMessage === 'string' && nestedMessage.trim()) {
-          return nestedMessage.trim().slice(0, 1_500);
-        }
-      }
-      for (const field of ['message', 'detail'] as const) {
-        const value = parsed[field];
-        if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 1_500);
-      }
-    }
-  } catch {}
-  return trimmed.slice(0, 1_500);
-}
-
-function extractHttpStatusCode(
+function firstProviderErrorField<T>(
   value: unknown,
-  seen: Set<object> = new Set(),
+  read: (record: Record<string, unknown>) => T | null,
+  seen = new Set<object>(),
   depth = 0
-): number | null {
-  if (depth > 4 || !value || typeof value !== 'object') return null;
-  if (seen.has(value)) return null;
+): T | null {
+  if (depth > 4 || !value || typeof value !== 'object' || seen.has(value)) return null;
   seen.add(value);
   const record = value as Record<string, unknown>;
+  const direct = read(record);
+  if (direct !== null) return direct;
+  for (const field of ['lastError', 'cause', 'error'] as const) {
+    const result = firstProviderErrorField(record[field], read, seen, depth + 1);
+    if (result !== null) return result;
+  }
+  if (Array.isArray(record.errors)) {
+    for (const candidate of [...record.errors].reverse()) {
+      const result = firstProviderErrorField(candidate, read, seen, depth + 1);
+      if (result !== null) return result;
+    }
+  }
+  return null;
+}
+
+function readHttpStatus(record: Record<string, unknown>): number | null {
   for (const field of ['statusCode', 'status'] as const) {
     const candidate = record[field];
     if (
@@ -426,89 +420,21 @@ function extractHttpStatusCode(
       return candidate;
     }
   }
-  for (const field of ['lastError', 'cause', 'error'] as const) {
-    const nested = extractHttpStatusCode(record[field], seen, depth + 1);
-    if (nested !== null) return nested;
-  }
-  if (Array.isArray(record.errors)) {
-    for (const candidate of [...record.errors].reverse()) {
-      const nested = extractHttpStatusCode(candidate, seen, depth + 1);
-      if (nested !== null) return nested;
-    }
-  }
   return null;
-}
-
-function extractResponseBodyMessage(
-  value: unknown,
-  seen: Set<object> = new Set(),
-  depth = 0
-): string | null {
-  if (depth > 4 || !value || typeof value !== 'object') return null;
-  if (seen.has(value)) return null;
-  seen.add(value);
-  const record = value as Record<string, unknown>;
-  const direct = providerResponseMessage(record.responseBody);
-  if (direct) return direct;
-  for (const field of ['lastError', 'cause', 'error'] as const) {
-    const nested = extractResponseBodyMessage(record[field], seen, depth + 1);
-    if (nested) return nested;
-  }
-  if (Array.isArray(record.errors)) {
-    for (const candidate of [...record.errors].reverse()) {
-      const nested = extractResponseBodyMessage(candidate, seen, depth + 1);
-      if (nested) return nested;
-    }
-  }
-  return null;
-}
-
-function nestedErrorMessage(value: unknown, seen: Set<object> = new Set(), depth = 0): string {
-  if (depth > 4) return '';
-  if (typeof value === 'string') return value.trim();
-  if (!value || typeof value !== 'object') return '';
-  if (seen.has(value)) return '';
-  seen.add(value);
-
-  const record = value as Record<string, unknown>;
-  if (value instanceof Error && value.message.trim()) return value.message.trim();
-  for (const field of ['message', 'detail'] as const) {
-    const message = record[field];
-    if (typeof message === 'string' && message.trim()) return message.trim();
-  }
-  for (const field of ['error', 'cause', 'lastError'] as const) {
-    const message = nestedErrorMessage(record[field], seen, depth + 1);
-    if (message) return message;
-  }
-  if (Array.isArray(record.errors)) {
-    for (const candidate of [...record.errors].reverse()) {
-      const message = nestedErrorMessage(candidate, seen, depth + 1);
-      if (message) return message;
-    }
-  }
-  if (typeof record.name === 'string' && record.name.trim()) {
-    return `Provider request failed (${record.name.trim()}).`;
-  }
-  return '';
 }
 
 function formatProviderError(error: unknown): {
   readonly message: string;
   readonly httpStatusCode: number | null;
 } {
-  const httpStatusCode = extractHttpStatusCode(error);
-  const detail = extractResponseBodyMessage(error) || nestedErrorMessage(error);
-  if (httpStatusCode !== null) {
-    if (!detail) {
-      return { message: `HTTP ${httpStatusCode}: Provider request failed.`, httpStatusCode };
-    }
-    const alreadyPrefixed = new RegExp(`^HTTP\\s+${httpStatusCode}\\b`, 'i').test(detail);
-    return {
-      message: alreadyPrefixed ? detail : `HTTP ${httpStatusCode}: ${detail}`,
-      httpStatusCode,
-    };
-  }
-  return { message: detail || 'Provider request failed.', httpStatusCode: null };
+  const httpStatusCode = firstProviderErrorField(error, readHttpStatus);
+  const detail =
+    firstProviderErrorField(error, (record) => providerResponseMessage(record.responseBody)) ||
+    nestedErrorMessage(error);
+  return {
+    message: formatProviderErrorMessage(detail, httpStatusCode, 'Provider request failed.'),
+    httpStatusCode,
+  };
 }
 
 export function createDirectApiTransport(options: DirectApiTransportOptions): ModelStepTransport {
