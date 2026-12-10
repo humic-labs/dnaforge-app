@@ -1,11 +1,5 @@
-import {
-  hasExactKeys,
-  invalidBody,
-  isImmutableRecordKind,
-  isRecordObject,
-} from './codec-validation';
+import { hasExactKeys, invalidBody, isRecordObject } from './codec-validation';
 import { canonicalize } from './canonical-json';
-import { decodeCanonicalRecord } from './codec-record';
 import type { CanonicalImportError, DecodedCanonicalRecord } from './codec-types';
 import type {
   OperationReceiptRecord,
@@ -42,14 +36,16 @@ import { parseWorkspacePath } from './path';
 import { hydrateReceiptReplay, type ReceiptReplayInput } from './receipt';
 import { isValidCanonicalText } from './unicode';
 
+interface ReceiptContext {
+  readonly workspaceId: WorkspaceId;
+  readonly workspaceVersions: ReadonlyMap<WorkspaceVersionId, WorkspaceVersionRecord>;
+  readonly recoveryCandidates: ReadonlyMap<RecoveryCandidateId, RecoveryCandidateRecord>;
+  readonly receiptRecord: (id: string) => DecodedCanonicalRecord | undefined;
+}
+
 export function decodeOperationReceipt(
   decoded: DecodedCanonicalRecord,
-  context: {
-    readonly workspaceId: WorkspaceId;
-    readonly workspaceVersions: ReadonlyMap<WorkspaceVersionId, WorkspaceVersionRecord>;
-    readonly recoveryCandidates: ReadonlyMap<RecoveryCandidateId, RecoveryCandidateRecord>;
-    readonly availableRecordKeys: ReadonlySet<string>;
-  }
+  context: ReceiptContext
 ): Result<OperationReceiptRecord, CanonicalImportError> {
   const body = decoded.body;
   if (
@@ -91,14 +87,9 @@ export function decodeOperationReceipt(
 function decodeReplay(
   body: Readonly<Record<string, unknown>>,
   operationId: OperationId,
-  context: {
-    readonly workspaceId: WorkspaceId;
-    readonly workspaceVersions: ReadonlyMap<WorkspaceVersionId, WorkspaceVersionRecord>;
-    readonly recoveryCandidates: ReadonlyMap<RecoveryCandidateId, RecoveryCandidateRecord>;
-    readonly availableRecordKeys: ReadonlySet<string>;
-  }
+  context: ReceiptContext
 ): ReceiptReplayInput | null {
-  const recordWrites = decodeReceiptRecordWrites(body.recordWrites, context.availableRecordKeys);
+  const recordWrites = decodeReceiptRecordWrites(body.recordWrites, context.receiptRecord);
   if (!recordWrites) return null;
   switch (body.outcome) {
     case 'changed': {
@@ -153,7 +144,10 @@ function decodeReplay(
       });
     }
     case 'rejected': {
-      if (!hasExactKeys(body, ['outcome', 'error', 'recordWrites']) || !isRecordObject(body.error)) {
+      if (
+        !hasExactKeys(body, ['outcome', 'error', 'recordWrites']) ||
+        !isRecordObject(body.error)
+      ) {
         return null;
       }
       const error = decodeReplayError(body.error);
@@ -190,7 +184,7 @@ function decodeReceiptVersion(
 
 function decodeReceiptRecordWrites(
   value: unknown,
-  availableRecordKeys: ReadonlySet<string>
+  receiptRecord: ReceiptContext['receiptRecord']
 ): readonly ImmutableRecordWrite[] | null {
   if (!Array.isArray(value)) return null;
   const writes: ImmutableRecordWrite[] = [];
@@ -199,60 +193,36 @@ function decodeReceiptRecordWrites(
     if (
       !isRecordObject(candidate) ||
       !hasExactKeys(candidate, ['kind', 'id', 'canonicalJson']) ||
-      !isImmutableRecordKind(candidate.kind) ||
-      candidate.kind === 'operation-receipt' ||
       typeof candidate.id !== 'string' ||
-      typeof candidate.canonicalJson !== 'string'
-    ) {
+      seen.has(candidate.id)
+    )
       return null;
-    }
-    const key = `${candidate.kind}:${candidate.id}`;
-    if (seen.has(key) || !availableRecordKeys.has(key)) return null;
-    seen.add(key);
-    const decoded = decodeCanonicalRecord({
-      kind: candidate.kind,
-      id: candidate.id,
-      canonicalJson: candidate.canonicalJson,
-    });
-    if (!decoded.ok) return null;
-    const write = decodedRecordWrite(decoded.value);
-    if (!write) return null;
-    writes.push(write);
+    const record = receiptRecord(candidate.id);
+    if (
+      !record ||
+      record.kind === 'operation-receipt' ||
+      record.kind !== candidate.kind ||
+      record.canonicalJson !== candidate.canonicalJson
+    )
+      return null;
+    const id = receiptWriteIds[record.kind](record.id);
+    if (!id.ok) return null;
+    seen.add(record.id);
+    writes.push(
+      Object.freeze({ kind: record.kind, id: id.value, canonicalJson: record.canonicalJson })
+    );
   }
   return Object.freeze(writes);
 }
 
-function decodedRecordWrite(record: DecodedCanonicalRecord): ImmutableRecordWrite | null {
-  const common = { canonicalJson: record.canonicalJson };
-  switch (record.kind) {
-    case 'resource-state': {
-      const id = parseResourceStateHash(record.id);
-      return id.ok ? Object.freeze({ ...common, kind: record.kind, id: id.value }) : null;
-    }
-    case 'resource-revision': {
-      const id = parseResourceRevisionId(record.id);
-      return id.ok ? Object.freeze({ ...common, kind: record.kind, id: id.value }) : null;
-    }
-    case 'workspace-version': {
-      const id = parseWorkspaceVersionId(record.id);
-      return id.ok ? Object.freeze({ ...common, kind: record.kind, id: id.value }) : null;
-    }
-    case 'recovery-candidate': {
-      const id = parseRecoveryCandidateId(record.id);
-      return id.ok ? Object.freeze({ ...common, kind: record.kind, id: id.value }) : null;
-    }
-    case 'workspace-resource-map-node': {
-      const id = parseWorkspaceResourceRootId(record.id);
-      return id.ok ? Object.freeze({ ...common, kind: record.kind, id: id.value }) : null;
-    }
-    case 'workspace-path-map-node': {
-      const id = parseWorkspacePathRootId(record.id);
-      return id.ok ? Object.freeze({ ...common, kind: record.kind, id: id.value }) : null;
-    }
-    case 'operation-receipt':
-      return null;
-  }
-}
+const receiptWriteIds = {
+  'resource-state': parseResourceStateHash,
+  'resource-revision': parseResourceRevisionId,
+  'workspace-version': parseWorkspaceVersionId,
+  'recovery-candidate': parseRecoveryCandidateId,
+  'workspace-resource-map-node': parseWorkspaceResourceRootId,
+  'workspace-path-map-node': parseWorkspacePathRootId,
+};
 
 function decodeMutationEffects(value: Readonly<Record<string, unknown>>): MutationEffects | null {
   if (
