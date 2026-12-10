@@ -225,20 +225,29 @@ function isValidCliReasoningEffortForTransport(
   );
 }
 
-function cliModelSettingKey(transport: AgentTransport): string {
-  return `ai_cli_${transport}_model`;
+const cliSettingSuffix = {
+  model: 'model',
+  reasoningEffort: 'reasoning_effort',
+  serviceTier: 'service_tier',
+  personality: 'personality',
+} satisfies Record<keyof CliModelSettings, string>;
+
+function cliSettingKey(transport: AgentTransport, field: keyof CliModelSettings): string {
+  return `ai_cli_${transport}_${cliSettingSuffix[field]}`;
 }
 
-function cliReasoningEffortSettingKey(transport: AgentTransport): string {
-  return `ai_cli_${transport}_reasoning_effort`;
-}
-
-function cliServiceTierSettingKey(transport: AgentTransport): string {
-  return `ai_cli_${transport}_service_tier`;
-}
-
-function cliPersonalitySettingKey(transport: AgentTransport): string {
-  return `ai_cli_${transport}_personality`;
+function persistCliSetting<Field extends keyof CliModelSettings>(
+  transport: AgentTransport,
+  field: Field,
+  value: NonNullable<CliModelSettings[Field]> | null
+): Promise<void> {
+  useAISettingsStore.setState(({ cliModelSettings }) => ({
+    cliModelSettings: {
+      ...cliModelSettings,
+      [transport]: { ...cliModelSettings[transport], [field]: value },
+    },
+  }));
+  return setSetting(cliSettingKey(transport, field), value ?? '');
 }
 
 function cliExecutablePathSettingKey(transport: AgentTransport): string {
@@ -312,16 +321,16 @@ function normalizeCliReasoningEffort(
 async function loadCliModelSettings(): Promise<CliModelSettingsByTransport> {
   const entries = await Promise.all(
     (Array.from(VALID_AGENT_TRANSPORTS) as AgentTransport[]).map(async (transport) => {
-      const model = normalizeCliModel(await getSetting(cliModelSettingKey(transport)));
+      const model = normalizeCliModel(await getSetting(cliSettingKey(transport, 'model')));
       const reasoningEffort = normalizeCliReasoningEffort(
         transport,
-        await getSetting(cliReasoningEffortSettingKey(transport))
+        await getSetting(cliSettingKey(transport, 'reasoningEffort'))
       );
       const serviceTier = normalizeCliServiceTier(
-        await getSetting(cliServiceTierSettingKey(transport))
+        await getSetting(cliSettingKey(transport, 'serviceTier'))
       );
       const personality = normalizeCliPersonality(
-        await getSetting(cliPersonalitySettingKey(transport))
+        await getSetting(cliSettingKey(transport, 'personality'))
       );
       return [transport, { model, reasoningEffort, serviceTier, personality }] as const;
     })
@@ -1167,15 +1176,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     if (model !== null && model !== undefined && model.trim().length > 160) {
       throw new Error('CLI model name is too long');
     }
-    const nextSettings: CliModelSettingsByTransport = {
-      ...get().cliModelSettings,
-      [transport]: {
-        ...get().cliModelSettings[transport],
-        model: normalizedModel,
-      },
-    };
-    set({ cliModelSettings: nextSettings });
-    await setSetting(cliModelSettingKey(transport), normalizedModel ?? '');
+    await persistCliSetting(transport, 'model', normalizedModel);
   },
 
   setCliReasoningEffort: async (
@@ -1185,16 +1186,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     if (effort !== null && !isValidCliReasoningEffortForTransport(transport, effort)) {
       throw new Error(`Unsupported CLI reasoning effort for ${transport}: ${String(effort)}`);
     }
-    const normalizedEffort = effort;
-    const nextSettings: CliModelSettingsByTransport = {
-      ...get().cliModelSettings,
-      [transport]: {
-        ...get().cliModelSettings[transport],
-        reasoningEffort: normalizedEffort,
-      },
-    };
-    set({ cliModelSettings: nextSettings });
-    await setSetting(cliReasoningEffortSettingKey(transport), normalizedEffort ?? '');
+    await persistCliSetting(transport, 'reasoningEffort', effort);
   },
 
   setCliServiceTier: async (transport: AgentTransport, serviceTier: string | null) => {
@@ -1202,15 +1194,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     if (normalizedTier && normalizedTier.length > 160) {
       throw new Error('CLI service tier name is too long');
     }
-    const nextSettings: CliModelSettingsByTransport = {
-      ...get().cliModelSettings,
-      [transport]: {
-        ...get().cliModelSettings[transport],
-        serviceTier: normalizedTier,
-      },
-    };
-    set({ cliModelSettings: nextSettings });
-    await setSetting(cliServiceTierSettingKey(transport), normalizedTier ?? '');
+    await persistCliSetting(transport, 'serviceTier', normalizedTier);
   },
 
   setCliPersonality: async (
@@ -1218,15 +1202,7 @@ export const useAISettingsStore = create<AISettingsState>((set, get) => ({
     personality: AgentCliModelPersonality | null
   ) => {
     const normalizedPersonality = normalizeCliPersonality(personality);
-    const nextSettings: CliModelSettingsByTransport = {
-      ...get().cliModelSettings,
-      [transport]: {
-        ...get().cliModelSettings[transport],
-        personality: normalizedPersonality,
-      },
-    };
-    set({ cliModelSettings: nextSettings });
-    await setSetting(cliPersonalitySettingKey(transport), normalizedPersonality ?? '');
+    await persistCliSetting(transport, 'personality', normalizedPersonality);
   },
 
   setAgentPermissions: async (permissions: AgentPermissions) => {

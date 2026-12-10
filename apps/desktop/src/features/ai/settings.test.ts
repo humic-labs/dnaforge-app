@@ -11,24 +11,7 @@ const { mockPlatform } = vi.hoisted(() => ({
       deletePassword: vi.fn().mockResolvedValue(undefined),
     },
     agentSdk: {
-      detect: vi.fn().mockResolvedValue({
-        codex: {
-          cli: 'installed',
-          path: '/usr/local/bin/codex',
-          auth: 'authenticated',
-          defaultModel: 'gpt-5.5',
-          authMode: 'chatgpt',
-          authFilePresent: true,
-        },
-        claudeCode: {
-          cli: 'installed',
-          path: '/usr/local/bin/claude',
-          auth: 'authenticated',
-          defaultModel: 'claude-fable-5[1m]',
-          keychainEntryPresent: true,
-          credentialsFilePresent: null,
-        },
-      }),
+      detect: vi.fn(),
     },
   },
 }));
@@ -56,50 +39,9 @@ import {
   looksLikeRealKey,
   resetRouteReadinessCacheForTest,
 } from './settings';
-import type { ProviderStatus, ProviderModelState } from './settings';
-import { getDefaultModel, getProviderMeta, replaceCustomProviderDefinitions } from './providers';
+import { getProviderMeta, replaceCustomProviderDefinitions } from './providers';
 
-const DEFAULT_STATUSES: Record<string, ProviderStatus> = {
-  anthropic: { isConfigured: false, keySource: 'none' },
-  openai: { isConfigured: false, keySource: 'none' },
-  google: { isConfigured: false, keySource: 'none' },
-  xai: { isConfigured: false, keySource: 'none' },
-  deepseek: { isConfigured: false, keySource: 'none' },
-};
-
-const DEFAULT_MODEL_STATE: ProviderModelState = {
-  models: [],
-  fetchStatus: 'idle',
-  fetchError: null,
-};
-
-function defaultProviderModels(): Record<string, ProviderModelState> {
-  return {
-    anthropic: { ...DEFAULT_MODEL_STATE },
-    openai: { ...DEFAULT_MODEL_STATE },
-    google: { ...DEFAULT_MODEL_STATE },
-    xai: { ...DEFAULT_MODEL_STATE },
-    deepseek: { ...DEFAULT_MODEL_STATE },
-  };
-}
-
-const DEFAULT_CREDENTIAL_NAMES = {
-  anthropic: 'ANTHROPIC_API_KEY',
-  openai: 'OPENAI_API_KEY',
-  google: 'GOOGLE_API_KEY',
-  xai: 'XAI_API_KEY',
-  deepseek: 'DEEPSEEK_API_KEY',
-};
-
-const DEFAULT_CLI_MODEL_SETTINGS = {
-  'codex-sdk': { model: null, reasoningEffort: 'high', serviceTier: null, personality: null },
-  'claude-agent-sdk': {
-    model: null,
-    reasoningEffort: 'high',
-    serviceTier: null,
-    personality: null,
-  },
-};
+const initialSettings = useAISettingsStore.getInitialState();
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -125,25 +67,7 @@ beforeEach(() => {
     },
   });
   mockFetchProviderModels.mockReset().mockResolvedValue({ models: [], error: null });
-  useAISettingsStore.setState({
-    assistantRoute: null,
-    provider: 'anthropic',
-    model: getDefaultModel('anthropic'),
-    agentTransport: null,
-    isConfigured: false,
-    providerStatuses: { ...DEFAULT_STATUSES } as any,
-    providerModels: defaultProviderModels() as any,
-    providerCredentialNames: { ...DEFAULT_CREDENTIAL_NAMES } as any,
-    customProviders: [],
-    cliExecutablePathOverrides: {},
-    cliModelSettings: { ...DEFAULT_CLI_MODEL_SETTINGS } as any,
-    agentPermissions: {},
-    additionalAgentInstructions: '',
-    agentDetection: null,
-    agentDetectError: null,
-    isLoading: false,
-    keyringError: null,
-  });
+  useAISettingsStore.setState(initialSettings, true);
 });
 
 describe('agent permission words', () => {
@@ -676,7 +600,7 @@ describe('AI Settings Store', () => {
       agentTransport: 'codex-sdk',
       isConfigured: true,
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'env' },
       } as any,
     });
@@ -788,7 +712,7 @@ describe('AI Settings Store', () => {
     vi.mocked(setSetting).mockReturnValue(write.promise);
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
       assistantRoute: providerRouteFixture('anthropic', 'claude-sonnet-4-6'),
@@ -874,7 +798,7 @@ describe('AI Settings Store', () => {
   it('updates isConfigured when switching to provider with key', async () => {
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -989,7 +913,7 @@ describe('AI Settings Store', () => {
   it('deleteApiKey updates providerStatuses for that provider', async () => {
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1005,7 +929,7 @@ describe('AI Settings Store', () => {
   it('setProvider reads isConfigured from cached providerStatuses', async () => {
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         google: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1020,7 +944,7 @@ describe('AI Settings Store', () => {
   it('fetchModels sets status to loading then success', async () => {
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1043,7 +967,7 @@ describe('AI Settings Store', () => {
   it('fetchModels sets status to error on failure', async () => {
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1078,7 +1002,7 @@ describe('AI Settings Store', () => {
   it('fetchModels caches results to SQLite', async () => {
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         anthropic: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1103,7 +1027,7 @@ describe('AI Settings Store', () => {
       provider: 'openai',
       model: 'gpt-3.5-turbo',
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1126,7 +1050,7 @@ describe('AI Settings Store', () => {
       provider: 'google',
       model: 'gemini-2.0-flash',
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         google: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1161,7 +1085,7 @@ describe('AI Settings Store', () => {
       provider: 'anthropic',
       model: 'claude-fable-5',
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         anthropic: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1195,7 +1119,7 @@ describe('AI Settings Store', () => {
       provider: 'openai',
       model: 'gpt-4o-mini',
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1265,11 +1189,11 @@ describe('AI Settings Store', () => {
   it('retryFetchModels resets state and re-fetches', async () => {
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
       providerModels: {
-        ...defaultProviderModels(),
+        ...initialSettings.providerModels,
         openai: { models: [], fetchStatus: 'error', fetchError: 'Previous error' },
       } as any,
     });
@@ -1292,11 +1216,11 @@ describe('AI Settings Store', () => {
   it('deleteApiKey clears provider models', async () => {
     useAISettingsStore.setState({
       providerModels: {
-        ...defaultProviderModels(),
+        ...initialSettings.providerModels,
         openai: { models: ['gpt-4o'], fetchStatus: 'success', fetchError: null },
       } as any,
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1313,11 +1237,11 @@ describe('AI Settings Store', () => {
   it('setProvider uses fetched models to pick model', async () => {
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
       providerModels: {
-        ...defaultProviderModels(),
+        ...initialSettings.providerModels,
         openai: {
           models: ['gpt-4o', 'gpt-4o-mini', 'o1-preview'],
           fetchStatus: 'success',
@@ -1336,11 +1260,11 @@ describe('AI Settings Store', () => {
   it('retryFetchModels sets loading directly (no idle flash)', async () => {
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
       providerModels: {
-        ...defaultProviderModels(),
+        ...initialSettings.providerModels,
         openai: { models: [], fetchStatus: 'error', fetchError: 'Previous error' },
       } as any,
     });
@@ -1402,7 +1326,7 @@ describe('AI Settings Store', () => {
   it('fetchModels aborts if provider deleted during fetch', async () => {
     useAISettingsStore.setState({
       providerStatuses: {
-        ...DEFAULT_STATUSES,
+        ...initialSettings.providerStatuses,
         openai: { isConfigured: true, keySource: 'keyring' },
       } as any,
     });
@@ -1420,7 +1344,7 @@ describe('AI Settings Store', () => {
       await new Promise((r) => setTimeout(r, 0));
       useAISettingsStore.setState({
         providerStatuses: {
-          ...DEFAULT_STATUSES,
+          ...initialSettings.providerStatuses,
           openai: { isConfigured: false, keySource: 'none' },
         } as any,
       });
