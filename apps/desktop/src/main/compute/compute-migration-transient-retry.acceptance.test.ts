@@ -15,7 +15,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
-import { createFileTestDb } from '../__tests__/test-db';
+import { insertWorkspaceRow, createFileTestDb } from '../__tests__/test-db';
 import { ensureSchema } from '../schema';
 import { ComputeJobRegistry } from './jobs';
 import { recoverComputeResult } from '../workspace-git/compute-result-recovery';
@@ -63,12 +63,7 @@ async function fixture() {
     message: 'historical source before transient admission fence',
     author: { name: 'Test', email: 'test@example.invalid' },
   });
-  db.prepare('INSERT INTO workspaces(name,path,created_at,repo_uuid) VALUES(?,?,?,?)').run(
-    'Project',
-    root,
-    1,
-    randomUUID()
-  );
+  insertWorkspaceRow(db, 'Project', root, 1, { repo_uuid: randomUUID() });
   const originalPaths = [join(source, 'model.pdb'), join(source, 'result.gb')];
   db.prepare(
     `INSERT INTO compute_jobs(id,provider,tool_id,settings_hash,settings_json,provider_job_ref,state,workspace_root,imported_paths_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`
@@ -327,9 +322,7 @@ it('refuses a scheduled retry after profile replacement without changing either 
 it('refuses a scheduled retry when the same database job changes its project owner', async () => {
   const f = await fixture();
   const replacement = await fixture();
-  f.db
-    .prepare('INSERT INTO workspaces(name,path,created_at,repo_uuid) VALUES(?,?,?,?)')
-    .run('Changed project', replacement.root, 2, randomUUID());
+  insertWorkspaceRow(f.db, 'Changed project', replacement.root, 2, { repo_uuid: randomUUID() });
   const source = await inventoryComputeSource(f.source);
   const replacementSource = await inventoryComputeSource(replacement.source);
   const head = await git.resolveRef({ fs, dir: f.root, ref: 'HEAD' });

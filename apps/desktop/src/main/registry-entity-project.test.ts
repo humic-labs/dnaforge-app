@@ -1,3 +1,4 @@
+import { insertWorkspaceRow } from './__tests__/test-db';
 import '../test/fixtures/database-ipc-electron';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,10 +38,7 @@ beforeEach(() => {
   ] as const) {
     const path = join(root, uuid);
     mkdirSync(path);
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, repo_uuid, created_at, access_mode)
-      VALUES (?, ?, ?, ?, ?, 'writable')`
-    ).run(id, name, path, uuid, id);
+    insertWorkspaceRow(db, name, path, id, { id, repo_uuid: uuid, access_mode: 'writable' });
   }
   rememberOriginalDefaultProject(db, 41);
   db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
@@ -101,9 +99,7 @@ describe('mandatory project ownership for saved Registry entities', () => {
     writeFileSync(path, 'LOCUS unindexed\n//\n');
     const alias = join(root, 'alias');
     symlinkSync(join(root, 'other-project'), alias, 'dir');
-    db.prepare(
-      "INSERT INTO workspaces (id, name, path, repo_uuid, created_at) VALUES (43, 'Alias', ?, 'alias', 1)"
-    ).run(alias);
+    insertWorkspaceRow(db, 'Alias', alias, 1, { id: 43, repo_uuid: 'alias' });
     expect(() =>
       registerLimsEntityInDb(db, {
         kind: 'sequence',

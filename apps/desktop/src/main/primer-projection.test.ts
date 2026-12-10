@@ -10,7 +10,7 @@ import {
 } from './workspace-sync-mutation-lease';
 import { workspaceMutationCapabilities } from './ipc/workspace-mutation-capability';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestDb, openFileTestDb } from './__tests__/test-db';
+import { insertWorkspaceRow, createTestDb, openFileTestDb } from './__tests__/test-db';
 import {
   allocatePrimerCatalogNumberInDb,
   replacePrimerLegacyProjectionInDb,
@@ -103,12 +103,8 @@ describe('main-process primer projection transaction', () => {
         updated_at INTEGER NOT NULL, UNIQUE(primer_id, sequence_id, binding_start)
       );
     `);
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, created_at) VALUES (1, 'A', '/a', 1)`
-    ).run();
-    db.prepare(
-      `INSERT INTO workspaces (id, name, path, created_at) VALUES (2, 'B', '/b', 1)`
-    ).run();
+    insertWorkspaceRow(db, 'A', '/a', 1, { id: 1 });
+    insertWorkspaceRow(db, 'B', '/b', 1, { id: 2 });
     db.prepare(
       `INSERT INTO indexed_files (id, workspace_id, path, name, extension, indexed_at)
        VALUES (1, 1, '/a/seq.gb', 'seq.gb', 'gb', 1)`
@@ -327,11 +323,7 @@ describe('main primer publication through real SQLite and saved files', () => {
     accountId = scope.accountId;
     ipcHost.db = db;
     ipcHost.accountId = accountId;
-    db.prepare('INSERT INTO workspaces (id,name,path,repo_uuid,created_at) VALUES(7,?,?,?,1)').run(
-      'Primer home',
-      root,
-      HOME
-    );
+    insertWorkspaceRow(db, 'Primer home', root, 1, { id: 7, repo_uuid: HOME });
     db.prepare(
       `INSERT INTO workspace_sync_bindings
       (workspace_id,workspace_uuid,owner_account_id,owner_org_id,remote_workspace_id,enabled,access_role,created_at,updated_at)

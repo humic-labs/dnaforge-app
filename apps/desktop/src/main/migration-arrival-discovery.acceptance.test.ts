@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MarkdownNotebookImporter } from './markdown-notebook-import';
-import { createFileTestDb } from './__tests__/test-db';
+import { insertWorkspaceRow, createFileTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 
 let fixture: ReturnType<typeof createFileTestDb>;
@@ -19,9 +19,7 @@ beforeEach(async () => {
   root = await realpath(fixture.tmpDir);
   writable = [root];
   changed.mockReset();
-  fixture.db
-    .prepare('INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(7,?,?,?,1)')
-    .run('Arrivals', root, 'arrival-project');
+  insertWorkspaceRow(fixture.db, 'Arrivals', root, 1, { id: 7, repo_uuid: 'arrival-project' });
   const options: ConstructorParameters<typeof MarkdownNotebookImporter>[0] & {
     onMigrationCandidatesChanged(root: string): void;
   } = {

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createTestDb } from '../__tests__/test-db';
+import { insertWorkspaceRow, createTestDb } from '../__tests__/test-db';
 import {
   queryProviderBindingCandidates,
   upsertProviderBinding,
@@ -354,11 +354,7 @@ function candidate(
 }
 
 function seedWorkspace(db: ReturnType<typeof createTestDb>, id: number): void {
-  db.prepare('INSERT INTO workspaces (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(
-    id,
-    `Workspace ${id}`,
-    `/tmp/workspace-${id}`
-  );
+  insertWorkspaceRow(db, `Workspace ${id}`, `/tmp/workspace-${id}`, 0, { id });
 }
 
 function seedEntity(

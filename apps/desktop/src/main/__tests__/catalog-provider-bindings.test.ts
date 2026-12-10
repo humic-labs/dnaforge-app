@@ -1,3 +1,4 @@
+import { insertWorkspaceRow } from './test-db';
 import '../../test/fixtures/database-electron';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -34,9 +35,7 @@ function reference(overrides: Partial<ProviderObjectReference> = {}): ProviderOb
 }
 
 function seedWorkspace(id: number, name: string): void {
-  db.prepare(
-    `INSERT INTO workspaces (id, name, path, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?)`
-  ).run(id, name, `/lab/${name}`, 0, 0);
+  insertWorkspaceRow(db, name, `/lab/${name}`, 0, { id, last_opened_at: 0 });
 }
 
 function seedEntity(id: string, workspaceId: number | null, status = 'active'): void {

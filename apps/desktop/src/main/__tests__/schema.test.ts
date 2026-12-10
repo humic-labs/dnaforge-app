@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 
 import { ensureSchema, CURRENT_SCHEMA_VERSION } from '../schema';
 import { SchemaVersionTooNewError } from '../native-module-error';
-import { createTestDb } from './test-db';
+import { insertWorkspaceRow, createTestDb } from './test-db';
 import { migrateDatabase } from './schema-migration-fixture';
 import type Database from 'better-sqlite3';
 
@@ -867,11 +867,7 @@ describe('fresh install preserves v2 primer constraints (regression)', () => {
     ensureSchema(db, ':memory:');
 
     const now = Date.now();
-    db.prepare('INSERT INTO workspaces (name, path, created_at) VALUES (?, ?, ?)').run(
-      'ws',
-      '/tmp/ws',
-      now
-    );
+    insertWorkspaceRow(db, 'ws', '/tmp/ws', now);
     db.prepare(
       'INSERT INTO indexed_files (workspace_id, path, name, extension, indexed_at) VALUES (?, ?, ?, ?, ?)'
     ).run(1, '/tmp/ws/seq.gb', 'seq.gb', 'gb', now);

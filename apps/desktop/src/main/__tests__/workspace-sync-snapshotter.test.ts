@@ -1,3 +1,4 @@
+import { insertWorkspaceRow } from './test-db';
 import {
   writeNotebookSyncPackage,
   writeNotebookWithLegacyCopy,
@@ -2083,18 +2084,13 @@ function seedWorkspace(
     trashedAt?: number | null;
   }
 ): void {
-  db.prepare(
-    `INSERT INTO workspaces (
-      id, name, path, repo_uuid, created_at, last_opened_at, archived_at, trashed_at
-    ) VALUES (?, ?, ?, ?, 1, 1, ?, ?)`
-  ).run(
-    input.id,
-    input.name,
-    input.path,
-    input.repoUuid,
-    input.archivedAt ?? null,
-    input.trashedAt ?? null
-  );
+  insertWorkspaceRow(db, input.name, input.path, 1, {
+    id: input.id,
+    repo_uuid: input.repoUuid,
+    last_opened_at: 1,
+    archived_at: input.archivedAt ?? null,
+    trashed_at: input.trashedAt ?? null,
+  });
 }
 
 function nodeSequencePackageIoForTest() {

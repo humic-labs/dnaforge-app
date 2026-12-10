@@ -1,3 +1,4 @@
+import { insertWorkspaceRow } from './__tests__/test-db';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   access,
@@ -38,10 +39,7 @@ beforeEach(async () => {
   root = join(directory, 'project');
   await mkdir(root);
   db = createSchemaTestDb();
-  db.prepare('INSERT INTO workspaces(id,name,path,created_at)VALUES(7,?,?,1)').run(
-    'Notebook migration',
-    root
-  );
+  insertWorkspaceRow(db, 'Notebook migration', root, 1, { id: 7 });
 });
 
 afterEach(async () => {

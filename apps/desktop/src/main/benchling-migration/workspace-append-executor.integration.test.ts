@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../analytics', () => ({ trackEvent: vi.fn() }));
 
-import { createTestDb } from '../__tests__/test-db';
+import { insertWorkspaceRow, createTestDb } from '../__tests__/test-db';
 import { notebookPackagePaths } from '../../db/notebook-package';
 import type { ImportDecision } from '../../shared/benchling-import-decision';
 import {
@@ -2497,13 +2497,11 @@ describe('additive Benchling workspace append', () => {
     });
     expect(store.getSourceSnapshot(run.id)).toBeNull();
     const globalDb = createSchemaTestDb();
-    globalDb
-      .prepare(
-        `INSERT INTO workspaces
-         (id, name, path, repo_uuid, created_at, last_opened_at)
-       VALUES (1, 'Native destination', ?, NULL, 0, 0)`
-      )
-      .run(workspacePath);
+    insertWorkspaceRow(globalDb, 'Native destination', workspacePath, 0, {
+      id: 1,
+      repo_uuid: null,
+      last_opened_at: 0,
+    });
     seedLimsBuiltinsInDb(globalDb);
     return { run, globalDb, trackedFiles: [] };
   }
