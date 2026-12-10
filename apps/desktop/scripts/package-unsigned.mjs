@@ -146,7 +146,7 @@ function prepareInputs(target, env = process.env) {
   }
 }
 
-function packageApp(target) {
+function packageApp(target, { verify }) {
   const env = { ...process.env, WAYPOINT_SKIP_NOTARIZE: '1', ARCH: target.arch };
   for (const name of RELEASE_ENV) delete env[name];
   prepareInputs(target, env);
@@ -163,11 +163,13 @@ function packageApp(target) {
   node('scripts/run-electron-builder.cjs', [...target.builder, '--publish', 'never'], {
     env: { ...env, ...target.builderEnv },
   });
-  node('scripts/verify-package.cjs', [], { env });
+  if (verify) node('scripts/verify-package.cjs', [], { env });
 }
 
 try {
-  packageApp(packageTarget(process.argv.includes('--installer')));
+  packageApp(packageTarget(process.argv.includes('--installer')), {
+    verify: !process.argv.includes('--skip-verify'),
+  });
 } catch (error) {
   console.error(`[package-unsigned] ${error.message}`);
   process.exitCode = 1;

@@ -96,9 +96,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build the unsigned installer
         id: package
-        run: node apps/desktop/scripts/package-unsigned.mjs --installer
+        run: node apps/desktop/scripts/package-unsigned.mjs --installer --skip-verify
+      - name: Verify the package
+        working-directory: apps/desktop
+        run: node scripts/verify-package.cjs
       - name: Install from the macOS disk image
-        if: runner.os == 'macOS'
+        if: always() && steps.package.outcome == 'success' && runner.os == 'macOS'
         run: |
           set -euo pipefail
           dmg=$(ls apps/desktop/dist-electron/*.dmg)
@@ -109,7 +112,7 @@ jobs:
           hdiutil detach "$mount"
           echo "INSTALLED_APP=$RUNNER_TEMP/Applications/DNAForge.app" >> "$GITHUB_ENV"
       - name: Install with the Windows setup program
-        if: runner.os == 'Windows'
+        if: always() && steps.package.outcome == 'success' && runner.os == 'Windows'
         run: |
           $setup = @(Get-ChildItem apps/desktop/dist-electron -Filter 'DNAForge-Setup-*.exe')
           if ($setup.Count -ne 1) { throw "expected one setup program, found $($setup.Count)" }
@@ -119,10 +122,10 @@ jobs:
           if (-not (Test-Path (Join-Path $dir 'DNAForge.exe'))) { throw "no DNAForge.exe in $dir" }
           "INSTALLED_APP=$dir" >> $env:GITHUB_ENV
       - name: Start the installed app and quit
-        if: runner.os == 'macOS'
+        if: always() && env.INSTALLED_APP != '' && runner.os == 'macOS'
         run: node apps/desktop/scripts/check-packaged-startup.cjs --app "$INSTALLED_APP"
       - name: Start the installed app and quit
-        if: runner.os == 'Windows'
+        if: always() && env.INSTALLED_APP != '' && runner.os == 'Windows'
         run: node apps/desktop/scripts/check-packaged-startup.cjs --app $env:INSTALLED_APP
       - if: always() && steps.package.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
