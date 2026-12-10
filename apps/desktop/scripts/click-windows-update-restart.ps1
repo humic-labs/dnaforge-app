@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
-if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid update version: $Version" }
+if ($Version -notmatch '^\d+\.\d+\.\d+(-rc\.\d+)?$') { throw "Invalid update version: $Version" }
 
 function Receive-CdpResponse {
   param(

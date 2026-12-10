@@ -142,7 +142,7 @@ export function inspectStartupBoot({
   );
   assert.match(
     expectedVersion,
-    /^[0-9]+\.[0-9]+\.[0-9]+(-nightly\.[0-9]+)?$/u,
+    /^[0-9]+\.[0-9]+\.[0-9]+(-(?:nightly|rc)\.[0-9]+)?$/u,
     'invalid expected version'
   );
   assert.ok(['darwin', 'win32'].includes(expectedPlatform), 'invalid expected platform');
@@ -203,7 +203,7 @@ function main() {
     assert.ok(path, 'boot-log path is required');
     assert.match(offsetText ?? '', /^[0-9]+$/u, 'offset is invalid');
     assert.ok(['0', '1'].includes(pidAliveText), 'PID liveness must be 0 or 1');
-    if (downloadLogPath) assert.match(candidateVersion ?? '', /^\d+\.\d+\.\d+$/u);
+    if (downloadLogPath) assert.match(candidateVersion ?? '', /^\d+\.\d+\.\d+(-rc\.\d+)?$/u);
     process.stdout.write(
       JSON.stringify(
         inspectNativeUpdatePreparation({
