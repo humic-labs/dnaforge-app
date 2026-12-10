@@ -1,0 +1,17 @@
+[data-testid='structure-drawer-header'],
+[data-testid='structure-hit-results'],
+[data-testid='no-structure-placeholder'],
+[data-testid='structure-error-state'] {
+  box-sizing: border-box !important;
+  width: 475px !important;
+  min-width: 475px !important;
+  max-width: 475px !important;
+  flex: none !important;
+}
+
+[data-testid='structure-hit-results'],
+[data-testid='no-structure-placeholder'],
+[data-testid='structure-error-state'] {
+  height: 320px !important;
+  min-height: 320px !important;
+}
