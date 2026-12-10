@@ -165,6 +165,13 @@ test('install qualification uses this run\'s artifacts with no environment, secr
   }
 });
 
+test('the nightly on dev saves the Electron download cache that release tags restore', () => {
+  const electronSteps = (steps) => steps.slice(steps.findIndex((step) => step.id === 'electron')).slice(0, 4);
+  const nightly = electronSteps(load('.github/workflows/nightly-build.yml').jobs.build.steps);
+  assert.equal(nightly[0]?.id, 'electron');
+  for (const id of ['macos', 'windows']) assert.deepEqual(nightly, electronSteps(release().jobs[id].steps), id);
+});
+
 test('native acceptance keeps independent Mac architectures, Windows and unconditional rollback', () => {
   const workflow = native();
   assert.deepEqual(
