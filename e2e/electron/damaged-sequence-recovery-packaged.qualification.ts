@@ -10,7 +10,7 @@ import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assert
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 
-test('the signed app recovers the exact damaged .dnas and reopens its saved package', async () => {
+test('the signed app recovers a damaged .dnas and reopens its saved package', async () => {
   test.skip(process.platform !== 'darwin', 'This installed-artifact qualification requires macOS.');
   test.setTimeout(240_000);
   const appPath = process.env.WAYPOINT_APP_PATH && resolve(process.env.WAYPOINT_APP_PATH);
@@ -19,13 +19,10 @@ test('the signed app recovers the exact damaged .dnas and reopens its saved pack
     throw new Error('WAYPOINT_APP_PATH and DNAFORGE_EXPECTED_PACKAGED_VERSION are required.');
   expect(existsSync(appPath)).toBe(true);
   const fixture = readFileSync(
-    join(
-      __dirname,
-      '../../test-fixtures/loose-sequences/S288C_YPRWdelta20_YPRWdelta20_genomic.dnas'
-    )
+    join(__dirname, '../../test-fixtures/loose-sequences/dnaforge-damaged-sequence.dnas')
   );
   const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-  expect(sha256(fixture)).toBe('ac593815510e2f109473feb4b9595b43e553cb3781ae86e0726552ff5032d473');
+  expect(sha256(fixture)).toBe('8e0019804eb1bd1a9d85db05b19b4288e77ce6852a38d29b6951d673b9508143');
   const expected = fixture.toString('utf8').split('\n').slice(1).join('').replace('`', 'N');
   expect(expected.length).toBe(339);
   expect(expected[137]).toBe('N');
