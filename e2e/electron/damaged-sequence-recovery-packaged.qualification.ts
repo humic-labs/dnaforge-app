@@ -19,10 +19,7 @@ test('the signed app recovers a damaged .dnas and reopens its saved package', as
     throw new Error('WAYPOINT_APP_PATH and DNAFORGE_EXPECTED_PACKAGED_VERSION are required.');
   expect(existsSync(appPath)).toBe(true);
   const fixture = readFileSync(
-    join(
-      __dirname,
-      '../../test-fixtures/loose-sequences/dnaforge-damaged-sequence.dnas'
-    )
+    join(__dirname, '../../test-fixtures/loose-sequences/dnaforge-damaged-sequence.dnas')
   );
   const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
   expect(sha256(fixture)).toBe('8e0019804eb1bd1a9d85db05b19b4288e77ce6852a38d29b6951d673b9508143');
