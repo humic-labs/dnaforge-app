@@ -22,7 +22,7 @@ import {
   resolveWorkspaceSyncBundleLimits,
   resolveWorkspaceSyncEncodedBundleMaxBytes,
   validateWorkspaceSyncUploadAdmission,
-  workspaceSyncManifestHashInput,
+  workspaceSyncManifestSha256,
   workspaceSyncUploadWireBytes,
   type WorkspaceSyncBundle,
   workspaceSyncStoragePolicyLimits,
@@ -1569,9 +1569,7 @@ function assertWorkspaceSyncUploadSnapshotFitsWire(
   if (isManifestUploadSnapshot(snapshot) && snapshot.scientificHistory) {
     parseWorkspaceSyncScientificHistoryMetadata(
       snapshot,
-      createHash('sha256')
-        .update(workspaceSyncManifestHashInput(snapshot.manifest), 'utf8')
-        .digest('hex')
+      workspaceSyncManifestSha256(snapshot.manifest)
     );
     if (
       Buffer.byteLength(
@@ -2111,9 +2109,7 @@ function parseWorkspaceSyncUploadResponse(value: unknown): WorkspaceSyncUploadVe
     try {
       const parsed = parseWorkspaceSyncManifest(record.manifest);
       if (!parsed.ok) throw new Error('Scientific receipt has no accepted manifest.');
-      const fileSha = createHash('sha256')
-        .update(workspaceSyncManifestHashInput(parsed.manifest), 'utf8')
-        .digest('hex');
+      const fileSha = workspaceSyncManifestSha256(parsed.manifest);
       const scientific = parseWorkspaceSyncScientificHistoryMetadata(
         {
           scientificHistory: record.scientificHistory,
@@ -2236,9 +2232,7 @@ function assertUploadResponseMatchesRequest(
   if ((version.representation === 'manifest_v1' || scientific) && !manifest) {
     throw badUploadResponse('Manifest upload response has no local manifest.');
   }
-  const manifestSha256 = manifest
-    ? createHash('sha256').update(workspaceSyncManifestHashInput(manifest), 'utf8').digest('hex')
-    : snapshot.contentSha256;
+  const manifestSha256 = manifest ? workspaceSyncManifestSha256(manifest) : snapshot.contentSha256;
   if (
     scientific &&
     (version.fileManifestSha256 !== manifestSha256 ||
