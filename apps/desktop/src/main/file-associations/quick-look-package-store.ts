@@ -21,18 +21,14 @@ import {
 } from '../../shared/file-associations';
 import { formatFileSize } from '../../shared/oversized-guard';
 import { fromPackageRelative, parseSequencePackageDocument } from '../../db/sequence-package';
-import {
-  addSequencePackageMember,
-  loadSequencePackageDocument,
-  type SequencePackageIoFs,
-} from '../../db/sequence-package-io';
+import { addSequencePackageMember, loadSequencePackageDocument } from '../../db/sequence-package-io';
 import { SEQUENCE_PACKAGE_FORMAT_VERSION } from '../../db/sequence-package-contract';
 import {
   DEFAULT_MAX_CONVERTIBLE_BYTES,
   materializeImportedSequencePackages,
 } from '../workspace-git/sequence-package-import';
 import { BoundedFileReadLimitError, readFileBoundedFromHandle } from '../ipc/bounded-file-read';
-import { writeWorkspaceTextFileAtomicInMain } from '../primer-artifact-files';
+import { nativePackageFiles } from '../native-package-files';
 
 const QUICK_LOOK_GENERATION_MANIFEST = 'quick-look.json';
 const QUICK_LOOK_PACKAGE_MIGRATION_JOURNAL = '.sequence-package-migration.json';
@@ -133,27 +129,6 @@ type QuickLookGenerationManifest = z.infer<typeof generationManifestSchema>;
 
 const inflightBySource = new Map<string, Promise<QuickLookPackageReceipt>>();
 let materializationTail: Promise<void> = Promise.resolve();
-
-const nodePackageIo: SequencePackageIoFs = {
-  exists: async (path) =>
-    fs
-      .access(path)
-      .then(() => true)
-      .catch(() => false),
-  readTextFile: (path) => fs.readFile(path, 'utf8'),
-  writeTextFile: (path, content) => fs.writeFile(path, content, 'utf8'),
-  writeWorkspaceTextFileAtomic: (input) => writeWorkspaceTextFileAtomicInMain(input),
-  mkdir: (path, options) => fs.mkdir(path, options).then(() => undefined),
-  move: async (sourcePath, destinationDir) => {
-    const destPath = join(destinationDir, basename(sourcePath));
-    await fs.rename(sourcePath, destPath);
-    return { destPath };
-  },
-  readFile: (path) => fs.readFile(path),
-  writeFile: (path, contents) => fs.writeFile(path, contents),
-  unlink: (path) => fs.unlink(path),
-  rename: (oldPath, newPath) => fs.rename(oldPath, newPath),
-};
 
 function extensionsForFamily(familyId: FileAssociationFamilyId): ReadonlySet<string> {
   return familyId === 'genbank' ? GENBANK_EXTENSIONS : SNAPGENE_EXTENSIONS;
@@ -412,7 +387,7 @@ async function preparePublishedPackage(
 
   const records = [] as QuickLookGenerationManifest['records'][number][];
   for (const entry of prepared) {
-    const document = await loadSequencePackageDocument(entry.packageRoot, nodePackageIo);
+    const document = await loadSequencePackageDocument(entry.packageRoot, nativePackageFiles);
     if (document.product.file !== entry.record.productRelativePath) {
       throw new Error('Quick Look package migration changed its product binding.');
     }
@@ -744,7 +719,7 @@ async function buildGeneration(
           role: 'user',
           sourcePath: stagedOriginalPath,
           replaceable: false,
-          fs: nodePackageIo,
+          fs: nativePackageFiles,
         });
         originalMemberPath = join('contents', identity.sourceFileName).replace(/\\/gu, '/');
       }
