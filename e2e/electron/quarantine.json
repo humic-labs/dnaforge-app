@@ -77,6 +77,11 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"chat replaces a spacer and the new bases REACH THE COMPOSED PRODUCT\": Error: expect(locator).toContainText(expected) failed. Locator: locator('[data-testid=\"assistant-message\"]').last() Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
       "since": "2026-12-09"
     },
+    "e2e/electron/auth-operation-ownership.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "Intermittent: passed 8 of 9 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48486863189: \"Cancel owns a pending email verification and a fresh sign-in still succeeds\": auth-email-submit stayed disabled, so its click timed out."
+    },
     "e2e/electron/auto-update-safety.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "2 of 25 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"E2E-10 Restart now adds no toast and restores one ready action after cancel\": Error: expect(locator).toBeHidden() failed. Locator:  locator('[data-testid=\"toast-info\"]').filter({ hasText: /Update v2\\.0\\.0 ready/i }).getByRole('button', { name",
