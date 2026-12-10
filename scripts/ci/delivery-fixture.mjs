@@ -1,5 +1,11 @@
-import { createHash } from 'node:crypto';
-import { branchPolicy, policy, proposedRules, selectRequiredWork } from './merge-policy.mjs';
+import {
+  branchPolicy,
+  checkWorkflow,
+  policy,
+  proposedRules,
+  requiredWorkflows,
+  selectRequiredWork,
+} from './merge-policy.mjs';
 
 export function qualifiedFixture(target = 'staging') {
   const head = '1'.repeat(40),
@@ -17,7 +23,8 @@ export function qualifiedFixture(target = 'staging') {
     base: { ref: target, sha: base, repo: { id: policy.repository.id } },
   };
   const proposal = proposedRules().repositories.find((entry) => entry.target === target);
-  const runs = [config.workflow, policy.authority.claWorkflow].map((path, index) => ({
+  const paths = requiredWorkflows(config);
+  const runs = paths.map((path, index) => ({
     id: 10 + index,
     run_attempt: 2,
     event: 'pull_request',
@@ -33,9 +40,7 @@ export function qualifiedFixture(target = 'staging') {
     id: 30 + index,
     name,
     head_sha: head,
-    check_suite: {
-      id: name === 'Every commit agrees to the CLA' ? 21 : policy.externalChecks[name] ? 22 : 20,
-    },
+    check_suite: { id: 20 + paths.indexOf(checkWorkflow(config, name)) },
     app: { id: policy.authority.appId },
     status: 'completed',
     conclusion: 'success',
@@ -88,29 +93,5 @@ export function qualifiedFixture(target = 'staging') {
     },
     ancestry: { base: 'identical', control: 'identical' },
   };
-  const external = checks.find((check) => check.name === 'Electron E2E');
-  if (external) {
-    const receipt = {
-      schema: 'dnaforge.public-electron-qualification.v2',
-      repository: policy.repository.name,
-      repositoryId: policy.repository.id,
-      pullRequest: candidate.number,
-      target,
-      headSha: head,
-      baseSha: base,
-      mergeSha: source,
-      treeSha: tree,
-      proofSha256: 'c'.repeat(64),
-      rosterSha256: 'a'.repeat(64),
-      evidenceSha256: 'b'.repeat(64),
-      status: 'passed',
-      counts: { passed: 20, skipped: 0, flaky: 0, failedAttempts: 0, reports: 2 },
-    };
-    const text = JSON.stringify(receipt);
-    external.app.id = policy.externalChecks['Electron E2E'].appId;
-    external.output = { text };
-    external.external_id = `${receipt.schema}:${createHash('sha256').update(text).digest('hex')}`;
-    external.details_url = `https://github.com/humic-labs/dnaforge-app/commit/${head}/checks`;
-  }
   return { candidate, observation };
 }

@@ -27,10 +27,10 @@ with the current production commit and verify the head contains it.
 Missing or unavailable full Electron qualification is incomplete even when the
 smaller public native-journey suite passes.
 
-Read the Electron check's JSON receipt and compare its head, target base, tested
-merge and tree with the actual PR and broad qualification artifact. Verify its
-digest in `external_id`, policy App ID and run-attempt link. Preserve the
-receipt with the public evidence. Private logs and credentials stay private.
+Open the `Electron E2E` check and follow it to its `Electron E2E suite` run.
+Verify the run's event is `pull_request`, its head is the PR head, and every
+shard and group passed. Read the job summary's pass, fail, flaky and skip
+counts, and keep the `electron-e2e-report` artifact with the public evidence.
 
 Use an owned draft PR to prove read-only refusal. Retain its before and after
 head, base, draft state and merge state. Exercise stale-head and wrong-target
@@ -51,9 +51,10 @@ separately from the latest development branch head.
 
 ## Gotchas
 
-The check named `Electron E2E` must represent the full maintained Electron
-matrix. Six focused desktop journeys do not replace that matrix. A test run
-against private application source cannot qualify the public application.
+The check named `Electron E2E` must come from the full public Electron suite
+run for the PR head. Six focused desktop journeys do not replace that suite. A
+test run against other application source cannot qualify the public
+application.
 
 Promotion does not authorize customer publication. Verify installer staging,
 production approval, rollout and live update acceptance through the release

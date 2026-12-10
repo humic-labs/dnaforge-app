@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -25,13 +24,14 @@ const cla = 'Every commit agrees to the CLA';
 const preflightPath = '.github/workflows/pr-preflight.yml';
 const broadPath = '.github/workflows/ci.yml';
 const claPath = '.github/workflows/cla.yml';
+const electronPath = '.github/workflows/electron-e2e.yml';
 
 function fixture(target = 'dev') {
   const development = target === 'dev';
   const names = development
     ? [cla, 'PR Preflight']
     : [cla, 'Promotion qualification', 'Electron E2E'];
-  const paths = [claPath, development ? preflightPath : broadPath];
+  const paths = development ? [claPath, preflightPath] : [claPath, broadPath, electronPath];
   const candidate = {
     number: 99,
     node_id: 'PR_contract',
@@ -60,10 +60,7 @@ function fixture(target = 'dev') {
       type: 'required_status_checks',
       parameters: {
         strict_required_status_checks_policy: false,
-        required_status_checks: names.map((context) => ({
-          context,
-          integration_id: policyModule.policy.externalChecks[context]?.appId ?? 15368,
-        })),
+        required_status_checks: names.map((context) => ({ context, integration_id: 15368 })),
       },
     },
     ...(development
@@ -88,16 +85,19 @@ function fixture(target = 'dev') {
     conclusion: 'success',
     html_url: `https://github.com/${repository.full_name}/actions/runs/${10 + index}`,
   }));
-  const checks = names.map((name, index) => ({
-    id: 30 + index,
-    name,
-    head_sha: head,
-    check_suite: { id: index === 0 ? 20 : 21 },
-    app: { id: policyModule.policy.externalChecks[name]?.appId ?? 15368 },
-    status: 'completed',
-    conclusion: 'success',
-    details_url: `https://github.com/${repository.full_name}/actions/runs/${index === 0 ? 10 : 11}/job/${30 + index}`,
-  }));
+  const checks = names.map((name, index) => {
+    const suite = index === 0 ? 20 : name === 'Electron E2E' ? 22 : 21;
+    return {
+      id: 30 + index,
+      name,
+      head_sha: head,
+      check_suite: { id: suite },
+      app: { id: 15368 },
+      status: 'completed',
+      conclusion: 'success',
+      details_url: `https://github.com/${repository.full_name}/actions/runs/${suite - 10}/job/${30 + index}`,
+    };
+  });
   const jobs = Object.fromEntries(
     runs.map((run) => [
       run.id,
@@ -454,32 +454,11 @@ function promotionFixture(target = 'staging') {
     },
     desktop: { files: 5, passed: 20 },
   };
-  const receipt = {
-    schema: 'dnaforge.public-electron-qualification.v2',
-    repository: repository.full_name,
-    repositoryId: repository.id,
-    pullRequest: f.candidate.number,
-    target,
-    headSha: head,
-    baseSha: base,
-    mergeSha: source,
-    treeSha: tree,
-    proofSha256: 'c'.repeat(64),
-    rosterSha256: 'a'.repeat(64),
-    evidenceSha256: 'b'.repeat(64),
-    status: 'passed',
-    counts: { passed: 20, skipped: 0, flaky: 0, failedAttempts: 0, reports: 2 },
-  };
-  const text = JSON.stringify(receipt);
-  const external = f.observation.checks.find((check) => check.name === 'Electron E2E');
-  external.output = { text };
-  external.external_id = `${receipt.schema}:${createHash('sha256').update(text).digest('hex')}`;
-  external.details_url = `https://github.com/humic-labs/dnaforge-app/commit/${head}/checks`;
   return f;
 }
 
 for (const target of ['staging', 'prod']) {
-  test(`${target} qualifies the exact upstream source with broad and external Electron evidence`, () => {
+  test(`${target} qualifies the exact upstream source with broad and Electron suite evidence`, () => {
     assert.equal(assess(promotionFixture(target)).state, 'qualified');
   });
   for (const [name, mutate] of [
@@ -490,27 +469,45 @@ for (const target of ['staging', 'prod']) {
       },
     ],
     [
-      'failed external Electron check',
+      'failed Electron check',
       (f) => {
         f.observation.checks.find((c) => c.name === 'Electron E2E').conclusion = 'failure';
       },
     ],
     [
-      'skipped external Electron check',
+      'skipped Electron check',
       (f) => {
         f.observation.checks.find((c) => c.name === 'Electron E2E').conclusion = 'skipped';
       },
     ],
     [
-      'wrong external publisher',
+      'Electron check from another publisher',
       (f) => {
         f.observation.checks.find((c) => c.name === 'Electron E2E').app.id = 7;
       },
     ],
     [
-      'another source tested externally',
+      'Electron check for another head',
       (f) => {
         f.observation.checks.find((c) => c.name === 'Electron E2E').head_sha = 'a'.repeat(40);
+      },
+    ],
+    [
+      'Electron check outside the Electron suite run',
+      (f) => {
+        f.observation.checks.find((c) => c.name === 'Electron E2E').check_suite.id = 21;
+      },
+    ],
+    [
+      'missing Electron suite run',
+      (f) => {
+        f.observation.runs = f.observation.runs.filter((run) => run.path !== electronPath);
+      },
+    ],
+    [
+      'failed Electron suite run',
+      (f) => {
+        f.observation.runs.find((run) => run.path === electronPath).conclusion = 'failure';
       },
     ],
     [
