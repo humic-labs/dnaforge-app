@@ -23,17 +23,26 @@ export function classifyImmutableReplay(
   return { kind: 'corrupt', id: existing.id };
 }
 
+export function readRecordEnvelope(input: unknown): OpaqueCanonicalRecord | null {
+  if (!isRecordObject(input)) return null;
+  const { kind, id, canonicalJson } = input;
+  return isImmutableRecordKind(kind) && typeof id === 'string' && typeof canonicalJson === 'string'
+    ? { kind, id, canonicalJson }
+    : null;
+}
+
 export function decodeCanonicalRecord(
   input: unknown
 ): Result<DecodedCanonicalRecord, CanonicalRecordError> {
-  if (
-    !isRecordObject(input) ||
-    !isImmutableRecordKind(input.kind) ||
-    typeof input.id !== 'string' ||
-    typeof input.canonicalJson !== 'string'
-  ) {
-    return { ok: false, error: { kind: 'invalid-record-envelope' } };
-  }
+  const record = readRecordEnvelope(input);
+  return record
+    ? decodeRecordEnvelope(record)
+    : { ok: false, error: { kind: 'invalid-record-envelope' } };
+}
+
+export function decodeRecordEnvelope(
+  input: OpaqueCanonicalRecord
+): Result<DecodedCanonicalRecord, CanonicalRecordError> {
   if (!isCanonicalRecordWithinByteLimit(input.kind, input.canonicalJson)) {
     return { ok: false, error: { kind: 'record-too-large', recordKind: input.kind } };
   }
@@ -42,10 +51,11 @@ export function decodeCanonicalRecord(
     return { ok: false, error: { kind: 'invalid-canonical-json', recordKind: input.kind } };
   }
   const body: unknown = JSON.parse(canonical.value);
-  if (!isRecordObject(body) || !Number.isSafeInteger(body.formatVersion)) {
-    return { ok: false, error: { kind: 'invalid-record-body', recordKind: input.kind } };
-  }
-  if (typeof body.formatVersion !== 'number') {
+  if (
+    !isRecordObject(body) ||
+    typeof body.formatVersion !== 'number' ||
+    !Number.isSafeInteger(body.formatVersion)
+  ) {
     return { ok: false, error: { kind: 'invalid-record-body', recordKind: input.kind } };
   }
   const expectedFormatVersion =

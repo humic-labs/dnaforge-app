@@ -259,6 +259,30 @@ describe('immutable record admission', () => {
     });
   });
 
+  it('rejects a receipt that substitutes different bytes under an existing record ID', () => {
+    const bundle = exampleBundle();
+    const receipt = findDecoded(bundle, 'operation-receipt');
+    const { result } = receipt.body;
+    if (!isRecord(result) || !Array.isArray(result.recordWrites) || !result.recordWrites.length)
+      throw new Error('Expected a receipt with record writes.');
+    const [first, ...rest] = result.recordWrites;
+    const invalid = recanonicalize(receipt.record, {
+      ...receipt.body,
+      result: { ...result, recordWrites: [{ ...first, canonicalJson: '{}' }, ...rest] },
+    });
+    expect(
+      importCanonicalRecords({
+        ...bundle,
+        records: bundle.records.map((record) =>
+          record.id === receipt.record.id ? invalid : record
+        ),
+      })
+    ).toEqual({
+      ok: false,
+      error: { kind: 'invalid-record-body', recordKind: 'operation-receipt' },
+    });
+  });
+
   it('rejects an impossible unknown-resource mutation receipt', () => {
     const bundle = exampleBundle();
     const receipt = findDecoded(bundle, 'operation-receipt');

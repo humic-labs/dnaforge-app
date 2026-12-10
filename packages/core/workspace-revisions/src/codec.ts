@@ -1,11 +1,11 @@
 import type { RadixNodeWrite } from './radix-types';
+import { deterministicCompare, hasExactKeys, isPlainRecord } from './codec-validation';
 import {
-  deterministicCompare,
-  hasExactKeys,
-  isImmutableRecordKind,
-  isPlainRecord,
-} from './codec-validation';
-import { classifyImmutableReplay, decodeCanonicalRecord } from './codec-record';
+  classifyImmutableReplay,
+  decodeCanonicalRecord,
+  decodeRecordEnvelope,
+  readRecordEnvelope,
+} from './codec-record';
 import { decodeOperationReceipt } from './codec-receipt';
 import { decodeResourceRevision, decodeResourceState } from './codec-resource';
 import {
@@ -119,23 +119,11 @@ export function importCanonicalRecords(
   }
   const refs = decodeRefs(input.refs);
   if (!refs) return { ok: false, error: { kind: 'invalid-bundle' } };
-  const records: DecodedCanonicalRecord[] = [];
-  const firstById = new Map<string, OpaqueCanonicalRecord>();
+  const recordsById = new Map<string, DecodedCanonicalRecord>();
   for (const candidate of input.records) {
-    if (
-      !isPlainRecord(candidate) ||
-      !isImmutableRecordKind(candidate.kind) ||
-      typeof candidate.id !== 'string' ||
-      typeof candidate.canonicalJson !== 'string'
-    ) {
-      return { ok: false, error: { kind: 'invalid-record-envelope' } };
-    }
-    const opaque: OpaqueCanonicalRecord = {
-      kind: candidate.kind,
-      id: candidate.id,
-      canonicalJson: candidate.canonicalJson,
-    };
-    const first = firstById.get(candidate.id);
+    const opaque = isPlainRecord(candidate) ? readRecordEnvelope(candidate) : null;
+    if (!opaque) return { ok: false, error: { kind: 'invalid-record-envelope' } };
+    const first = recordsById.get(opaque.id);
     if (first) {
       const classification = classifyImmutableReplay(first, opaque);
       if (classification.kind === 'corrupt') {
@@ -146,22 +134,21 @@ export function importCanonicalRecords(
       }
       continue;
     }
-    const decoded = decodeCanonicalRecord(candidate);
+    const decoded = decodeRecordEnvelope(opaque);
     if (!decoded.ok) return decoded;
-    firstById.set(opaque.id, opaque);
-    records.push(decoded.value);
+    recordsById.set(opaque.id, decoded.value);
   }
-  const closure = validateDecodedClosure({
-    workspaceId: input.workspaceId,
-    refs,
-    records,
-  });
+  const closure = validateDecodedClosure(
+    { workspaceId: input.workspaceId, refs, records: [...recordsById.values()] },
+    recordsById
+  );
   if (!closure.ok) return closure;
   return { ok: true, value: makeRevisionGraph(closure.value.data) };
 }
 
 export function validateDecodedClosure(
-  input: DecodedClosureInput
+  input: DecodedClosureInput,
+  verifiedById?: ReadonlyMap<string, DecodedCanonicalRecord>
 ): Result<ValidatedClosure, CanonicalImportError> {
   const workspaceId = parseWorkspaceId(input.workspaceId);
   if (!workspaceId.ok) return { ok: false, error: { kind: 'invalid-bundle' } };
@@ -315,13 +302,19 @@ export function validateDecodedClosure(
   }
 
   const operationReceipts = new Map<OperationId, OperationReceiptRecord>();
-  const availableRecordKeys = new Set(input.records.map((record) => `${record.kind}:${record.id}`));
+  const available = verifiedById ?? new Map(input.records.map((record) => [record.id, record]));
+  const receiptRecord = (id: string) => {
+    const record = available.get(id);
+    if (!record || verifiedById) return record;
+    const checked = decodeCanonicalRecord(record);
+    return checked.ok ? checked.value : undefined;
+  };
   for (const decoded of input.records.filter((record) => record.kind === 'operation-receipt')) {
     const receipt = decodeOperationReceipt(decoded, {
       workspaceId: workspaceId.value,
       workspaceVersions: typedVersions,
       recoveryCandidates,
-      availableRecordKeys,
+      receiptRecord,
     });
     if (!receipt.ok) return receipt;
     if (operationReceipts.has(receipt.value.operationId)) {
