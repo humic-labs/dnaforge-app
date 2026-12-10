@@ -516,6 +516,10 @@ jobs:
         with:
           version: ${{ env.SIDECAR_UV_VERSION }}
           enable-cache: false
+      - name: Install the security-patched Python the sidecar pins
+        run: |
+          $python = (Get-Content apps/api/.python-version -Raw).Trim()
+          node scripts/ci-setup-secure-python.mjs --version $python --arch x64
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Stamp the version
         run: node scripts/release/set-desktop-version.mjs $env:VERSION
