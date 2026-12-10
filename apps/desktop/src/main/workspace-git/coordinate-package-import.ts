@@ -191,25 +191,24 @@ function recordMutation(
     const member = relative(repoPath, path).split(sep).join('/');
     result.expectedContentSha256[member] = sha256;
   }
-  result.mutatedGitFiles = Object.keys(result.expectedContentSha256);
 }
 
-export async function convertTreeToMolecularPackages(
+async function migrateMolecularTree(
   repoPath: string,
-  options: MolecularMigrationOptions & {
-    removeSource: (path: string) => Promise<unknown>;
-    refusalStorePath?: string;
-  }
-): Promise<MolecularTreeMigrationResult & { converted: number }> {
-  const result = {
-    converted: 0,
+  options: MolecularMigrationOptions & { refusalStorePath?: string },
+  kind: MolecularMigrationKind,
+  migrate: (path: string) => Promise<MolecularMigrationResult | null>
+): Promise<MolecularTreeMigrationResult & { migrated: number }> {
+  const refusalScope = kind === 'coordinate' ? 'coordinate' : 'molecular-view';
+  const result: MolecularTreeMigrationResult & { migrated: number } = {
+    migrated: 0,
     skipped: [],
     mutatedGitFiles: [],
     expectedContentSha256: {},
-  } as MolecularTreeMigrationResult & { converted: number };
+  };
   const { candidates, pendingSources } = await molecularMigrationCandidates(
     repoPath,
-    'coordinate',
+    kind,
     options,
     result
   );
@@ -218,16 +217,16 @@ export async function convertTreeToMolecularPackages(
       const identity = await readRefusalFileIdentity(path);
       const remembered = pendingSources.has(path)
         ? ({ status: 'changed' } as const)
-        : await lookupRememberedRefusal('coordinate', path, identity, options.refusalStorePath);
+        : await lookupRememberedRefusal(refusalScope, path, identity, options.refusalStorePath);
       if (remembered.status === 'unchanged') {
         result.skipped.push({ path, reason: remembered.reason, repeated: true });
         continue;
       }
       try {
-        const migration = await materializeCoordinatePackageWithJournal(path, options);
+        const migration = await migrate(path);
         if (migration) {
-          await forgetMigrationRefusal('coordinate', path, options.refusalStorePath);
-          result.converted += 1;
+          await forgetMigrationRefusal(refusalScope, path, options.refusalStorePath);
+          result.migrated += 1;
           recordMutation(repoPath, result, migration.expectedContentSha256);
         }
       } catch (error) {
@@ -235,18 +234,16 @@ export async function convertTreeToMolecularPackages(
         const hasPendingAttempt =
           pendingSources.has(path) ||
           (
-            await pendingMolecularMigrationSources(dirname(path), 'coordinate').catch(
-              (): string[] => []
-            )
+            await pendingMolecularMigrationSources(dirname(path), kind).catch((): string[] => [])
           ).includes(path);
         if (hasPendingAttempt || isTransientMolecularRefusal(reason)) {
-          await forgetMigrationRefusal('coordinate', path, options.refusalStorePath);
+          await forgetMigrationRefusal(refusalScope, path, options.refusalStorePath);
           result.skipped.push({ path, reason });
         } else {
           const repeated = remembered.status === 'parent-changed' && remembered.reason === reason;
           result.skipped.push({ path, reason, ...(repeated ? { repeated: true } : {}) });
           await rememberMigrationRefusal(
-            'coordinate',
+            refusalScope,
             path,
             identity,
             reason,
@@ -258,7 +255,24 @@ export async function convertTreeToMolecularPackages(
   } finally {
     await flushMigrationRefusalMemory(options.refusalStorePath);
   }
+  result.mutatedGitFiles = Object.keys(result.expectedContentSha256);
   return result;
+}
+
+export async function convertTreeToMolecularPackages(
+  repoPath: string,
+  options: MolecularMigrationOptions & {
+    removeSource: (path: string) => Promise<unknown>;
+    refusalStorePath?: string;
+  }
+): Promise<MolecularTreeMigrationResult & { converted: number }> {
+  const { migrated, ...result } = await migrateMolecularTree(
+    repoPath,
+    options,
+    'coordinate',
+    (path) => materializeCoordinatePackageWithJournal(path, options)
+  );
+  return { converted: migrated, ...result };
 }
 
 const EXTENSION_NAMED_VIEW = /\.(pdb|ent|cif|mmcif|mcif|bcif)(\.dnaforge-molecular\.json)$/i;
@@ -271,81 +285,33 @@ export async function renameExtensionNamedMolecularViews(
   repoPath: string,
   options: MolecularMigrationOptions & { refusalStorePath?: string } = {}
 ): Promise<MolecularTreeMigrationResult & { renamed: number }> {
-  const result = {
-    renamed: 0,
-    skipped: [],
-    mutatedGitFiles: [],
-    expectedContentSha256: {},
-  } as MolecularTreeMigrationResult & { renamed: number };
-  const { candidates, pendingSources } = await molecularMigrationCandidates(
+  const { migrated, ...result } = await migrateMolecularTree(
     repoPath,
-    'extension-name',
     options,
-    result
-  );
-  try {
-    for (const path of candidates) {
-      const identity = await readRefusalFileIdentity(path);
-      const remembered = pendingSources.has(path)
-        ? ({ status: 'changed' } as const)
-        : await lookupRememberedRefusal('molecular-view', path, identity, options.refusalStorePath);
-      if (remembered.status === 'unchanged') {
-        result.skipped.push({ path, reason: remembered.reason, repeated: true });
-        continue;
-      }
-      try {
-        const migration = await migrateMolecularFile(
-          path,
-          'extension-name',
-          async (bytes) => {
-            const document = await readMolecularDocumentContent(
-              bytes.toString('utf8'),
-              bytes.byteLength
-            );
-            if (options.protectedEntityIds?.has(document.id))
-              throw new Error('MOLECULAR_MIGRATION_IDENTITY_OWNED');
-            const name = coordinateFileStem(document.name).trim() || document.name;
-            const stem = basename(extensionFreeMolecularViewPath(path)!).slice(
-              0,
-              -MOLECULAR_DOCUMENT_SUFFIX.length
-            );
-            return {
-              content: serializeMolecularDocument({ ...document, name }),
-              productNames: molecularViewNames(stem),
-            };
-          },
-          { ...options, removeSource: unlink }
-        );
-        await forgetMigrationRefusal('molecular-view', path, options.refusalStorePath);
-        result.renamed += 1;
-        recordMutation(repoPath, result, migration.expectedContentSha256);
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        const hasPendingAttempt =
-          pendingSources.has(path) ||
-          (
-            await pendingMolecularMigrationSources(dirname(path), 'extension-name').catch(
-              (): string[] => []
-            )
-          ).includes(path);
-        if (hasPendingAttempt || isTransientMolecularRefusal(reason)) {
-          await forgetMigrationRefusal('molecular-view', path, options.refusalStorePath);
-          result.skipped.push({ path, reason });
-        } else {
-          const repeated = remembered.status === 'parent-changed' && remembered.reason === reason;
-          result.skipped.push({ path, reason, ...(repeated ? { repeated: true } : {}) });
-          await rememberMigrationRefusal(
-            'molecular-view',
-            path,
-            identity,
-            reason,
-            options.refusalStorePath
+    'extension-name',
+    (path) =>
+      migrateMolecularFile(
+        path,
+        'extension-name',
+        async (bytes) => {
+          const document = await readMolecularDocumentContent(
+            bytes.toString('utf8'),
+            bytes.byteLength
           );
-        }
-      }
-    }
-  } finally {
-    await flushMigrationRefusalMemory(options.refusalStorePath);
-  }
-  return result;
+          if (options.protectedEntityIds?.has(document.id))
+            throw new Error('MOLECULAR_MIGRATION_IDENTITY_OWNED');
+          const name = coordinateFileStem(document.name).trim() || document.name;
+          const stem = basename(extensionFreeMolecularViewPath(path)!).slice(
+            0,
+            -MOLECULAR_DOCUMENT_SUFFIX.length
+          );
+          return {
+            content: serializeMolecularDocument({ ...document, name }),
+            productNames: molecularViewNames(stem),
+          };
+        },
+        { ...options, removeSource: unlink }
+      )
+  );
+  return { renamed: migrated, ...result };
 }
