@@ -1798,7 +1798,11 @@ export function ReferenceGenomePicker({
   return (
     <div
       data-testid={embedded ? 'reference-library' : 'reference-picker-backdrop'}
-      style={showReferenceLibrary ? undefined : { display: 'none' }}
+      style={
+        backgroundFileOpen && !portableReferenceRecovery && !portableRecovery && !portableViewError
+          ? { display: 'none' }
+          : undefined
+      }
       className={
         embedded
           ? 'flex h-full min-h-0 flex-col bg-bg'
