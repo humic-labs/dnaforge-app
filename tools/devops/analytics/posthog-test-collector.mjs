@@ -112,7 +112,8 @@ export async function startPostHogTestCollector({
     }
     if (requestUrl.pathname === `/array/${apiKey}/config`) {
       traffic.push(createTrafficRecord(traffic.length, 'asset', req, requestUrl));
-      sendJson(res, 200, remoteConfig, assetHeaders('application/json; charset=utf-8'));
+      // The JSON endpoint returns the config itself; only config.js wraps it for window._POSTHOG_REMOTE_CONFIG.
+      sendJson(res, 200, remoteConfig.config, assetHeaders('application/json; charset=utf-8'));
       return;
     }
     const staticAsset = resolvePostHogStaticAsset(requestUrl.pathname);
@@ -286,7 +287,7 @@ function decodeIngestionRequest(request) {
       value,
     }));
     for (const event of record.events) {
-      if (event.value.event === '$snapshot') {
+      if (event.value.event === '$snapshot' || event.value.event === '$snapshot_item') {
         try {
           record.nestedReplay.push(...decodeReplayValue(event.value.properties?.$snapshot_data));
         } catch (error) {
