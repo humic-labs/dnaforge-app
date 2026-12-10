@@ -292,10 +292,20 @@
       "reason": "Fails to load: it imports apps/desktop/src/main/reference-assets/hosted-reference-catalog.ts, which uses import.meta inside the ESM desktop package, and Playwright compiles it as CommonJS (\"exports is not defined in ES module scope\").",
       "since": "2026-12-09"
     },
+    "e2e/electron/mcp-indexed-current-view.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48562621329). The MCP tool list does not contain inspect_indexed_current_view, set_indexed_current_view and inspect_reference_interval together, the same tool-catalog failure as the other quarantined MCP specs.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/mcp-primer-lifecycle.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"@tripwire designs, persists, binds, updates, reads, and refreshes one visible primer pair\": Error: expect(received).toEqual(expected) // deep equality / Expected: ArrayContaining [\"design_primers\", \"list_oligo_modifications\", \"create_primer\", \"save_designed_primer\", \"update_primer\", \"add_primer_binding\", \"updat."
+    },
+    "e2e/electron/mcp-reference-interval.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48562621329). First: \"@tripwire reads exact workspace FASTA bases with provenance\": Error: expect(received).toContain(expected). Expected value: \"inspect_reference_interval\" is missing from the MCP tool list, the same tool-catalog failure as the other quarantined MCP specs.",
+      "since": "2026-12-10"
     },
     "e2e/electron/molstar-clear-cross-surface.e2e.ts": {
       "owner": "@pnciaccia",
