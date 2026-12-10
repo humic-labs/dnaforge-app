@@ -1,4 +1,4 @@
-import { type ElectronApplication, type Page } from '@playwright/test';
+import { _electron, type ElectronApplication, type Page, type TestInfo } from '@playwright/test';
 import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
@@ -83,6 +83,57 @@ export function createWebGLElectronEnv(): NodeJS.ProcessEnv {
   }
 
   return env;
+}
+
+export function launchWebGLElectron(
+  userData: string,
+  workspace?: string
+): Promise<ElectronApplication> {
+  return _electron.launch({
+    args: [
+      ELECTRON_MAIN,
+      '--e2e',
+      ...(workspace === undefined ? [] : [`--workspace=${workspace}`]),
+      `--user-data-dir=${userData}`,
+      ...(process.env.CI ? ['--no-sandbox'] : []),
+    ],
+    env: createWebGLElectronEnv(),
+    timeout: 30_000,
+  });
+}
+
+export function webglElectronFixture(
+  name: string,
+  options: WebGLUserDataOptions & { afterCleanup?: () => void } = {}
+) {
+  // eslint-disable-next-line no-empty-pattern
+  return async (
+    {}: object,
+    use: (app: ElectronApplication) => Promise<void>,
+    testInfo: TestInfo
+  ) => {
+    const userData = createWebGLUserData(
+      `electron-userdata-${name}-${process.pid}-${testInfo.workerIndex}`,
+      options
+    );
+    let app: ElectronApplication | null = null;
+    try {
+      app = await launchWebGLElectron(userData);
+      await use(app);
+    } finally {
+      await cleanupWebGLElectron(app, userData);
+      options.afterCleanup?.();
+    }
+  };
+}
+
+export async function webglPageFixture(
+  { electronApp }: { electronApp: ElectronApplication },
+  use: (page: Page) => Promise<void>
+): Promise<void> {
+  const page = await electronApp.firstWindow();
+  await prepareWebGLPage(page);
+  await use(page);
 }
 
 export function registerWebGLElectronDiagnostics(

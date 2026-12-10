@@ -2,19 +2,12 @@
 import {
   test as base,
   expect,
-  _electron,
   type ElectronApplication,
   type Page,
   type TestInfo,
 } from '@playwright/test';
 import { fixturePath, type TestWorkspace } from './fixtures/git-workspace';
-import {
-  cleanupWebGLElectron,
-  createWebGLElectronEnv,
-  createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
-} from './fixtures/webgl-electron';
+import { prepareWebGLPage, webglElectronFixture } from './fixtures/webgl-electron';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import {
   createFixtureSequenceProject,
@@ -38,28 +31,7 @@ const test = base.extend<{
       project.cleanup();
     }
   },
-  // eslint-disable-next-line no-empty-pattern
-  electronApp: async ({}, use, testInfo) => {
-    const userData = createWebGLUserData(
-      `electron-userdata-webgl-cds-register-${process.pid}-${testInfo.workerIndex}`
-    );
-    let app: ElectronApplication | null = null;
-    try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: createWebGLElectronEnv(),
-        timeout: 30_000,
-      });
-      await use(app);
-    } finally {
-      await cleanupWebGLElectron(app, userData);
-    }
-  },
+  electronApp: webglElectronFixture('webgl-cds-register'),
   page: async ({ electronApp, sequenceProject }, use) => {
     const page = await electronApp.firstWindow();
     await prepareWebGLPage(page);

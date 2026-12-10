@@ -2,13 +2,7 @@
 import { wrapNucleotidePoint, scrollWrapToPosition } from '../helpers/wrap-viewer';
 import { waitForStable } from '../helpers/wait-for-settled';
 
-import {
-  test as base,
-  expect,
-  _electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -16,12 +10,11 @@ import { fixturePath } from './fixtures/git-workspace';
 import { openEditableSequenceFixture } from './fixtures/editable-sequence';
 import {
   cleanupWebGLElectron,
-  createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
   registerWebGLElectronDiagnostics,
   printWebGLElectronDiagnostics,
+  launchWebGLElectron,
+  webglPageFixture,
 } from './fixtures/webgl-electron';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
@@ -36,16 +29,7 @@ const test = base.extend<{ electronApp: ElectronApplication; page: Page }>({
     );
     let app: ElectronApplication | null = null;
     try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: createWebGLElectronEnv(),
-        timeout: 30_000,
-      });
+      app = await launchWebGLElectron(userData);
       registerWebGLElectronDiagnostics(app, userData);
       await use(app);
     } finally {
@@ -53,11 +37,7 @@ const test = base.extend<{ electronApp: ElectronApplication; page: Page }>({
       await cleanupWebGLElectron(app, userData);
     }
   },
-  page: async ({ electronApp }, use) => {
-    const page = await electronApp.firstWindow();
-    await prepareWebGLPage(page);
-    await use(page);
-  },
+  page: webglPageFixture,
 });
 
 const WORKDIR = mkdtempSync(join(homedir(), '.waypoint-primer-e2e-'));

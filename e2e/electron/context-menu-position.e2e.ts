@@ -1,54 +1,17 @@
 // @electron-lane linux
-import {
-  test as base,
-  expect,
-  _electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { mountWorkspaceSequence } from './helpers/openable-workspace-sequence';
 import { waitForCanvasContent, waitForPaintFlush } from '../helpers/wait-for-settled';
-import {
-  cleanupWebGLElectron,
-  createWebGLElectronEnv,
-  createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
-} from './fixtures/webgl-electron';
+import { webglElectronFixture, webglPageFixture } from './fixtures/webgl-electron';
 
 const test = base.extend<{
   electronApp: ElectronApplication;
   page: Page;
   workspace: TestWorkspace;
 }>({
-  // eslint-disable-next-line no-empty-pattern
-  electronApp: async ({}, use, testInfo) => {
-    const userData = createWebGLUserData(
-      `electron-userdata-ctxmenu-pos-${process.pid}-${testInfo.workerIndex}`
-    );
-    let app: ElectronApplication | null = null;
-    try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: createWebGLElectronEnv(),
-        timeout: 30_000,
-      });
-      await use(app);
-    } finally {
-      await cleanupWebGLElectron(app, userData);
-    }
-  },
-  page: async ({ electronApp }, use) => {
-    const page = await electronApp.firstWindow();
-    await prepareWebGLPage(page);
-    await use(page);
-  }, // eslint-disable-next-line no-empty-pattern
+  electronApp: webglElectronFixture('ctxmenu-pos'),
+  page: webglPageFixture, // eslint-disable-next-line no-empty-pattern
   workspace: async ({}, use) => {
     const workspace = createTestWorkspace({ name: 'ctxmenu-pos', fixture: 'smallCircular' });
     try {
