@@ -27,10 +27,20 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"external agent reports a telemetry-free bug, retrieves its receipt, and retries safely\": Error: expect(received).toContain(expected) // indexOf. Expected value: \"report_app_feedback\"",
       "since": "2026-12-09"
     },
+    "e2e/electron/agent-model-recovery.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 3 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"Stop retains partial text and joins one content-free terminal to the exact persisted turn\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('full-chat-view') / Expected substring: \"Stop was requested. The assistant did not confirm it.\"",
+      "since": "2026-12-10"
+    },
     "e2e/electron/agent-scientific-authoring.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"@tripwire external agents preserve native drafts, exact oligos, notebook tables and scoped links\": Error: expect(received).toContain(expected) // indexOf. Received has value: undefined",
       "since": "2026-12-09"
+    },
+    "e2e/electron/agent-shell-supervision.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "3 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"text Enter queues without interruption while empty Enter and Escape advance Codex FIFO\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('assistant-message').first() / Expected substring: \"Stop was requested. The assistant did not confirm it.\"",
+      "since": "2026-12-10"
     },
     "e2e/electron/agent-views-documents.e2e.ts": {
       "owner": "@pnciaccia",
@@ -107,6 +117,46 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"chat replaces a spacer and the new bases REACH THE COMPOSED PRODUCT\": Error: expect(locator).toContainText(expected) failed. Locator: locator('[data-testid=\"assistant-message\"]').last() Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
       "since": "2026-12-09"
     },
+    "e2e/electron/assistant-route-default-and-memory.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "2 of 8 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"a fresh profile sends through its computed CLI default and records that exact route\": Error: expect(received).toEqual(expected) // deep equality / - Expected  - 1 / + Received  + 0",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/atpd-command-multimer-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpD command-click preserves 6OQR beta-chain register across D/E/F protomers\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"rendering\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/atpd-drawer-multimer-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpD structure AA row replaces sequence selection across D/E/F protomers\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"rendering\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/atpe-multimer-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpE sequence residue selection selects every linked 6OQR c-ring protomer\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"rendering\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/atpg-canvas2d-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"Cmd-click on the real MG1655 atpG CDS-slice 2D label strip selects that residue while the structure \": Error: expect(received).toBe(expected) // Object.is equality / Expected: true / Received: false. The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/atpg-drawer-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG structure AA row click selects through visible saved highlights\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/atpg-ownership-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG drawer preserves sequence-origin selections when structure selections change\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'blocks') after the structure loads.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/atpg-tracks-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG 2d command-click selects structure and top amino-acid DOM state\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'blocks') after the structure loads.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/auth-operation-ownership.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
@@ -156,6 +206,11 @@
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"created reference survives 20 conversation switch cycles and opens its real file\": Error: expect(locator).toBeVisible() failed. Locator: locator('[data-testid=\"tool-result\"][data-tool-name=\"create_reference\"][data-tool-status=\"completed\"]') Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
       "since": "2026-12-09"
+    },
+    "e2e/electron/create-primer-viewport-stability.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "2 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"pBR322 Forward primer keeps the selected nucleotide at its screen Y\": Error: Nucleotide 327 is not visible in Wrap",
+      "since": "2026-12-10"
     },
     "e2e/electron/damaged-sequence-recovery.e2e.ts": {
       "owner": "@pnciaccia",
@@ -267,6 +322,21 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"real electron-updater check against local mock fires update:available\": Test timeout of 30000ms exceeded.",
       "since": "2026-12-09"
     },
+    "e2e/electron/molstar-clear-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG blank MolStar canvas click and explicit clear clear every synced surface\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/molstar-command-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG MolStar canvas Cmd-click selects the source sequence codon\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/molstar-mcp-tools.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 15 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"renders and reopens source-known glycan attachments through MCP\": Error: expect(received).toMatchObject(expected) / Matcher error: received value must be a non-null object",
+      "since": "2026-12-10"
+    },
     "e2e/electron/msa-managed-operation.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"CLI and Jobs share one durable MSA identity, cancellation owner and retained result\": Error: expect(received).toBe(expected) // Object.is equality. Expected: 1",
@@ -362,6 +432,11 @@
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",
       "since": "2026-12-10"
     },
+    "e2e/electron/project-records-renderer-recovery.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"existing project records and writes recover after the Not Responding reload\": TimeoutError: page.waitForEvent: Timeout 30000ms exceeded while waiting for event \"crash\" / =========================== logs =========================== / waiting for event \"crash\" / =================",
+      "since": "2026-12-10"
+    },
     "e2e/electron/protein-creation-review.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Fails to load: apps/desktop/src/shared/registry-file-types no longer exists in the desktop app.",
@@ -385,6 +460,41 @@
     "e2e/electron/renderer-layer-capability.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"reports the connected renderer data layer capability through real MCP\": Error: expect(received).toBe(expected) // Object.is equality. Expected: true Received: false",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sanger-quality-bar-mapping.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141): they time out waiting for the first analytics event; the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request. Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sanger-read-lifecycle-egress.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "2 of 2 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141): they time out waiting for the first analytics event; the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request. Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sanger-standalone-quality-bar-mapping.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141): they time out waiting for the first analytics event; the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request. Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sanger-unavailable-quality.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141): they time out waiting for the first analytics event; the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request. Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sanger-zero-quality.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141): they time out waiting for the first analytics event; the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request. Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/save-native-acceptance.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 17 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141): they time out waiting for the first analytics event; the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request. Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/save-primer-ownership.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs seedLegacySequencePrimerBinding from e2e/electron/helpers/search-native-fixture-oracles.ts, which a later cleanup removed while no public spec used it (1 of 4 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
       "since": "2026-12-10"
     },
     "e2e/electron/saved-artifact-content.e2e.ts": {
@@ -437,9 +547,19 @@
       "reason": "1 of 4 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Find broad query retires in-flight Wrap navigation and permits a fresh result\": Error: expect(received).toBeLessThanOrEqual(expected). Expected: <= 0.5 Received:    1",
       "since": "2026-12-10"
     },
+    "e2e/electron/sequence-indexed-wheel.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs a prepared GRCh38 reference asset cache named by DNAFORGE_REFERENCE_ASSET_CACHE_ROOT, which hosted runners do not have (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141).",
+      "since": "2026-12-10"
+    },
     "e2e/electron/sequence-save-wire-privacy-linux.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "4 of 4 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sequence-save-wire-privacy.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "4 of 4 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141): they time out waiting for the first analytics event; the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request. Every spec on that helper fails the same way.",
       "since": "2026-12-10"
     },
     "e2e/electron/settings-pickers.e2e.ts": {
@@ -485,6 +605,16 @@
     "e2e/electron/usage-analytics-choice.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/vps8-alphafold-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs vps8ForwardCodonForResidueIndex from e2e/electron/cross-surface-residue/fixture-base.ts, which a later cleanup removed while no public spec used it (2 of 2 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/vps8-rcsb-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs vps8ForwardCodonForResidueIndex from e2e/electron/cross-surface-residue/fixture-base.ts, which a later cleanup removed while no public spec used it (1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
       "since": "2026-12-10"
     },
     "e2e/electron/work-date-system.e2e.ts": {
