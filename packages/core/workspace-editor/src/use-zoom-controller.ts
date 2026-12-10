@@ -14,8 +14,7 @@ import {
   DEFAULT_ZOOM_SENSITIVITY,
   type BaseConfig,
 } from './zoom-math';
-import { COMMIT_INTERVAL_MS, SETTLE_TIMEOUT_MS } from './zoom-controller';
-import { bpAtCursorForZoom } from './use-zoom-gesture';
+import { bpAtCursorForZoom } from './zoom-hit-testing';
 import {
   absoluteRowIndexForBp,
   bpForAbsoluteRowIndex,
@@ -32,6 +31,9 @@ import {
   trackBandAt,
   type WrapScreenAnchor,
 } from './predictive-wrap-layout';
+
+const COMMIT_INTERVAL_MS = 100;
+const SETTLE_TIMEOUT_MS = 300;
 
 type ZoomAnchorRowRole = 'top-buffer' | 'real' | 'bottom-buffer';
 

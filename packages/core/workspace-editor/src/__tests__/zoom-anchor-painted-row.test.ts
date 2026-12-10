@@ -4,12 +4,48 @@ import { computeLineTrackPositions } from '../line-track-layout';
 import { rowPaintBounds } from '../predictive-wrap-layout';
 import { captureScreenTracks, morphScreenTracks } from '../screen-track-morph';
 import { computeSequenceLayoutImpl, getPositionFromCoordinates } from '../useSequenceLayout';
-import { bpAtCursorForZoom } from '../use-zoom-gesture';
-import { DEFAULT_EDITOR_CONFIG } from '../types';
+import { bpAtCursorForZoom } from '../zoom-hit-testing';
+import { DEFAULT_EDITOR_CONFIG, type SequenceLayout, type WorkspaceEditorConfig } from '../types';
 import type { SequenceDrawingContext } from '../rendering/drawing-context';
 import { buildLayoutAt, CONTAINER_RECT, mockContainer } from '../testing/zoom-fixtures';
 
 describe('zoom anchor owns the visibly painted row', () => {
+  it('returns a row-level bp when the cursor is outside the sub-pixel nucleotide row', () => {
+    const config: WorkspaceEditorConfig = {
+      ...DEFAULT_EDITOR_CONFIG,
+      charWidth: 2,
+      rowHeight: 0.04,
+      showAnnotations: false,
+      showTranslation: false,
+      showReverseComplement: false,
+      showPrimers: false,
+    };
+    const layout: SequenceLayout = {
+      lines: [
+        {
+          lineIndex: 0,
+          startPos: 100,
+          endPos: 200,
+          sequence: 'A'.repeat(100),
+          complementSequence: '',
+          y: 100,
+          annotations: [],
+          annotationLaneCount: 0,
+          translationLaneCount: 0,
+        },
+      ],
+      totalHeight: 220,
+      totalWidth: 500,
+      sequenceLength: 1000,
+      isCircular: false,
+    };
+    const container = mockContainer();
+    const clientX = CONTAINER_RECT.left + config.marginLeft + 20 * config.charWidth;
+    const clientY = CONTAINER_RECT.top + 130;
+
+    expect(bpAtCursorForZoom(layout, config, container, clientX, clientY)).toBe(120);
+  });
+
   it('uses the later painted row when its moving stripe overlaps the previous DNA band', () => {
     const { layout, config } = buildLayoutAt(50, { seqLen: 3000 });
     const previous = layout.lines[0];
