@@ -162,7 +162,7 @@ export function createSaveDesignPrimersTool(link: LinkCommand = linkAssemblyPrim
         kept: result.kept,
         ambiguous: result.ambiguous,
         unsaved: result.unsaved,
-        unresolved: result.unresolved,
+        withdrawn: result.withdrawn,
         bindingSplitRestored: result.bindingSplitRestored,
         failed: result.failed,
         tm: report.tm,

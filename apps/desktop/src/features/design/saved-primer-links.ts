@@ -63,7 +63,7 @@ export type SourceAttachmentAgreement =
   | { kind: 'differs'; bindings: SavedOligoBindingSnapshot[] }
   | { kind: 'none' };
 
-export function designPrimerList(design: SequenceDesign): DesignPrimer[] {
+export function designPrimerList(design: Pick<SequenceDesign, 'designPrimers'>): DesignPrimer[] {
   return design.designPrimers
     .flatMap((pair) => [pair.forward, pair.reverse])
     .filter((primer) => primer.sequence.trim().length > 0);
@@ -224,6 +224,58 @@ export function sourceAttachmentAgreement(
       binding.start === site.start && binding.end === site.end && binding.strand === site.strand
   );
   return agreeing ? { kind: 'agrees', binding: agreeing } : { kind: 'differs', bindings: onSource };
+}
+
+export function savedPrimerLinkContent(
+  primer: Pick<AssemblyPrimerUse, 'sequence' | 'chemistry'>
+): Pick<SavedPrimerLink, 'linkedSequence' | 'linkedChemistryKey'> {
+  return {
+    linkedSequence: primer.sequence.trim().toUpperCase(),
+    linkedChemistryKey: oligoChemistryKey(primer.chemistry),
+  };
+}
+
+export function savedPrimerLinkDescribesPrimer(
+  link: SavedPrimerLink,
+  primer: Pick<DesignPrimer, 'sequence' | 'oligo'>
+): boolean {
+  if (link.linkedSequence === undefined) return true;
+  return (
+    link.linkedSequence === primer.sequence.trim().toUpperCase() &&
+    (link.linkedChemistryKey ?? '') === oligoChemistryKey(primer.oligo)
+  );
+}
+
+export function reconcileSavedPrimerLinks<
+  T extends Pick<SequenceDesign, 'savedPrimerLinks' | 'designPrimers'>,
+>(design: T): T {
+  const links = design.savedPrimerLinks;
+  if (!links || links.length === 0) return design;
+  const primers = designPrimerList(design);
+  if (primers.length === 0) return design;
+  const byId = new Map(primers.map((item) => [item.id, item]));
+  const claimed = new Set(links.map((link) => link.primerId).filter((id) => byId.has(id)));
+  const kept: SavedPrimerLink[] = [];
+  let changed = false;
+  for (const link of links) {
+    const primer = byId.get(link.primerId);
+    if (primer) {
+      if (savedPrimerLinkDescribesPrimer(link, primer)) kept.push(link);
+      else changed = true;
+      continue;
+    }
+    const moved =
+      link.linkedSequence === undefined
+        ? []
+        : primers.filter(
+            (item) => !claimed.has(item.id) && savedPrimerLinkDescribesPrimer(link, item)
+          );
+    changed = true;
+    if (moved.length !== 1) continue;
+    claimed.add(moved[0]!.id);
+    kept.push({ ...link, primerId: moved[0]!.id });
+  }
+  return changed ? { ...design, savedPrimerLinks: kept } : design;
 }
 
 export function mergeSavedPrimerLinks(

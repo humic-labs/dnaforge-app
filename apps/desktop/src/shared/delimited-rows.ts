@@ -13,7 +13,7 @@ export function parseDelimitedRows(
 export function readDelimitedRecords(
   text: string,
   delimiter: string,
-  accept: (row: string[], hasInput: boolean) => void,
+  accept: (row: string[], hasInput: boolean, terminated: boolean) => void,
   maxColumns = Infinity
 ): string | null {
   let row: string[] = [];
@@ -42,8 +42,8 @@ export function readDelimitedRecords(
         hasInput ||= char !== '\n' && char !== '\r';
         continue;
       }
-      if (char !== undefined) accept(row, hasInput);
-      else if (hasInput || row.length > 1) accept(row, true);
+      if (char !== undefined) accept(row, hasInput, true);
+      else if (hasInput || row.length > 1) accept(row, true, false);
       if (char === '\r' && text[i + 1] === '\n') i++;
       row = [];
       hasInput = false;

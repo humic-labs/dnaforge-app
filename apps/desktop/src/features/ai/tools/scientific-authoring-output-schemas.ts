@@ -150,9 +150,8 @@ export const saveDesignPrimersOutputSchema = z.object({
   kept: z.array(z.string()),
   ambiguous: z.array(z.object({ primerId: z.string(), oligoIds: z.array(z.string()) }).strict()),
   unsaved: z.array(z.string()),
-  unresolved: z.array(z.object({
+  withdrawn: z.array(z.object({
     primerId: z.string(),
-    state: z.enum(['current', 'draft-primer-changed', 'oligo-bases-changed', 'oligo-unavailable']),
     oligoId: z.string(),
   }).strict()),
   bindingSplitRestored: z.array(z.object({

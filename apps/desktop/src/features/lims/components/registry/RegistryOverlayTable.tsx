@@ -1,3 +1,4 @@
+import type { RegistryPagePhase } from '../../registry-pagination';
 import { Button } from '../../../../shared/components/Button';
 import { useRegistryTaskSelection } from './useRegistryTaskSelection';
 import { toUserMessage } from '@waypoint/user-messages';
@@ -60,9 +61,8 @@ export function RegistryOverlayTable({
   selectRegistrySummary,
   openRegistrySummary,
   handleRegistryRowKeyDown,
-  registryLoading,
+  registryPagePhase,
   registryHasMore,
-  registryLoadingMore,
   totalCount,
   unconnectedEntityIds,
   workspaceFolders = [],
@@ -101,9 +101,8 @@ export function RegistryOverlayTable({
     summary: LimsRegistrySummary,
     index: number
   ) => void;
-  registryLoading: boolean;
+  registryPagePhase: RegistryPagePhase;
   registryHasMore: boolean;
-  registryLoadingMore: boolean;
   totalCount: number;
   unconnectedEntityIds: ReadonlySet<string>;
   workspaceFolders?: readonly RegistryEditWorkspaceFolder[];
@@ -337,7 +336,7 @@ export function RegistryOverlayTable({
               ))}
             </div>
           ))}
-          {!registryLoading && summaries.length === 0 && (
+          {registryPagePhase !== 'replacing' && summaries.length === 0 && (
             <div className="px-4 py-8 text-center text-sm text-fg-muted">
               {filtered ? 'No matching records' : 'No registry records'}
             </div>
@@ -348,7 +347,7 @@ export function RegistryOverlayTable({
               data-testid="lims-registry-scroll-sentinel"
               className="px-4 py-3 text-center text-[11px] text-fg-subtle"
             >
-              {registryLoadingMore ? 'Loading more…' : 'Scroll to load more'}
+              {registryPagePhase === 'appending' ? 'Loading more…' : 'Scroll to load more'}
             </div>
           )}
         </div>
@@ -357,7 +356,7 @@ export function RegistryOverlayTable({
         data-testid="lims-registry-footer"
         className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2 text-[11px] text-fg-subtle"
       >
-        {registryLoading
+        {registryPagePhase === 'replacing'
           ? 'Refreshing registry'
           : `Showing ${summaries.length} of ${totalCount} registry rows`}
         {selection.mode ? (
