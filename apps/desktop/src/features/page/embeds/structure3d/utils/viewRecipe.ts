@@ -31,7 +31,8 @@ import {
   createStandardViewRecipes,
   createSurfaceDetailRecipe,
   createSurfaceRecipe,
-  visualLayer,
+  complexLayers,
+  plainCanvas,
 } from './builtinViewRecipes';
 import { resolveStructureVisualColorMode } from './structureColorDefaults';
 import { visualLayersForView } from './viewLayerOverrides';
@@ -262,51 +263,17 @@ function complexPrimitiveRecipe(
     material?: VisualLayer['material'];
   } = {}
 ): ViewRecipe {
-  const colorMode = options.colorMode ?? 'source-default';
   return {
     schemaVersion: 1,
     id,
     name,
     origin: 'builtin',
-    layers: [
-      visualLayer({
-        id: `${id}-context-complex-${representation}`,
-        target: { kind: 'whole-complex' },
-        representation,
-        color: { mode: 'context-muted' },
-        ...(options.material ? { material: options.material } : {}),
-        order: 10,
-      }),
-      visualLayer({
-        id: `${id}-query-anchor-${representation}`,
-        target: { kind: 'query-anchor' },
-        representation,
-        color: { mode: colorMode },
-        ...(options.material ? { material: options.material } : {}),
-        order: 20,
-      }),
-      visualLayer({
-        id: `${id}-ligands-ball-and-stick`,
-        target: { kind: 'member-kind', memberKinds: ['ligand', 'ion'] },
-        representation: 'ball-and-stick',
-        color: { mode: 'element' },
-        order: 30,
-      }),
-    ],
+    layers: complexLayers(`${id}-`, representation, options.colorMode, options.material),
     canvas: options.canvas ?? DEFAULT_CANVAS_SETTINGS,
   };
 }
 
-const DEFAULT_CANVAS_SETTINGS: CanvasRenderSettings = {
-  outlineEnabled: false,
-  aoEnabled: false,
-  ambientIntensity: 0.4,
-  advancedSettings: {
-    outlineEnabled: false,
-    aoEnabled: false,
-    ambientIntensity: 0.4,
-  },
-};
+const DEFAULT_CANVAS_SETTINGS = plainCanvas(0.4);
 
 function canvasWithAdvancedSettings(
   current: CanvasRenderSettings | undefined,
