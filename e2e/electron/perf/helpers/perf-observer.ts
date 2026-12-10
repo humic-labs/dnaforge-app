@@ -68,15 +68,3 @@ export async function readPerfObserver(page: Page): Promise<PerfEntrySnapshot> {
     return w.__perfObserverEntries ?? { events: [], longtasks: [] };
   });
 }
-
-export async function uninstallPerfObserver(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const w = window as unknown as { __perfObservers?: PerformanceObserver[] };
-    for (const obs of w.__perfObservers ?? []) {
-      try {
-        obs.disconnect();
-      } catch {}
-    }
-    w.__perfObservers = [];
-  });
-}
