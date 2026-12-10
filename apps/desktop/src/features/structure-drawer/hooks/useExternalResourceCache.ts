@@ -1,9 +1,7 @@
+import { createIndexedDbCache } from '../../../shared/indexed-db-cache';
 import type { ResolverResult, StructureDrawerRequest } from '../types/structure-drawer';
 import { getExternalResourceByExternalId } from '../api/sidecar-client';
 
-const DB_NAME = 'waypoint-external-resource-cache';
-const DB_VERSION = 1;
-const STORE_NAME = 'resolver-results';
 const CACHE_SCHEMA_VERSION = 2;
 
 const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -39,31 +37,11 @@ interface CachedExternalResourceEntry {
   reconcile?: ReconcileMetadata | null;
 }
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-export function _resetCacheForTesting(): void {
-  dbPromise = null;
-}
-
-function openDB(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || !window.indexedDB) {
-      reject(new Error('IndexedDB not available'));
-      return;
-    }
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'key' });
-      }
-    };
-  });
-  return dbPromise;
-}
+const { open, reset: _resetCacheForTesting } = createIndexedDbCache<CachedExternalResourceEntry>(
+  'waypoint-external-resource-cache',
+  'resolver-results'
+);
+export { _resetCacheForTesting };
 
 async function sha256Hex(input: string): Promise<string> {
   const buffer = new TextEncoder().encode(input);
@@ -170,56 +148,22 @@ export function deriveReconcileTuple(
   return first ? { provider: first.provider, externalId: first.externalId } : null;
 }
 
-async function readEntry(key: string): Promise<CachedExternalResourceEntry | null> {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const store = tx.objectStore(STORE_NAME);
-    const request = store.get(key);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      resolve((request.result as CachedExternalResourceEntry | undefined) ?? null);
-    };
-  });
-}
-
-async function writeEntry(entry: CachedExternalResourceEntry): Promise<void> {
-  const db = await openDB();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    const request = store.put(entry);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve();
-  });
-}
-
-async function deleteEntry(key: string): Promise<void> {
-  const db = await openDB();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    const request = store.delete(key);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve();
-  });
-}
-
 export async function getCachedExternalResourceResult(
   input: CacheKeyInput,
   signal: AbortSignal
 ): Promise<ResolverResult | null> {
   try {
     const key = await deriveCacheKey(input);
-    const entry = await readEntry(key);
+    const cache = await open();
+    const entry = await cache.get(key);
     if (!entry) return null;
     if (entry.schemaVersion !== CACHE_SCHEMA_VERSION) {
-      await deleteEntry(key);
+      await cache.delete(key);
       return null;
     }
 
     if (Date.now() - entry.cachedAt > STALE_AFTER_MS) {
-      await deleteEntry(key);
+      await cache.delete(key);
       return null;
     }
 
@@ -233,13 +177,13 @@ export async function getCachedExternalResourceResult(
         signal
       );
       if (!row) {
-        await deleteEntry(key);
+        await cache.delete(key);
         return null;
       }
       const versionDrift =
         row.versionIdentifier !== reconcile.versionIdentifier || row.etag !== reconcile.etag;
       if (versionDrift) {
-        await deleteEntry(key);
+        await cache.delete(key);
         return null;
       }
     }
@@ -281,7 +225,8 @@ export async function setCachedExternalResourceResult(
       cachedAt: Date.now(),
       reconciles,
     };
-    await writeEntry(entry);
+    const cache = await open();
+    await cache.put(entry);
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err;
   }
@@ -289,27 +234,15 @@ export async function setCachedExternalResourceResult(
 
 export async function clearExternalResourceCache(): Promise<void> {
   try {
-    const db = await openDB();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const request = store.clear();
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve();
-    });
+    const cache = await open();
+    await cache.clear();
   } catch {}
 }
 
 export async function getCachedExternalResourceKeys(): Promise<string[]> {
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const request = store.getAllKeys();
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result as string[]);
-    });
+    const cache = await open();
+    return cache.keys();
   } catch {
     return [];
   }
@@ -324,23 +257,17 @@ export async function invalidateCacheByExternalIds(
   }
   let evicted = 0;
   try {
-    const db = await openDB();
+    const cache = await open();
     const targets = new Set(
       matches.map(({ provider, externalId }) => reconcileTargetKey(provider, externalId))
     );
-    const entries: CachedExternalResourceEntry[] = await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const request = store.getAll();
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result as CachedExternalResourceEntry[]);
-    });
+    const entries = await cache.all();
     for (const entry of entries) {
       const hasMatch = normalizeReconciles(entry).some((reconcile) =>
         targets.has(reconcileTargetKey(reconcile.provider, reconcile.externalId))
       );
       if (hasMatch) {
-        await deleteEntry(entry.key);
+        await cache.delete(entry.key);
         evicted++;
       }
     }

@@ -1,6 +1,4 @@
-const DB_NAME = 'waypoint-structure-cache';
-const DB_VERSION = 1;
-const STORE_NAME = 'structures';
+import { createIndexedDbCache } from '../../../../../shared/indexed-db-cache';
 
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -21,101 +19,44 @@ interface CachedStructureAlias {
 
 type CachedStructureEntry = CachedStructure | CachedStructureAlias;
 
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-export function _resetDBForTesting(): void {
-  dbPromise = null;
-}
+const { open, reset: _resetDBForTesting } = createIndexedDbCache<CachedStructureEntry>(
+  'waypoint-structure-cache',
+  'structures',
+  (store) => store.createIndex('cachedAt', 'cachedAt', { unique: false }),
+  (error) => console.error('[structureDataCache] Failed to open database:', error)
+);
+export { _resetDBForTesting };
 
 export async function _clearAllForTesting(): Promise<void> {
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.clear();
-
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve();
-    });
+    const store = await open();
+    return store.clear();
   } catch {}
 }
 
-function openDB(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise;
-
-  dbPromise = new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || !window.indexedDB) {
-      reject(new Error('IndexedDB not available'));
-      return;
-    }
-
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onerror = () => {
-      console.error('[structureDataCache] Failed to open database:', request.error);
-      reject(request.error);
-    };
-
-    request.onsuccess = () => {
-      resolve(request.result);
-    };
-
-    request.onupgradeneeded = (event) => {
-      const db = (event.target as IDBOpenDBRequest).result;
-
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        const store = db.createObjectStore(STORE_NAME, { keyPath: 'key' });
-        store.createIndex('cachedAt', 'cachedAt', { unique: false });
-      }
-    };
-  });
-
-  return dbPromise;
+function reportRequestError(action: string, error: unknown): never {
+  console.error(`[structureDataCache] Failed to ${action}:`, error);
+  throw error;
 }
 
 export async function getCachedStructure(
   key: string
 ): Promise<{ data: string; format: 'mmcif' | 'pdb' } | null> {
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readonly');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.get(key);
-
-      request.onerror = () => {
-        console.error('[structureDataCache] Failed to get:', request.error);
-        reject(request.error);
-      };
-
-      request.onsuccess = () => {
-        const cached = request.result as CachedStructureEntry | undefined;
-
-        if (!cached) {
-          resolve(null);
-          return;
-        }
-
-        if (isExpired(cached)) {
+    const store = await open();
+    return store.get(key).then(
+      (entry) => {
+        if (!entry) return null;
+        if (isExpired(entry) || (isCachedStructureAlias(entry) && entry.targetKey === key)) {
           deleteStructure(key).catch(() => {});
-          resolve(null);
-          return;
+          return null;
         }
-
-        if (isCachedStructureAlias(cached)) {
-          if (cached.targetKey === key) {
-            deleteStructure(key).catch(() => {});
-            resolve(null);
-            return;
-          }
-          getCachedStructure(cached.targetKey).then(resolve).catch(reject);
-          return;
-        }
-
-        resolve({ data: cached.data, format: cached.format });
-      };
-    });
+        return isCachedStructureAlias(entry)
+          ? getCachedStructure(entry.targetKey)
+          : { data: entry.data, format: entry.format };
+      },
+      (error) => reportRequestError('get', error)
+    );
   } catch (err) {
     console.error('[structureDataCache] Error getting cached structure:', err);
     return null;
@@ -124,31 +65,18 @@ export async function getCachedStructure(
 
 export async function getCachedStructureAlias(key: string): Promise<string | null> {
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readonly');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.get(key);
-
-      request.onerror = () => {
-        console.error('[structureDataCache] Failed to get alias:', request.error);
-        reject(request.error);
-      };
-
-      request.onsuccess = () => {
-        const cached = request.result as CachedStructureEntry | undefined;
-        if (!cached || !isCachedStructureAlias(cached)) {
-          resolve(null);
-          return;
-        }
-        if (isExpired(cached) || cached.targetKey === key) {
+    const store = await open();
+    return store.get(key).then(
+      (entry) => {
+        if (!entry || !isCachedStructureAlias(entry)) return null;
+        if (isExpired(entry) || entry.targetKey === key) {
           deleteStructure(key).catch(() => {});
-          resolve(null);
-          return;
+          return null;
         }
-        resolve(cached.targetKey);
-      };
-    });
+        return entry.targetKey;
+      },
+      (error) => reportRequestError('get alias', error)
+    );
   } catch (err) {
     console.error('[structureDataCache] Error getting cached alias:', err);
     return null;
@@ -160,64 +88,32 @@ export async function cacheStructure(
   data: string,
   format: 'mmcif' | 'pdb'
 ): Promise<void> {
-  try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-
-      const entry: CachedStructure = {
-        kind: 'structure',
-        key,
-        data,
-        format,
-        cachedAt: Date.now(),
-      };
-
-      const request = store.put(entry);
-
-      request.onerror = () => {
-        console.error('[structureDataCache] Failed to cache:', request.error);
-        reject(request.error);
-      };
-
-      request.onsuccess = () => {
-        console.log(`[structureDataCache] Cached structure: ${key}`);
-        resolve();
-      };
-    });
-  } catch (err) {
-    console.error('[structureDataCache] Error caching structure:', err);
-  }
+  return saveEntry({ kind: 'structure', key, data, format });
 }
 
 export async function cacheStructureAlias(key: string, targetKey: string): Promise<void> {
   if (key === targetKey) return;
+  return saveEntry({ kind: 'alias', key, targetKey });
+}
+
+async function saveEntry(
+  entry: Omit<CachedStructure, 'cachedAt'> | Omit<CachedStructureAlias, 'cachedAt'>
+): Promise<void> {
+  const alias = entry.kind === 'alias';
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const entry: CachedStructureAlias = {
-        kind: 'alias',
-        key,
-        targetKey,
-        cachedAt: Date.now(),
-      };
-      const request = store.put(entry);
-
-      request.onerror = () => {
-        console.error('[structureDataCache] Failed to cache alias:', request.error);
-        reject(request.error);
-      };
-
-      request.onsuccess = () => {
-        console.log(`[structureDataCache] Cached alias: ${key} -> ${targetKey}`);
-        resolve();
-      };
-    });
+    const store = await open();
+    return store.put({ ...entry, cachedAt: Date.now() }).then(
+      () => {
+        console.log(
+          alias
+            ? `[structureDataCache] Cached alias: ${entry.key} -> ${entry.targetKey}`
+            : `[structureDataCache] Cached structure: ${entry.key}`
+        );
+      },
+      (error) => reportRequestError(alias ? 'cache alias' : 'cache', error)
+    );
   } catch (err) {
-    console.error('[structureDataCache] Error caching alias:', err);
+    console.error(`[structureDataCache] Error caching ${alias ? 'alias' : 'structure'}:`, err);
   }
 }
 
@@ -231,15 +127,8 @@ function isExpired(entry: CachedStructureEntry): boolean {
 
 async function deleteStructure(key: string): Promise<void> {
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.delete(key);
-
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve();
-    });
+    const store = await open();
+    return store.delete(key);
   } catch (err) {
     console.error('[structureDataCache] Error deleting structure:', err);
   }
@@ -247,12 +136,11 @@ async function deleteStructure(key: string): Promise<void> {
 
 export async function clearExpiredStructures(): Promise<void> {
   try {
-    const db = await openDB();
+    const cache = await open();
     const now = Date.now();
 
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
+      const store = cache.objectStore('readwrite');
       const index = store.index('cachedAt');
       const range = IDBKeyRange.upperBound(now - CACHE_TTL_MS);
       const request = index.openCursor(range);
@@ -275,17 +163,8 @@ export async function clearExpiredStructures(): Promise<void> {
 
 export async function getCachedKeys(): Promise<string[]> {
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readonly');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.getAllKeys();
-
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        resolve(request.result as string[]);
-      };
-    });
+    const store = await open();
+    return store.keys();
   } catch (err) {
     console.error('[structureDataCache] Error getting keys:', err);
     return [];
