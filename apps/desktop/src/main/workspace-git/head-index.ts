@@ -99,99 +99,68 @@ export async function collectWorkspaceEntityMigrations(
       ...(options.protectedPaths ?? []),
       ...(await declaredNativeMigrationPaths(repoPath)),
     ],
+    refusalStorePath: options.refusalStorePath,
     protectedEntityIds: options.protectedEntityIds,
     assertCurrent: options.assertCurrent,
     withCleanPaths: options.withCleanPaths,
   };
-  try {
-    const upgraded = await preflightLegacySequencePackages(repoPath, options);
-    healedFileCount += upgraded.upgraded;
-    Object.assign(expectedContentSha256, upgraded.expectedContentSha256);
-    migrationIssues.push(
-      ...upgraded.failures.map(({ path, message }) => ({
-        path,
-        reason: message,
-        kind: 'failed' as const,
-      }))
-    );
-  } catch (error) {
-    migrationIssues.push({
-      path: repoPath,
-      reason: error instanceof Error ? error.message : String(error),
-      kind: 'failed',
-    });
+  async function runStage(run: () => Promise<void>): Promise<void> {
+    try {
+      await run();
+    } catch (error) {
+      migrationIssues.push({
+        path: repoPath,
+        reason: error instanceof Error ? error.message : String(error),
+        kind: 'failed',
+      });
+    }
   }
-  try {
+  function recordChanges(count: number, contents: Record<string, string | null>): void {
+    healedFileCount += count;
+    Object.assign(expectedContentSha256, contents);
+  }
+  function recordFailures(failures: ReadonlyArray<{ path: string; message: string }>): void {
+    for (const { path, message } of failures)
+      migrationIssues.push({ path, reason: message, kind: 'failed' });
+  }
+  function recordRefusals(
+    skipped: ReadonlyArray<{ path: string; reason: string; repeated?: boolean }>
+  ): void {
+    for (const { path, reason, repeated } of skipped) {
+      if (!repeated) migrationIssues.push({ path, reason, kind: 'refused' });
+    }
+  }
+
+  await runStage(async () => {
+    const upgraded = await preflightLegacySequencePackages(repoPath, options);
+    recordChanges(upgraded.upgraded, upgraded.expectedContentSha256);
+    recordFailures(upgraded.failures);
+  });
+  await runStage(async () => {
     const conversion = await convertTreeToPlasmidPackages(repoPath, {
       ...migration,
       packageIdForPath: options.packageIdForPath,
       catalogContentForPath: options.catalogContentForPath,
-      refusalStorePath: options.refusalStorePath,
     });
     requiredGitFiles = conversion.requiredGitFiles;
-    healedFileCount += conversion.converted;
-    Object.assign(expectedContentSha256, conversion.expectedContentSha256);
-    migrationIssues.push(
-      ...conversion.skippedDetails
-        .filter(({ repeated }) => !repeated)
-        .map(({ path, reason }) => ({
-          path,
-          reason,
-          kind: 'refused' as const,
-        })),
-      ...conversion.failures.map(({ path, message }) => ({
-        path,
-        reason: message,
-        kind: 'failed' as const,
-      }))
-    );
-  } catch (err) {
-    migrationIssues.push({
-      path: repoPath,
-      reason: err instanceof Error ? err.message : String(err),
-      kind: 'failed',
-    });
-  }
-  try {
+    recordChanges(conversion.converted, conversion.expectedContentSha256);
+    recordRefusals(conversion.skippedDetails);
+    recordFailures(conversion.failures);
+  });
+  await runStage(async () => {
     const molecular = await convertTreeToMolecularPackages(repoPath, {
       ...migration,
-      refusalStorePath: options.refusalStorePath,
       removeSource:
         options.removeCoordinateSource ?? ((path) => trashCoordinateSource(repoPath, path)),
     });
-    healedFileCount += molecular.converted;
-    Object.assign(expectedContentSha256, molecular.expectedContentSha256);
-    migrationIssues.push(
-      ...molecular.skipped
-        .filter(({ repeated }) => !repeated)
-        .map(({ path, reason }) => ({ path, reason, kind: 'refused' as const }))
-    );
-  } catch (err) {
-    migrationIssues.push({
-      path: repoPath,
-      reason: err instanceof Error ? err.message : String(err),
-      kind: 'failed',
-    });
-  }
-  try {
-    const names = await renameExtensionNamedMolecularViews(repoPath, {
-      ...migration,
-      refusalStorePath: options.refusalStorePath,
-    });
-    healedFileCount += names.renamed;
-    Object.assign(expectedContentSha256, names.expectedContentSha256);
-    migrationIssues.push(
-      ...names.skipped
-        .filter(({ repeated }) => !repeated)
-        .map(({ path, reason }) => ({ path, reason, kind: 'refused' as const }))
-    );
-  } catch (err) {
-    migrationIssues.push({
-      path: repoPath,
-      reason: err instanceof Error ? err.message : String(err),
-      kind: 'failed',
-    });
-  }
+    recordChanges(molecular.converted, molecular.expectedContentSha256);
+    recordRefusals(molecular.skipped);
+  });
+  await runStage(async () => {
+    const names = await renameExtensionNamedMolecularViews(repoPath, migration);
+    recordChanges(names.renamed, names.expectedContentSha256);
+    recordRefusals(names.skipped);
+  });
   options.assertCurrent?.();
   return result();
 }
