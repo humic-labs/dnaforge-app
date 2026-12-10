@@ -369,7 +369,7 @@ jobs:
       - name: Merge the shard reports into one per-test result file
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/blobs"
+          mkdir -p "$RUNNER_TEMP/blobs" "$RUNNER_TEMP/shards"
           find "$RUNNER_TEMP/shards" -path '*/blob-report/*.zip' -exec cp {} "$RUNNER_TEMP/blobs/" \;
           if [ -z "$(ls -A "$RUNNER_TEMP/blobs")" ]; then
             echo 'No shard produced a report.' >> "$GITHUB_STEP_SUMMARY"
