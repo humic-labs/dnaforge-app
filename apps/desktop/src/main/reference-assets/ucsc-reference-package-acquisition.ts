@@ -1,3 +1,4 @@
+import { parseReferenceCliOptions } from './reference-cli-options';
 import { createHash } from 'node:crypto';
 import { mkdir, open, readFile, rm } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -175,28 +176,13 @@ export async function acquireUcscReferencePackage(
 export function parseAcquireUcscReferencePackageCli(
   argv: readonly string[]
 ): Pick<AcquireUcscReferencePackageInput, 'genomeId' | 'outputDirectory'> {
-  const values = new Map<string, string>();
-  const allowed = new Set(['genome-id', 'output-directory']);
-  for (const argument of argv) {
-    const match = /^--([^=]+)=(.+)$/u.exec(argument);
-    if (!match || !allowed.has(match[1])) {
-      throw new Error(`Unknown UCSC acquisition argument: ${argument}`);
-    }
-    if (values.has(match[1])) {
-      throw new Error(`Duplicate UCSC acquisition argument: --${match[1]}`);
-    }
-    values.set(match[1], match[2]);
-  }
-  const required = (name: string): string => {
-    const value = values.get(name);
-    if (!value) {
-      throw new Error(
-        'Usage: pnpm exec vite-node tools/devops/scripts/acquire-ucsc-reference-package.ts ' +
-          '--genome-id=<exact_ucsc_genome_id> --output-directory=<directory>'
-      );
-    }
-    return value;
-  };
+  const { required } = parseReferenceCliOptions(
+    argv,
+    'UCSC acquisition',
+    ['genome-id', 'output-directory'],
+    'Usage: pnpm exec vite-node tools/devops/scripts/acquire-ucsc-reference-package.ts ' +
+      '--genome-id=<exact_ucsc_genome_id> --output-directory=<directory>'
+  );
   const genomeId = required('genome-id');
   if (!SAFE_GENOME_ID.test(genomeId)) {
     throw new Error('UCSC acquisition genome ID is invalid.');
