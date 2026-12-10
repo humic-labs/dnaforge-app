@@ -6,13 +6,7 @@ import {
 import type { SequenceDrawingContext } from './rendering/drawing-context';
 
 import type { Annotation } from '@waypoint/sequence-utils';
-import type {
-  WorkspaceEditorConfig,
-  Selection,
-  InsertedRange,
-  DeletedRange,
-  LinePositions,
-} from './types';
+import type { WorkspaceEditorConfig, Selection, LinePositions } from './types';
 export type { LinePositions } from './types';
 export { drawSequenceText, drawComplementText } from './canvas-drawing-sequence-text';
 export { getEffectiveRulerInterval, drawRuler } from './canvas-drawing-ruler';
@@ -1034,172 +1028,6 @@ export function drawAnnotations(
   return y + laneCount * laneSpacing;
 }
 
-export function drawCursor(
-  ctx: SequenceDrawingContext,
-  cursorPos: number,
-  lineStartPos: number,
-  lineEndPos: number,
-  x: number,
-  y: number,
-  config: WorkspaceEditorConfig,
-  opacity: number = 1
-): void {
-  if (cursorPos < lineStartPos || cursorPos > lineEndPos) return;
-
-  const cursorX = x + (cursorPos - lineStartPos) * config.charWidth;
-
-  const cursorTheme = getCanvasTheme();
-  ctx.save();
-  ctx.globalAlpha = opacity;
-  ctx.fillStyle = cursorTheme.accent;
-  ctx.fillRect(cursorX - 1, y + 2, 2, config.rowHeight - 4);
-  ctx.restore();
-}
-
-export function drawEditSelectionColumns(
-  ctx: SequenceDrawingContext,
-  selection: Selection,
-  lineStartPos: number,
-  lineEndPos: number,
-  x: number,
-  rowTop: number,
-  rowBottom: number,
-  config: WorkspaceEditorConfig,
-  sequenceLength: number
-): void {
-  const theme = getCanvasTheme();
-  ctx.fillStyle = theme.isDark ? 'rgba(180, 160, 50, 0.25)' : 'rgb(255, 255, 200)';
-
-  const rowHeight = rowBottom - rowTop;
-  const isWrapping = selection.wraps && sequenceLength > 0;
-
-  const fillSegment = (segStart: number, segEnd: number) => {
-    const segments = getVisibleRangeSegments(
-      segStart,
-      segEnd + 1,
-      lineStartPos,
-      lineEndPos,
-      sequenceLength
-    );
-    for (const seg of segments) {
-      const columnX = x + seg.charIndexStart * config.charWidth;
-      const columnWidth = (seg.end - seg.start) * config.charWidth;
-      ctx.fillRect(columnX, rowTop, columnWidth, rowHeight);
-    }
-  };
-
-  if (isWrapping) {
-    fillSegment(selection.start, sequenceLength - 1);
-    fillSegment(0, selection.end);
-  } else {
-    const selStart = Math.min(selection.start, selection.end);
-    const selEnd = Math.max(selection.start, selection.end);
-    fillSegment(selStart, selEnd);
-  }
-}
-
-function drawRangeHighlight(
-  ctx: SequenceDrawingContext,
-  ranges: Array<{ start: number; end: number }>,
-  lineStartPos: number,
-  lineEndPos: number,
-  x: number,
-  y: number,
-  config: WorkspaceEditorConfig,
-  sequenceLength: number,
-  fillColor: string,
-  strikethrough?: { color: string; width: number }
-): void {
-  for (const range of ranges) {
-    if (lineSpansOrigin(lineStartPos, lineEndPos)) {
-      const segments = getVisibleRangeSegments(
-        range.start,
-        range.end,
-        lineStartPos,
-        lineEndPos,
-        sequenceLength
-      );
-      for (const seg of segments) {
-        const hx = x + seg.charIndexStart * config.charWidth;
-        const hw = (seg.end - seg.start) * config.charWidth;
-        ctx.fillStyle = fillColor;
-        ctx.fillRect(hx, y, hw, config.rowHeight);
-        if (strikethrough) {
-          ctx.strokeStyle = strikethrough.color;
-          ctx.lineWidth = strikethrough.width;
-          ctx.beginPath();
-          ctx.moveTo(hx, y + config.rowHeight / 2);
-          ctx.lineTo(hx + hw, y + config.rowHeight / 2);
-          ctx.stroke();
-        }
-      }
-    } else {
-      if (range.end <= lineStartPos || range.start >= lineEndPos) continue;
-      const visibleStart = Math.max(range.start, lineStartPos);
-      const visibleEnd = Math.min(range.end, lineEndPos);
-      const hx = x + (visibleStart - lineStartPos) * config.charWidth;
-      const hw = (visibleEnd - visibleStart) * config.charWidth;
-      ctx.fillStyle = fillColor;
-      ctx.fillRect(hx, y, hw, config.rowHeight);
-      if (strikethrough) {
-        ctx.strokeStyle = strikethrough.color;
-        ctx.lineWidth = strikethrough.width;
-        ctx.beginPath();
-        ctx.moveTo(hx, y + config.rowHeight / 2);
-        ctx.lineTo(hx + hw, y + config.rowHeight / 2);
-        ctx.stroke();
-      }
-    }
-  }
-}
-
-export function drawInsertionHighlight(
-  ctx: SequenceDrawingContext,
-  insertedRanges: InsertedRange[],
-  lineStartPos: number,
-  lineEndPos: number,
-  x: number,
-  y: number,
-  config: WorkspaceEditorConfig,
-  sequenceLength: number
-): void {
-  drawRangeHighlight(
-    ctx,
-    insertedRanges,
-    lineStartPos,
-    lineEndPos,
-    x,
-    y,
-    config,
-    sequenceLength,
-    'rgba(76, 175, 80, 0.3)'
-  );
-}
-
-export function drawDeletionHighlight(
-  ctx: SequenceDrawingContext,
-  deletedRanges: DeletedRange[],
-  lineStartPos: number,
-  lineEndPos: number,
-  x: number,
-  y: number,
-  config: WorkspaceEditorConfig,
-  sequenceLength: number
-): void {
-  drawRangeHighlight(
-    ctx,
-    deletedRanges,
-    lineStartPos,
-    lineEndPos,
-    x,
-    y,
-    config,
-    sequenceLength,
-    'rgba(244, 67, 54, 0.2)',
-    { color: 'rgba(244, 67, 54, 0.8)', width: 1.5 }
-  );
-}
-
 export function drawRowBackgrounds(
   ctx: SequenceDrawingContext,
   linePositions: LinePositions[],
@@ -1592,30 +1420,6 @@ export function drawShiftPreview(
   }
 
   ctx.restore();
-}
-
-export function drawLineNumbers(
-  ctx: SequenceDrawingContext,
-  linePositions: LinePositions[],
-  config: WorkspaceEditorConfig
-): void {
-  const lineNumberFontSize = 9;
-  ctx.fillStyle = getCanvasTheme().fgMuted;
-  ctx.font = `${lineNumberFontSize}px ${config.fontFamily}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  for (const { line, sequenceY, complementY } of linePositions) {
-    const labelX = config.marginLeft - 8;
-    const labelY = config.showReverseComplement
-      ? (sequenceY + complementY + config.rowHeight) / 2
-      : sequenceY + config.rowHeight / 2;
-    ctx.save();
-    ctx.translate(labelX, labelY);
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillText(String(line.startPos + 1), 0, 0);
-    ctx.restore();
-  }
 }
 
 export function drawHighlightHandles(
