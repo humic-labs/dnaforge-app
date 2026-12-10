@@ -112,11 +112,6 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"created reference survives 20 conversation switch cycles and opens its real file\": Error: expect(locator).toBeVisible() failed. Locator: locator('[data-testid=\"tool-result\"][data-tool-name=\"create_reference\"][data-tool-status=\"completed\"]') Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
       "since": "2026-12-09"
     },
-    "e2e/electron/context-menu-selection-parity.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48472726150: \"blank canvas and WebGL targets omit Structure while a CDS retains it\": the selection read back as {\"kind\":\"none\"} instead of the 0..220 range."
-    },
     "e2e/electron/desktop-signin.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
