@@ -4,7 +4,7 @@ import {
   computeZoomStepWithAnchor,
   zoomAnchorContentY,
 } from '../use-zoom-controller';
-import { bpAtCursorForZoom } from '../use-zoom-gesture';
+import { bpAtCursorForZoom } from '../zoom-hit-testing';
 import {
   BASE,
   CONTAINER_RECT,

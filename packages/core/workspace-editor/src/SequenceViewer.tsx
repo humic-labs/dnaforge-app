@@ -22,7 +22,7 @@ import { SequenceScrollbar } from './SequenceScrollbar';
 import type { SequenceScrollbarHandle } from './SequenceScrollbar';
 import { useSequenceLayout } from './useSequenceLayout';
 import type { ViewportRange as LayoutViewportRange } from './useSequenceLayout';
-import { bpAtCursor, bpAtCursorForZoom, rowTopForBp } from './use-zoom-gesture';
+import { bpAtCursor, bpAtCursorForZoom, rowTopForBp } from './zoom-hit-testing';
 import { paintedRowBackgroundBounds } from './row-background-geometry';
 import {
   useZoomController,

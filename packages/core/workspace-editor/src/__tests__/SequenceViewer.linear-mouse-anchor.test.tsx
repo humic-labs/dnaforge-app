@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { installNativeWheelSource } from '../../../platform/src/wheel-input.test-helper';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SequenceViewer } from '../SequenceViewer';
-import { bpAtCursorForZoom } from '../use-zoom-gesture';
+import { bpAtCursorForZoom } from '../zoom-hit-testing';
 import { computeLineTrackPositions } from '../line-track-layout';
 import type { useCanvasWorkerDraw } from '../hooks/useCanvasWorkerDraw';
 import {

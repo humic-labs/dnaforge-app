@@ -5,7 +5,7 @@ import {
   computeZoomStepWithAnchor,
   zoomAnchorContentY,
 } from '../use-zoom-controller';
-import { bpAtCursor, bpAtCursorForZoom } from '../use-zoom-gesture';
+import { bpAtCursor, bpAtCursorForZoom } from '../zoom-hit-testing';
 import { bpForAbsoluteRowIndex, yForAbsoluteRowIndex } from '../layout-utils';
 import { computeLineTrackPositions } from '../line-track-layout';
 import { charsPerRowAt, pxPerBpAt } from '../zoom-math';
