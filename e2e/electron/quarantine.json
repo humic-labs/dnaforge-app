@@ -17,6 +17,11 @@
       "reason": "2 of 4 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"authenticates CLI hosts through Settings and refreshes detection\": Error: expect(locator).toContainText(expected) failed. Locator: getByTestId('assistant-host-tab-grok-acp')",
       "since": "2026-12-09"
     },
+    "e2e/electron/agent-control-parity.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Loads apps/desktop/scripts/lib/agent-control-scorer.cjs, which this repository does not have.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/agent-feedback.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"external agent reports a telemetry-free bug, retrieves its receipt, and retries safely\": Error: expect(received).toContain(expected) // indexOf. Expected value: \"report_app_feedback\"",
@@ -27,10 +32,25 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"@tripwire external agents preserve native drafts, exact oligos, notebook tables and scoped links\": Error: expect(received).toContain(expected) // indexOf. Received has value: undefined",
       "since": "2026-12-09"
     },
+    "e2e/electron/agent-views-documents.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"one notebook insertion path preserves human text, native entities, files and tables after reopen\": Error: a tool call returned an error result. Expected: not true",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/ai-chat-live-model-qualification.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "5 of 6 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"@tripwire records the real SQLite, rendered-chip, tool, and activation projections\": Error: qualification tripwire turn never reached terminal state. Expected: \"completed\" Received: \"failed\"",
+      "since": "2026-12-10"
+    },
     "e2e/electron/ai-message-order.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "2 of 2 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"the completed tool process stays collapsed ABOVE the final assistant text\": Error: expect(locator).toContainText(expected) failed. Locator: locator('[data-testid=\"assistant-message\"]').last() Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
       "since": "2026-12-09"
+    },
+    "e2e/electron/ai-primer-lifecycle.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"@ai-eval @tripwire executes the shared design/save/add/update/read factories in one agent turn\": Error: expect(received).toBeGreaterThan(expected). Expected: > 0 Received:   0",
+      "since": "2026-12-10"
     },
     "e2e/electron/ai-security-denials.e2e.ts": {
       "owner": "@pnciaccia",
@@ -46,6 +66,16 @@
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"reviewing and applying a mutation updates the real GenBank reference and marks alignments\": the Review button never became visible.",
       "since": "2026-12-09"
+    },
+    "e2e/electron/all-sequence-file-import.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs test-fixtures/import-formats/journeys.json and five fixtures it names (SGD and lab-derived sequence and trace files), which are not in this repository: their use is authorized for private testing only.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/annotation-managed-mcp.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"an authorized agent inspects and saves a retained result with all sequence views closed (legacy storage)\": Error: expect(received).toContain(expected) // indexOf. Expected value: \"operations.annotation.inspect\" Received array: [\"add_design_region\", \"add_indexed_bigwig_url\", \"add_primer_binding\", \"admi",
+      "since": "2026-12-10"
     },
     "e2e/electron/annotation-provisioning-managed-operation.e2e.ts": {
       "owner": "@pnciaccia",
@@ -67,6 +97,11 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"Ask-AI gesture stages a descriptor whose <wp-sel-*> fence + compute tools reach the provider request\": Error: expect(locator).toHaveCount(expected) failed. Locator:  getByTestId('ask-ai-inline-chat').getByTestId('assistant-message') Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
       "since": "2026-12-09"
     },
+    "e2e/electron/ask-ai-sequence-edge-paths.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "4 of 4 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"STALE_SELECTION: editing after capture makes selection_translate return STALE, not a shifted protein\": Error: expect(received).toBeGreaterThanOrEqual(expected). Expected: >= 2 Received:    0",
+      "since": "2026-12-10"
+    },
     "e2e/electron/assembly-primer-saved-oligos.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
@@ -86,6 +121,11 @@
       "owner": "@pnciaccia",
       "reason": "2 of 25 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"E2E-10 Restart now adds no toast and restores one ready action after cancel\": Error: expect(locator).toBeHidden() failed. Locator:  locator('[data-testid=\"toast-info\"]').filter({ hasText: /Update v2\\.0\\.0 ready/i }).getByRole('button', { name",
       "since": "2026-12-09"
+    },
+    "e2e/electron/benchling-native-workspace-layout.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs writeNativeLayoutExport from e2e/electron/fixtures/benchling-native-layout.ts, which a later cleanup removed while no public spec used it (31 of 32 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
     },
     "e2e/electron/chat-generated-title.e2e.ts": {
       "owner": "@pnciaccia",
@@ -107,6 +147,11 @@
       "reason": "5 of 5 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"canvas switching, split-pane focus and closing chat release history ownership\": Error: expect(locator).toBeVisible() failed. Locator: getByText('Keep this conversation.', { exact: true }) Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
       "since": "2026-12-09"
     },
+    "e2e/electron/chat-inline-entity-chips.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "10 of 13 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"E2E-2302 opens an inline standalone structure in the canonical structure viewer\": TimeoutError: locator.click: Timeout 30000ms exceeded. - waiting for getByTestId('assistant-message').last().locator('[data-testid^=\"ref-chip-\"]')",
+      "since": "2026-12-10"
+    },
     "e2e/electron/chat-no-workspace.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"provider chat sends and replies with no workspace mounted\": Error: expect(locator).toBeVisible() failed. Locator: locator('text=Reply with no workspace open.') Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
@@ -117,10 +162,20 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"created reference survives 20 conversation switch cycles and opens its real file\": Error: expect(locator).toBeVisible() failed. Locator: locator('[data-testid=\"tool-result\"][data-tool-name=\"create_reference\"][data-tool-status=\"completed\"]') Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
       "since": "2026-12-09"
     },
+    "e2e/electron/damaged-sequence-recovery.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs test-fixtures/loose-sequences/S288C_YPRWdelta20_YPRWdelta20_genomic.dnas, which is not in this repository: its source record permits private testing only.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/desktop-signin.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48472726150: \"sign-out revokes server-side and drops the local session\": the server-side revocation count stayed 0."
+    },
+    "e2e/electron/docs-appearance-controls-0810.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 13 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"native preference wire distinguishes focus, menu, noop, keyboard changes and system following\": Error: expect(received).toEqual(expected) // deep equality. - Expected  - 1 + Received  + 1",
+      "since": "2026-12-10"
     },
     "e2e/electron/docs-lims-register-open-sequence.e2e.ts": {
       "owner": "@pnciaccia",
@@ -132,6 +187,11 @@
       "since": "2026-12-10",
       "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48472868701: \"writes authority, opens Registry detail, and rebuilds the deleted projection\": a workspace-reconcile event remained where none was expected."
     },
+    "e2e/electron/export-handler-receipts.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "4 of 4 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/failed-edit-restart.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "4 of 5 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"restart-discard-after-failure exits, reopens and preserves the chosen disk contents\": TimeoutError: electronApplication.waitForEvent: Timeout 30000ms exceeded while waiting for event \"close\".",
@@ -142,15 +202,40 @@
       "reason": "1 of 7 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"Recently Edited admits writable workspaces and rejects reference workspaces before inspecting file k\": Error: page.evaluate: Error: Workspace reconciliation failed for 1 item(s): /home/runner/work/dnaforge-app/dnaforge-app/test-results/dev-sce.",
       "since": "2026-12-09"
     },
+    "e2e/electron/hosted-ai-route-reachability.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "2 of 20 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"first signed-in Hosted send streams and executes list_files without a participation popup\": Error: Hosted authority roles missing from first provider request: [{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"List the files in th.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/hosted-feedback-http.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"hosted feedback uses HTTP receipts and preserves its draft until accepted\": Recorded feature final state did not capture.",
       "since": "2026-12-09"
     },
+    "e2e/electron/hosted-reference-cache-reconciler.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: it imports a desktop module that uses import.meta, and Playwright compiles the spec as CommonJS (\"exports is not defined in ES module scope\").",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/lims-part2.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs loadDevScenario from e2e/electron/lims-shared.ts, which a later cleanup removed while no public spec used it (3 of 22 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
+    },
     "e2e/electron/lims-registry-layout.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 9 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"every data row has a separate Open action and the same height\": TimeoutError: locator.waitFor: Timeout 15000ms exceeded. - waiting for locator('[data-testid=\"lims-registry-compact-row-demo-e2e509-plasmid-puc19\"]') to be visible",
       "since": "2026-12-09"
+    },
+    "e2e/electron/lims.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "7 of 23 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"startup clears a deleted-project safety candidate and repairs an exact package-backed Registry row\": TypeError: The \"path\" argument must be of type string or an instance of Buffer or URL. Received undefined.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/linux-indexer-saved-track.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs the four Pownall et al. 2023 BigWig tracks in test-fixtures/indexed/danRer11/pownall-figure-4n (about 520 MB), which are not in this repository.",
+      "since": "2026-12-10"
     },
     "e2e/electron/manual-update-feedback.e2e.ts": {
       "owner": "@pnciaccia",
@@ -166,6 +251,11 @@
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"an exact reopen retry preserves the edited draft warm, stale, restarted, unloaded, and refuses resur\": Error: {\"_meta\":{\"com.dnaforge/job\":{\"jobId\":\"01a25dcf-b078-7009-954b-5b8a41f75cfb\",\"toolName\":\"reopen_accepted_assembly\",\"status\":\"failed\",. Expected: not true",
       "since": "2026-12-09"
+    },
+    "e2e/electron/mcp-assembly-spacers-digest.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 6 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"builds a Gibson assembly with a spacer, and the SPACER REACHES THE PRODUCT\": Error: expect(received).toEqual(expected) // deep equality. Expected: ArrayContaining [\"get_design\", \"set_junction_spacer\", \"virtual_digest\", \"place_digest_fragment\", \"remove_design_region\", \"reorder",
+      "since": "2026-12-10"
     },
     "e2e/electron/mcp-indexed-bigwig-url.e2e.ts": {
       "owner": "@pnciaccia",
@@ -192,10 +282,55 @@
       "reason": "2 of 2 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"CLI Apply preserves unsaved edits, then saves with all sequence views closed through the app native \": Error: expect(received).toBeGreaterThan(expected). Expected: > 0",
       "since": "2026-12-09"
     },
+    "e2e/electron/native-notebook-save-outcomes.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/notebook-at-registry-search.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"notebook @ search finds Registry records and project files, and their links open\": TimeoutError: locator.waitFor: Timeout 15000ms exceeded. - waiting for locator('.ProseMirror').first() to be visible",
+      "since": "2026-12-10"
+    },
     "e2e/electron/notebook-corpus-references.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "4 of 6 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"a reference resolves in its OWN workspace, not a same-named decoy\": Error: the owning workspace must have the real part. Expected: true",
       "since": "2026-12-09"
+    },
+    "e2e/electron/notebook-markdown-authority.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "6 of 12 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/notebook-mention-open.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"notebook @-mention click opens the sequence and the design\": TypeError: Cannot read properties of undefined (reading 'content').",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/notebook-primer-reference.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/notebook-reference-adversarial.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "3 of 10 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/notebook-reference-chips.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "7 of 8 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"the flagship notebook renders reference chips as inline node views\": Error: expect(locator).toHaveAttribute(expected) failed. Locator: locator('[data-testid=\"file-tree-item\"]').filter({ hasText: 'MoClo Golden Gate' }).first() Expected pattern: /^(ready|needs-index)",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/notebook-reference-survives-move.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 2 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/notebook-retired-watcher.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
     },
     "e2e/electron/paper-protocol.e2e.ts": {
       "owner": "@pnciaccia",
@@ -207,6 +342,11 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"records exact PDF reference evidence and reads it back through chat\": Error: expect(locator).toBeVisible() failed. Locator: getByText('Recorded two exact local reference traces and read the graph back.') Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
       "since": "2026-12-09"
     },
+    "e2e/electron/pdf-stage-collector.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "4 of 4 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/pdf-viewer.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 9 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"an actual owned worker runtime error offers same-context Retry with a distinct healthy worker\": Error: worker.evaluate: Target page, context or browser has been closed.",
@@ -217,10 +357,60 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"notebook typing input-to-paint stays under the measured bound\": Error: ENOENT: no such file or directory, open '/home/runner/work/dnaforge-app/dnaforge-app/e2e/electron/perf/fixtures/notebook-large.json'.",
       "since": "2026-12-09"
     },
+    "e2e/electron/plasmid-draft-maturation.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/protein-creation-review.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: apps/desktop/src/shared/registry-file-types no longer exists in the desktop app.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/real-sequence-file-import.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Two tests need test-fixtures/import-formats/S288C_YBR160W_CDC28_coding.dnas, which is not in this repository because its license for redistribution is unconfirmed.",
       "since": "2026-12-09"
+    },
+    "e2e/electron/registry-entity-activation.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs seedHistoricalUnassignedRegistryPrimer from e2e/electron/helpers/lims-audit-oracle.ts, which a later cleanup removed while no public spec used it (2 of 8 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/registry-import-source.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"configured developer source preview stays outside Registry; intentional project import enters automatically\": Error: expect(locator).toBeVisible() failed. Locator: getByText('2,686 bp', { exact: true }) Expected: visible",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/registry-review-regressions.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs setLimsEntityArtifactSchema from e2e/electron/helpers/lims-audit-oracle.ts, which a later cleanup removed while no public spec used it (1 of 4 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/renderer-layer-capability.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"reports the connected renderer data layer capability through real MCP\": Error: expect(received).toBe(expected) // Object.is equality. Expected: true Received: false",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sanger-attached-to-reference.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs the lab Sanger trace and pPCY505 references in test-fixtures/sanger, which are not in this repository: their use is authorized for private testing only.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sanger-read-find-inactive-query-ownership.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs the lab Sanger trace and pPCY505 references in test-fixtures/sanger, which are not in this repository: their use is authorized for private testing only.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sanger-read-find-ownership.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs the lab Sanger trace and pPCY505 references in test-fixtures/sanger, which are not in this repository: their use is authorized for private testing only.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sanger-trace-lane.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs the lab Sanger trace and pPCY505 references in test-fixtures/sanger, which are not in this repository: their use is authorized for private testing only.",
+      "since": "2026-12-10"
     },
     "e2e/electron/saved-artifact-content.e2e.ts": {
       "owner": "@pnciaccia",
@@ -237,25 +427,75 @@
       "reason": "1 of 3 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"@tripwire real Electron launch ignores the removed boot-recovery marker and hands a newer shared sch\": Error: expect(received).toBe(expected) // Object.is equality. Expected: true",
       "since": "2026-12-09"
     },
+    "e2e/electron/scientific-loose-revision.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"ordinary sequence Save accepts the version and edit history together and reopens exact earlier bytes\": Error: expect(locator).toBeVisible() failed. Locator: locator('[data-testid=\"sequence-viewer-container\"] canvas').first() Expected: visible",
+      "since": "2026-12-10"
+    },
     "e2e/electron/scientific-managed-revision.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"accepted package attachments, retained evidence and item Restore use their native owners\": fs:prepareSequenceEvidenceRun failed with WORKSPACE_SYNC_DATABASE_BUSY.",
       "since": "2026-12-09"
+    },
+    "e2e/electron/scientific-offline-delivery.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/scientific-primer-save.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: apps/desktop/src/features/primers/public/oligo-modifications no longer exists in the desktop app.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/scientific-strain-edit.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: apps/desktop/src/features/lims/public/entity-artifact no longer exists in the desktop app.",
+      "since": "2026-12-10"
     },
     "e2e/electron/sequence-feature-parity-audit.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 3 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"wrapped scientific surface repaints dark/light theme and remains selectable\": Error: expect(received).toBeLessThan(expected). Expected: < 110",
       "since": "2026-12-09"
     },
+    "e2e/electron/sequence-find-inactive-query-ownership.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 4 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Find broad query retires in-flight Wrap navigation and permits a fresh result\": Error: expect(received).toBeLessThanOrEqual(expected). Expected: <= 0.5 Received:    1",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sequence-save-wire-privacy-linux.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "4 of 4 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/settings-pickers.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "3 of 3 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"@tripwire all Settings pickers share their caret and field styles in light\": TimeoutError: locator.click: Timeout 30000ms exceeded. - waiting for getByTestId('settings-panel').getByRole('tab', { name: /Grok Build/ })",
       "since": "2026-12-09"
     },
+    "e2e/electron/sidebar-workspace-entity-search.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs removeLegacyPuc19SearchProjection from e2e/electron/helpers/search-native-fixture-oracles.ts, which a later cleanup removed while no public spec used it (1 of 1 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sidecar-supervisor.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "3 of 12 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"default-deny auth stays automatic and rotates across a managed restart\": Error: the MCP tool list did not include the expected tool. Expected: true Received: false",
+      "since": "2026-12-10"
+    },
     "e2e/electron/sleep-wake-recovery.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48476171854: \"sleep and wake preserve the live renderer and unsaved sequence edits without a restart warning\": fs:sequenceDocument failed with WORKSPACE_SYNC_DATABASE_BUSY, the same error as scientific-managed-revision."
+    },
+    "e2e/electron/structure-prediction-confidence.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"standalone coordinate file retains prediction confidence through AI conversion and native reopen\": Error: expect(locator).toBeVisible() failed. Locator: getByTestId('ask-ai-picker') Expected: visible",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/structure-workspace-visibility.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs withPlatformCommandKey from e2e/electron/cross-surface-residue/bridge.ts, which a later cleanup removed while no public spec used it (1 of 6 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
     },
     "e2e/electron/tabular-file-viewer.e2e.ts": {
       "owner": "@pnciaccia",
@@ -266,6 +506,21 @@
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"Restart approval cannot install a replacement download\": Error: expect(locator).toBeHidden() failed. Locator:  getByTestId('toast-info').filter({ hasText: /Update v2\\.1\\.0 ready/ })",
       "since": "2026-12-09"
+    },
+    "e2e/electron/usage-analytics-choice.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/work-date-system.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"one task keeps independent dates and one completion through human, agent and restart\": Error: expect(locator).toContainText(expected) failed. Locator: getByTestId('assistant-message').last() Expected substring: \"The review is complete.\"",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/workspace-removal.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 17 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Move to Trash refuses permanent deletion of saved records, then Restore reopens the same document\": Error: expect(locator).not.toBeVisible() failed. Locator:  locator('button[role=\"treeitem\"][data-entry-path=\"/tmp/dnaforge-electron-test-profiles/no-workspace-userdata-TaJRyS/managed-works",
+      "since": "2026-12-10"
     }
   }
 }

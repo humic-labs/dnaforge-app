@@ -31,6 +31,10 @@ permissions:
 concurrency:
   group: electron-e2e-${{ github.ref }}-${{ inputs.spec || 'suite' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# Build and test the official distribution, the one releases ship. The specs read this
+# too, so a spec's expectations match the build under test.
+env:
+  DNAFORGE_DISTRIBUTION: official
 jobs:
   plan:
     name: Plan
