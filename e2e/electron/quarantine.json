@@ -67,11 +67,6 @@
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"reviewing and applying a mutation updates the real GenBank reference and marks alignments\": the Review button never became visible.",
       "since": "2026-12-09"
     },
-    "e2e/electron/all-sequence-file-import.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs test-fixtures/import-formats/journeys.json and five fixtures it names (SGD and lab-derived sequence and trace files), which are not in this repository: their use is authorized for private testing only.",
-      "since": "2026-12-10"
-    },
     "e2e/electron/annotation-managed-mcp.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"an authorized agent inspects and saves a retained result with all sequence views closed (legacy storage)\": Error: expect(received).toContain(expected) // indexOf. Expected value: \"operations.annotation.inspect\" Received array: [\"add_design_region\", \"add_indexed_bigwig_url\", \"add_primer_binding\", \"admi",
@@ -164,7 +159,7 @@
     },
     "e2e/electron/damaged-sequence-recovery.e2e.ts": {
       "owner": "@pnciaccia",
-      "reason": "Needs test-fixtures/loose-sequences/S288C_YPRWdelta20_YPRWdelta20_genomic.dnas, which is not in this repository: its source record permits private testing only.",
+      "reason": "Needs test-fixtures/loose-sequences/S288C_YPRWdelta20_YPRWdelta20_genomic.dnas, which stays out of this repository. Switch it to the public test-fixtures/loose-sequences/dnaforge-damaged-sequence.dnas once that fixture lands.",
       "since": "2026-12-10"
     },
     "e2e/electron/desktop-signin.e2e.ts": {
@@ -230,11 +225,6 @@
     "e2e/electron/lims.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "7 of 23 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"startup clears a deleted-project safety candidate and repairs an exact package-backed Registry row\": TypeError: The \"path\" argument must be of type string or an instance of Buffer or URL. Received undefined.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/linux-indexer-saved-track.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs the four Pownall et al. 2023 BigWig tracks in test-fixtures/indexed/danRer11/pownall-figure-4n (about 520 MB), which are not in this repository.",
       "since": "2026-12-10"
     },
     "e2e/electron/manual-update-feedback.e2e.ts": {
@@ -352,11 +342,6 @@
       "reason": "1 of 9 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"an actual owned worker runtime error offers same-context Retry with a distinct healthy worker\": Error: worker.evaluate: Target page, context or browser has been closed.",
       "since": "2026-12-09"
     },
-    "e2e/electron/perf/notebook-typing-regression.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"notebook typing input-to-paint stays under the measured bound\": Error: ENOENT: no such file or directory, open '/home/runner/work/dnaforge-app/dnaforge-app/e2e/electron/perf/fixtures/notebook-large.json'.",
-      "since": "2026-12-09"
-    },
     "e2e/electron/plasmid-draft-maturation.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",
@@ -366,11 +351,6 @@
       "owner": "@pnciaccia",
       "reason": "Fails to load: apps/desktop/src/shared/registry-file-types no longer exists in the desktop app.",
       "since": "2026-12-10"
-    },
-    "e2e/electron/real-sequence-file-import.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Two tests need test-fixtures/import-formats/S288C_YBR160W_CDC28_coding.dnas, which is not in this repository because its license for redistribution is unconfirmed.",
-      "since": "2026-12-09"
     },
     "e2e/electron/registry-entity-activation.e2e.ts": {
       "owner": "@pnciaccia",
@@ -390,26 +370,6 @@
     "e2e/electron/renderer-layer-capability.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"reports the connected renderer data layer capability through real MCP\": Error: expect(received).toBe(expected) // Object.is equality. Expected: true Received: false",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/sanger-attached-to-reference.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs the lab Sanger trace and pPCY505 references in test-fixtures/sanger, which are not in this repository: their use is authorized for private testing only.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/sanger-read-find-inactive-query-ownership.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs the lab Sanger trace and pPCY505 references in test-fixtures/sanger, which are not in this repository: their use is authorized for private testing only.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/sanger-read-find-ownership.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs the lab Sanger trace and pPCY505 references in test-fixtures/sanger, which are not in this repository: their use is authorized for private testing only.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/sanger-trace-lane.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs the lab Sanger trace and pPCY505 references in test-fixtures/sanger, which are not in this repository: their use is authorized for private testing only.",
       "since": "2026-12-10"
     },
     "e2e/electron/saved-artifact-content.e2e.ts": {
@@ -496,11 +456,6 @@
       "owner": "@pnciaccia",
       "reason": "Needs withPlatformCommandKey from e2e/electron/cross-surface-residue/bridge.ts, which a later cleanup removed while no public spec used it (1 of 6 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
       "since": "2026-12-10"
-    },
-    "e2e/electron/tabular-file-viewer.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs test-fixtures/tabular/ncbi-gene/homo_sapiens.gene_info.tsv (35 MB), which is not in this repository.",
-      "since": "2026-12-09"
     },
     "e2e/electron/updater-restart-candidate-binding.e2e.ts": {
       "owner": "@pnciaccia",

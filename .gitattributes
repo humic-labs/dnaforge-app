@@ -49,3 +49,11 @@ apps/desktop/third-party/licenses/minimap2-sse2neon-LICENSE.txt -text -whitespac
 apps/desktop/third-party/licenses/htscodecs-LICENSE.txt -text -whitespace
 
 scripts/fixtures/published-notes-a9/** -text
+
+# Large public fixtures. Their sources and licenses are in test-fixtures/PROVENANCE.md.
+test-fixtures/structure-complexes/rcsb/5GAD.pdb filter=lfs diff=lfs merge=lfs -text
+test-fixtures/structure-complexes/rcsb/6ZU1.cif filter=lfs diff=lfs merge=lfs -text
+test-fixtures/structure-complexes/rcsb/7NBU.cif filter=lfs diff=lfs merge=lfs -text
+test-fixtures/structure-complexes/rcsb/7ZP8.cif filter=lfs diff=lfs merge=lfs -text
+test-fixtures/structure-complexes/rcsb/9Q87.cif filter=lfs diff=lfs merge=lfs -text
+test-fixtures/tabular/ncbi-gene/homo_sapiens.gene_info.tsv filter=lfs diff=lfs merge=lfs -text
