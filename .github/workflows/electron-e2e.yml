@@ -196,8 +196,10 @@ jobs:
         with:
           name: electron-e2e-app
           path: ${{ runner.temp }}
+      # Unpacking with fresh file times (-m) keeps the harness's stale-build check, which
+      # compares times with this checkout, from rejecting a build of this same commit.
       - name: Unpack the build
-        run: tar -C apps/desktop -xf "$RUNNER_TEMP/electron-e2e-app.tar"
+        run: tar -C apps/desktop -xmf "$RUNNER_TEMP/electron-e2e-app.tar"
       - &helpers
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
