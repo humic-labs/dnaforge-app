@@ -1,20 +1,12 @@
 // @electron-lane linux
 import { basename } from 'node:path';
-import { expect, fileTreeItemByName, test as electronTest } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 
-const test = electronTest.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'pdf-zoom-shortcuts',
-      fixture: 'paperProtocolPdf',
-      additionalFiles: ['paperReferenceGraphPdf'],
-    });
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({
+  name: 'pdf-zoom-shortcuts',
+  fixture: 'paperProtocolPdf',
+  additionalFiles: ['paperReferenceGraphPdf'],
 });
 
 test('standard zoom shortcuts resize only the focused PDF and retain the reading page', async ({

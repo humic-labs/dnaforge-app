@@ -3,8 +3,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as base, expect } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { testWithWorkspace, expect } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import {
   notebookPayloadPathsFromMarkdown,
@@ -13,14 +12,7 @@ import {
 import type { JSONContent } from '@tiptap/core';
 
 const title = 'Closed native notebook';
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'agent-notebook-document' });
-    await use(workspace);
-    workspace.cleanup();
-  },
-});
+const test = testWithWorkspace({ name: 'agent-notebook-document' });
 interface Result {
   pageId: string;
   revision: string;

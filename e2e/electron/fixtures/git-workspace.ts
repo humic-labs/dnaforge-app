@@ -194,14 +194,15 @@ function makeGitHelper(cwd: string) {
   };
 }
 
-export function createTestWorkspace(options?: {
+export interface TestWorkspaceOptions {
   name?: string;
   onAllocated?: (path: string) => void;
   fixture?: FixtureKey;
   additionalFiles?: FixtureKey[];
-
   empty?: boolean;
-}): TestWorkspace {
+}
+
+export function createTestWorkspace(options?: TestWorkspaceOptions): TestWorkspace {
   const { name, fixture = 'smallCircular', additionalFiles = [] } = options ?? {};
 
   const dir = mkdtempSync(join(TEST_TMP_DIR, `waypoint-e2e-${name ?? 'test'}-`));

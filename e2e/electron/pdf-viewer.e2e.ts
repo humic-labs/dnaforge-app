@@ -3,19 +3,11 @@ import { basename } from 'node:path';
 import type { Page, Worker } from '@playwright/test';
 import type { ProtocolReviewRegistration } from '../../apps/desktop/src/features/paper-protocol-review/public/store';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
-import { expect, fileTreeItemByName, test as electronTest } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 
-const test = electronTest.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'pdf-viewer',
-      fixture: 'paperProtocolPdf',
-    });
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({
+  name: 'pdf-viewer',
+  fixture: 'paperProtocolPdf',
 });
 
 async function openPaper(page: Page, pdfPath: string) {

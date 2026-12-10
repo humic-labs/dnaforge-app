@@ -1,16 +1,8 @@
 // @electron-lane linux
-import { test as electronTest, expect } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { testWithWorkspace, expect } from './electron-fixtures';
 import type { Page } from '@playwright/test';
 
-const test = electronTest.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'html-viewer', additionalFiles: ['codeHtml'] });
-    await use(ws);
-    ws.cleanup();
-  },
-});
+const test = testWithWorkspace({ name: 'html-viewer', additionalFiles: ['codeHtml'] });
 
 async function openReport(page: Page) {
   const htmlItem = page

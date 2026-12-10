@@ -1,25 +1,17 @@
 // @electron-lane linux
 import type { Page } from '@playwright/test';
 import { basename } from 'path';
-import { expect, resolveSequenceDocumentId, test as base } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { expect, resolveSequenceDocumentId, testWithWorkspace } from './electron-fixtures';
 import {
   resolveMigratedFixtureSequence,
   sequenceFixtureTreeItem,
 } from './helpers/workspace-file-tree-readiness';
 import { waitForStable } from '../helpers/wait-for-settled';
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'sequence-file-tree-open-identity',
-      fixture: 'smallCircular',
-      additionalFiles: ['linearReference'],
-    });
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({
+  name: 'sequence-file-tree-open-identity',
+  fixture: 'smallCircular',
+  additionalFiles: ['linearReference'],
 });
 
 interface ActiveSequenceReceipt {
