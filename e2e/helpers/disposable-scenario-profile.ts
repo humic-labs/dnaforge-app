@@ -30,8 +30,7 @@ export function createDisposableScenarioTestProfile(
   assertAllocationUnchanged();
   const approved = prepareDisposableScenarioProfile({
     requested: true,
-    argv: [`--user-data-dir=${path}`, '--e2e'],
-    defaultUserData: path,
+    explicitUserDataPath: path,
   });
   if (approved !== path) {
     throw new Error(
