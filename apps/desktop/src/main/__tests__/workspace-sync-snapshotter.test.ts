@@ -11,7 +11,6 @@ import {
   mkdir,
   mkdtemp,
   readFile,
-  rename,
   rm,
   symlink,
   truncate,
@@ -20,7 +19,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 
@@ -82,7 +81,7 @@ import {
   acquireWorkspaceSyncMutationLease,
 } from '../workspace-sync-mutation-lease';
 import { createSchemaTestDb } from './schema-test-db';
-import { writeWorkspaceTextFileAtomicInMain } from '../primer-artifact-files';
+import { nativePackageFiles } from '../native-package-files';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
 import { workspaceSyncBlobPath, verifyWorkspaceSyncBlob } from '../workspace-sync-blob-cache';
 import { setActiveFilesystemWorkGuard } from '../active-filesystem-work';
@@ -1056,7 +1055,7 @@ describe('workspace sync snapshotter', () => {
     }
     const restored = await loadSequencePackageDocument(
       join(restoredRoot, 'Historical package'),
-      nodeSequencePackageIoForTest()
+      nativePackageFiles
     );
     expect(restored).toMatchObject({ id, formatVersion: SEQUENCE_PACKAGE_FORMAT_VERSION });
   });
@@ -2095,34 +2094,6 @@ function seedWorkspace(
     input.archivedAt ?? null,
     input.trashedAt ?? null
   );
-}
-
-function nodeSequencePackageIoForTest() {
-  return {
-    exists: async (path: string) => {
-      try {
-        await access(path);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    readTextFile: (path: string) => readFile(path, 'utf8'),
-    writeTextFile: (path: string, content: string) => writeFile(path, content, 'utf8'),
-    writeWorkspaceTextFileAtomic: writeWorkspaceTextFileAtomicInMain,
-    mkdir: async (path: string, options?: { recursive?: boolean }) => {
-      await mkdir(path, options);
-    },
-    move: async (sourcePath: string, destinationDir: string) => {
-      const destPath = join(destinationDir, basename(sourcePath));
-      await rename(sourcePath, destPath);
-      return { destPath };
-    },
-    readFile: (path: string) => readFile(path),
-    writeFile: (path: string, contents: Uint8Array) => writeFile(path, contents),
-    unlink: (path: string) => unlink(path),
-    rename: (from: string, to: string) => rename(from, to),
-  };
 }
 
 function genbank(name: string): string {

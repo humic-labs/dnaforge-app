@@ -43,7 +43,7 @@ import {
   migrationPathsIntersect,
   type MigrationPathOptions,
 } from './migration-paths';
-import { writeWorkspaceTextFileAtomicInMain } from '../primer-artifact-files';
+import { nativePackageTextFiles } from '../native-package-files';
 import {
   allocatePackageSources,
   declaredRecords,
@@ -2117,7 +2117,7 @@ export async function relocatePairedSidecars(input: {
           packageRoot: input.destDir,
           productFile: input.fileName,
           content: rewritten,
-          fs: nodeSequencePackageIo(),
+          fs: nativePackageTextFiles,
         });
       } else {
         await fs.writeFile(toPath, rewritten, 'utf8');
@@ -2157,41 +2157,6 @@ export function rewriteSidecarQueryPaths(content: string, oldDir: string, newDir
     }
   }
   return `${JSON.stringify(data, null, 2)}\n`;
-}
-
-function nodeSequencePackageIo() {
-  return {
-    exists: async (path: string) => {
-      try {
-        await fs.stat(path);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    readTextFile: (path: string) => fs.readFile(path, 'utf8'),
-    writeTextFile: (path: string, content: string) => fs.writeFile(path, content, 'utf8'),
-    writeWorkspaceTextFileAtomic: (input: {
-      workspaceRoot: string;
-      path: string;
-      content: string;
-      mode: 'replace';
-      expectedContentHash: string;
-      artifactNoun: string;
-    }) => writeWorkspaceTextFileAtomicInMain(input),
-    mkdir: async (path: string, options?: { recursive?: boolean }) => {
-      await fs.mkdir(path, options);
-    },
-    move: async (sourcePath: string, destinationDir: string) => {
-      const destPath = join(destinationDir, basename(sourcePath));
-      // workspace-entity-move: attaches within contents; member row follows.
-      await fs.rename(sourcePath, destPath);
-      return { destPath };
-    },
-    unlink: (path: string) => fs.unlink(path),
-    // workspace-entity-move: retires verified leftovers after copy-verify.
-    rename: (from: string, to: string) => fs.rename(from, to),
-  };
 }
 
 async function enclosingPackageProduct(dirPath: string): Promise<string | null> {
