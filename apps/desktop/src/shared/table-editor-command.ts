@@ -1,16 +1,9 @@
 import { z } from 'zod';
+import { tableWindow } from './file-document-inspect';
 const index = z.number().int().min(0);
 const range = z.object({ startRow: index, endRow: index, startCol: index, endCol: index }).strict();
 export const tableValueCommandSchema = z.discriminatedUnion('kind', [
-  z
-    .object({
-      kind: z.literal('inspect'),
-      rowOffset: index.default(0),
-      rowLimit: z.number().int().min(1).max(50).default(20),
-      columnOffset: index.default(0),
-      columnLimit: z.number().int().min(1).max(50).default(20),
-    })
-    .strict(),
+  z.object({ kind: z.literal('inspect'), ...tableWindow }).strict(),
   z
     .object({
       kind: z.literal('set-cell'),
