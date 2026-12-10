@@ -1108,7 +1108,7 @@ test.describe('custom reference import through real BAM pileup', () => {
       await bamDialog.getByTestId('add-data-files-choose').click();
       try {
         await expect(bamDialog.getByTestId('add-bam-track-notice')).toHaveText(
-          'Coverage preparation started for pUC19-reads.bam. Follow it in Jobs.',
+          'Indexed 1 BAM file. Added 1 aligned-read track.',
           {
             timeout: 120_000,
           }
@@ -1122,7 +1122,7 @@ test.describe('custom reference import through real BAM pileup', () => {
         });
         throw error;
       }
-      const bamChooseToCoverageNoticeMs = Date.now() - bamImportStartedAt;
+      const bamChooseToImportNoticeMs = Date.now() - bamImportStartedAt;
       const bamImportTimeline = await readBamImportTimeline(journey.page, bamImportStartedAt);
 
       const dialogCalls = await readOpenDialogCalls(journey.app);
@@ -1444,7 +1444,7 @@ test.describe('custom reference import through real BAM pileup', () => {
           `${JSON.stringify(
             {
               importToLiveViewerMs,
-              bamChooseToCoverageNoticeMs,
+              bamChooseToImportNoticeMs,
               bamToVisiblePileupMs,
               bamImportTimeline,
             },

@@ -626,16 +626,27 @@ test.describe('structure Ask-Agent closed loop', () => {
     await selectionZoomCanvas.hover();
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
-    await page.keyboard.down('KeyW');
-    try {
-      await expect
-        .poll(async () => cameraDistance(await readCamera()), {
-          timeout: 30_000,
-          intervals: [50],
-        })
-        .toBeLessThanOrEqual(centeredDistance * 0.25);
-    } finally {
-      await page.keyboard.up('KeyW');
+    // Mol*'s default "Focus and zoom" binding: dragging upward with the middle button
+    // moves the camera toward its target.
+    const zoomBox = await selectionZoomCanvas.boundingBox();
+    if (!zoomBox) throw new Error('The Mol* canvas has no bounds to zoom within.');
+    const zoomX = zoomBox.x + zoomBox.width / 2;
+    const zoomY = zoomBox.y + zoomBox.height * 0.75;
+    for (
+      let step = 0;
+      step < 40 && cameraDistance(await readCamera()) > centeredDistance * 0.25;
+      step++
+    ) {
+      await page.mouse.move(zoomX, zoomY);
+      await page.mouse.down({ button: 'middle' });
+      await page.mouse.move(zoomX, zoomY - zoomBox.height * 0.1, { steps: 4 });
+      await page.mouse.up({ button: 'middle' });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          )
+      );
     }
     await expect.poll(readCamera).not.toBe(centeredCamera);
     await expect
