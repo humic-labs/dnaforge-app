@@ -278,11 +278,12 @@ export function LimsPanel({
   const [dateFilters, setDateFilters] = useState<LimsRegistryDateFilter[]>([]);
   const [dateSort, setDateSort] = useState<LimsQueryRegistrySummariesInput['dateSort']>();
   const [registrySort, setRegistrySort] = useState<LimsRegistrySort>('updated_desc');
-  const [registryShowArchived, setRegistryShowArchived] = useState(false);
+  const [includeArchived, setIncludeArchived] = useState(false);
   const [registryReveal, setRegistryReveal] = useState<{
     entityId: string;
     archived: boolean;
   } | null>(null);
+  const registryShowArchived = includeArchived || Boolean(registryReveal?.archived);
   const [limsSchemas, setLimsSchemas] = useState<LimsSchemaDefinitionView[]>([]);
   const [originalSourceDialog, setOriginalSourceDialog] = useState<{
     request: ComponentProps<typeof OriginalProviderSourceDialog>['request'];
@@ -302,12 +303,17 @@ export function LimsPanel({
   const registryWasExpandedRef = useRef(false);
   const registryPresentationMountRef = useRef(0);
   const cancelRegistryPresentation = useCallback(() => {
+    registryPreviewReqRef.current += 1;
     const pending = pendingRegistryPresentationRef.current;
     if (!pending) return;
     pendingRegistryPresentationRef.current = null;
-    registryPreviewReqRef.current += 1;
     observeRegistryPresentation(pending.request, { kind: 'cancelled' });
   }, []);
+  const dismissRegistryPreview = useCallback(() => {
+    cancelRegistryPresentation();
+    setRegistryReveal(null);
+    setRegistryPreview(null);
+  }, [cancelRegistryPresentation]);
   useEffect(() => {
     const mount = ++registryPresentationMountRef.current;
     return () => {
@@ -518,8 +524,7 @@ export function LimsPanel({
       registryUpdatedFilter?.date ||
       activeDateFilters.length ||
       unconnectedOnly ||
-      registryScope !== 'local' ||
-      registryShowArchived !== registryReveal.archived
+      registryScope !== 'local'
     )
       setRegistryReveal(null);
   }, [
@@ -531,7 +536,6 @@ export function LimsPanel({
     registryUpdatedFilter,
     unconnectedOnly,
     registryScope,
-    registryShowArchived,
   ]);
   const clearRegistryFilters = useCallback(() => {
     setRegistryProjectIds([]);
@@ -541,7 +545,7 @@ export function LimsPanel({
     setRegistryCategoricalFilters({});
     setRegistryUpdatedFilter(null);
     setDateFilters([]);
-    setRegistryShowArchived(false);
+    setIncludeArchived(false);
     setRegistryRemoteFilterProjectIds([]);
     setOrganizationRegistrySearch('');
     setUnconnectedOnly(false);
@@ -763,7 +767,7 @@ export function LimsPanel({
 
   useEffect(() => {
     const sentinel = registryCompactSentinelRef.current;
-    if (!sentinel || registryExpanded || !registryHasMore) return;
+    if (!sentinel || registryExpanded || registryOverlayMounted || !registryHasMore) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) loadMoreRegistryRef.current();
@@ -772,7 +776,7 @@ export function LimsPanel({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [registryExpanded, registryHasMore]);
+  }, [registryExpanded, registryOverlayMounted, registryHasMore]);
 
   useEffect(() => {
     if (!openFilterKey) return;
@@ -1201,7 +1205,7 @@ export function LimsPanel({
       const record = organizationRegistry.entities.find(
         (entity) => entity.id === registryRequest.entityId
       );
-      setRegistryShowArchived(record?.archivedAt != null);
+      setIncludeArchived(record?.archivedAt != null);
       setSelectedOrganizationRecordId(registryRequest.entityId);
     }
     if (registryRequest.action === 'claim') setRegistryClaimOpen(true);
@@ -1267,7 +1271,6 @@ export function LimsPanel({
           observeRegistryPresentation(registryRequest, { kind: 'mismatch' });
           return;
         }
-        setRegistryShowArchived(nextPreview.summary.archived);
         setRegistryReveal({
           entityId: nextPreview.entity.id,
           archived: nextPreview.summary.archived,
@@ -1301,7 +1304,7 @@ export function LimsPanel({
     const wasExpanded = registryWasExpandedRef.current;
     registryWasExpandedRef.current = registryExpanded;
     if (wasExpanded && !registryExpanded) {
-      cancelRegistryPresentation();
+      if (registryReveal || pendingRegistryPresentationRef.current) dismissRegistryPreview();
       return;
     }
     const pending = pendingRegistryPresentationRef.current;
@@ -1359,7 +1362,8 @@ export function LimsPanel({
       observeRegistryPresentation(request, { kind: 'search' });
     }
   }, [
-    cancelRegistryPresentation,
+    dismissRegistryPreview,
+    registryReveal,
     registryExpanded,
     registryOverlayMounted,
     registryOverlayShown,
@@ -1671,7 +1675,10 @@ export function LimsPanel({
       updatedFilter={registryScope === 'local' ? registryUpdatedFilter : undefined}
       onUpdatedFilterChange={registryScope === 'local' ? setRegistryUpdatedFilter : undefined}
       showArchived={registryShowArchived}
-      onShowArchivedChange={setRegistryShowArchived}
+      onShowArchivedChange={(checked) => {
+        setRegistryReveal(null);
+        setIncludeArchived(checked);
+      }}
       unresolvedOnly={registryScope === 'local' ? unconnectedOnly : undefined}
       unresolvedCount={unconnectedEntityIds.size}
       onUnresolvedChange={registryScope === 'local' ? setUnconnectedOnly : undefined}
@@ -1833,7 +1840,7 @@ export function LimsPanel({
                 return;
               }
               if (registryPreview) {
-                setRegistryPreview(null);
+                dismissRegistryPreview();
                 return;
               }
               setRegistryExpanded(false);
@@ -2014,7 +2021,7 @@ export function LimsPanel({
               />
               {registryPreview && (
                 <RegistryPreviewPane
-                  onClose={() => setRegistryPreview(null)}
+                  onClose={dismissRegistryPreview}
                   registryPreview={registryPreview}
                   openRegistrySummary={openRegistrySummary}
                   onViewOriginalSource={setOriginalSourceDialog}

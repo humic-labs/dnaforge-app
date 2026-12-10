@@ -57,7 +57,7 @@ import { deliverWorkspaceDisplay } from '../../../services/workspace-display-par
 import { useLimsImportLaunchStore } from '../lims-import-launch-store';
 import { resetLimsImportServiceForTests } from '../lims-import-service';
 import { useLimsOverlayStore } from '../lims-overlay-store';
-import { subscribeRegistryOpen } from '../../../shared/registry-events';
+import { requestRegistryOpen, subscribeRegistryOpen } from '../../../shared/registry-events';
 import type { ResolvedSequenceDocument } from '../../sequence/sequence-document-repository';
 import type { ImportDoorKind } from './LimsImportWizard';
 
@@ -1009,6 +1009,8 @@ describe('LIMS panel workflows', () => {
       'data-entity-id',
       first.id
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Close metadata' }));
+    expect(screen.queryByTestId('lims-registry-preview')).toBeNull();
     await expectProjectFilter(workspaceId);
     expect(screen.queryByTestId(`lims-registry-row-${second.id}`)).toBeNull();
     expect(mocks.openLimsEntity).not.toHaveBeenCalled();
@@ -1051,6 +1053,37 @@ describe('LIMS panel workflows', () => {
     });
     expect(screen.getByTestId(`lims-registry-row-${requested.id}`)).toBeVisible();
   });
+
+  it.each(['Close metadata', 'Escape', 'Collapse registry'])(
+    'restores the registry list after an exact record is dismissed with %s',
+    async (action) => {
+      const target = await mocks.bridge!.registerEntity({
+        kind: 'strain',
+        name: 'Selected strain',
+        fields: {},
+      });
+      const other = await mocks.bridge!.registerEntity({
+        kind: 'strain',
+        name: 'Another strain',
+        fields: {},
+      });
+      render(<LimsPanel />);
+      await screen.findByTestId(`lims-registry-compact-row-${other.id}`);
+      act(() => requestRegistryOpen({ entityId: target.id, fallbackSearch: target.name }));
+
+      const preview = await screen.findByTestId('lims-registry-preview');
+      expect(preview).toHaveAttribute('data-entity-id', target.id);
+      await waitFor(() => expect(screen.queryByTestId(`lims-registry-row-${other.id}`)).toBeNull());
+      if (action === 'Escape') fireEvent.keyDown(preview, { key: 'Escape' });
+      else fireEvent.click(screen.getByRole('button', { name: action }));
+
+      const rowPrefix =
+        action === 'Collapse registry' ? 'lims-registry-compact-row-' : 'lims-registry-row-';
+      expect(await screen.findByTestId(rowPrefix + other.id)).toBeVisible();
+      expect(screen.getByTestId(rowPrefix + target.id)).toBeVisible();
+      expect(screen.queryByTestId('lims-registry-preview')).toBeNull();
+    }
+  );
 
   it('retains an in-flight Details selection through an ordinary Registry refresh', async () => {
     const entity = await mocks.bridge!.registerEntity({
@@ -4023,8 +4056,8 @@ describe('LIMS panel workflows', () => {
     }
   );
 
-  it('infinite scroll: both the collapsed and expanded sentinels are observed and page on intersect', async () => {
-    for (let i = 0; i < 60; i++) {
+  it('loads more Registry rows in the expanded list and after returning to the compact list', async () => {
+    for (let i = 0; i < 101; i++) {
       await mocks.bridge!.registerEntity({
         kind: 'plasmid',
         name: `P${String(i).padStart(3, '0')}`,
@@ -4078,8 +4111,13 @@ describe('LIMS panel workflows', () => {
       expect(screen.getAllByTestId(/^lims-registry-row-/)).toHaveLength(50);
 
       await fireFor(overlaySentinel);
+      await waitFor(() => expect(screen.getAllByTestId(/^lims-registry-row-/)).toHaveLength(100));
+
+      fireEvent.click(screen.getByTestId('lims-registry-collapse'));
+      const returnedSentinel = await screen.findByTestId('lims-registry-compact-sentinel');
+      await fireFor(returnedSentinel);
       await waitFor(() =>
-        expect(screen.getAllByTestId(/^lims-registry-row-/).length).toBeGreaterThan(50)
+        expect(screen.getAllByTestId(/^lims-registry-compact-row-/)).toHaveLength(101)
       );
     } finally {
       vi.unstubAllGlobals();
