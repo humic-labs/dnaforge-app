@@ -46,6 +46,37 @@ function withContext(values, run) {
   }
 }
 
+const QUALIFY_EXPORTS = [
+  ...new Set(
+    [...readFileSync('scripts/release/desktop-qualify.mjs', 'utf8').matchAll(/exportEnvironment\(\{([^}]*)\}\)/g)]
+      .flatMap(([, body]) => [...body.matchAll(/\b([A-Z][A-Z0-9_]*):/g)].map(([, key]) => key))
+  ),
+];
+
+function sameStepEnvironmentReads(run) {
+  const writes = [...run.matchAll(/(?:echo\s+|["'])([A-Z][A-Z0-9_]*)=/g)]
+    .filter(() => run.includes('GITHUB_ENV'))
+    .map((match) => [match[1], match.index + match[0].length]);
+  for (const match of run.matchAll(/desktop-qualify\.mjs/g))
+    for (const key of QUALIFY_EXPORTS) writes.push([key, match.index + match[0].length]);
+  return writes
+    .filter(([key, end]) => new RegExp(`\\$(?:\\{|env:)?${key}\\b`).test(run.slice(end)))
+    .map(([key]) => key);
+}
+
+test('no step reads a value it exports through GITHUB_ENV, which only reaches later steps', () => {
+  assert.ok(QUALIFY_EXPORTS.includes('WAYPOINT_APP_PATH') && QUALIFY_EXPORTS.includes('INSTALLER'));
+  assert.deepEqual(
+    sameStepEnvironmentReads('node scripts/release/desktop-qualify.mjs extract-macos\nverify "$WAYPOINT_APP_PATH"'),
+    ['WAYPOINT_APP_PATH']
+  );
+  assert.deepEqual(sameStepEnvironmentReads('echo "STAGE=$stage" >> "$GITHUB_ENV"\nls "$STAGE"'), ['STAGE']);
+  for (const workflow of [release(), native()])
+    for (const [id, job] of Object.entries(workflow.jobs))
+      for (const step of job.steps ?? [])
+        assert.deepEqual(sameStepEnvironmentReads(step.run ?? ''), [], `${id}: ${step.name ?? step.run}`);
+});
+
 test('release jobs run only after every predecessor succeeded and the verdict sees every phase', () => {
   const workflow = release();
   validateReleaseCompletionWorkflow(workflow);

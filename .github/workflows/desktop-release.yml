@@ -425,12 +425,13 @@ jobs:
           DIRECT_INSTALL_ARCH: ${{ matrix.arch }}
           DNAFORGE_ACCEPTANCE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: ./scripts/release/verify-macos-direct-download-install.sh "$CANDIDATE_DMG" "$VERSION" "$PREVIOUS_DMG" "$STABLE"
-      - name: Verify the signed disk image and the app it installs
+      - name: Verify the signed disk image and extract the app it installs
         run: |
           set -euo pipefail
           node scripts/release/verify-macos-signed-artifact.mjs dmg "$DNAFORGE_MAC_EXPECTED_SIGNER" "$CANDIDATE_DMG"
           node scripts/release/desktop-qualify.mjs extract-macos
-          node scripts/release/verify-macos-signed-artifact.mjs app "$DNAFORGE_MAC_EXPECTED_SIGNER" "$WAYPOINT_APP_PATH"
+      - name: Verify the signed app it installs
+        run: node scripts/release/verify-macos-signed-artifact.mjs app "$DNAFORGE_MAC_EXPECTED_SIGNER" "$WAYPOINT_APP_PATH"
       - name: Installed sidecar, real computation and clean quit
         env:
           VERIFY_TIMEOUT: '300'
