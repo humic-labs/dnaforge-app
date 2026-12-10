@@ -16,6 +16,8 @@ on:
       - scripts/lib/macos-signing-identity.mjs
       - scripts/lib/macos-signing-keychain.mjs
       - scripts/lib/apple-stapler-retry.mjs
+      - scripts/lib/packaged-main-graph.mjs
+      - apps/desktop/scripts/verify-windows-install-smoke.ps1
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -375,10 +377,179 @@ jobs:
           ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
         run: aws s3 cp $env:STAGE "s3://$env:BUCKET/desktop/$env:VERSION/run-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT/windows-x64/" --recursive --endpoint-url "https://$env:ACCOUNT.r2.cloudflarestorage.com" --only-show-errors
 
+  qualify_macos:
+    name: Qualify macOS ${{ matrix.arch }} install
+    needs: [select, macos]
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.macos.result == 'success' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions: { contents: read }
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-15-intel }
+    env:
+      VERSION: ${{ needs.select.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      GH_TOKEN: ${{ github.token }}
+      UPDATE_MIRROR_REPO: ${{ vars.UPDATE_MIRROR_REPO }}
+      UPDATE_MIRROR_PAGES_URL: ${{ vars.UPDATE_MIRROR_PAGES_URL }}
+      DNAFORGE_MAC_EXPECTED_SIGNER: ${{ vars.DNAFORGE_MAC_EXPECTED_SIGNER || 'humic' }}
+      WAYPOINT_E2E_FORCE_SWIFTSHADER: ${{ matrix.arch == 'x64' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version-file: .nvmrc }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Stamp the version
+        run: node scripts/release/set-desktop-version.mjs "$VERSION"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-macos-${{ matrix.arch }}-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/candidate
+      - name: Check the candidate against its SHA256SUMS and fetch the current Stable installer
+        run: node scripts/release/desktop-qualify.mjs prepare-macos "$RUNNER_TEMP/candidate"
+      - name: Fresh install, launch, quit, and install over the current Stable
+        env:
+          DIRECT_INSTALL_EVIDENCE_DIR: ${{ runner.temp }}/evidence
+          DIRECT_INSTALL_STARTUP_TIMEOUT: '300'
+          DIRECT_INSTALL_SOURCE_SHA: ${{ github.sha }}
+          DIRECT_INSTALL_ARCH: ${{ matrix.arch }}
+          DNAFORGE_ACCEPTANCE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./scripts/release/verify-macos-direct-download-install.sh "$CANDIDATE_DMG" "$VERSION" "$PREVIOUS_DMG" "$STABLE"
+      - name: Verify the signed disk image and the app it installs
+        run: |
+          set -euo pipefail
+          node scripts/release/verify-macos-signed-artifact.mjs dmg "$DNAFORGE_MAC_EXPECTED_SIGNER" "$CANDIDATE_DMG"
+          node scripts/release/desktop-qualify.mjs extract-macos
+          node scripts/release/verify-macos-signed-artifact.mjs app "$DNAFORGE_MAC_EXPECTED_SIGNER" "$WAYPOINT_APP_PATH"
+      - name: Installed sidecar, real computation and clean quit
+        env:
+          VERIFY_TIMEOUT: '300'
+          STARTUP_BUDGET: '300'
+          VERIFY_EXPECTED_VERSION: ${{ needs.select.outputs.version }}
+          VERIFY_OUTPUT_DIR: ${{ runner.temp }}/evidence
+        run: |
+          set -euo pipefail
+          ./scripts/release/verify-packaged-app.sh | tee "$RUNNER_TEMP/evidence/retained.log"
+      - name: Damaged-sequence recovery in the installed app
+        env:
+          DNAFORGE_EXPECTED_PACKAGED_VERSION: ${{ needs.select.outputs.version }}
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/evidence/sequence-recovery-results.json
+          PLAYWRIGHT_HTML_REPORT: ${{ runner.temp }}/evidence/sequence-recovery-html
+        run: |
+          set -euo pipefail
+          pnpm exec playwright test --config e2e/electron/playwright.packaged-sequence-recovery.config.ts --reporter=list,json,html --output="$RUNNER_TEMP/evidence/sequence-recovery-artifacts"
+          node scripts/release/desktop-qualify.mjs require-playwright "$PLAYWRIGHT_JSON_OUTPUT_NAME"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-qualify-macos-${{ matrix.arch }}-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 90
+
+  qualify_telemetry:
+    name: Qualify telemetry from the signed macOS app
+    needs: [select, macos]
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.macos.result == 'success' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions: { contents: read }
+    env:
+      VERSION: ${{ needs.select.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version-file: .nvmrc }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-macos-arm64-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/candidate
+      - name: Mount the signed app and read its baked telemetry route
+        run: node scripts/release/desktop-qualify.mjs prepare-telemetry "$RUNNER_TEMP/candidate"
+      - name: Drive a real session in the signed app through the canary proxy
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/evidence/telemetry-playwright.json
+          DNAFORGE_TELEMETRY_SCREENSHOT_PATH: ${{ runner.temp }}/evidence/packaged-settings-privacy.png
+        run: |
+          set -euo pipefail
+          pnpm exec playwright test --config e2e/electron/playwright.packaged.config.ts e2e/electron/telemetry-ingestion-canary.e2e.ts --workers=1 --reporter=list,json
+          node scripts/release/desktop-qualify.mjs require-playwright "$PLAYWRIGHT_JSON_OUTPUT_NAME"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-qualify-telemetry-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 90
+      - if: always()
+        run: node scripts/release/desktop-qualify.mjs cleanup-telemetry
+
+  qualify_windows:
+    name: Qualify Windows x64 install
+    needs: [select, windows]
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.windows.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 75
+    permissions: { contents: read }
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.select.outputs.version }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version-file: .nvmrc }
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: ${{ env.SIDECAR_UV_VERSION }}
+          enable-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Stamp the version
+        run: node scripts/release/set-desktop-version.mjs $env:VERSION
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-windows-x64-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/candidate
+      - name: Check the candidate against its SHA256SUMS
+        run: node scripts/release/desktop-qualify.mjs prepare-windows "$env:RUNNER_TEMP/candidate"
+      - name: Verify the Authenticode signature
+        run: |
+          $sig = Get-AuthenticodeSignature -LiteralPath $env:INSTALLER
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike '*Humic Labs Inc.*') {
+            throw "Installer signature is not a valid Humic Labs Inc. signature: $($sig.Status)"
+          }
+      - name: Prepare annotation databases
+        timeout-minutes: 20
+        run: node scripts/release/desktop-qualify.mjs prepare-databases "$env:RUNNER_TEMP/annotation-data"
+      - name: Fresh install, launch, sidecar and real computation
+        run: |
+          pwsh -NoLogo -NoProfile -File ./apps/desktop/scripts/verify-windows-install-smoke.ps1 -InstallerPath $env:INSTALLER -StartupSeconds 300 -LogDir "$env:RUNNER_TEMP/evidence" -AnnotationDataDir "$env:RUNNER_TEMP/annotation-data" -UseDefaultInstallDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-qualify-windows-x64-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 90
+
   stage:
     name: Prepare the release plan
-    needs: [select, macos, windows]
-    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success' }}
+    needs: [select, macos, windows, qualify_macos, qualify_telemetry, qualify_windows]
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success' && needs.qualify_macos.result == 'success' && needs.qualify_telemetry.result == 'success' && needs.qualify_windows.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: { contents: read, actions: read }
@@ -589,6 +760,9 @@ jobs:
       - select
       - macos
       - windows
+      - qualify_macos
+      - qualify_telemetry
+      - qualify_windows
       - stage
       - approve
       - beta
@@ -605,9 +779,10 @@ jobs:
           node --input-type=module <<'NODE'
           const jobs = JSON.parse(process.env.RELEASE_RESULTS);
           const publication = jobs.select.outputs?.publication ?? 'none';
+          const qualifying = ['qualify_macos', 'qualify_telemetry', 'qualify_windows'];
           const publishing = ['stage', 'approve', 'beta', 'native_canary', 'stable', 'native_production', 'finalize'];
           const expected = Object.fromEntries(['select', 'macos', 'windows'].map((name) => [name, 'success']));
-          for (const name of publishing) expected[name] = publication === 'none' ? 'skipped' : 'success';
+          for (const name of [...qualifying, ...publishing]) expected[name] = publication === 'none' ? 'skipped' : 'success';
           expected.restore_stable = 'skipped';
           for (const [name, result] of Object.entries(expected)) {
             if (jobs[name]?.result !== result) throw new Error(`Incomplete desktop release: ${name}=${jobs[name]?.result}; required ${result}`);
@@ -616,5 +791,5 @@ jobs:
             ? 'Signed artifacts built; this run publishes nothing.'
             : publication === 'dry-run'
               ? `DRY RUN complete under ${jobs.select.outputs.prefix} in the candidates bucket. Native installed-update lanes were NOT exercised and nothing reached customers.`
-              : 'All signed-artifact, approval, native update and publication jobs completed.');
+              : 'All signed-artifact, install qualification, approval, native update and publication jobs completed.');
           NODE

@@ -97,7 +97,7 @@ export function readAcceptanceIdentity(text) {
   );
 }
 
-async function downloadPredecessor(mirrorRepo, platform, previous) {
+export async function downloadPredecessor(mirrorRepo, platform, previous) {
   const name = predecessorName(platform, previous);
   const dir = join(process.env.RUNNER_TEMP, 'native-previous');
   mkdirSync(dir, { recursive: true });

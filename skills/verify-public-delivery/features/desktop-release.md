@@ -21,7 +21,29 @@
   Nothing is published to a download location or update feed.
 - A pull request that changes the workflow or its scripts runs the same build up
   to packaging, without secrets or signing.
-- After the build, `Prepare the release plan` checks every file against its
+- A `vX.Y.Z` or `vX.Y.Z-rc.N` tag qualifies the installers from this run's own
+  artifacts, each checked against its `SHA256SUMS`, before the release plan.
+  These jobs use no environment, no secrets and only read access.
+- `Qualify macOS <arch> install` runs on `macos-latest` (arm64) and
+  `macos-15-intel` (x64, SwiftShader). It installs the quarantined notarized disk
+  image into a fresh profile, launches it through LaunchServices and quits it
+  normally. It then installs the current Stable from the update mirror's
+  `v<stable>` GitHub Release, seeds a profile and database sentinel, installs the
+  candidate over it and requires both sentinels to survive. It also checks the
+  disk image and app signatures, runs sidecar health, a real annotation and the
+  bundled tools in the installed app, and recovers a damaged `.dnas` file.
+- `Qualify Windows x64 install` requires a valid Authenticode signature from
+  `Humic Labs Inc.`, installs silently, and requires the sidecar, real pUC19 and
+  Rfam annotations and every bundled annotation tool.
+- `Qualify telemetry from the signed macOS app` mounts the arm64 disk image and
+  requires the baked PostHog route, the canary boundary markers and the tag's
+  build stamp. It reads the public project key from the app and drives one
+  signed-in synthetic session through a loopback proxy to production PostHog.
+  The session is marked `telemetry_actor=canary` and `is_synthetic=true`, which
+  customer metrics exclude. Beta, Stable and finalize later read it back.
+- Each qualification job uploads its evidence, pass or fail, for 90 days. A
+  Playwright report with a skipped or missing test fails the job.
+- After qualification, `Prepare the release plan` checks every file against its
   `SHA256SUMS` and writes the plan. `approve` then waits in
   `desktop-production`. No job that writes a feed, the update mirror or a GitHub
   Release starts before `approve` succeeds.
@@ -60,7 +82,12 @@ reviewer, and only `approve` waits in `desktop-production`. Every job that
 writes a feed, the mirror or a GitHub Release uses `desktop-publish` (the
 `&publisher` anchor on `beta`) and runs after `approve`.
 A customer release requires PostHog proof that its exact build ran
-before beta, Stable and finalize; a dry run only warns.
+before beta, Stable and finalize; a dry run only warns. The telemetry
+qualification job sends that session but does not read it back; the gate in
+beta polls PostHog every 30 seconds for up to ten minutes.
+
+The qualification jobs use the Playwright specs under `e2e/electron/` and the
+PostHog canary proxy under `tools/devops/analytics/`.
 
 Release builds restore no caches, so every helper, tool and the sidecar are
 compiled from the tagged commit. The macOS jobs take two to four hours and the

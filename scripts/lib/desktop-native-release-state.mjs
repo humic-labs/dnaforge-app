@@ -154,7 +154,14 @@ export function loadNativeTransaction(plan, { r2, mirror }) {
 
 const NATIVE_PHASE_JOBS = ['activate', 'macos', 'windows', 'restore', 'certify'];
 
+export const QUALIFICATION_JOBS = ['qualify_macos', 'qualify_telemetry', 'qualify_windows'];
+
 export function validateReleaseCompletionWorkflow(workflow) {
+  for (const name of QUALIFICATION_JOBS)
+    assert.ok(
+      workflow.jobs.stage?.needs.includes(name),
+      'Release plan does not wait for install qualification: ' + name
+    );
   for (const name of [
     'stage',
     'approve',
@@ -182,6 +189,7 @@ export function validateReleaseCompletionWorkflow(workflow) {
     'select',
     'macos',
     'windows',
+    ...QUALIFICATION_JOBS,
     'stage',
     'approve',
     'beta',
