@@ -92,727 +92,225 @@ export type AnnotationSnapshotMap<T> = {
   values(): Iterable<T>;
 };
 
-export type AnnotationSnapshotHost = {
-  compiledBroadSurfaceManifest: CompiledBroadSurfaceManifestV2 | null;
-  compiledBroadSurfaceProvenance: CompiledBroadSurfaceAdmissionProvenanceV1 | null;
-  compiledBroadSurfacePresenter: CompiledBroadSurfacePixiPresenterV2 | null;
-  compiledBroadSurfaceTrackOwners: { values(): Iterable<CompiledBroadSurfaceTrackOwnerV2> };
-  compiledBroadSurfacePresentingLayerTypes(): string[];
-  compiledBroadSurfaceOwnerForTrack(trackType: string): CompiledBroadSurfaceTrackOwnerV2 | null;
-  compiledBroadSurfaceProvenanceIsCurrent(
-    manifest: CompiledBroadSurfaceManifestV2 | null,
-    provenance: CompiledBroadSurfaceAdmissionProvenanceV1 | null
-  ): boolean;
-  annotationLayerTypesForPresentation(): string[];
-  annotationRequestedLayerTypes: readonly string[];
-  prepackedAnnotationSceneLastCompleteOwnerKeys: ReadonlyArray<string>;
-  prepackedAnnotationSceneResidents: AnnotationSnapshotMap<AnnotationSnapshotResident>;
-  requestedPrepackedAnnotationSceneResidentForTrack(
-    trackType: string
-  ): AnnotationSnapshotResident | null;
-  prepackedAnnotationScenePresentingResidents(): AnnotationSnapshotResident[];
-  prepackedAnnotationPolicyGeneration: number;
-  prebuiltRasterContractForLastFrame: PrebuiltAnnotationRasterContractMatch;
-  presentationVisible: boolean;
-  genomeWideTextureCacheLayer: {
-    runtimeTexturePresenting?: boolean;
-    prebuiltTexturePresenting?: boolean;
-    prebuiltCompositeCount?: number;
-    prebuiltWidthPx?: number;
-    prebuiltResolution?: number;
-    hasPrebuilt(): boolean;
-  } | null;
-  prebuiltRasterEligibleForLastFrame: boolean;
-  rttGlyphTilePyramidCompositor: {
-    isPresenting?: boolean;
-    visibleLayerCount?: number;
-    presentingTileCount?: number;
-    buildCount?: number;
-    compositeCount?: number;
-    drawLevel?: number | null;
-    targetLevel?: number | null;
-  } | null;
-  tilePyramidVectorCompositor: {
-    isPresenting?: boolean;
-    visibleLayerCount?: number;
-    presentingBlockCount?: number;
-    coverageComplete?: boolean;
-  } | null;
-  retainedLinearTranscriptLayer: { isPresenting?: boolean } | null;
-  retainedLinearTranscriptBlockCount: number;
-  retainedLinearFeatureLayer: { isPresenting?: boolean } | null;
-  retainedLinearBinCount: number;
-  graphics: { visible: boolean };
-  lastDrawnFeatureCount: number;
-  lastImmediateDrawnLayerTypes: ReadonlySet<string>;
-  prepackedAnnotationSceneOwnerMetadata: PrepackedAnnotationSceneMetadata | null;
-  prepackedAnnotationRuntimePolicy: AnnotationPolicyGpuRuntimeV1 | null;
-  compiledBroadAnnotationInteractionResidentGeneration: number;
-  prepackedAnnotationSceneOwnerGeneration: number;
-  compiledBroadSurfaceSteadyRoster: Pick<
-    CompiledBroadSurfaceSteadyRosterV2,
-    'isoformMode' | 'laneLimit'
-  > | null;
-  currentGenomeIdentity: string;
-  genomeLength: number;
-  currentAnnotationSourceFingerprint: string | null;
-  currentAnnotationPlacementFingerprint: string | null;
-  compiledBroadSurfacePlanStatus: AnnotationOverlayDebugSnapshot['compiledBroadSurfacePlanStatus'];
-  compiledBroadAnnotationInteractionResidents: Pick<AnnotationSnapshotMap<unknown>, 'has' | 'keys'>;
-  prepackedAnnotationSceneOwnerKey: string | null;
-  prepackedAnnotationSceneResidentGeneration: number;
-  prepackedAnnotationSceneLayer: {
-    isGpuPrepared?: boolean;
-    getAdmissionValidationDebug(): {
-      trustedV4Admission: boolean;
-      trustedDetailPacketAdmission: boolean;
-      directFineIndexValidationCount: number;
-      directFineIndexRecordScanCardinality: number;
-    };
-  } | null;
-  prepackedAnnotationSceneInput: object | null;
-  prepackedAnnotationSceneStatus: PrepackedAnnotationSceneStatus;
-  prepackedAnnotationSceneLayerCreates: number;
-  prepackedAnnotationSceneLayerDestroys: number;
-  prepackedAnnotationSceneGpuPreparations: number;
-  prepackedAnnotationSceneVisiblePartitionCount: number;
-  prepackedAnnotationSceneVisibleInstanceCount: number;
-  prepackedAnnotationSceneStartupBuilds: number;
-  retainedLinearDataBuilds: number;
-  retainedLinearTranscriptBuilds: number;
-  retainedTranscriptDecorationBuilds: number;
-  buildPresentationDebugSnapshot(): AnnotationPresentationDebugSnapshot;
-  getPrepackedAnnotationSceneOwnerSnapshot(): PrepackedAnnotationSceneOwnerSnapshot;
-  labelIndex: number;
-  labelPool: ReadonlyArray<{ alpha: number; resolution: number }>;
-  curvedLabels: {
-    destroy?(): void;
-    reset?(): void;
-    activeCount?: number;
-    activeRotations?: number[];
-    activeFontSizes?: number[];
-    activeScales?: number[];
-    activeResolutions?: number[];
-    activePositions?: Array<{ x: number; y: number }>;
-  };
-  overviewBinDrawCount: number;
-  annotationResidentPageStore: {
-    residentPageCount: number;
-    residentByteCount: number;
-  } | null;
-  residentAnnotationPageSnapshotApplies: number;
-  residentAnnotationPageFlatGraphSkips: number;
-  residentAnnotationViewportSelectionStatus: 'unavailable' | 'ready' | 'incomplete';
-  residentAnnotationViewportSelectionQueries: number;
-  residentAnnotationViewportSelectedPageCount: number;
-  residentAnnotationViewportSelectedFeatureCount: number;
-  residentAnnotationViewportExpectedPageCount: number;
-  residentAnnotationViewportMissingPageCount: number;
-  residentAnnotationViewportCoverageComplete: boolean;
-  residentAnnotationViewportProducerCoverageComplete: boolean;
-  retainedLinearTranscriptStaleHolds: number;
-  retainedLinearTranscriptLastBuildCause: string;
-  compiledBroadSurfaceRgbaAdmissions: number;
-  compiledBroadSurfaceGpuPreuploads: number;
-  compiledBroadSurfaceExplicitRgbaCopyBytes: number;
-  compiledBroadSurfaceGpuPreuploadedBytes: number;
-  compiledBroadSurfacePostPresentGpuUploads: number;
-  compiledBroadSurfacePostPresentGpuUploadBytes: number;
-  compiledBroadSurfacePlanDerivationCount: number;
-  compiledBroadSurfaceCameraContractCreateCount: number;
-  compiledBroadSurfaceFastCameraMailboxCreateCount: number;
-  compiledBroadSurfaceGpuPreuploadFailures: number;
-  retainedLinearTranscriptVisibleFeatureCount: number;
-  lastRetainedTranscriptDecorationsDrawn: boolean;
-  retainedLinearSourceWindow: {
-    startBp: number;
-    endBp: number;
-    features: Feature[];
-  } | null;
-  featureEnvelope(feature: Feature): unknown;
-  lastInteractionOutlineCommandCount: number;
-  annotationSearchFocusMaskDrawCount: number;
-  annotationSearchFocusPrimitiveDrawCount: number;
-  annotationSearchFocusResolvedTrackId: string | null;
-  annotationSearchFocusResolvedCanonicalIdentity: string | null;
-  annotationSearchFocusPresentationLane: number | null;
-  features: ReadonlyArray<Pick<Feature, 'type'>>;
-  hitCache: { length: number };
-  renderCallCount: number;
-  geometryRebuildCount: number;
-  geometryCacheHitCount: number;
-  lastRenderMode: AnnotationOverlayDebugSnapshot['lastRenderMode'];
-  lastGeometryRebuildReasons: string[];
-  lastOverviewAggregationEnabled: boolean;
-  lastOverviewAggregationCacheHit: boolean;
-  lastOverviewPassthroughFeatureCount: number;
-  lastOverviewDensityAtlasBinBp: number;
-  lastOverviewDensityAtlasSampleScreenPx: number;
-  lastOverviewDensityAtlasLevelCount: number;
-  lastOverviewDensityAtlasEstimatedBinCount: number;
-  lastOverviewDensityAtlasWasCoarsened: boolean;
-  lastOverviewDensityAtlasBudgetExceeded: boolean;
-  lastOverviewLodCompressionBlend: number;
-  lastOverviewLodFullShapeBlend: number;
-  lastOverviewCacheMs: number;
-  lastOverviewImmediateBlendMs: number;
-  retiredPrepackedAnnotationSceneLayers: { readonly size: number };
-  prepackedAnnotationSceneCameraUpdates: number;
-  prepackedAnnotationInteractionCouplingValidationCount: number;
-  prepackedAnnotationInteractionCouplingPrimitiveScanCardinality: number;
-  prepackedAnnotationTrustedV4AdmissionCount: number;
-  prepackedAnnotationInteractionQueries: number;
-  prepackedAnnotationInteractionLastVisitedNodes: number;
-  prepackedAnnotationInteractionMaxVisitedNodes: number;
-  prepackedAnnotationInteractionLastPrimitiveCandidates: number;
-  prepackedAnnotationInteractionP99Ms(): number;
-  prepackedAnnotationInteractionMaxMs: number;
-  _layout: UnifiedLayout | null;
-  maxAnnotationLane: number;
-  maxCdsLane: number;
-  lastDrawAudit: AnnotationDrawAuditSnapshot | null;
-};
-
 export type AnnotationSnapshotSources = {
-  retained: Pick<
-    AnnotationSnapshotHost,
-    | 'presentationVisible'
-    | 'prebuiltRasterContractForLastFrame'
-    | 'genomeWideTextureCacheLayer'
-    | 'prebuiltRasterEligibleForLastFrame'
-    | 'retainedLinearTranscriptLayer'
-    | 'retainedLinearTranscriptBlockCount'
-    | 'retainedLinearFeatureLayer'
-    | 'retainedLinearBinCount'
-    | 'lastDrawnFeatureCount'
-    | 'lastImmediateDrawnLayerTypes'
-    | 'retainedLinearDataBuilds'
-    | 'retainedLinearTranscriptBuilds'
-    | 'overviewBinDrawCount'
-    | 'retainedLinearTranscriptStaleHolds'
-    | 'retainedLinearTranscriptLastBuildCause'
-    | 'retainedLinearTranscriptVisibleFeatureCount'
-    | 'lastRetainedTranscriptDecorationsDrawn'
-    | 'retainedLinearSourceWindow'
-    | 'renderCallCount'
-    | 'geometryRebuildCount'
-    | 'geometryCacheHitCount'
-    | 'lastRenderMode'
-    | 'lastGeometryRebuildReasons'
-    | 'lastOverviewAggregationEnabled'
-    | 'lastOverviewAggregationCacheHit'
-    | 'lastOverviewPassthroughFeatureCount'
-    | 'lastOverviewDensityAtlasBinBp'
-    | 'lastOverviewDensityAtlasSampleScreenPx'
-    | 'lastOverviewDensityAtlasLevelCount'
-    | 'lastOverviewDensityAtlasEstimatedBinCount'
-    | 'lastOverviewDensityAtlasWasCoarsened'
-    | 'lastOverviewDensityAtlasBudgetExceeded'
-    | 'lastOverviewLodCompressionBlend'
-    | 'lastOverviewLodFullShapeBlend'
-    | 'lastOverviewCacheMs'
-    | 'lastOverviewImmediateBlendMs'
-    | 'lastDrawAudit'
-    | 'buildPresentationDebugSnapshot'
-  >;
-  prepacked: Pick<
-    AnnotationSnapshotHost,
-    | 'prepackedAnnotationSceneLastCompleteOwnerKeys'
-    | 'prepackedAnnotationSceneResidents'
-    | 'prepackedAnnotationPolicyGeneration'
-    | 'prepackedAnnotationSceneOwnerMetadata'
-    | 'prepackedAnnotationRuntimePolicy'
-    | 'prepackedAnnotationSceneOwnerGeneration'
-    | 'prepackedAnnotationSceneOwnerKey'
-    | 'prepackedAnnotationSceneResidentGeneration'
-    | 'prepackedAnnotationSceneLayer'
-    | 'prepackedAnnotationSceneInput'
-    | 'prepackedAnnotationSceneStatus'
-    | 'prepackedAnnotationSceneLayerCreates'
-    | 'prepackedAnnotationSceneLayerDestroys'
-    | 'prepackedAnnotationSceneGpuPreparations'
-    | 'prepackedAnnotationSceneVisiblePartitionCount'
-    | 'prepackedAnnotationSceneVisibleInstanceCount'
-    | 'prepackedAnnotationSceneStartupBuilds'
-    | 'retiredPrepackedAnnotationSceneLayers'
-    | 'prepackedAnnotationSceneCameraUpdates'
-    | 'prepackedAnnotationInteractionCouplingValidationCount'
-    | 'prepackedAnnotationInteractionCouplingPrimitiveScanCardinality'
-    | 'prepackedAnnotationTrustedV4AdmissionCount'
-  >;
-  compiled: Pick<
-    AnnotationSnapshotHost,
-    | 'compiledBroadSurfaceManifest'
-    | 'compiledBroadSurfaceProvenance'
-    | 'compiledBroadSurfacePresenter'
-    | 'compiledBroadSurfaceTrackOwners'
-    | 'compiledBroadSurfacePresentingLayerTypes'
-    | 'compiledBroadSurfaceOwnerForTrack'
-    | 'compiledBroadSurfaceProvenanceIsCurrent'
-    | 'compiledBroadAnnotationInteractionResidentGeneration'
-    | 'compiledBroadSurfaceSteadyRoster'
-    | 'compiledBroadSurfacePlanStatus'
-    | 'compiledBroadAnnotationInteractionResidents'
-    | 'compiledBroadSurfaceRgbaAdmissions'
-    | 'compiledBroadSurfaceGpuPreuploads'
-    | 'compiledBroadSurfaceExplicitRgbaCopyBytes'
-    | 'compiledBroadSurfaceGpuPreuploadedBytes'
-    | 'compiledBroadSurfacePostPresentGpuUploads'
-    | 'compiledBroadSurfacePostPresentGpuUploadBytes'
-    | 'compiledBroadSurfacePlanDerivationCount'
-    | 'compiledBroadSurfaceCameraContractCreateCount'
-    | 'compiledBroadSurfaceFastCameraMailboxCreateCount'
-    | 'compiledBroadSurfaceGpuPreuploadFailures'
-    | 'requestedPrepackedAnnotationSceneResidentForTrack'
-  >;
-  layout: Pick<
-    AnnotationSnapshotHost,
-    'genomeLength' | 'features' | '_layout' | 'maxAnnotationLane' | 'maxCdsLane'
-  >;
-  searchFocus: Pick<
-    AnnotationSnapshotHost,
-    | 'annotationSearchFocusMaskDrawCount'
-    | 'annotationSearchFocusPrimitiveDrawCount'
-    | 'annotationSearchFocusResolvedTrackId'
-    | 'annotationSearchFocusResolvedCanonicalIdentity'
-    | 'annotationSearchFocusPresentationLane'
-  >;
-  hits: Pick<
-    AnnotationSnapshotHost,
-    | 'hitCache'
-    | 'prepackedAnnotationInteractionQueries'
-    | 'prepackedAnnotationInteractionLastVisitedNodes'
-    | 'prepackedAnnotationInteractionMaxVisitedNodes'
-    | 'prepackedAnnotationInteractionLastPrimitiveCandidates'
-    | 'prepackedAnnotationInteractionP99Ms'
-    | 'prepackedAnnotationInteractionMaxMs'
-  >;
-  outlines: Pick<AnnotationSnapshotHost, 'lastInteractionOutlineCommandCount'>;
-  residentPages: Pick<
-    AnnotationSnapshotHost,
-    | 'annotationResidentPageStore'
-    | 'residentAnnotationPageSnapshotApplies'
-    | 'residentAnnotationPageFlatGraphSkips'
-    | 'residentAnnotationViewportSelectionStatus'
-    | 'residentAnnotationViewportSelectionQueries'
-    | 'residentAnnotationViewportSelectedPageCount'
-    | 'residentAnnotationViewportSelectedFeatureCount'
-    | 'residentAnnotationViewportExpectedPageCount'
-    | 'residentAnnotationViewportMissingPageCount'
-    | 'residentAnnotationViewportCoverageComplete'
-    | 'residentAnnotationViewportProducerCoverageComplete'
-  >;
-  tilePyramid: {
-    vector: AnnotationSnapshotHost['tilePyramidVectorCompositor'];
-    rtt: AnnotationSnapshotHost['rttGlyphTilePyramidCompositor'];
+  retained: {
+    prebuiltRasterContractForLastFrame: PrebuiltAnnotationRasterContractMatch;
+    presentationVisible: boolean;
+    genomeWideTextureCacheLayer: {
+      runtimeTexturePresenting?: boolean;
+      prebuiltTexturePresenting?: boolean;
+      prebuiltCompositeCount?: number;
+      prebuiltWidthPx?: number;
+      prebuiltResolution?: number;
+      hasPrebuilt(): boolean;
+    } | null;
+    prebuiltRasterEligibleForLastFrame: boolean;
+    retainedLinearTranscriptLayer: { isPresenting?: boolean } | null;
+    retainedLinearTranscriptBlockCount: number;
+    retainedLinearFeatureLayer: { isPresenting?: boolean } | null;
+    retainedLinearBinCount: number;
+    lastDrawnFeatureCount: number;
+    lastImmediateDrawnLayerTypes: ReadonlySet<string>;
+    retainedLinearDataBuilds: number;
+    retainedLinearTranscriptBuilds: number;
+    buildPresentationDebugSnapshot(): AnnotationPresentationDebugSnapshot;
+    overviewBinDrawCount: number;
+    retainedLinearTranscriptStaleHolds: number;
+    retainedLinearTranscriptLastBuildCause: string;
+    retainedLinearTranscriptVisibleFeatureCount: number;
+    lastRetainedTranscriptDecorationsDrawn: boolean;
+    retainedLinearSourceWindow: {
+      startBp: number;
+      endBp: number;
+      features: Feature[];
+    } | null;
+    renderCallCount: number;
+    geometryRebuildCount: number;
+    geometryCacheHitCount: number;
+    lastRenderMode: AnnotationOverlayDebugSnapshot['lastRenderMode'];
+    lastGeometryRebuildReasons: string[];
+    lastOverviewAggregationEnabled: boolean;
+    lastOverviewAggregationCacheHit: boolean;
+    lastOverviewPassthroughFeatureCount: number;
+    lastOverviewDensityAtlasBinBp: number;
+    lastOverviewDensityAtlasSampleScreenPx: number;
+    lastOverviewDensityAtlasLevelCount: number;
+    lastOverviewDensityAtlasEstimatedBinCount: number;
+    lastOverviewDensityAtlasWasCoarsened: boolean;
+    lastOverviewDensityAtlasBudgetExceeded: boolean;
+    lastOverviewLodCompressionBlend: number;
+    lastOverviewLodFullShapeBlend: number;
+    lastOverviewCacheMs: number;
+    lastOverviewImmediateBlendMs: number;
+    lastDrawAudit: AnnotationDrawAuditSnapshot | null;
   };
-  leftover: Pick<
-    AnnotationSnapshotHost,
-    | 'currentGenomeIdentity'
-    | 'currentAnnotationSourceFingerprint'
-    | 'currentAnnotationPlacementFingerprint'
-    | 'annotationRequestedLayerTypes'
-    | 'annotationLayerTypesForPresentation'
-    | 'graphics'
-    | 'labelIndex'
-    | 'labelPool'
-    | 'curvedLabels'
-    | 'retainedTranscriptDecorationBuilds'
-    | 'featureEnvelope'
-    | 'prepackedAnnotationScenePresentingResidents'
-    | 'getPrepackedAnnotationSceneOwnerSnapshot'
-  >;
+  prepacked: {
+    prepackedAnnotationSceneLastCompleteOwnerKeys: ReadonlyArray<string>;
+    prepackedAnnotationSceneResidents: AnnotationSnapshotMap<AnnotationSnapshotResident>;
+    prepackedAnnotationPolicyGeneration: number;
+    prepackedAnnotationSceneOwnerMetadata: PrepackedAnnotationSceneMetadata | null;
+    prepackedAnnotationRuntimePolicy: AnnotationPolicyGpuRuntimeV1 | null;
+    prepackedAnnotationSceneOwnerGeneration: number;
+    prepackedAnnotationSceneOwnerKey: string | null;
+    prepackedAnnotationSceneResidentGeneration: number;
+    prepackedAnnotationSceneLayer: {
+      isGpuPrepared?: boolean;
+      getAdmissionValidationDebug(): {
+        trustedV4Admission: boolean;
+        trustedDetailPacketAdmission: boolean;
+        directFineIndexValidationCount: number;
+        directFineIndexRecordScanCardinality: number;
+      };
+    } | null;
+    prepackedAnnotationSceneInput: object | null;
+    prepackedAnnotationSceneStatus: PrepackedAnnotationSceneStatus;
+    prepackedAnnotationSceneLayerCreates: number;
+    prepackedAnnotationSceneLayerDestroys: number;
+    prepackedAnnotationSceneGpuPreparations: number;
+    prepackedAnnotationSceneVisiblePartitionCount: number;
+    prepackedAnnotationSceneVisibleInstanceCount: number;
+    prepackedAnnotationSceneStartupBuilds: number;
+    retiredPrepackedAnnotationSceneLayers: { readonly size: number };
+    prepackedAnnotationSceneCameraUpdates: number;
+    prepackedAnnotationInteractionCouplingValidationCount: number;
+    prepackedAnnotationInteractionCouplingPrimitiveScanCardinality: number;
+    prepackedAnnotationTrustedV4AdmissionCount: number;
+  };
+  compiled: {
+    compiledBroadSurfaceManifest: CompiledBroadSurfaceManifestV2 | null;
+    compiledBroadSurfaceProvenance: CompiledBroadSurfaceAdmissionProvenanceV1 | null;
+    compiledBroadSurfacePresenter: CompiledBroadSurfacePixiPresenterV2 | null;
+    compiledBroadSurfaceTrackOwners: { values(): Iterable<CompiledBroadSurfaceTrackOwnerV2> };
+    compiledBroadSurfacePresentingLayerTypes(): string[];
+    compiledBroadSurfaceOwnerForTrack(trackType: string): CompiledBroadSurfaceTrackOwnerV2 | null;
+    compiledBroadSurfaceProvenanceIsCurrent(
+      manifest: CompiledBroadSurfaceManifestV2 | null,
+      provenance: CompiledBroadSurfaceAdmissionProvenanceV1 | null
+    ): boolean;
+    requestedPrepackedAnnotationSceneResidentForTrack(
+      trackType: string
+    ): AnnotationSnapshotResident | null;
+    compiledBroadAnnotationInteractionResidentGeneration: number;
+    compiledBroadSurfaceSteadyRoster: Pick<
+      CompiledBroadSurfaceSteadyRosterV2,
+      'isoformMode' | 'laneLimit'
+    > | null;
+    compiledBroadSurfacePlanStatus: AnnotationOverlayDebugSnapshot['compiledBroadSurfacePlanStatus'];
+    compiledBroadAnnotationInteractionResidents: Pick<
+      AnnotationSnapshotMap<unknown>,
+      'has' | 'keys'
+    >;
+    compiledBroadSurfaceRgbaAdmissions: number;
+    compiledBroadSurfaceGpuPreuploads: number;
+    compiledBroadSurfaceExplicitRgbaCopyBytes: number;
+    compiledBroadSurfaceGpuPreuploadedBytes: number;
+    compiledBroadSurfacePostPresentGpuUploads: number;
+    compiledBroadSurfacePostPresentGpuUploadBytes: number;
+    compiledBroadSurfacePlanDerivationCount: number;
+    compiledBroadSurfaceCameraContractCreateCount: number;
+    compiledBroadSurfaceFastCameraMailboxCreateCount: number;
+    compiledBroadSurfaceGpuPreuploadFailures: number;
+  };
+  layout: {
+    genomeLength: number;
+    features: ReadonlyArray<Pick<Feature, 'type'>>;
+    _layout: UnifiedLayout | null;
+    maxAnnotationLane: number;
+    maxCdsLane: number;
+  };
+  searchFocus: {
+    annotationSearchFocusMaskDrawCount: number;
+    annotationSearchFocusPrimitiveDrawCount: number;
+    annotationSearchFocusResolvedTrackId: string | null;
+    annotationSearchFocusResolvedCanonicalIdentity: string | null;
+    annotationSearchFocusPresentationLane: number | null;
+  };
+  hits: {
+    hitCache: { length: number };
+    prepackedAnnotationInteractionQueries: number;
+    prepackedAnnotationInteractionLastVisitedNodes: number;
+    prepackedAnnotationInteractionMaxVisitedNodes: number;
+    prepackedAnnotationInteractionLastPrimitiveCandidates: number;
+    prepackedAnnotationInteractionP99Ms(): number;
+    prepackedAnnotationInteractionMaxMs: number;
+  };
+  outlines: {
+    lastInteractionOutlineCommandCount: number;
+  };
+  residentPages: {
+    annotationResidentPageStore: {
+      residentPageCount: number;
+      residentByteCount: number;
+    } | null;
+    residentAnnotationPageSnapshotApplies: number;
+    residentAnnotationPageFlatGraphSkips: number;
+    residentAnnotationViewportSelectionStatus: 'unavailable' | 'ready' | 'incomplete';
+    residentAnnotationViewportSelectionQueries: number;
+    residentAnnotationViewportSelectedPageCount: number;
+    residentAnnotationViewportSelectedFeatureCount: number;
+    residentAnnotationViewportExpectedPageCount: number;
+    residentAnnotationViewportMissingPageCount: number;
+    residentAnnotationViewportCoverageComplete: boolean;
+    residentAnnotationViewportProducerCoverageComplete: boolean;
+  };
+  tilePyramid: {
+    rtt: {
+      isPresenting?: boolean;
+      visibleLayerCount?: number;
+      presentingTileCount?: number;
+      buildCount?: number;
+      compositeCount?: number;
+      drawLevel?: number | null;
+      targetLevel?: number | null;
+    } | null;
+    vector: {
+      isPresenting?: boolean;
+      visibleLayerCount?: number;
+      presentingBlockCount?: number;
+      coverageComplete?: boolean;
+    } | null;
+  };
+  leftover: {
+    annotationLayerTypesForPresentation(): string[];
+    annotationRequestedLayerTypes: readonly string[];
+    prepackedAnnotationScenePresentingResidents(): AnnotationSnapshotResident[];
+    graphics: { visible: boolean };
+    currentGenomeIdentity: string;
+    currentAnnotationSourceFingerprint: string | null;
+    currentAnnotationPlacementFingerprint: string | null;
+    retainedTranscriptDecorationBuilds: number;
+    getPrepackedAnnotationSceneOwnerSnapshot(): PrepackedAnnotationSceneOwnerSnapshot;
+    labelIndex: number;
+    labelPool: ReadonlyArray<{ alpha: number; resolution: number }>;
+    curvedLabels: {
+      destroy?(): void;
+      reset?(): void;
+      activeCount?: number;
+      activeRotations?: number[];
+      activeFontSizes?: number[];
+      activeScales?: number[];
+      activeResolutions?: number[];
+      activePositions?: Array<{ x: number; y: number }>;
+    };
+    featureEnvelope(feature: Feature): unknown;
+  };
 };
 
-function snapshotReads(sources: AnnotationSnapshotSources): AnnotationSnapshotHost {
-  const {
-    retained,
-    prepacked,
-    compiled,
-    layout,
-    searchFocus,
-    hits,
-    outlines,
-    residentPages,
-    tilePyramid,
-    leftover,
-  } = sources;
-  return {
-    get compiledBroadSurfaceManifest() {
-      return compiled.compiledBroadSurfaceManifest;
-    },
-    get compiledBroadSurfaceProvenance() {
-      return compiled.compiledBroadSurfaceProvenance;
-    },
-    get compiledBroadSurfacePresenter() {
-      return compiled.compiledBroadSurfacePresenter;
-    },
-    get compiledBroadSurfaceTrackOwners() {
-      return compiled.compiledBroadSurfaceTrackOwners;
-    },
-    compiledBroadSurfacePresentingLayerTypes: () =>
-      compiled.compiledBroadSurfacePresentingLayerTypes(),
-    compiledBroadSurfaceOwnerForTrack: (trackType) =>
-      compiled.compiledBroadSurfaceOwnerForTrack(trackType) as ReturnType<
-        AnnotationSnapshotHost['compiledBroadSurfaceOwnerForTrack']
-      >,
-    compiledBroadSurfaceProvenanceIsCurrent: (manifest, provenance) =>
-      compiled.compiledBroadSurfaceProvenanceIsCurrent(manifest, provenance),
-    annotationLayerTypesForPresentation: () => leftover.annotationLayerTypesForPresentation(),
-    get annotationRequestedLayerTypes() {
-      return leftover.annotationRequestedLayerTypes;
-    },
-    get prepackedAnnotationSceneLastCompleteOwnerKeys() {
-      return prepacked.prepackedAnnotationSceneLastCompleteOwnerKeys;
-    },
-    get prepackedAnnotationSceneResidents() {
-      return prepacked.prepackedAnnotationSceneResidents as AnnotationSnapshotHost['prepackedAnnotationSceneResidents'];
-    },
-    requestedPrepackedAnnotationSceneResidentForTrack: (trackType) =>
-      compiled.requestedPrepackedAnnotationSceneResidentForTrack(trackType) as ReturnType<
-        AnnotationSnapshotHost['requestedPrepackedAnnotationSceneResidentForTrack']
-      >,
-    prepackedAnnotationScenePresentingResidents: () =>
-      leftover.prepackedAnnotationScenePresentingResidents() as ReturnType<
-        AnnotationSnapshotHost['prepackedAnnotationScenePresentingResidents']
-      >,
-    get prepackedAnnotationPolicyGeneration() {
-      return prepacked.prepackedAnnotationPolicyGeneration;
-    },
-    get prebuiltRasterContractForLastFrame() {
-      return retained.prebuiltRasterContractForLastFrame;
-    },
-    get presentationVisible() {
-      return retained.presentationVisible;
-    },
-    get genomeWideTextureCacheLayer() {
-      return retained.genomeWideTextureCacheLayer;
-    },
-    get prebuiltRasterEligibleForLastFrame() {
-      return retained.prebuiltRasterEligibleForLastFrame;
-    },
-    get rttGlyphTilePyramidCompositor() {
-      return tilePyramid.rtt;
-    },
-    get tilePyramidVectorCompositor() {
-      return tilePyramid.vector;
-    },
-    get retainedLinearTranscriptLayer() {
-      return retained.retainedLinearTranscriptLayer;
-    },
-    get retainedLinearTranscriptBlockCount() {
-      return retained.retainedLinearTranscriptBlockCount;
-    },
-    get retainedLinearFeatureLayer() {
-      return retained.retainedLinearFeatureLayer;
-    },
-    get retainedLinearBinCount() {
-      return retained.retainedLinearBinCount;
-    },
-    get graphics() {
-      return leftover.graphics;
-    },
-    get lastDrawnFeatureCount() {
-      return retained.lastDrawnFeatureCount;
-    },
-    get lastImmediateDrawnLayerTypes() {
-      return retained.lastImmediateDrawnLayerTypes;
-    },
-    get prepackedAnnotationSceneOwnerMetadata() {
-      return prepacked.prepackedAnnotationSceneOwnerMetadata;
-    },
-    get prepackedAnnotationRuntimePolicy() {
-      return prepacked.prepackedAnnotationRuntimePolicy;
-    },
-    get compiledBroadAnnotationInteractionResidentGeneration() {
-      return compiled.compiledBroadAnnotationInteractionResidentGeneration;
-    },
-    get prepackedAnnotationSceneOwnerGeneration() {
-      return prepacked.prepackedAnnotationSceneOwnerGeneration;
-    },
-    get compiledBroadSurfaceSteadyRoster() {
-      return compiled.compiledBroadSurfaceSteadyRoster;
-    },
-    get currentGenomeIdentity() {
-      return leftover.currentGenomeIdentity;
-    },
-    get genomeLength() {
-      return layout.genomeLength;
-    },
-    get currentAnnotationSourceFingerprint() {
-      return leftover.currentAnnotationSourceFingerprint;
-    },
-    get currentAnnotationPlacementFingerprint() {
-      return leftover.currentAnnotationPlacementFingerprint;
-    },
-    get compiledBroadSurfacePlanStatus() {
-      return compiled.compiledBroadSurfacePlanStatus;
-    },
-    get compiledBroadAnnotationInteractionResidents() {
-      return compiled.compiledBroadAnnotationInteractionResidents;
-    },
-    get prepackedAnnotationSceneOwnerKey() {
-      return prepacked.prepackedAnnotationSceneOwnerKey;
-    },
-    get prepackedAnnotationSceneResidentGeneration() {
-      return prepacked.prepackedAnnotationSceneResidentGeneration;
-    },
-    get prepackedAnnotationSceneLayer() {
-      return prepacked.prepackedAnnotationSceneLayer;
-    },
-    get prepackedAnnotationSceneInput() {
-      return prepacked.prepackedAnnotationSceneInput;
-    },
-    get prepackedAnnotationSceneStatus() {
-      return prepacked.prepackedAnnotationSceneStatus;
-    },
-    get prepackedAnnotationSceneLayerCreates() {
-      return prepacked.prepackedAnnotationSceneLayerCreates;
-    },
-    get prepackedAnnotationSceneLayerDestroys() {
-      return prepacked.prepackedAnnotationSceneLayerDestroys;
-    },
-    get prepackedAnnotationSceneGpuPreparations() {
-      return prepacked.prepackedAnnotationSceneGpuPreparations;
-    },
-    get prepackedAnnotationSceneVisiblePartitionCount() {
-      return prepacked.prepackedAnnotationSceneVisiblePartitionCount;
-    },
-    get prepackedAnnotationSceneVisibleInstanceCount() {
-      return prepacked.prepackedAnnotationSceneVisibleInstanceCount;
-    },
-    get prepackedAnnotationSceneStartupBuilds() {
-      return prepacked.prepackedAnnotationSceneStartupBuilds;
-    },
-    get retainedLinearDataBuilds() {
-      return retained.retainedLinearDataBuilds;
-    },
-    get retainedLinearTranscriptBuilds() {
-      return retained.retainedLinearTranscriptBuilds;
-    },
-    get retainedTranscriptDecorationBuilds() {
-      return leftover.retainedTranscriptDecorationBuilds;
-    },
-    buildPresentationDebugSnapshot: () => retained.buildPresentationDebugSnapshot(),
-    getPrepackedAnnotationSceneOwnerSnapshot: () =>
-      leftover.getPrepackedAnnotationSceneOwnerSnapshot(),
-    get labelIndex() {
-      return leftover.labelIndex;
-    },
-    get labelPool() {
-      return leftover.labelPool;
-    },
-    get curvedLabels() {
-      return leftover.curvedLabels;
-    },
-    get overviewBinDrawCount() {
-      return retained.overviewBinDrawCount;
-    },
-    get annotationResidentPageStore() {
-      return residentPages.annotationResidentPageStore;
-    },
-    get residentAnnotationPageSnapshotApplies() {
-      return residentPages.residentAnnotationPageSnapshotApplies;
-    },
-    get residentAnnotationPageFlatGraphSkips() {
-      return residentPages.residentAnnotationPageFlatGraphSkips;
-    },
-    get residentAnnotationViewportSelectionStatus() {
-      return residentPages.residentAnnotationViewportSelectionStatus;
-    },
-    get residentAnnotationViewportSelectionQueries() {
-      return residentPages.residentAnnotationViewportSelectionQueries;
-    },
-    get residentAnnotationViewportSelectedPageCount() {
-      return residentPages.residentAnnotationViewportSelectedPageCount;
-    },
-    get residentAnnotationViewportSelectedFeatureCount() {
-      return residentPages.residentAnnotationViewportSelectedFeatureCount;
-    },
-    get residentAnnotationViewportExpectedPageCount() {
-      return residentPages.residentAnnotationViewportExpectedPageCount;
-    },
-    get residentAnnotationViewportMissingPageCount() {
-      return residentPages.residentAnnotationViewportMissingPageCount;
-    },
-    get residentAnnotationViewportCoverageComplete() {
-      return residentPages.residentAnnotationViewportCoverageComplete;
-    },
-    get residentAnnotationViewportProducerCoverageComplete() {
-      return residentPages.residentAnnotationViewportProducerCoverageComplete;
-    },
-    get retainedLinearTranscriptStaleHolds() {
-      return retained.retainedLinearTranscriptStaleHolds;
-    },
-    get retainedLinearTranscriptLastBuildCause() {
-      return retained.retainedLinearTranscriptLastBuildCause;
-    },
-    get compiledBroadSurfaceRgbaAdmissions() {
-      return compiled.compiledBroadSurfaceRgbaAdmissions;
-    },
-    get compiledBroadSurfaceGpuPreuploads() {
-      return compiled.compiledBroadSurfaceGpuPreuploads;
-    },
-    get compiledBroadSurfaceExplicitRgbaCopyBytes() {
-      return compiled.compiledBroadSurfaceExplicitRgbaCopyBytes;
-    },
-    get compiledBroadSurfaceGpuPreuploadedBytes() {
-      return compiled.compiledBroadSurfaceGpuPreuploadedBytes;
-    },
-    get compiledBroadSurfacePostPresentGpuUploads() {
-      return compiled.compiledBroadSurfacePostPresentGpuUploads;
-    },
-    get compiledBroadSurfacePostPresentGpuUploadBytes() {
-      return compiled.compiledBroadSurfacePostPresentGpuUploadBytes;
-    },
-    get compiledBroadSurfacePlanDerivationCount() {
-      return compiled.compiledBroadSurfacePlanDerivationCount;
-    },
-    get compiledBroadSurfaceCameraContractCreateCount() {
-      return compiled.compiledBroadSurfaceCameraContractCreateCount;
-    },
-    get compiledBroadSurfaceFastCameraMailboxCreateCount() {
-      return compiled.compiledBroadSurfaceFastCameraMailboxCreateCount;
-    },
-    get compiledBroadSurfaceGpuPreuploadFailures() {
-      return compiled.compiledBroadSurfaceGpuPreuploadFailures;
-    },
-    get retainedLinearTranscriptVisibleFeatureCount() {
-      return retained.retainedLinearTranscriptVisibleFeatureCount;
-    },
-    get lastRetainedTranscriptDecorationsDrawn() {
-      return retained.lastRetainedTranscriptDecorationsDrawn;
-    },
-    get retainedLinearSourceWindow() {
-      return retained.retainedLinearSourceWindow;
-    },
-    featureEnvelope: (feature) => leftover.featureEnvelope(feature),
-    get lastInteractionOutlineCommandCount() {
-      return outlines.lastInteractionOutlineCommandCount;
-    },
-    get annotationSearchFocusMaskDrawCount() {
-      return searchFocus.annotationSearchFocusMaskDrawCount;
-    },
-    get annotationSearchFocusPrimitiveDrawCount() {
-      return searchFocus.annotationSearchFocusPrimitiveDrawCount;
-    },
-    get annotationSearchFocusResolvedTrackId() {
-      return searchFocus.annotationSearchFocusResolvedTrackId;
-    },
-    get annotationSearchFocusResolvedCanonicalIdentity() {
-      return searchFocus.annotationSearchFocusResolvedCanonicalIdentity;
-    },
-    get annotationSearchFocusPresentationLane() {
-      return searchFocus.annotationSearchFocusPresentationLane;
-    },
-    get features() {
-      return layout.features;
-    },
-    get hitCache() {
-      return hits.hitCache;
-    },
-    get renderCallCount() {
-      return retained.renderCallCount;
-    },
-    get geometryRebuildCount() {
-      return retained.geometryRebuildCount;
-    },
-    get geometryCacheHitCount() {
-      return retained.geometryCacheHitCount;
-    },
-    get lastRenderMode() {
-      return retained.lastRenderMode;
-    },
-    get lastGeometryRebuildReasons() {
-      return retained.lastGeometryRebuildReasons;
-    },
-    get lastOverviewAggregationEnabled() {
-      return retained.lastOverviewAggregationEnabled;
-    },
-    get lastOverviewAggregationCacheHit() {
-      return retained.lastOverviewAggregationCacheHit;
-    },
-    get lastOverviewPassthroughFeatureCount() {
-      return retained.lastOverviewPassthroughFeatureCount;
-    },
-    get lastOverviewDensityAtlasBinBp() {
-      return retained.lastOverviewDensityAtlasBinBp;
-    },
-    get lastOverviewDensityAtlasSampleScreenPx() {
-      return retained.lastOverviewDensityAtlasSampleScreenPx;
-    },
-    get lastOverviewDensityAtlasLevelCount() {
-      return retained.lastOverviewDensityAtlasLevelCount;
-    },
-    get lastOverviewDensityAtlasEstimatedBinCount() {
-      return retained.lastOverviewDensityAtlasEstimatedBinCount;
-    },
-    get lastOverviewDensityAtlasWasCoarsened() {
-      return retained.lastOverviewDensityAtlasWasCoarsened;
-    },
-    get lastOverviewDensityAtlasBudgetExceeded() {
-      return retained.lastOverviewDensityAtlasBudgetExceeded;
-    },
-    get lastOverviewLodCompressionBlend() {
-      return retained.lastOverviewLodCompressionBlend;
-    },
-    get lastOverviewLodFullShapeBlend() {
-      return retained.lastOverviewLodFullShapeBlend;
-    },
-    get lastOverviewCacheMs() {
-      return retained.lastOverviewCacheMs;
-    },
-    get lastOverviewImmediateBlendMs() {
-      return retained.lastOverviewImmediateBlendMs;
-    },
-    get retiredPrepackedAnnotationSceneLayers() {
-      return prepacked.retiredPrepackedAnnotationSceneLayers;
-    },
-    get prepackedAnnotationSceneCameraUpdates() {
-      return prepacked.prepackedAnnotationSceneCameraUpdates;
-    },
-    get prepackedAnnotationInteractionCouplingValidationCount() {
-      return prepacked.prepackedAnnotationInteractionCouplingValidationCount;
-    },
-    get prepackedAnnotationInteractionCouplingPrimitiveScanCardinality() {
-      return prepacked.prepackedAnnotationInteractionCouplingPrimitiveScanCardinality;
-    },
-    get prepackedAnnotationTrustedV4AdmissionCount() {
-      return prepacked.prepackedAnnotationTrustedV4AdmissionCount;
-    },
-    get prepackedAnnotationInteractionQueries() {
-      return hits.prepackedAnnotationInteractionQueries;
-    },
-    get prepackedAnnotationInteractionLastVisitedNodes() {
-      return hits.prepackedAnnotationInteractionLastVisitedNodes;
-    },
-    get prepackedAnnotationInteractionMaxVisitedNodes() {
-      return hits.prepackedAnnotationInteractionMaxVisitedNodes;
-    },
-    get prepackedAnnotationInteractionLastPrimitiveCandidates() {
-      return hits.prepackedAnnotationInteractionLastPrimitiveCandidates;
-    },
-    prepackedAnnotationInteractionP99Ms: () => hits.prepackedAnnotationInteractionP99Ms(),
-    get prepackedAnnotationInteractionMaxMs() {
-      return hits.prepackedAnnotationInteractionMaxMs;
-    },
-    get _layout() {
-      return layout._layout;
-    },
-    get maxAnnotationLane() {
-      return layout.maxAnnotationLane;
-    },
-    get maxCdsLane() {
-      return layout.maxCdsLane;
-    },
-    get lastDrawAudit() {
-      return retained.lastDrawAudit;
-    },
+export type AnnotationSnapshotHost = AnnotationSnapshotSources['retained'] &
+  AnnotationSnapshotSources['prepacked'] &
+  AnnotationSnapshotSources['compiled'] &
+  AnnotationSnapshotSources['layout'] &
+  AnnotationSnapshotSources['searchFocus'] &
+  AnnotationSnapshotSources['hits'] &
+  AnnotationSnapshotSources['outlines'] &
+  AnnotationSnapshotSources['residentPages'] &
+  AnnotationSnapshotSources['leftover'] & {
+    tilePyramidVectorCompositor: AnnotationSnapshotSources['tilePyramid']['vector'];
+    rttGlyphTilePyramidCompositor: AnnotationSnapshotSources['tilePyramid']['rtt'];
   };
-}
 
 function coldGestureRequestedRoster(
-  host: AnnotationSnapshotHost,
+  sources: AnnotationSnapshotSources,
   requestedLayerTypes: readonly string[]
 ): {
   lastCompleteLayerTypes: string[];
@@ -838,23 +336,24 @@ function coldGestureRequestedRoster(
   prepackedRequestedResidentRosterReady: boolean;
   prepackedRequestedSingleResident: AnnotationSnapshotResident | null;
 } {
-  const lastCompleteLayerTypes = host.prepackedAnnotationSceneLastCompleteOwnerKeys.flatMap(
+  const { prepacked, compiled, leftover } = sources;
+  const lastCompleteLayerTypes = prepacked.prepackedAnnotationSceneLastCompleteOwnerKeys.flatMap(
     (ownerKey) => {
-      const resident = host.prepackedAnnotationSceneResidents.get(ownerKey);
+      const resident = prepacked.prepackedAnnotationSceneResidents.get(ownerKey);
       return resident ? [resident.metadata.trackType] : [];
     }
   );
   const requestedCompiledRosterComplete = requestedLayerTypes.every((trackType) => {
-    const owner = host.compiledBroadSurfaceOwnerForTrack(trackType);
+    const owner = compiled.compiledBroadSurfaceOwnerForTrack(trackType);
     return Boolean(
       owner &&
       owner.presenter.isPresenting &&
-      host.compiledBroadSurfaceProvenanceIsCurrent(owner.manifest, owner.provenance) &&
+      compiled.compiledBroadSurfaceProvenanceIsCurrent(owner.manifest, owner.provenance) &&
       owner.presenter.missingCellCount === 0
     );
   });
   const prepackedRequestedResidents = requestedLayerTypes.map((trackType) =>
-    host.requestedPrepackedAnnotationSceneResidentForTrack(trackType)
+    compiled.requestedPrepackedAnnotationSceneResidentForTrack(trackType)
   );
   const prepackedRequestedResidentCount = prepackedRequestedResidents.filter(
     (resident): resident is AnnotationSnapshotResident => resident !== null
@@ -886,14 +385,14 @@ function coldGestureRequestedRoster(
       (resident) =>
         resident !== null &&
         resident.layer?.isGpuPrepared === true &&
-        resident.policyGeneration === host.prepackedAnnotationPolicyGeneration
+        resident.policyGeneration === prepacked.prepackedAnnotationPolicyGeneration
     );
   return {
     lastCompleteLayerTypes,
     requestedCompiledRosterComplete,
     requestedLayerM_RNAOnly:
-      host.annotationRequestedLayerTypes.length === 1 &&
-      host.annotationRequestedLayerTypes[0] === 'mRNA',
+      leftover.annotationRequestedLayerTypes.length === 1 &&
+      leftover.annotationRequestedLayerTypes[0] === 'mRNA',
     prepackedRequestedResidents,
     prepackedRequestedResidentCount,
     requestedResidentTracks,
@@ -906,27 +405,28 @@ function coldGestureRequestedRoster(
 }
 
 function coldGestureActiveIdentity(args: {
-  host: AnnotationSnapshotHost;
+  sources: AnnotationSnapshotSources;
   soleOwnerCount: number;
   soleOwnerLayerTypes: readonly string[];
   compiledBroadRasterVisible: boolean;
   prepackedVisible: boolean;
   prepackedPresentingResidents: ReturnType<
-    AnnotationSnapshotHost['prepackedAnnotationScenePresentingResidents']
+    AnnotationSnapshotSources['leftover']['prepackedAnnotationScenePresentingResidents']
   >;
-  runtimePolicy: AnnotationSnapshotHost['prepackedAnnotationRuntimePolicy'];
+  runtimePolicy: AnnotationSnapshotSources['prepacked']['prepackedAnnotationRuntimePolicy'];
 }): {
   activeSingleTrackType: string | null;
   activeOwnerKey: string | null;
   activeArtifactKey: string | null;
   activeOwnerGeneration: number;
   activeRuntimePolicy:
-    | AnnotationSnapshotHost['prepackedAnnotationRuntimePolicy']
+    | AnnotationSnapshotSources['prepacked']['prepackedAnnotationRuntimePolicy']
     | {
         isoformMode: string;
         laneLimit: number | null;
       };
 } {
+  const { compiled, prepacked } = args.sources;
   const activeSingleTrackType =
     args.soleOwnerCount === 1 && args.soleOwnerLayerTypes.length === 1
       ? args.soleOwnerLayerTypes[0]
@@ -934,7 +434,7 @@ function coldGestureActiveIdentity(args: {
   const activeCompiledOwner =
     activeSingleTrackType === null
       ? null
-      : args.host.compiledBroadSurfaceOwnerForTrack(activeSingleTrackType);
+      : compiled.compiledBroadSurfaceOwnerForTrack(activeSingleTrackType);
   const activePrepackedResident =
     args.prepackedPresentingResidents.length === 1 ? args.prepackedPresentingResidents[0] : null;
   return {
@@ -950,21 +450,21 @@ function coldGestureActiveIdentity(args: {
         ? (activePrepackedResident?.metadata.artifactKey ?? null)
         : null,
     activeOwnerGeneration: args.compiledBroadRasterVisible
-      ? args.host.compiledBroadAnnotationInteractionResidentGeneration
+      ? compiled.compiledBroadAnnotationInteractionResidentGeneration
       : args.prepackedVisible
-        ? args.host.prepackedAnnotationSceneOwnerGeneration
+        ? prepacked.prepackedAnnotationSceneOwnerGeneration
         : 0,
     activeRuntimePolicy:
-      args.compiledBroadRasterVisible && args.host.compiledBroadSurfaceSteadyRoster
+      args.compiledBroadRasterVisible && compiled.compiledBroadSurfaceSteadyRoster
         ? {
-            isoformMode: args.host.compiledBroadSurfaceSteadyRoster.isoformMode,
-            laneLimit: args.host.compiledBroadSurfaceSteadyRoster.laneLimit,
+            isoformMode: compiled.compiledBroadSurfaceSteadyRoster.isoformMode,
+            laneLimit: compiled.compiledBroadSurfaceSteadyRoster.laneLimit,
           }
         : args.runtimePolicy,
   };
 }
 
-function compiledBroadColdReads(host: AnnotationSnapshotHost): {
+function compiledBroadColdReads(sources: AnnotationSnapshotSources): {
   compiledBroadLoadedOwners: CompiledBroadSurfaceTrackOwnerV2[];
   compiledBroadRasterLayerTypes: readonly string[];
   compiledBroadPrimaryOwner: CompiledBroadSurfaceTrackOwnerV2 | null;
@@ -976,25 +476,26 @@ function compiledBroadColdReads(host: AnnotationSnapshotHost): {
   compiledBroadRasterVisible: boolean;
   compiledBroadRasterProvenanceValid: boolean;
 } {
+  const { compiled, retained } = sources;
   const compiledBroadLoadedOwners = [
-    host.compiledBroadSurfaceManifest &&
-    host.compiledBroadSurfaceProvenance &&
-    host.compiledBroadSurfacePresenter
+    compiled.compiledBroadSurfaceManifest &&
+    compiled.compiledBroadSurfaceProvenance &&
+    compiled.compiledBroadSurfacePresenter
       ? {
-          manifest: host.compiledBroadSurfaceManifest,
-          provenance: host.compiledBroadSurfaceProvenance,
-          presenter: host.compiledBroadSurfacePresenter,
+          manifest: compiled.compiledBroadSurfaceManifest,
+          provenance: compiled.compiledBroadSurfaceProvenance,
+          presenter: compiled.compiledBroadSurfacePresenter,
         }
       : null,
-    ...host.compiledBroadSurfaceTrackOwners.values(),
+    ...compiled.compiledBroadSurfaceTrackOwners.values(),
   ].filter((owner): owner is CompiledBroadSurfaceTrackOwnerV2 => owner !== null);
   const compiledBroadPrimaryOwner =
     compiledBroadLoadedOwners.find(
-      ({ presenter }) => presenter === host.compiledBroadSurfacePresenter
+      ({ presenter }) => presenter === compiled.compiledBroadSurfacePresenter
     ) ??
     compiledBroadLoadedOwners[0] ??
     null;
-  const compiledBroadRasterLayerTypes = host.compiledBroadSurfacePresentingLayerTypes();
+  const compiledBroadRasterLayerTypes = compiled.compiledBroadSurfacePresentingLayerTypes();
   return {
     compiledBroadLoadedOwners,
     compiledBroadRasterLayerTypes,
@@ -1003,17 +504,17 @@ function compiledBroadColdReads(host: AnnotationSnapshotHost): {
     compiledBroadProvenance: compiledBroadPrimaryOwner?.provenance ?? null,
     compiledBroadCold: compiledBroadPrimaryOwner?.presenter?.getColdGestureSnapshot() ?? null,
     compiledBroadRasterVisible:
-      host.presentationVisible && compiledBroadRasterLayerTypes.length > 0,
+      retained.presentationVisible && compiledBroadRasterLayerTypes.length > 0,
     compiledBroadRasterProvenanceValid:
       compiledBroadLoadedOwners.length > 0 &&
       compiledBroadLoadedOwners.every(({ manifest, provenance }) =>
-        host.compiledBroadSurfaceProvenanceIsCurrent(manifest, provenance)
+        compiled.compiledBroadSurfaceProvenanceIsCurrent(manifest, provenance)
       ),
   };
 }
 
 function coldGestureSurfaceVisibility(
-  host: AnnotationSnapshotHost,
+  sources: AnnotationSnapshotSources,
   compiledBroadRasterVisible: boolean
 ): {
   runtimeGenomeWideTextureVisible: boolean;
@@ -1025,7 +526,7 @@ function coldGestureSurfaceVisibility(
   compiledVectorVisible: boolean;
   compiledVectorCoverageComplete: boolean;
   prepackedPresentingResidents: ReturnType<
-    AnnotationSnapshotHost['prepackedAnnotationScenePresentingResidents']
+    AnnotationSnapshotSources['leftover']['prepackedAnnotationScenePresentingResidents']
   >;
   prepackedSubmittedPartitionCount: number;
   prepackedSubmittedInstanceCount: number;
@@ -1036,25 +537,27 @@ function coldGestureSurfaceVisibility(
   immediateLiveVisible: boolean;
   soleOwnerCount: number;
 } {
+  const { retained, tilePyramid, leftover } = sources;
   const runtimeGenomeWideTextureVisible =
-    host.presentationVisible &&
-    (host.genomeWideTextureCacheLayer?.runtimeTexturePresenting ?? false);
+    retained.presentationVisible &&
+    (retained.genomeWideTextureCacheLayer?.runtimeTexturePresenting ?? false);
   const legacyPrebuiltRasterVisible =
-    host.presentationVisible &&
-    (host.genomeWideTextureCacheLayer?.prebuiltTexturePresenting ?? false);
+    retained.presentationVisible &&
+    (retained.genomeWideTextureCacheLayer?.prebuiltTexturePresenting ?? false);
   const prebuiltRasterVisible = legacyPrebuiltRasterVisible || compiledBroadRasterVisible;
   const rasterOwnerCount = Number(legacyPrebuiltRasterVisible) + Number(compiledBroadRasterVisible);
   const overviewGlyphTilesVisible =
-    host.presentationVisible &&
-    (host.rttGlyphTilePyramidCompositor?.isPresenting ?? false) &&
-    (host.rttGlyphTilePyramidCompositor?.visibleLayerCount ?? 0) > 0;
+    retained.presentationVisible &&
+    (tilePyramid.rtt?.isPresenting ?? false) &&
+    (tilePyramid.rtt?.visibleLayerCount ?? 0) > 0;
   const compiledVectorVisible =
-    host.presentationVisible &&
-    (host.tilePyramidVectorCompositor?.isPresenting ?? false) &&
-    (host.tilePyramidVectorCompositor?.visibleLayerCount ?? 0) > 0 &&
-    (host.tilePyramidVectorCompositor?.presentingBlockCount ?? 0) > 0;
-  const prepackedPresentingResidents = host.prepackedAnnotationScenePresentingResidents();
-  const prepackedPresenting = host.presentationVisible && prepackedPresentingResidents.length > 0;
+    retained.presentationVisible &&
+    (tilePyramid.vector?.isPresenting ?? false) &&
+    (tilePyramid.vector?.visibleLayerCount ?? 0) > 0 &&
+    (tilePyramid.vector?.presentingBlockCount ?? 0) > 0;
+  const prepackedPresentingResidents = leftover.prepackedAnnotationScenePresentingResidents();
+  const prepackedPresenting =
+    retained.presentationVisible && prepackedPresentingResidents.length > 0;
   const prepackedSubmittedPartitionCount = prepackedPresenting
     ? prepackedPresentingResidents.reduce(
         (count, resident) => count + (resident.visiblePartitionCount ?? 0),
@@ -1072,16 +575,16 @@ function coldGestureSurfaceVisibility(
     prepackedSubmittedPartitionCount > 0 &&
     prepackedSubmittedInstanceCount > 0;
   const retainedTranscriptVisible =
-    host.presentationVisible &&
-    (host.retainedLinearTranscriptLayer?.isPresenting ?? false) &&
-    host.retainedLinearTranscriptBlockCount > 0;
+    retained.presentationVisible &&
+    (retained.retainedLinearTranscriptLayer?.isPresenting ?? false) &&
+    retained.retainedLinearTranscriptBlockCount > 0;
   const retainedSourceShapeVisible =
-    host.presentationVisible &&
-    (host.retainedLinearFeatureLayer?.isPresenting ?? false) &&
-    host.retainedLinearBinCount > 0;
+    retained.presentationVisible &&
+    (retained.retainedLinearFeatureLayer?.isPresenting ?? false) &&
+    retained.retainedLinearBinCount > 0;
   const retainedVisible = retainedTranscriptVisible || retainedSourceShapeVisible;
   const immediateLiveVisible =
-    host.presentationVisible && host.graphics.visible && host.lastDrawnFeatureCount > 0;
+    retained.presentationVisible && leftover.graphics.visible && retained.lastDrawnFeatureCount > 0;
   return {
     runtimeGenomeWideTextureVisible,
     legacyPrebuiltRasterVisible,
@@ -1091,7 +594,7 @@ function coldGestureSurfaceVisibility(
     overviewGlyphTilesCoverageComplete: overviewGlyphTilesVisible,
     compiledVectorVisible,
     compiledVectorCoverageComplete:
-      compiledVectorVisible && (host.tilePyramidVectorCompositor?.coverageComplete ?? false),
+      compiledVectorVisible && (tilePyramid.vector?.coverageComplete ?? false),
     prepackedPresentingResidents,
     prepackedSubmittedPartitionCount,
     prepackedSubmittedInstanceCount,
@@ -1255,7 +758,7 @@ function coldGestureSoleOwnerContractValid(args: {
 }
 
 function coldGesturePrebuiltRasterSnapshotFields(args: {
-  host: AnnotationSnapshotHost;
+  sources: AnnotationSnapshotSources;
   rasterOwnerCount: number;
   compiledBroadRasterVisible: boolean;
   compiledBroadRasterProvenanceValid: boolean;
@@ -1280,17 +783,18 @@ function coldGesturePrebuiltRasterSnapshotFields(args: {
   | 'prebuiltRasterPlacementFingerprint'
   | 'prebuiltRasterCompositeCount'
 > {
+  const { retained } = args.sources;
   const compiledMatch = args.compiledBroadRasterProvenanceValid;
-  const legacy = args.host.prebuiltRasterContractForLastFrame;
+  const legacy = retained.prebuiltRasterContractForLastFrame;
   return {
     prebuiltRasterLoaded:
-      (args.host.genomeWideTextureCacheLayer?.hasPrebuilt() ?? false) ||
+      (retained.genomeWideTextureCacheLayer?.hasPrebuilt() ?? false) ||
       (args.compiledBroadLoadedOwners.length > 0 && compiledMatch),
     prebuiltRasterVisible: args.prebuiltRasterVisible,
     legacyPrebuiltRasterVisible: args.legacyPrebuiltRasterVisible,
     rasterOwnerCount: args.rasterOwnerCount,
     prebuiltRasterEligible:
-      args.host.prebuiltRasterEligibleForLastFrame || args.compiledBroadRasterVisible,
+      retained.prebuiltRasterEligibleForLastFrame || args.compiledBroadRasterVisible,
     prebuiltRasterContractMatch:
       args.rasterOwnerCount === 1 &&
       (args.compiledBroadRasterVisible ? compiledMatch : legacy.contractMatch),
@@ -1310,13 +814,13 @@ function coldGesturePrebuiltRasterSnapshotFields(args: {
         ? (args.compiledBroadProvenance?.placementFingerprint ?? null)
         : legacy.artifactPlacementFingerprint,
     prebuiltRasterCompositeCount:
-      (args.host.genomeWideTextureCacheLayer?.prebuiltCompositeCount ?? 0) +
+      (retained.genomeWideTextureCacheLayer?.prebuiltCompositeCount ?? 0) +
       (args.compiledBroadPresenter?.atomicCommitCount ?? 0),
   };
 }
 
 function coldGestureCompiledBroadSnapshotFields(args: {
-  host: AnnotationSnapshotHost;
+  sources: AnnotationSnapshotSources;
   compiledBroadLoadedOwners: CompiledBroadSurfaceTrackOwnerV2[];
   compiledBroadRasterVisible: boolean;
   compiledBroadRasterProvenanceValid: boolean;
@@ -1354,6 +858,7 @@ function coldGestureCompiledBroadSnapshotFields(args: {
   | 'compiledBroadRasterShaderCreationCount'
   | 'compiledBroadRasterGeometryCreationCount'
 > {
+  const { compiled } = args.sources;
   const provenance = args.compiledBroadProvenance;
   const presenter = args.compiledBroadPresenter;
   const cold = args.compiledBroadCold;
@@ -1368,7 +873,7 @@ function coldGestureCompiledBroadSnapshotFields(args: {
     compiledBroadRasterProvenancePrepackedOwnerKey: provenance?.prepackedOwnerKey ?? null,
     compiledBroadRasterProvenancePrepackedArtifactKey: provenance?.prepackedArtifactKey ?? null,
     compiledBroadRasterHoldingLastGood: presenter?.holdingLastGood ?? false,
-    compiledBroadRasterPlanStatus: args.host.compiledBroadSurfacePlanStatus,
+    compiledBroadRasterPlanStatus: compiled.compiledBroadSurfacePlanStatus,
     compiledBroadRasterResidentCellCount: presenter?.residentCellCount ?? 0,
     compiledBroadRasterSubmittedCellCount: presenter?.submittedCellCount ?? 0,
     compiledBroadRasterMissingCellCount: presenter?.missingCellCount ?? 0,
@@ -1381,10 +886,10 @@ function coldGestureCompiledBroadSnapshotFields(args: {
     compiledBroadRasterRuntimeCellCompileCount: cold?.runtimeCellCompileCount ?? 0,
     compiledBroadRasterRuntimeDurableWriteCount: cold?.runtimeDurableWriteCount ?? 0,
     compiledBroadInteractionResidentGeneration:
-      args.host.compiledBroadAnnotationInteractionResidentGeneration,
+      compiled.compiledBroadAnnotationInteractionResidentGeneration,
     compiledBroadInteractionRequestedOwnerPresent:
       args.compiledBroadInteractionRequestedOwnerKey !== null &&
-      args.host.compiledBroadAnnotationInteractionResidents.has(
+      compiled.compiledBroadAnnotationInteractionResidents.has(
         args.compiledBroadInteractionRequestedOwnerKey
       ),
     compiledBroadRasterMeshCreationCount: presenter?.meshCreationCount ?? 0,
@@ -1394,9 +899,9 @@ function coldGestureCompiledBroadSnapshotFields(args: {
 }
 
 function coldGesturePrepackedSnapshotFields(args: {
-  host: AnnotationSnapshotHost;
-  metadata: AnnotationSnapshotHost['prepackedAnnotationSceneOwnerMetadata'];
-  runtimePolicy: AnnotationSnapshotHost['prepackedAnnotationRuntimePolicy'];
+  sources: AnnotationSnapshotSources;
+  metadata: AnnotationSnapshotSources['prepacked']['prepackedAnnotationSceneOwnerMetadata'];
+  runtimePolicy: AnnotationSnapshotSources['prepacked']['prepackedAnnotationRuntimePolicy'];
   prepackedRequestedResidentCount: number;
   prepackedRequestedResidentRosterReady: boolean;
   prepackedRequestedSingleResident: AnnotationSnapshotResident | null;
@@ -1442,11 +947,12 @@ function coldGesturePrepackedSnapshotFields(args: {
   | 'prepackedSceneVisibleInstanceCount'
   | 'prepackedSceneStartupBuilds'
 > {
-  const { host, metadata, runtimePolicy, prepackedRequestedSingleResident: resident } = args;
+  const { prepacked } = args.sources;
+  const { metadata, runtimePolicy, prepackedRequestedSingleResident: resident } = args;
   return {
-    prepackedOwnerKey: host.prepackedAnnotationSceneOwnerKey,
-    prepackedOwnerGeneration: host.prepackedAnnotationSceneOwnerGeneration,
-    prepackedResidentRosterGeneration: host.prepackedAnnotationSceneResidentGeneration,
+    prepackedOwnerKey: prepacked.prepackedAnnotationSceneOwnerKey,
+    prepackedOwnerGeneration: prepacked.prepackedAnnotationSceneOwnerGeneration,
+    prepackedResidentRosterGeneration: prepacked.prepackedAnnotationSceneResidentGeneration,
     prepackedRequestedResidentCount: args.prepackedRequestedResidentCount,
     prepackedRequestedResidentRosterReady: args.prepackedRequestedResidentRosterReady,
     prepackedRequestedSingleResidentOwnerKey: resident?.ownerKey ?? null,
@@ -1462,11 +968,11 @@ function coldGesturePrepackedSnapshotFields(args: {
     prepackedRequestedSingleResidentPresentationAdmitted:
       resident?.viewportDetailPresentationAdmitted ?? null,
     prepackedLoaded:
-      host.prepackedAnnotationSceneLayer !== null &&
-      host.prepackedAnnotationSceneInput !== null &&
-      host.prepackedAnnotationSceneOwnerKey !== null,
-    prepackedStatus: host.prepackedAnnotationSceneStatus,
-    prepackedGpuPrepared: host.prepackedAnnotationSceneLayer?.isGpuPrepared ?? false,
+      prepacked.prepackedAnnotationSceneLayer !== null &&
+      prepacked.prepackedAnnotationSceneInput !== null &&
+      prepacked.prepackedAnnotationSceneOwnerKey !== null,
+    prepackedStatus: prepacked.prepackedAnnotationSceneStatus,
+    prepackedGpuPrepared: prepacked.prepackedAnnotationSceneLayer?.isGpuPrepared ?? false,
     prepackedMetadataGenomeIdentity: metadata?.genomeIdentity ?? null,
     prepackedMetadataGenomeLengthBp: metadata?.genomeLengthBp ?? null,
     prepackedMetadataPartitionSpanBp: metadata?.partitionSpanBp ?? null,
@@ -1480,22 +986,22 @@ function coldGesturePrepackedSnapshotFields(args: {
     prepackedMetadataInteractionContractToken: metadata?.interactionContractToken ?? null,
     prepackedRuntimeIsoformMode: runtimePolicy?.isoformMode ?? null,
     prepackedRuntimeLaneLimit: runtimePolicy?.laneLimit ?? null,
-    prepackedPolicyGeneration: host.prepackedAnnotationPolicyGeneration,
+    prepackedPolicyGeneration: prepacked.prepackedAnnotationPolicyGeneration,
     prepackedSubmittedPartitionCount: args.prepackedSubmittedPartitionCount,
     prepackedSubmittedInstanceCount: args.prepackedSubmittedInstanceCount,
-    prepackedSceneLayerCreates: host.prepackedAnnotationSceneLayerCreates,
-    prepackedSceneLayerDestroys: host.prepackedAnnotationSceneLayerDestroys,
-    prepackedSceneGpuPreparations: host.prepackedAnnotationSceneGpuPreparations,
-    prepackedSceneVisiblePartitionCount: host.prepackedAnnotationSceneVisiblePartitionCount,
-    prepackedSceneVisibleInstanceCount: host.prepackedAnnotationSceneVisibleInstanceCount,
-    prepackedSceneStartupBuilds: host.prepackedAnnotationSceneStartupBuilds,
+    prepackedSceneLayerCreates: prepacked.prepackedAnnotationSceneLayerCreates,
+    prepackedSceneLayerDestroys: prepacked.prepackedAnnotationSceneLayerDestroys,
+    prepackedSceneGpuPreparations: prepacked.prepackedAnnotationSceneGpuPreparations,
+    prepackedSceneVisiblePartitionCount: prepacked.prepackedAnnotationSceneVisiblePartitionCount,
+    prepackedSceneVisibleInstanceCount: prepacked.prepackedAnnotationSceneVisibleInstanceCount,
+    prepackedSceneStartupBuilds: prepacked.prepackedAnnotationSceneStartupBuilds,
   };
 }
 
 export function getColdGestureSnapshot(
   sources: AnnotationSnapshotSources
 ): AnnotationOverlayColdGestureSnapshot {
-  const host = snapshotReads(sources);
+  const { leftover, retained, prepacked, layout, tilePyramid } = sources;
   const {
     compiledBroadLoadedOwners,
     compiledBroadRasterLayerTypes,
@@ -1504,8 +1010,8 @@ export function getColdGestureSnapshot(
     compiledBroadCold,
     compiledBroadRasterVisible,
     compiledBroadRasterProvenanceValid,
-  } = compiledBroadColdReads(host);
-  const requestedLayerTypes = host.annotationLayerTypesForPresentation();
+  } = compiledBroadColdReads(sources);
+  const requestedLayerTypes = leftover.annotationLayerTypesForPresentation();
   const {
     lastCompleteLayerTypes,
     requestedCompiledRosterComplete,
@@ -1514,8 +1020,8 @@ export function getColdGestureSnapshot(
     prepackedRequestedResidentCount,
     prepackedRequestedResidentRosterReady,
     prepackedRequestedSingleResident,
-  } = coldGestureRequestedRoster(host, requestedLayerTypes);
-  const rasterLayers = host.prebuiltRasterContractForLastFrame.artifactLayerTypes;
+  } = coldGestureRequestedRoster(sources, requestedLayerTypes);
+  const rasterLayers = retained.prebuiltRasterContractForLastFrame.artifactLayerTypes;
   const compiledBroadInteractionRequestedOwnerKey =
     compiledBroadProvenance?.prepackedOwnerKey ?? null;
   const legacyPrebuiltRasterArtifactM_RNAOnly =
@@ -1540,7 +1046,7 @@ export function getColdGestureSnapshot(
     retainedVisible,
     immediateLiveVisible,
     soleOwnerCount,
-  } = coldGestureSurfaceVisibility(host, compiledBroadRasterVisible);
+  } = coldGestureSurfaceVisibility(sources, compiledBroadRasterVisible);
   const prebuiltRasterArtifactM_RNAOnly =
     rasterOwnerCount === 1 &&
     (compiledBroadRasterVisible
@@ -1555,8 +1061,8 @@ export function getColdGestureSnapshot(
       rasterLayers,
       compiledBroadRasterProvenanceValid,
       requestedCompiledRosterComplete,
-      prebuiltRasterEligibleForLastFrame: host.prebuiltRasterEligibleForLastFrame,
-      prebuiltRasterContractMatch: host.prebuiltRasterContractForLastFrame.contractMatch,
+      prebuiltRasterEligibleForLastFrame: retained.prebuiltRasterEligibleForLastFrame,
+      prebuiltRasterContractMatch: retained.prebuiltRasterContractForLastFrame.contractMatch,
       legacyPrebuiltRasterArtifactM_RNAOnly,
       overviewGlyphTilesVisible,
       requestedLayerTypes,
@@ -1565,17 +1071,17 @@ export function getColdGestureSnapshot(
       compiledVectorCoverageComplete,
       prepackedVisible,
       prepackedPresentingResidents,
-      prepackedAnnotationPolicyGeneration: host.prepackedAnnotationPolicyGeneration,
+      prepackedAnnotationPolicyGeneration: prepacked.prepackedAnnotationPolicyGeneration,
       prepackedSubmittedPartitionCount,
       prepackedSubmittedInstanceCount,
       retainedVisible,
       retainedTranscriptVisible,
       retainedSourceShapeVisible,
       immediateLiveVisible,
-      lastImmediateDrawnLayerTypes: host.lastImmediateDrawnLayerTypes,
+      lastImmediateDrawnLayerTypes: retained.lastImmediateDrawnLayerTypes,
     });
-  const metadata = host.prepackedAnnotationSceneOwnerMetadata;
-  const runtimePolicy = host.prepackedAnnotationRuntimePolicy;
+  const metadata = prepacked.prepackedAnnotationSceneOwnerMetadata;
+  const runtimePolicy = prepacked.prepackedAnnotationRuntimePolicy;
   const packReceipt = getRetainedLinearTranscriptPackDebugSnapshot();
   const soleOwnerContractValid = coldGestureSoleOwnerContractValid({
     requestedLayerTypes,
@@ -1586,7 +1092,7 @@ export function getColdGestureSnapshot(
     runtimeGenomeWideTextureVisible,
   });
   const activeIdentity = coldGestureActiveIdentity({
-    host,
+    sources,
     soleOwnerCount,
     soleOwnerLayerTypes,
     compiledBroadRasterVisible,
@@ -1604,9 +1110,9 @@ export function getColdGestureSnapshot(
 
   return {
     contract: ANNOTATION_OVERLAY_COLD_GESTURE_SNAPSHOT_V1,
-    genomeIdentity: host.currentGenomeIdentity,
-    genomeLengthBp: host.genomeLength,
-    presentationVisible: host.presentationVisible,
+    genomeIdentity: leftover.currentGenomeIdentity,
+    genomeLengthBp: layout.genomeLength,
+    presentationVisible: retained.presentationVisible,
     requestedLayerTypes,
     lastCompleteLayerTypes,
     requestedResidentTracks,
@@ -1621,18 +1127,18 @@ export function getColdGestureSnapshot(
     activeOwnerKey,
     activeOwnerGeneration,
     activeArtifactKey,
-    activeSourceIdentity: activeOwnerKey === null ? null : host.currentGenomeIdentity,
+    activeSourceIdentity: activeOwnerKey === null ? null : leftover.currentGenomeIdentity,
     activeTrackType: activeSingleTrackType,
     activeRuntimeIsoformMode: activeRuntimePolicy?.isoformMode ?? null,
     activeRuntimeLaneLimit: activeRuntimePolicy?.laneLimit ?? null,
-    activePolicyGeneration: host.prepackedAnnotationPolicyGeneration,
+    activePolicyGeneration: prepacked.prepackedAnnotationPolicyGeneration,
     activeSourceFingerprint:
-      activeOwnerKey !== null ? host.currentAnnotationSourceFingerprint : null,
+      activeOwnerKey !== null ? leftover.currentAnnotationSourceFingerprint : null,
     activePlacementFingerprint:
-      activeOwnerKey !== null ? host.currentAnnotationPlacementFingerprint : null,
+      activeOwnerKey !== null ? leftover.currentAnnotationPlacementFingerprint : null,
     runtimeGenomeWideTextureVisible,
     ...coldGesturePrebuiltRasterSnapshotFields({
-      host,
+      sources,
       rasterOwnerCount,
       compiledBroadRasterVisible,
       compiledBroadRasterProvenanceValid,
@@ -1644,7 +1150,7 @@ export function getColdGestureSnapshot(
       prebuiltRasterArtifactM_RNAOnly,
     }),
     ...coldGestureCompiledBroadSnapshotFields({
-      host,
+      sources,
       compiledBroadLoadedOwners,
       compiledBroadRasterVisible,
       compiledBroadRasterProvenanceValid,
@@ -1655,15 +1161,15 @@ export function getColdGestureSnapshot(
     }),
     overviewGlyphTilesVisible,
     overviewGlyphTilesCoverageComplete,
-    overviewGlyphTilesBuildCount: host.rttGlyphTilePyramidCompositor?.buildCount ?? 0,
-    overviewGlyphTilesCompositeCount: host.rttGlyphTilePyramidCompositor?.compositeCount ?? 0,
+    overviewGlyphTilesBuildCount: tilePyramid.rtt?.buildCount ?? 0,
+    overviewGlyphTilesCompositeCount: tilePyramid.rtt?.compositeCount ?? 0,
     compiledVectorVisible,
     compiledVectorCoverageComplete,
     retainedTranscriptVisible,
     retainedSourceShapeVisible,
     immediateLiveVisible,
     ...coldGesturePrepackedSnapshotFields({
-      host,
+      sources,
       metadata,
       runtimePolicy,
       prepackedRequestedResidentCount,
@@ -1672,21 +1178,44 @@ export function getColdGestureSnapshot(
       prepackedSubmittedPartitionCount,
       prepackedSubmittedInstanceCount,
     }),
-    retainedLinearDataBuilds: host.retainedLinearDataBuilds,
-    retainedLinearTranscriptBuilds: host.retainedLinearTranscriptBuilds,
+    retainedLinearDataBuilds: retained.retainedLinearDataBuilds,
+    retainedLinearTranscriptBuilds: retained.retainedLinearTranscriptBuilds,
     retainedLinearTranscriptPacks: packReceipt.count,
-    retainedTranscriptDecorationBuilds: host.retainedTranscriptDecorationBuilds,
+    retainedTranscriptDecorationBuilds: leftover.retainedTranscriptDecorationBuilds,
   };
+}
+
+function currentCompiledSurfaceProvenanceValid(
+  compiled: AnnotationSnapshotSources['compiled']
+): boolean {
+  const { compiledBroadSurfaceManifest, compiledBroadSurfaceProvenance } = compiled;
+  return compiled.compiledBroadSurfaceProvenanceIsCurrent(
+    compiledBroadSurfaceManifest,
+    compiledBroadSurfaceProvenance
+  );
 }
 
 export function getDebugSnapshot(
   sources: AnnotationSnapshotSources
 ): AnnotationOverlayDebugSnapshot {
-  const host = snapshotReads(sources);
-  const presentation = host.buildPresentationDebugSnapshot();
-  const presentingPrepackedResidents = host.prepackedAnnotationScenePresentingResidents();
-  const activatedPrepackedResident = host.prepackedAnnotationSceneOwnerKey
-    ? (host.prepackedAnnotationSceneResidents.get(host.prepackedAnnotationSceneOwnerKey) ?? null)
+  const {
+    retained,
+    leftover,
+    prepacked,
+    residentPages,
+    compiled,
+    outlines,
+    searchFocus,
+    layout,
+    hits,
+    tilePyramid,
+  } = sources;
+  const presentation = retained.buildPresentationDebugSnapshot();
+  const presentingPrepackedResidents = leftover.prepackedAnnotationScenePresentingResidents();
+  const activatedPrepackedResident = prepacked.prepackedAnnotationSceneOwnerKey
+    ? (prepacked.prepackedAnnotationSceneResidents.get(
+        prepacked.prepackedAnnotationSceneOwnerKey
+      ) ?? null)
     : null;
   const diagnosticPrepackedResidents =
     presentingPrepackedResidents.length > 0
@@ -1698,7 +1227,7 @@ export function getDebugSnapshot(
     diagnosticPrepackedResidents.length > 0 &&
     diagnosticPrepackedResidents.every(({ input }) => input?.interactionIndex != null);
   const sourceWindowFeatureSamples =
-    host.retainedLinearSourceWindow?.features.slice(0, 8).map((feature) => ({
+    retained.retainedLinearSourceWindow?.features.slice(0, 8).map((feature) => ({
       id: feature.id,
       type: feature.type,
       start: feature.start,
@@ -1708,150 +1237,160 @@ export function getDebugSnapshot(
       exonCount: feature.exons?.length ?? 0,
       cdsCount: feature.cds?.length ?? 0,
       outlineOnly: isOutlineOnlyFeature(feature),
-      laneEnvelopeResolved: host.featureEnvelope(feature) !== null,
+      laneEnvelopeResolved: leftover.featureEnvelope(feature) !== null,
     })) ?? [];
   return {
-    straightLabelCount: host.labelIndex,
-    straightLabelAlphas: host.labelPool.slice(0, host.labelIndex).map((label) => label.alpha),
-    straightLabelResolutions: host.labelPool
-      .slice(0, host.labelIndex)
+    straightLabelCount: leftover.labelIndex,
+    straightLabelAlphas: leftover.labelPool
+      .slice(0, leftover.labelIndex)
+      .map((label) => label.alpha),
+    straightLabelResolutions: leftover.labelPool
+      .slice(0, leftover.labelIndex)
       .map((label) => label.resolution),
-    curvedGlyphCount: host.curvedLabels.activeCount ?? 0,
-    curvedGlyphRotations: host.curvedLabels.activeRotations ?? [],
-    curvedGlyphFontSizes: host.curvedLabels.activeFontSizes ?? [],
-    curvedGlyphScales: host.curvedLabels.activeScales ?? [],
-    curvedGlyphResolutions: host.curvedLabels.activeResolutions ?? [],
-    curvedGlyphPositions: host.curvedLabels.activePositions ?? [],
-    overviewBinDrawCount: host.overviewBinDrawCount,
-    retainedLinearDataBuilds: host.retainedLinearDataBuilds,
-    retainedLinearBinCount: host.retainedLinearBinCount,
-    retainedLinearTranscriptBuilds: host.retainedLinearTranscriptBuilds,
+    curvedGlyphCount: leftover.curvedLabels.activeCount ?? 0,
+    curvedGlyphRotations: leftover.curvedLabels.activeRotations ?? [],
+    curvedGlyphFontSizes: leftover.curvedLabels.activeFontSizes ?? [],
+    curvedGlyphScales: leftover.curvedLabels.activeScales ?? [],
+    curvedGlyphResolutions: leftover.curvedLabels.activeResolutions ?? [],
+    curvedGlyphPositions: leftover.curvedLabels.activePositions ?? [],
+    overviewBinDrawCount: retained.overviewBinDrawCount,
+    retainedLinearDataBuilds: retained.retainedLinearDataBuilds,
+    retainedLinearBinCount: retained.retainedLinearBinCount,
+    retainedLinearTranscriptBuilds: retained.retainedLinearTranscriptBuilds,
     retainedLinearTranscriptPacks: getRetainedLinearTranscriptPackDebugSnapshot().count,
-    residentAnnotationPageCount: host.annotationResidentPageStore?.residentPageCount ?? 0,
-    residentAnnotationPageBytes: host.annotationResidentPageStore?.residentByteCount ?? 0,
-    residentAnnotationPageSnapshotApplies: host.residentAnnotationPageSnapshotApplies,
-    residentAnnotationPageFlatGraphSkips: host.residentAnnotationPageFlatGraphSkips,
-    residentAnnotationViewportSelectionStatus: host.residentAnnotationViewportSelectionStatus,
-    residentAnnotationViewportSelectionQueries: host.residentAnnotationViewportSelectionQueries,
-    residentAnnotationViewportSelectedPageCount: host.residentAnnotationViewportSelectedPageCount,
+    residentAnnotationPageCount: residentPages.annotationResidentPageStore?.residentPageCount ?? 0,
+    residentAnnotationPageBytes: residentPages.annotationResidentPageStore?.residentByteCount ?? 0,
+    residentAnnotationPageSnapshotApplies: residentPages.residentAnnotationPageSnapshotApplies,
+    residentAnnotationPageFlatGraphSkips: residentPages.residentAnnotationPageFlatGraphSkips,
+    residentAnnotationViewportSelectionStatus:
+      residentPages.residentAnnotationViewportSelectionStatus,
+    residentAnnotationViewportSelectionQueries:
+      residentPages.residentAnnotationViewportSelectionQueries,
+    residentAnnotationViewportSelectedPageCount:
+      residentPages.residentAnnotationViewportSelectedPageCount,
     residentAnnotationViewportSelectedFeatureCount:
-      host.residentAnnotationViewportSelectedFeatureCount,
-    residentAnnotationViewportExpectedPageCount: host.residentAnnotationViewportExpectedPageCount,
-    residentAnnotationViewportMissingPageCount: host.residentAnnotationViewportMissingPageCount,
-    residentAnnotationViewportCoverageComplete: host.residentAnnotationViewportCoverageComplete,
+      residentPages.residentAnnotationViewportSelectedFeatureCount,
+    residentAnnotationViewportExpectedPageCount:
+      residentPages.residentAnnotationViewportExpectedPageCount,
+    residentAnnotationViewportMissingPageCount:
+      residentPages.residentAnnotationViewportMissingPageCount,
+    residentAnnotationViewportCoverageComplete:
+      residentPages.residentAnnotationViewportCoverageComplete,
     residentAnnotationViewportProducerCoverageComplete:
-      host.residentAnnotationViewportProducerCoverageComplete,
-    retainedLinearTranscriptBlockCount: host.retainedLinearTranscriptBlockCount,
-    retainedLinearTranscriptStaleHolds: host.retainedLinearTranscriptStaleHolds,
-    retainedLinearTranscriptLastBuildCause: host.retainedLinearTranscriptLastBuildCause,
-    retainedTranscriptDecorationBuilds: host.retainedTranscriptDecorationBuilds,
-    prebuiltGenomeWideTextureLoaded: host.genomeWideTextureCacheLayer?.hasPrebuilt() ?? false,
-    prebuiltGenomeWideTextureContractMatch: host.prebuiltRasterContractForLastFrame.contractMatch,
-    prebuiltGenomeWideTextureSourceMatch: host.prebuiltRasterContractForLastFrame.sourceMatch,
-    prebuiltGenomeWideTexturePlacementMatch: host.prebuiltRasterContractForLastFrame.placementMatch,
+      residentPages.residentAnnotationViewportProducerCoverageComplete,
+    retainedLinearTranscriptBlockCount: retained.retainedLinearTranscriptBlockCount,
+    retainedLinearTranscriptStaleHolds: retained.retainedLinearTranscriptStaleHolds,
+    retainedLinearTranscriptLastBuildCause: retained.retainedLinearTranscriptLastBuildCause,
+    retainedTranscriptDecorationBuilds: leftover.retainedTranscriptDecorationBuilds,
+    prebuiltGenomeWideTextureLoaded: retained.genomeWideTextureCacheLayer?.hasPrebuilt() ?? false,
+    prebuiltGenomeWideTextureContractMatch:
+      retained.prebuiltRasterContractForLastFrame.contractMatch,
+    prebuiltGenomeWideTextureSourceMatch: retained.prebuiltRasterContractForLastFrame.sourceMatch,
+    prebuiltGenomeWideTexturePlacementMatch:
+      retained.prebuiltRasterContractForLastFrame.placementMatch,
     prebuiltGenomeWideTextureSourceFingerprint:
-      host.prebuiltRasterContractForLastFrame.artifactSourceFingerprint,
+      retained.prebuiltRasterContractForLastFrame.artifactSourceFingerprint,
     prebuiltGenomeWideTexturePlacementFingerprint:
-      host.prebuiltRasterContractForLastFrame.artifactPlacementFingerprint,
+      retained.prebuiltRasterContractForLastFrame.artifactPlacementFingerprint,
     prebuiltGenomeWideTextureLayerTypes: [
-      ...host.prebuiltRasterContractForLastFrame.artifactLayerTypes,
+      ...retained.prebuiltRasterContractForLastFrame.artifactLayerTypes,
     ],
-    prebuiltGenomeWideTextureWidthPx: host.genomeWideTextureCacheLayer?.prebuiltWidthPx ?? 0,
-    prebuiltGenomeWideTextureResolution: host.genomeWideTextureCacheLayer?.prebuiltResolution ?? 1,
-    prebuiltGenomeWideComposites: host.genomeWideTextureCacheLayer?.prebuiltCompositeCount ?? 0,
-    compiledBroadSurfacePlanStatus: host.compiledBroadSurfacePlanStatus,
-    compiledBroadSurfaceDiagnostics: host.compiledBroadSurfacePresenter?.diagnostics() ?? null,
-    compiledBroadSurfaceProvenanceValid: host.compiledBroadSurfaceProvenanceIsCurrent(
-      host.compiledBroadSurfaceManifest,
-      host.compiledBroadSurfaceProvenance
-    ),
+    prebuiltGenomeWideTextureWidthPx: retained.genomeWideTextureCacheLayer?.prebuiltWidthPx ?? 0,
+    prebuiltGenomeWideTextureResolution:
+      retained.genomeWideTextureCacheLayer?.prebuiltResolution ?? 1,
+    prebuiltGenomeWideComposites: retained.genomeWideTextureCacheLayer?.prebuiltCompositeCount ?? 0,
+    compiledBroadSurfacePlanStatus: compiled.compiledBroadSurfacePlanStatus,
+    compiledBroadSurfaceDiagnostics: compiled.compiledBroadSurfacePresenter?.diagnostics() ?? null,
+    compiledBroadSurfaceProvenanceValid: currentCompiledSurfaceProvenanceValid(compiled),
     compiledBroadSurfaceProvenanceManifestFingerprint:
-      host.compiledBroadSurfaceProvenance?.manifestFingerprint ?? null,
+      compiled.compiledBroadSurfaceProvenance?.manifestFingerprint ?? null,
     compiledBroadSurfaceProvenanceSourceFingerprint:
-      host.compiledBroadSurfaceProvenance?.sourceFingerprint ?? null,
+      compiled.compiledBroadSurfaceProvenance?.sourceFingerprint ?? null,
     compiledBroadSurfaceProvenancePlacementFingerprint:
-      host.compiledBroadSurfaceProvenance?.placementFingerprint ?? null,
+      compiled.compiledBroadSurfaceProvenance?.placementFingerprint ?? null,
     compiledBroadSurfaceProvenancePrepackedOwnerKey:
-      host.compiledBroadSurfaceProvenance?.prepackedOwnerKey ?? null,
+      compiled.compiledBroadSurfaceProvenance?.prepackedOwnerKey ?? null,
     compiledBroadSurfaceProvenancePrepackedArtifactKey:
-      host.compiledBroadSurfaceProvenance?.prepackedArtifactKey ?? null,
-    compiledBroadSurfaceRgbaAdmissions: host.compiledBroadSurfaceRgbaAdmissions,
-    compiledBroadSurfaceGpuPreuploads: host.compiledBroadSurfaceGpuPreuploads,
-    compiledBroadSurfaceExplicitRgbaCopyBytes: host.compiledBroadSurfaceExplicitRgbaCopyBytes,
-    compiledBroadSurfaceGpuPreuploadedBytes: host.compiledBroadSurfaceGpuPreuploadedBytes,
-    compiledBroadSurfacePostPresentGpuUploads: host.compiledBroadSurfacePostPresentGpuUploads,
+      compiled.compiledBroadSurfaceProvenance?.prepackedArtifactKey ?? null,
+    compiledBroadSurfaceRgbaAdmissions: compiled.compiledBroadSurfaceRgbaAdmissions,
+    compiledBroadSurfaceGpuPreuploads: compiled.compiledBroadSurfaceGpuPreuploads,
+    compiledBroadSurfaceExplicitRgbaCopyBytes: compiled.compiledBroadSurfaceExplicitRgbaCopyBytes,
+    compiledBroadSurfaceGpuPreuploadedBytes: compiled.compiledBroadSurfaceGpuPreuploadedBytes,
+    compiledBroadSurfacePostPresentGpuUploads: compiled.compiledBroadSurfacePostPresentGpuUploads,
     compiledBroadSurfacePostPresentGpuUploadBytes:
-      host.compiledBroadSurfacePostPresentGpuUploadBytes,
-    compiledBroadSurfacePlanDerivationCount: host.compiledBroadSurfacePlanDerivationCount,
+      compiled.compiledBroadSurfacePostPresentGpuUploadBytes,
+    compiledBroadSurfacePlanDerivationCount: compiled.compiledBroadSurfacePlanDerivationCount,
     compiledBroadSurfaceCameraContractCreateCount:
-      host.compiledBroadSurfaceCameraContractCreateCount,
+      compiled.compiledBroadSurfaceCameraContractCreateCount,
     compiledBroadSurfaceFastCameraMailboxCreateCount:
-      host.compiledBroadSurfaceFastCameraMailboxCreateCount,
-    compiledBroadSurfaceGpuPreuploadFailures: host.compiledBroadSurfaceGpuPreuploadFailures,
-    retainedLinearTranscriptVisibleFeatureCount: host.retainedLinearTranscriptVisibleFeatureCount,
-    retainedTranscriptDecorationsDrawn: host.lastRetainedTranscriptDecorationsDrawn,
-    retainedLinearSourceWindowStartBp: host.retainedLinearSourceWindow?.startBp ?? null,
-    retainedLinearSourceWindowEndBp: host.retainedLinearSourceWindow?.endBp ?? null,
-    retainedLinearSourceWindowFeatureCount: host.retainedLinearSourceWindow?.features.length ?? 0,
+      compiled.compiledBroadSurfaceFastCameraMailboxCreateCount,
+    compiledBroadSurfaceGpuPreuploadFailures: compiled.compiledBroadSurfaceGpuPreuploadFailures,
+    retainedLinearTranscriptVisibleFeatureCount:
+      retained.retainedLinearTranscriptVisibleFeatureCount,
+    retainedTranscriptDecorationsDrawn: retained.lastRetainedTranscriptDecorationsDrawn,
+    retainedLinearSourceWindowStartBp: retained.retainedLinearSourceWindow?.startBp ?? null,
+    retainedLinearSourceWindowEndBp: retained.retainedLinearSourceWindow?.endBp ?? null,
+    retainedLinearSourceWindowFeatureCount:
+      retained.retainedLinearSourceWindow?.features.length ?? 0,
     retainedLinearSourceWindowFeatureSamples: sourceWindowFeatureSamples,
-    lastInteractionOutlineCommandCount: host.lastInteractionOutlineCommandCount,
-    annotationSearchFocusMaskDrawCount: host.annotationSearchFocusMaskDrawCount,
-    annotationSearchFocusPrimitiveDrawCount: host.annotationSearchFocusPrimitiveDrawCount,
-    annotationSearchFocusResolvedTrackId: host.annotationSearchFocusResolvedTrackId,
+    lastInteractionOutlineCommandCount: outlines.lastInteractionOutlineCommandCount,
+    annotationSearchFocusMaskDrawCount: searchFocus.annotationSearchFocusMaskDrawCount,
+    annotationSearchFocusPrimitiveDrawCount: searchFocus.annotationSearchFocusPrimitiveDrawCount,
+    annotationSearchFocusResolvedTrackId: searchFocus.annotationSearchFocusResolvedTrackId,
     annotationSearchFocusResolvedCanonicalIdentity:
-      host.annotationSearchFocusResolvedCanonicalIdentity,
-    annotationSearchFocusPresentationLane: host.annotationSearchFocusPresentationLane,
-    featureCount: host.features.length,
-    drawnFeatureCount: host.lastDrawnFeatureCount,
-    immediateDrawnLayerTypes: [...host.lastImmediateDrawnLayerTypes].sort((a, b) =>
+      searchFocus.annotationSearchFocusResolvedCanonicalIdentity,
+    annotationSearchFocusPresentationLane: searchFocus.annotationSearchFocusPresentationLane,
+    featureCount: layout.features.length,
+    drawnFeatureCount: retained.lastDrawnFeatureCount,
+    immediateDrawnLayerTypes: [...retained.lastImmediateDrawnLayerTypes].sort((a, b) =>
       a.localeCompare(b)
     ),
-    hitRecords: host.hitCache.length,
-    renderCalls: host.renderCallCount,
-    geometryRebuilds: host.geometryRebuildCount,
-    geometryCacheHits: host.geometryCacheHitCount,
-    lastRenderMode: host.lastRenderMode,
-    lastGeometryRebuildReasons: host.lastGeometryRebuildReasons,
-    overviewAggregationEnabled: host.lastOverviewAggregationEnabled,
-    overviewAggregationCacheHit: host.lastOverviewAggregationCacheHit,
-    overviewPassthroughFeatureCount: host.lastOverviewPassthroughFeatureCount,
-    overviewDensityAtlasBinBp: host.lastOverviewDensityAtlasBinBp,
-    overviewDensityAtlasSampleScreenPx: host.lastOverviewDensityAtlasSampleScreenPx,
-    overviewDensityAtlasLevelCount: host.lastOverviewDensityAtlasLevelCount,
-    overviewDensityAtlasEstimatedBinCount: host.lastOverviewDensityAtlasEstimatedBinCount,
-    overviewDensityAtlasWasCoarsened: host.lastOverviewDensityAtlasWasCoarsened,
-    overviewDensityAtlasBudgetExceeded: host.lastOverviewDensityAtlasBudgetExceeded,
-    overviewLodCompressionBlend: host.lastOverviewLodCompressionBlend,
-    overviewLodFullShapeBlend: host.lastOverviewLodFullShapeBlend,
-    overviewCacheMs: host.lastOverviewCacheMs,
-    overviewImmediateBlendMs: host.lastOverviewImmediateBlendMs,
+    hitRecords: hits.hitCache.length,
+    renderCalls: retained.renderCallCount,
+    geometryRebuilds: retained.geometryRebuildCount,
+    geometryCacheHits: retained.geometryCacheHitCount,
+    lastRenderMode: retained.lastRenderMode,
+    lastGeometryRebuildReasons: retained.lastGeometryRebuildReasons,
+    overviewAggregationEnabled: retained.lastOverviewAggregationEnabled,
+    overviewAggregationCacheHit: retained.lastOverviewAggregationCacheHit,
+    overviewPassthroughFeatureCount: retained.lastOverviewPassthroughFeatureCount,
+    overviewDensityAtlasBinBp: retained.lastOverviewDensityAtlasBinBp,
+    overviewDensityAtlasSampleScreenPx: retained.lastOverviewDensityAtlasSampleScreenPx,
+    overviewDensityAtlasLevelCount: retained.lastOverviewDensityAtlasLevelCount,
+    overviewDensityAtlasEstimatedBinCount: retained.lastOverviewDensityAtlasEstimatedBinCount,
+    overviewDensityAtlasWasCoarsened: retained.lastOverviewDensityAtlasWasCoarsened,
+    overviewDensityAtlasBudgetExceeded: retained.lastOverviewDensityAtlasBudgetExceeded,
+    overviewLodCompressionBlend: retained.lastOverviewLodCompressionBlend,
+    overviewLodFullShapeBlend: retained.lastOverviewLodFullShapeBlend,
+    overviewCacheMs: retained.lastOverviewCacheMs,
+    overviewImmediateBlendMs: retained.lastOverviewImmediateBlendMs,
     ...presentation,
-    overviewGlyphTilesPresenting: host.rttGlyphTilePyramidCompositor?.isPresenting ?? false,
-    overviewGlyphTilesDrawLevel: host.rttGlyphTilePyramidCompositor?.drawLevel ?? null,
-    overviewGlyphTilesTargetLevel: host.rttGlyphTilePyramidCompositor?.targetLevel ?? null,
-    overviewGlyphTilesPresentingTileCount:
-      host.rttGlyphTilePyramidCompositor?.presentingTileCount ?? 0,
-    overviewGlyphTilesBuildCount: host.rttGlyphTilePyramidCompositor?.buildCount ?? 0,
-    overviewGlyphTilesCompositeCount: host.rttGlyphTilePyramidCompositor?.compositeCount ?? 0,
-    prepackedAnnotationSceneLoaded: host.prepackedAnnotationSceneLayer !== null,
-    prepackedAnnotationSceneOwner: host.getPrepackedAnnotationSceneOwnerSnapshot(),
-    prepackedAnnotationSceneStatus: host.prepackedAnnotationSceneStatus,
-    prepackedAnnotationSceneLayerCreates: host.prepackedAnnotationSceneLayerCreates,
-    prepackedAnnotationSceneLayerDestroys: host.prepackedAnnotationSceneLayerDestroys,
-    prepackedAnnotationSceneRetiredLayerCount: host.retiredPrepackedAnnotationSceneLayers.size,
-    prepackedAnnotationSceneGpuPreparations: host.prepackedAnnotationSceneGpuPreparations,
-    prepackedAnnotationSceneResidentGeneration: host.prepackedAnnotationSceneResidentGeneration,
-    prepackedAnnotationSceneResidentOwnerCount: host.prepackedAnnotationSceneResidents.size,
+    overviewGlyphTilesPresenting: tilePyramid.rtt?.isPresenting ?? false,
+    overviewGlyphTilesDrawLevel: tilePyramid.rtt?.drawLevel ?? null,
+    overviewGlyphTilesTargetLevel: tilePyramid.rtt?.targetLevel ?? null,
+    overviewGlyphTilesPresentingTileCount: tilePyramid.rtt?.presentingTileCount ?? 0,
+    overviewGlyphTilesBuildCount: tilePyramid.rtt?.buildCount ?? 0,
+    overviewGlyphTilesCompositeCount: tilePyramid.rtt?.compositeCount ?? 0,
+    prepackedAnnotationSceneLoaded: prepacked.prepackedAnnotationSceneLayer !== null,
+    prepackedAnnotationSceneOwner: leftover.getPrepackedAnnotationSceneOwnerSnapshot(),
+    prepackedAnnotationSceneStatus: prepacked.prepackedAnnotationSceneStatus,
+    prepackedAnnotationSceneLayerCreates: prepacked.prepackedAnnotationSceneLayerCreates,
+    prepackedAnnotationSceneLayerDestroys: prepacked.prepackedAnnotationSceneLayerDestroys,
+    prepackedAnnotationSceneRetiredLayerCount: prepacked.retiredPrepackedAnnotationSceneLayers.size,
+    prepackedAnnotationSceneGpuPreparations: prepacked.prepackedAnnotationSceneGpuPreparations,
+    prepackedAnnotationSceneResidentGeneration:
+      prepacked.prepackedAnnotationSceneResidentGeneration,
+    prepackedAnnotationSceneResidentOwnerCount: prepacked.prepackedAnnotationSceneResidents.size,
     prepackedAnnotationScenePreparedOwnerKeys: [
-      ...host.prepackedAnnotationSceneResidents.keys(),
+      ...prepacked.prepackedAnnotationSceneResidents.keys(),
     ].sort((left, right) => left.localeCompare(right)),
     compiledBroadAnnotationInteractionResidentGeneration:
-      host.compiledBroadAnnotationInteractionResidentGeneration,
+      compiled.compiledBroadAnnotationInteractionResidentGeneration,
     compiledBroadAnnotationInteractionPreparedOwnerKeys: [
-      ...host.compiledBroadAnnotationInteractionResidents.keys(),
+      ...compiled.compiledBroadAnnotationInteractionResidents.keys(),
     ].sort((left, right) => left.localeCompare(right)),
     prepackedAnnotationSceneVisibleResidentOwnerKeys: [
-      ...host.prepackedAnnotationSceneResidents.values(),
+      ...prepacked.prepackedAnnotationSceneResidents.values(),
     ]
       .filter(({ layer }) => layer?.isPresenting)
       .map(({ ownerKey }) => ownerKey)
@@ -1859,12 +1398,13 @@ export function getDebugSnapshot(
     prepackedAnnotationSceneGpuPrepared:
       diagnosticPrepackedResidents.length > 0 &&
       diagnosticPrepackedResidents.every(({ layer }) => layer?.isGpuPrepared === true),
-    prepackedAnnotationSceneCameraUpdates: host.prepackedAnnotationSceneCameraUpdates,
+    prepackedAnnotationSceneCameraUpdates: prepacked.prepackedAnnotationSceneCameraUpdates,
     prepackedAnnotationSceneVisiblePartitionCount:
-      host.prepackedAnnotationSceneVisiblePartitionCount,
-    prepackedAnnotationSceneVisibleInstanceCount: host.prepackedAnnotationSceneVisibleInstanceCount,
+      prepacked.prepackedAnnotationSceneVisiblePartitionCount,
+    prepackedAnnotationSceneVisibleInstanceCount:
+      prepacked.prepackedAnnotationSceneVisibleInstanceCount,
     prepackedAnnotationScenePresentationLayouts: [
-      ...host.prepackedAnnotationSceneResidents.values(),
+      ...prepacked.prepackedAnnotationSceneResidents.values(),
     ]
       .filter(({ layer }) => layer?.isPresenting)
       .map(({ ownerKey, metadata, layer }) => ({
@@ -1877,7 +1417,7 @@ export function getDebugSnapshot(
         }),
       }))
       .sort((left, right) => left.trackType.localeCompare(right.trackType)),
-    prepackedAnnotationSceneStartupBuilds: host.prepackedAnnotationSceneStartupBuilds,
+    prepackedAnnotationSceneStartupBuilds: prepacked.prepackedAnnotationSceneStartupBuilds,
     prepackedAnnotationInteractionReady: diagnosticPrepackedInteractionReady,
     prepackedAnnotationInteractionSchema: diagnosticPrepackedInteractionReady
       ? PREPACKED_ANNOTATION_INTERACTION_INDEX_V2
@@ -1892,15 +1432,16 @@ export function getDebugSnapshot(
     ),
     prepackedAnnotationInteractionVisualCouplingValidated: diagnosticPrepackedInteractionReady,
     prepackedAnnotationInteractionCouplingValidationCount:
-      host.prepackedAnnotationInteractionCouplingValidationCount,
+      prepacked.prepackedAnnotationInteractionCouplingValidationCount,
     prepackedAnnotationInteractionCouplingPrimitiveScanCardinality:
-      host.prepackedAnnotationInteractionCouplingPrimitiveScanCardinality,
-    prepackedAnnotationTrustedV4AdmissionCount: host.prepackedAnnotationTrustedV4AdmissionCount,
+      prepacked.prepackedAnnotationInteractionCouplingPrimitiveScanCardinality,
+    prepackedAnnotationTrustedV4AdmissionCount:
+      prepacked.prepackedAnnotationTrustedV4AdmissionCount,
     prepackedAnnotationDirectFineIndexValidationCount:
-      host.prepackedAnnotationSceneLayer?.getAdmissionValidationDebug()
+      prepacked.prepackedAnnotationSceneLayer?.getAdmissionValidationDebug()
         .directFineIndexValidationCount ?? 0,
     prepackedAnnotationDirectFineIndexRecordScanCardinality:
-      host.prepackedAnnotationSceneLayer?.getAdmissionValidationDebug()
+      prepacked.prepackedAnnotationSceneLayer?.getAdmissionValidationDebug()
         .directFineIndexRecordScanCardinality ?? 0,
     prepackedAnnotationTrustedV4LayerAdmission:
       diagnosticPrepackedResidents.length > 0 &&
@@ -1926,16 +1467,20 @@ export function getDebugSnapshot(
         })
       ),
     ],
-    prepackedAnnotationInteractionQueries: host.prepackedAnnotationInteractionQueries,
+    prepackedAnnotationInteractionQueries: hits.prepackedAnnotationInteractionQueries,
     prepackedAnnotationInteractionLastVisitedNodes:
-      host.prepackedAnnotationInteractionLastVisitedNodes,
+      hits.prepackedAnnotationInteractionLastVisitedNodes,
     prepackedAnnotationInteractionMaxVisitedNodes:
-      host.prepackedAnnotationInteractionMaxVisitedNodes,
+      hits.prepackedAnnotationInteractionMaxVisitedNodes,
     prepackedAnnotationInteractionLastPrimitiveCandidates:
-      host.prepackedAnnotationInteractionLastPrimitiveCandidates,
-    prepackedAnnotationInteractionP99Ms: host.prepackedAnnotationInteractionP99Ms(),
-    prepackedAnnotationInteractionMaxMs: host.prepackedAnnotationInteractionMaxMs,
-    layout: annotationDebugLayoutSnapshot(host._layout, host.maxAnnotationLane, host.maxCdsLane),
-    drawAudit: host.lastDrawAudit,
+      hits.prepackedAnnotationInteractionLastPrimitiveCandidates,
+    prepackedAnnotationInteractionP99Ms: hits.prepackedAnnotationInteractionP99Ms(),
+    prepackedAnnotationInteractionMaxMs: hits.prepackedAnnotationInteractionMaxMs,
+    layout: annotationDebugLayoutSnapshot(
+      layout._layout,
+      layout.maxAnnotationLane,
+      layout.maxCdsLane
+    ),
+    drawAudit: retained.lastDrawAudit,
   };
 }
