@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../../shared/publication-queue';
 import { createHash } from 'node:crypto';
 import { appendFile, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -86,7 +87,7 @@ export class ConversationLedgerWriter {
   private readonly now: () => number;
   private readonly eventIdGenerator: (nowMs: number) => string;
   private readonly manifestFlushIntervalMs: number;
-  private readonly queues = new Map<string, Promise<void>>();
+  private readonly enqueue = createPublicationQueue();
   private readonly nextSeq = new Map<string, number>();
   private manifestQueue: Promise<unknown> = Promise.resolve();
   private manifestWriteCounter = 0;
@@ -322,23 +323,6 @@ export class ConversationLedgerWriter {
     if (this.manifestFlushTimer === null) return;
     clearTimeout(this.manifestFlushTimer);
     this.manifestFlushTimer = null;
-  }
-
-  private async enqueue<T>(conversationId: string, work: () => Promise<T>): Promise<T> {
-    const prior = this.queues.get(conversationId) ?? Promise.resolve();
-    const next = prior.then(work);
-    const queued = next
-      .then(
-        () => undefined,
-        () => undefined
-      )
-      .finally(() => {
-        if (this.queues.get(conversationId) === queued) {
-          this.queues.delete(conversationId);
-        }
-      });
-    this.queues.set(conversationId, queued);
-    return next;
   }
 
   private async enqueueManifest<T>(work: () => Promise<T>): Promise<T> {

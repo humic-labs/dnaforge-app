@@ -1,3 +1,4 @@
+import { createPublicationQueue } from './publication-queue';
 import {
   isAbsolutePathLike,
   pathRelativeToBoundary,
@@ -641,22 +642,7 @@ export interface AppendProjectMemoryEventInput {
   mutationToken?: string;
 }
 
-const projectMemoryMutations = new Map<string, Promise<unknown>>();
-
-async function runProjectMemoryMutation<T>(
-  workspaceRoot: string,
-  operation: () => Promise<T>
-): Promise<T> {
-  const key = stripTrailingSlash(workspaceRoot);
-  const previous = projectMemoryMutations.get(key) ?? Promise.resolve();
-  const current = previous.catch(() => undefined).then(operation);
-  projectMemoryMutations.set(key, current);
-  try {
-    return await current;
-  } finally {
-    if (projectMemoryMutations.get(key) === current) projectMemoryMutations.delete(key);
-  }
-}
+const runProjectMemoryMutation = createPublicationQueue(stripTrailingSlash);
 
 export function createProjectMemoryOwner(files: () => ProjectMemoryFiles) {
   async function ensureProjectMemoryDirectory(

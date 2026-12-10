@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../shared/publication-queue';
 import {
   SAVED_RESIDUE_SELECTION_SCHEMA,
   parseSavedResidueSelectionDocument,
@@ -52,7 +53,7 @@ interface WriteSavedResidueSelectionArtifactRevisionInput {
   document: SavedResidueSelectionDocument;
 }
 
-const revisionWriteQueues = new Map<string, Promise<void>>();
+const enqueueRevisionWrite = createPublicationQueue();
 
 function trimTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '');
@@ -75,20 +76,6 @@ function artifactName(document: SavedResidueSelectionDocument): string {
   const name = sanitizeFilePart(document.name, 'Selection');
   const id = sanitizeFilePart(document.id, 'selection');
   return `${name}.${id}.wpselection.json`;
-}
-
-function enqueueRevisionWrite<T>(path: string, work: () => Promise<T>): Promise<T> {
-  const prior = revisionWriteQueues.get(path) ?? Promise.resolve();
-  const next = prior.catch(() => undefined).then(work);
-  const settled = next.then(
-    () => undefined,
-    () => undefined
-  );
-  revisionWriteQueues.set(path, settled);
-  void settled.then(() => {
-    if (revisionWriteQueues.get(path) === settled) revisionWriteQueues.delete(path);
-  });
-  return next;
 }
 
 function projectionWarning(
