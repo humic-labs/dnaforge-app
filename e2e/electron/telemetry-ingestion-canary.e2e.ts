@@ -15,6 +15,7 @@ const executablePath = process.env.DNAFORGE_PACKAGED_APP_EXECUTABLE;
 const canaryId = process.env.DNAFORGE_TELEMETRY_CANARY_ID;
 const canaryAccountId = process.env.DNAFORGE_TELEMETRY_CANARY_ACCOUNT_ID;
 const telemetryEnvironment = process.env.DNAFORGE_TELEMETRY_ENVIRONMENT;
+const forwardedRequestsPath = process.env.DNAFORGE_TELEMETRY_FORWARDED_REQUESTS;
 const CANARY_EMAIL = 'telemetry-canary@example.invalid';
 const CANARY_EMAIL_CODE = '176500';
 
@@ -22,6 +23,12 @@ interface CapturedPostHogEvent {
   event?: string;
   distinct_id?: string;
   properties?: Record<string, unknown>;
+}
+
+interface ForwardedIngestion {
+  search: string;
+  headers: Record<string, string>;
+  body: Buffer;
 }
 
 interface LocalPostHogCollector {
@@ -236,6 +243,7 @@ test('packaged candidate emits identified synthetic workflows without meaningful
   let auth: Awaited<ReturnType<typeof startCanaryAuthServer>> | undefined;
   let session: Awaited<ReturnType<typeof launchPackagedElectronOverCdp>> | undefined;
   let outage: Awaited<ReturnType<typeof startPackagedIngestionOutage>> | undefined;
+  const forwarded: Array<Omit<ForwardedIngestion, 'body'> & { body: string }> = [];
 
   try {
     if (loopbackUpstreamRequested) {
@@ -255,6 +263,8 @@ test('packaged candidate emits identified synthetic workflows without meaningful
     proxy = await startPostHogCanaryProxy({
       upstreamHost,
       allowLoopbackUpstreamForTest: loopbackUpstreamRequested,
+      onForward: ({ search, headers, body }: ForwardedIngestion) =>
+        forwarded.push({ search, headers, body: body.toString('base64') }),
     });
     if (offlineProbe) {
       if (loopbackUpstreamRequested)
@@ -562,6 +572,11 @@ test('packaged candidate emits identified synthetic workflows without meaningful
     expect(session.mainOutput()).not.toMatch(/client.*rate.?limit|rate.?limit.*posthog/i);
   } finally {
     await session?.app.close().catch(() => undefined);
+    if (forwardedRequestsPath)
+      writeFileSync(
+        forwardedRequestsPath,
+        forwarded.map((request) => `${JSON.stringify(request)}\n`).join('')
+      );
     await auth?.close().catch(() => undefined);
     await outage?.close().catch(() => undefined);
     await proxy?.close().catch(() => undefined);

@@ -11,6 +11,9 @@ import { mirrorConfig, sha256File } from './desktop-publish-channel.mjs';
 import { PublicMirror, currentStable } from './desktop-native-release.mjs';
 import { downloadPredecessor, predecessorName as installerName } from './desktop-native-lane.mjs';
 import { verifyTelemetryCanaryArtifact } from './telemetry-canary-artifact.mjs';
+import { assessCanaryRows, forwardedCanaryRows } from './posthog-query.mjs';
+import { canaryAccountId, expectedReleaseIdentity } from './require-release-telemetry-proof.mjs';
+import { decodeIngestionEvents } from '../../tools/devops/analytics/posthog-ingestion-decode.mjs';
 
 const env = process.env;
 const VERSION = /^\d+\.\d+\.\d+(-rc\.\d+)?$/u;
@@ -146,6 +149,7 @@ async function prepareTelemetry(dir) {
     DNAFORGE_TELEMETRY_CANARY_ID: canaryId,
     DNAFORGE_TELEMETRY_CANARY_ACCOUNT_ID: accountId,
     DNAFORGE_TELEMETRY_ENVIRONMENT: 'production',
+    DNAFORGE_TELEMETRY_FORWARDED_REQUESTS: join(env.RUNNER_TEMP, 'telemetry-forwarded.jsonl'),
   });
 }
 
@@ -176,6 +180,59 @@ function prepareDatabases(dir) {
   );
 }
 
+export function assessForwardedSession(lines, { version, canaryId, accountId }) {
+  const requests = lines
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  const events = requests.flatMap((request) =>
+    decodeIngestionEvents({
+      raw: Buffer.from(request.body, 'base64'),
+      headers: request.headers,
+      search: request.search,
+    })
+  );
+  const rows = forwardedCanaryRows(events, canaryId);
+  const identity = expectedReleaseIdentity(version);
+  const summary = { requests: requests.length, events: events.length, canaryRows: rows.length };
+  const sessionAccount = canaryAccountId(rows);
+  if (sessionAccount !== accountId)
+    return {
+      ...summary,
+      ok: false,
+      failures: ['no single identified synthetic account matches the assigned canary account'],
+    };
+  const report = assessCanaryRows(rows, {
+    canaryId,
+    accountId,
+    environment: 'production',
+    appVersion: identity.appVersion,
+    buildTag: identity.buildTag,
+    platformFamily: 'macos',
+    releaseChannel: identity.releaseChannel,
+  });
+  return { ...summary, ok: report.ok, failures: report.failures };
+}
+
+function requireTelemetrySession() {
+  const result = assessForwardedSession(
+    readFileSync(env.DNAFORGE_TELEMETRY_FORWARDED_REQUESTS, 'utf8'),
+    {
+      version: env.VERSION,
+      canaryId: env.DNAFORGE_TELEMETRY_CANARY_ID,
+      accountId: env.DNAFORGE_TELEMETRY_CANARY_ACCOUNT_ID,
+    }
+  );
+  evidence('telemetry-session-assessment.json', result);
+  assert.ok(
+    result.ok,
+    `The session PostHog accepted from this signed app would fail the release telemetry proof: ${result.failures.join('; ')}`
+  );
+  console.log(
+    `The release telemetry checks pass on ${result.canaryRows} canary events PostHog accepted from this signed app`
+  );
+}
+
 function requirePlaywright(path, minimum = '1') {
   const passed = requirePlaywrightPass(JSON.parse(readFileSync(path, 'utf8')), Number(minimum));
   console.log(`Playwright passed ${passed} tests with none skipped`);
@@ -189,6 +246,7 @@ const operations = {
   'prepare-windows': prepareWindows,
   'prepare-databases': prepareDatabases,
   'require-playwright': requirePlaywright,
+  'require-telemetry-session': requireTelemetrySession,
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
