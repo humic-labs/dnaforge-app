@@ -1,10 +1,8 @@
 import { useState } from 'react';
-import type { WorkTaskRecord, WorkProject } from '../../shared/work-tasks-ipc';
+import type { WorkTaskRecord } from '../../shared/work-tasks-ipc';
 import { Button } from '../../shared/components/Button';
 import { fieldClass } from './DateField';
 import { useWorkReminders } from './use-work-reminders';
-import { useWorkQuery } from './use-work-query';
-import { openWorkTask } from './task-presentation';
 
 function Recovery({ service }: { service: ReturnType<typeof useWorkReminders> }) {
   return (
@@ -339,103 +337,6 @@ export function WorkTaskReminders({ task }: { task: WorkTaskRecord }) {
       ) : (
         !service.error && <p>Loading reminder settings…</p>
       )}
-    </details>
-  );
-}
-
-function ProjectInbox({ project, tasks }: { project: WorkProject; tasks: WorkTaskRecord[] }) {
-  const service = useWorkReminders(project.root);
-  const rows =
-    service.view?.inbox.filter((row) => row.state === 'unread' || row.state === 'snoozed') ?? [];
-  return (
-    <div className="space-y-2 text-xs">
-      <h3 className="font-medium">{project.name}</h3>
-      <Recovery service={service} />
-      {!rows.length && service.view && <p className="text-fg-muted">No unread reminders.</p>}
-      {rows.map((row) => (
-        <div
-          key={row.id}
-          className="flex flex-wrap items-center gap-2 rounded border border-border p-2"
-        >
-          <button
-            type="button"
-            className="min-w-0 flex-1 text-left text-accent"
-            onClick={() => openWorkTask({ workspaceRoot: project.root, taskId: row.task_id })}
-          >
-            {tasks.find((task) => task.id === row.task_id)?.document.name ?? 'Task reminder'}
-          </button>
-          {!row.sourceCurrent && <span className="text-fg-muted">Schedule changed</span>}
-          {row.state === 'snoozed' && (
-            <span className="text-fg-muted">
-              Snoozed until {row.wake_at ? new Date(row.wake_at).toLocaleString() : 'later'}
-            </span>
-          )}
-          <Button
-            type="button"
-            disabled={service.busy || !!service.pending}
-            onClick={() =>
-              void service.run({
-                action: 'inbox',
-                id: row.id,
-                expectedRevision: row.revision,
-                state: 'read',
-              })
-            }
-          >
-            Mark read
-          </Button>
-          <Button
-            type="button"
-            disabled={service.busy || !!service.pending}
-            onClick={() =>
-              void service.run({
-                action: 'inbox',
-                id: row.id,
-                expectedRevision: row.revision,
-                state: 'snoozed',
-                wakeAt: new Date(Date.now() + 3600000).toISOString(),
-              })
-            }
-          >
-            Snooze 1 hour
-          </Button>
-          <Button
-            type="button"
-            disabled={service.busy || !!service.pending}
-            onClick={() =>
-              void service.run({
-                action: 'inbox',
-                id: row.id,
-                expectedRevision: row.revision,
-                state: 'dismissed',
-              })
-            }
-          >
-            Dismiss
-          </Button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function WorkInbox() {
-  const { result } = useWorkQuery({ state: 'active', assignee: 'me' });
-  return (
-    <details
-      aria-label="Reminders"
-      className="space-y-3"
-      data-analytics-block="true"
-      data-testid="work-inbox"
-    >
-      <summary className="cursor-pointer text-sm font-semibold">Reminders</summary>
-      {result?.projects.map((project) => (
-        <ProjectInbox
-          key={project.id}
-          project={project}
-          tasks={result.tasks.filter((task) => task.project.id === project.id)}
-        />
-      ))}
     </details>
   );
 }
