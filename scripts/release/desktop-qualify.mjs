@@ -139,6 +139,7 @@ async function prepareTelemetry(dir) {
     `Telemetry canary ${canaryId} for ${buildTag} via ${report.host}, project key sha256 ${report.keyFingerprint}`
   );
   exportEnvironment({
+    WAYPOINT_APP_PATH: join(mount, 'DNAForge.app'),
     DNAFORGE_PACKAGED_APP_EXECUTABLE: join(mount, 'DNAForge.app/Contents/MacOS/DNAForge'),
     POSTHOG_API_KEY: report.apiKey,
     POSTHOG_UPSTREAM_HOST: report.host,
