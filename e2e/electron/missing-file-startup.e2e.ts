@@ -1,6 +1,7 @@
 // @electron-lane linux
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
-import { test, expect, _electron, type ElectronApplication } from '@playwright/test';
+import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
+import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
+import { test, expect, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, unlinkSync } from 'fs';
 import { homedir } from 'os';
@@ -9,29 +10,6 @@ import { realpathSync } from 'node:fs';
 
 const TEST_API_PORT = '8099';
 const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
-
-function launchEnv(): NodeJS.ProcessEnv {
-  const { DESKTOP_DEV_PORT: _unused, ...rest } = process.env;
-  return rest;
-}
-
-async function launchElectron(userDataDir: string): Promise<ElectronApplication> {
-  return _electron.launch({
-    args: [
-      ELECTRON_MAIN,
-      `--user-data-dir=${userDataDir}`,
-      '--e2e',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-    env: {
-      ...launchEnv(),
-      ELECTRON_DISABLE_GPU: '1',
-      NODE_ENV: 'test',
-      WAYPOINT_TEST: '1',
-    },
-    timeout: 30_000,
-  });
-}
 
 async function clickMenuItemByLabel(
   electronApp: ElectronApplication,
@@ -71,7 +49,7 @@ async function assertPersistedMissingTabOnStartup(
   let phase1: ElectronApplication | null = null;
   let phase2: ElectronApplication | null = null;
   try {
-    phase1 = await launchElectron(userDataDir);
+    phase1 = await launchStandaloneElectron(userDataDir);
     const phase1Page = await phase1.firstWindow();
     await phase1Page.waitForLoadState('domcontentloaded');
     await phase1Page.waitForSelector('body', { timeout: 20_000 });
@@ -106,7 +84,7 @@ async function assertPersistedMissingTabOnStartup(
     await phase1.close();
     phase1 = null;
 
-    phase2 = await launchElectron(userDataDir);
+    phase2 = await launchStandaloneElectron(userDataDir);
     const phase2Page = await phase2.firstWindow();
     await phase2Page.waitForLoadState('domcontentloaded');
 
@@ -190,7 +168,7 @@ test('persisted relative table tab resolves against the SQLite workspace on cold
   let phase1: ElectronApplication | null = null;
   let phase2: ElectronApplication | null = null;
   try {
-    phase1 = await launchElectron(userDataDir);
+    phase1 = await launchStandaloneElectron(userDataDir);
     const phase1Page = await phase1.firstWindow();
     await phase1Page.waitForLoadState('domcontentloaded');
     await phase1Page.waitForSelector('body', { timeout: 20_000 });
@@ -288,10 +266,8 @@ test('persisted relative table tab resolves against the SQLite workspace on cold
     await phase1.close();
     phase1 = null;
 
-    phase2 = await launchElectron(userDataDir);
-    const phase2Page = await phase2.firstWindow();
-    await phase2Page.waitForLoadState('domcontentloaded');
-    await phase2Page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
+    phase2 = await launchStandaloneElectron(userDataDir);
+    const phase2Page = await waitForFilesWindow(phase2);
     await phase2Page.waitForFunction(
       () =>
         (
@@ -331,10 +307,8 @@ test('reopening a table tab revalidates the file and Retry recovers after restor
 
   let app: ElectronApplication | null = null;
   try {
-    app = await launchElectron(userDataDir);
-    const page = await app.firstWindow();
-    await page.waitForLoadState('domcontentloaded');
-    await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
+    app = await launchStandaloneElectron(userDataDir);
+    const page = await waitForFilesWindow(app);
     await page.waitForFunction(() => {
       const bridge: unknown = Reflect.get(window, '__test');
       return (

@@ -1,6 +1,7 @@
 // @electron-lane linux
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
-import { test, expect, _electron, type ElectronApplication } from '@playwright/test';
+import { launchStandaloneElectron } from './helpers/standalone-electron';
+import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
+import { test, expect, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
 import {
   mkdtempSync,
@@ -24,11 +25,6 @@ const FIXTURE_ROOT = join(homedir(), '.waypoint-test', 'oversized-fixtures');
 const HARD_CAP = 256 * 1024 * 1024;
 const FIXTURE_SIZE = 300 * 1024 * 1024;
 
-function launchEnv(): NodeJS.ProcessEnv {
-  const { DESKTOP_DEV_PORT: _unused, ...rest } = process.env;
-  return rest;
-}
-
 function createSparseFile(path: string, size: number): void {
   mkdirSync(FIXTURE_ROOT, { recursive: true });
   const fd = openSync(path, 'w');
@@ -37,24 +33,6 @@ function createSparseFile(path: string, size: number): void {
   } finally {
     closeSync(fd);
   }
-}
-
-async function launchElectron(userDataDir: string): Promise<ElectronApplication> {
-  return _electron.launch({
-    args: [
-      ELECTRON_MAIN,
-      `--user-data-dir=${userDataDir}`,
-      '--e2e',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-    env: {
-      ...launchEnv(),
-      ELECTRON_DISABLE_GPU: '1',
-      NODE_ENV: 'test',
-      WAYPOINT_TEST: '1',
-    },
-    timeout: 30_000,
-  });
 }
 
 test('persisted oversized tab is deferred on startup', async () => {
@@ -71,7 +49,7 @@ test('persisted oversized tab is deferred on startup', async () => {
   let phase1: ElectronApplication | null = null;
   let phase2: ElectronApplication | null = null;
   try {
-    phase1 = await launchElectron(userDataDir);
+    phase1 = await launchStandaloneElectron(userDataDir);
     const phase1Page = await phase1.firstWindow();
     await phase1Page.waitForLoadState('domcontentloaded');
     await phase1Page.waitForSelector('body', { timeout: 20_000 });
@@ -106,7 +84,7 @@ test('persisted oversized tab is deferred on startup', async () => {
     await phase1.close();
     phase1 = null;
 
-    phase2 = await launchElectron(userDataDir);
+    phase2 = await launchStandaloneElectron(userDataDir);
     const phase2Page = await phase2.firstWindow();
     await phase2Page.waitForLoadState('domcontentloaded');
 
