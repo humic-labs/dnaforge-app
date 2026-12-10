@@ -501,6 +501,37 @@ Sources, licenses and digests below describe fixtures included in this public so
 - **SHA-256:** `ff3427676097208070dd01428e8d77226a9a815ed59d039fa020e10efc8cc47a`
   `ff3427676097208070dd01428e8d77226a9a815ed59d039fa020e10efc8cc47a`
 
+## test-fixtures/indexed/yeast-chrIV/chrIV.fa
+
+- **Source:** FASTA written by the DNAForge genome indexer from
+  `test-fixtures/genomes/yeast-chrIV/chrIV.gbff` (NCBI `BK006938.2`,
+  S. cerevisiae S288C chromosome IV, 1,531,933 bp).
+- **License:** Public domain (NCBI RefSeq).
+- **SHA-256:**
+  `24558646324f6b0c3ed81fd8a0c336ce998cd62bcda7e36a5cab84f648366ab0`
+
+## test-fixtures/indexed/yeast-chrIV/chrIV.fa.fai
+
+- **Source:** `samtools faidx`-format index for `chrIV.fa`.
+- **License:** Public domain.
+- **SHA-256:**
+  `f54257985e8fdecb9528d805499c5b27943383f0b7bd45a754d397f6c6eeb4e6`
+
+## test-fixtures/indexed/yeast-chrIV/chrIV.gff3.gz
+
+- **Source:** bgzipped GFF3 of the chromosome IV features in `chrIV.gbff`
+  (NCBI `BK006938.2`), written by the DNAForge genome indexer.
+- **License:** Public domain.
+- **SHA-256:**
+  `df24ecd3ca6950aa15a6f3e7276155a37ba7fbe2f12c02636d28c34df947e7b0`
+
+## test-fixtures/indexed/yeast-chrIV/chrIV.gff3.gz.tbi
+
+- **Source:** `tabix -p gff` index for `chrIV.gff3.gz`.
+- **License:** Public domain.
+- **SHA-256:**
+  `96a4fb6b933d0bc015ffa437296353367e2270443405c475dab68db565934fdf`
+
 ## test-fixtures/indexed/yeast-chrIV/chrIV.2bit
 
 - **Source:** UCSC `faToTwoBit` (kent tools, macOS arm64 build downloaded from
