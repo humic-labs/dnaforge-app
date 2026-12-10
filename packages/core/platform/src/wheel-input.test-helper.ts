@@ -22,22 +22,30 @@ export function installNativeWheelSource(document: Document): () => void {
   };
 }
 
-export function dispatchNativeWheel(
-  document: Document,
-  packet: NativeWheelInput & {
-    x: number;
-    y: number;
-    deltaX: number;
-    deltaY: number;
-    ctrlKey?: boolean;
-    metaKey?: boolean;
-    shiftKey?: boolean;
-    altKey?: boolean;
-  }
-): boolean {
+export function emitNativeWheelPacket(document: Document, packet: NativeWheelMetadata): void {
+  fixtures.get(document)?.emit(packet);
+}
+
+type NativeWheelDispatch = NativeWheelInput & {
+  x: number;
+  y: number;
+  deltaX: number;
+  deltaY: number;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  shiftKey?: boolean;
+  altKey?: boolean;
+};
+
+export function dispatchNativeWheel(document: Document, packet: NativeWheelDispatch): boolean {
   const target = document.elementFromPoint(packet.x, packet.y);
+  return target ? dispatchNativeWheelTo(target, packet) : false;
+}
+
+export function dispatchNativeWheelTo(target: Element, packet: NativeWheelDispatch): boolean {
+  const document = target.ownerDocument;
   const view = document.defaultView;
-  if (!target || !view) return false;
+  if (!view) return false;
   const dispose = fixtures.has(document) ? undefined : installNativeWheelSource(document);
   const fixture = fixtures.get(document)!;
   fixture.time += 10;
