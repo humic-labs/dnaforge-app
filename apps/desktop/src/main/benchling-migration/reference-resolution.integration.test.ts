@@ -1,7 +1,7 @@
 import { createSchemaTestDb } from '../__tests__/schema-test-db';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -11,18 +11,17 @@ import {
   upsertProviderBinding,
 } from '../catalog-provider-bindings';
 import { isValidationReportV2 } from '../../shared/benchling-migration';
-import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
-import { ContentArchive } from './content-archive';
+
 import { executeLocalBundleMigration } from './local-bundle-executor';
 import {
+  openStoredZipTestWorkspace,
   createStoredZipRun,
   monotonicClock,
-  passingRenderValidator,
   testFinalizationDeps,
 } from './__fixtures__/stored-zip-import';
 import { resolveProviderReference } from './provider-reference-resolver';
-import { MigrationStore } from './store';
-import { finalizeUnlockedMigrationRecovery, unlockMigrationWorkspace } from './staging-workspace';
+
+import { finalizeUnlockedMigrationRecovery } from './staging-workspace';
 import { appendBenchlingExportsToWorkspace } from './workspace-append-executor';
 
 const PROVIDER = 'benchling';
@@ -412,12 +411,15 @@ describe('Benchling import order does not change the result', () => {
     secondKind: 'notebook' | 'sequence'
   ): Promise<OrderResult> {
     const workspacePath = join(root, label);
-    const archive = new ContentArchive(join(workspacePath, '.dnaforge', 'migration', 'archive'));
-    const storeDb = createTestDb();
-    const store = new MigrationStore(storeDb);
+    const fixture = openStoredZipTestWorkspace(
+      workspacePath,
+      join(workspacePath, 'exports'),
+      nextNow
+    );
+    const { store } = fixture;
     const globalDb = createSchemaTestDb();
     try {
-      const sourcePath = await writeZip(label, 'original.zip', [
+      const sourcePath = await fixture.writeZip('original.zip', [
         entryFor(firstKind, 'Selected Root/'),
       ]);
       const run = await createStoredZipRun({
@@ -428,32 +430,16 @@ describe('Benchling import order does not change the result', () => {
         now: nextNow,
       });
       store.saveRun(run);
-      const result = await executeLocalBundleMigration(run, {
-        store,
-        archive,
-        now: nextNow,
-        renderValidator: passingRenderValidator,
-        persistPassedReport: async () => undefined,
-      });
+      const result = await executeLocalBundleMigration(run, fixture.dependencies());
       if (result.run.state !== 'ready_to_unlock') {
         throw new Error(`${label}: original import did not validate (${result.run.state}).`);
       }
-      await unlockMigrationWorkspace({
-        workspacePath,
-        globalDb,
-        now: nextNow,
-        openStore: () => store,
-        finalizationDeps: testFinalizationDeps(globalDb),
-      });
+      await fixture.unlock(globalDb);
 
-      const appendPath = await writeZip(label, 'appended.zip', [entryFor(secondKind, '')]);
+      const appendPath = await fixture.writeZip('appended.zip', [entryFor(secondKind, '')]);
       await appendBenchlingExportsToWorkspace(store.getRun()!, [appendPath], {
-        store,
-        archive,
-        now: nextNow,
-        renderValidator: passingRenderValidator,
-        persistPassedReport: async () => undefined,
-        listFilesAtHead: async () => listImportedFiles(workspacePath),
+        ...fixture.dependencies(),
+        listFilesAtHead: fixture.importedFiles,
         finalizeUnlockedRecovery: (updated, report) =>
           finalizeUnlockedMigrationRecovery({
             run: updated,
@@ -489,7 +475,7 @@ describe('Benchling import order does not change the result', () => {
           report && isValidationReportV2(report) ? report.providerReferences?.counts : undefined,
       };
     } finally {
-      storeDb.close();
+      fixture.close();
       globalDb.close();
     }
   }
@@ -515,31 +501,5 @@ describe('Benchling import order does not change the result', () => {
             '',
           ].join('\n'),
         };
-  }
-
-  async function writeZip(
-    label: string,
-    filename: string,
-    entries: Parameters<typeof buildSyntheticNativeExportZip>[0]
-  ): Promise<string> {
-    const fixture = buildSyntheticNativeExportZip(entries);
-    const path = join(root, label, 'exports', filename);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, Buffer.from(fixture.bytes));
-    return path;
-  }
-
-  async function listImportedFiles(workspacePath: string): Promise<string[]> {
-    const files: string[] = [];
-    const walk = async (absolute: string, relative: string): Promise<void> => {
-      for (const entry of await readdir(absolute, { withFileTypes: true })) {
-        const next = join(absolute, entry.name);
-        const nextRelative = `${relative}/${entry.name}`;
-        if (entry.isDirectory()) await walk(next, nextRelative);
-        else if (entry.isFile()) files.push(nextRelative);
-      }
-    };
-    await walk(join(workspacePath, 'Benchling Imports'), 'Benchling Imports');
-    return files.sort();
   }
 });

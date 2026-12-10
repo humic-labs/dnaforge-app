@@ -1,6 +1,13 @@
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+
 import type { MigrationRun } from '../../../shared/benchling-migration';
-import type { createTestDb } from '../../__tests__/test-db';
+import { createTestDb } from '../../__tests__/test-db';
+import { ContentArchive } from '../content-archive';
 import { intakeLocalBenchlingExportBundle } from '../local-export-bundle';
+import { unlockMigrationWorkspace } from '../staging-workspace';
+import { MigrationStore } from '../store';
+import { buildSyntheticNativeExportZip } from './native-export-zip-fixture';
 
 export async function createStoredZipRun({
   name,
@@ -81,5 +88,58 @@ export function monotonicClock(start: string): () => string {
   return () => {
     value += 1_000;
     return new Date(value).toISOString();
+  };
+}
+
+export function openStoredZipTestWorkspace(
+  workspacePath: string,
+  exportDirectory: string,
+  now: () => string
+) {
+  const archive = new ContentArchive(join(workspacePath, '.dnaforge', 'migration', 'archive'));
+  const db = createTestDb();
+  const store = new MigrationStore(db);
+
+  async function writeBytes(filename: string, bytes: Uint8Array): Promise<string> {
+    const path = join(exportDirectory, filename);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, bytes);
+    return path;
+  }
+
+  return {
+    store,
+    close: () => db.close(),
+    dependencies: () => ({
+      store,
+      archive,
+      now,
+      renderValidator: passingRenderValidator,
+      persistPassedReport: async () => undefined,
+    }),
+    unlock: (globalDb: ReturnType<typeof createTestDb>) =>
+      unlockMigrationWorkspace({
+        workspacePath,
+        globalDb,
+        now,
+        openStore: () => store,
+        finalizationDeps: testFinalizationDeps(globalDb),
+      }),
+    writeBytes,
+    writeZip(filename: string, entries: Parameters<typeof buildSyntheticNativeExportZip>[0]) {
+      return writeBytes(filename, Buffer.from(buildSyntheticNativeExportZip(entries).bytes));
+    },
+    async importedFiles(): Promise<string[]> {
+      const files: string[] = [];
+      async function walk(relative: string): Promise<void> {
+        for (const entry of await readdir(join(workspacePath, relative), { withFileTypes: true })) {
+          const next = `${relative}/${entry.name}`;
+          if (entry.isDirectory()) await walk(next);
+          else if (entry.isFile()) files.push(next);
+        }
+      }
+      await walk('Benchling Imports');
+      return files.sort();
+    },
   };
 }

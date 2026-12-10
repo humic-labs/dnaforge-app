@@ -1,5 +1,5 @@
 import { createSchemaTestDb } from '../__tests__/schema-test-db';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -10,14 +10,13 @@ import {
   notebookPayloadPathsFromMarkdown,
   parseNotebookMarkdown,
 } from '../../db/notebook-markdown-codec';
-import { createTestDb } from '../__tests__/test-db';
+
 import {
   isValidationReportV2,
   type MigrationRun,
   type ProjectionReceipt,
 } from '../../shared/benchling-migration';
-import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
-import { ContentArchive } from './content-archive';
+
 import { collectionDestinationId } from './collection-projection';
 import {
   createThrottledWorkProgressPublisher,
@@ -26,8 +25,9 @@ import {
   runLocalExportAttempt,
   type LinkedItemRecoveryExecutorDeps,
 } from './linked-item-recovery-executor';
-import { executeLocalBundleMigration, type LocalBundleExecutorDeps } from './local-bundle-executor';
+import { executeLocalBundleMigration } from './local-bundle-executor';
 import {
+  openStoredZipTestWorkspace,
   createStoredZipRun,
   monotonicClock,
   passingRenderValidator,
@@ -46,22 +46,20 @@ const TARGET_B_URL = `${ORGANIZATION_BASE_URL}/f/lib_RECOVERY-recovery-folder/${
 describe('offline linked-item recovery executor', () => {
   let root: string;
   let workspacePath: string;
-  let archive: ContentArchive;
-  let storeDb: ReturnType<typeof createTestDb>;
+  let fixture: ReturnType<typeof openStoredZipTestWorkspace>;
   let store: MigrationStore;
   let nextNow: () => string;
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'linked-item-recovery-integration-'));
     workspacePath = join(root, 'workspace');
-    archive = new ContentArchive(join(workspacePath, '.dnaforge', 'migration', 'archive'));
-    storeDb = createTestDb();
-    store = new MigrationStore(storeDb);
     nextNow = monotonicClock('2026-08-13T20:00:00.000Z');
+    fixture = openStoredZipTestWorkspace(workspacePath, join(root, 'selected-exports'), nextNow);
+    store = fixture.store;
   });
 
   afterEach(async () => {
-    storeDb.close();
+    fixture.close();
     await rm(root, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
@@ -98,13 +96,13 @@ describe('offline linked-item recovery executor', () => {
 
   it('publishes measured copy bytes and validated object counts without persisting transient work', async () => {
     const original = await prepareReadyOriginalZip();
-    const zip = await writeNativeZip('progress.zip', [
+    const zip = await fixture.writeZip('progress.zip', [
       { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
     const updates: MigrationRun[] = [];
 
     const completed = await recoverLinkedItemsFromLocalExports(original.run, [zip], {
-      ...recoveryDeps(),
+      ...fixture.dependencies(),
       progressNow: () => '2026-08-13T20:30:00.000Z',
       onRunUpdated: (run) => updates.push(structuredClone(run)),
       renderValidator: async (input) => {
@@ -171,11 +169,11 @@ describe('offline linked-item recovery executor', () => {
       ])
     );
 
-    const zipA = await writeNativeZip('recovered-a.zip', [
+    const zipA = await fixture.writeZip('recovered-a.zip', [
       { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
-    const duplicateZipA = await writeBytes('duplicate-a.zip', await readFile(zipA));
-    const unrelatedZip = await writeNativeZip('unrelated.zip', [
+    const duplicateZipA = await fixture.writeBytes('duplicate-a.zip', await readFile(zipA));
+    const unrelatedZip = await fixture.writeZip('unrelated.zip', [
       {
         path: `Unrelated DNA (${UNRELATED}).gb`,
         bytes: dnaGenBank(UNRELATED, 'ttttaaaa'),
@@ -186,7 +184,7 @@ describe('offline linked-item recovery executor', () => {
       firstRun = await recoverLinkedItemsFromLocalExports(
         original.run,
         [zipA, duplicateZipA, unrelatedZip],
-        recoveryDeps()
+        fixture.dependencies()
       );
     } catch (error) {
       throw new Error(
@@ -287,7 +285,7 @@ describe('offline linked-item recovery executor', () => {
         },
       },
     });
-    const zipB = await writeNativeZip('recovered-b.zip', [
+    const zipB = await fixture.writeZip('recovered-b.zip', [
       { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
       { path: `Recovered DNA B (${TARGET_B}).gb`, bytes: dnaGenBank(TARGET_B, 'ggggcccc') },
       {
@@ -295,11 +293,11 @@ describe('offline linked-item recovery executor', () => {
         bytes: dnaGenBank(UNRELATED, 'ttttaaaa'),
       },
     ]);
-    const duplicateZipB = await writeBytes('duplicate-b.zip', await readFile(zipB));
+    const duplicateZipB = await fixture.writeBytes('duplicate-b.zip', await readFile(zipB));
     const secondRun = await recoverLinkedItemsFromLocalExports(
       firstRun,
       [duplicateZipA, zipB, duplicateZipB],
-      recoveryDeps()
+      fixture.dependencies()
     );
 
     expect(secondRun.linkedItemRecovery).toMatchObject({
@@ -473,11 +471,11 @@ describe('offline linked-item recovery executor', () => {
         },
       ],
     });
-    const zipA = await writeNativeZip('recovered-with-external-tenant.zip', [
+    const zipA = await fixture.writeZip('recovered-with-external-tenant.zip', [
       { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
 
-    await recoverLinkedItemsFromLocalExports(original.run, [zipA], recoveryDeps());
+    await recoverLinkedItemsFromLocalExports(original.run, [zipA], fixture.dependencies());
 
     const resolutions = store.listRelationshipResolutions(original.run.id);
     expect(resolutions.find((resolution) => resolution.targetSourceId === TARGET_A)).toMatchObject({
@@ -501,15 +499,19 @@ describe('offline linked-item recovery executor', () => {
   it('fails closed when distinct ZIPs contain different scientific content for the same planned stable ID', async () => {
     const original = await prepareReadyOriginalZip();
     const originalReceipt = receiptFor(original.receipts, 'etr_RECOVERY');
-    const firstZip = await writeNativeZip('same-id-first.zip', [
+    const firstZip = await fixture.writeZip('same-id-first.zip', [
       { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
-    const divergentZip = await writeNativeZip('same-id-divergent.zip', [
+    const divergentZip = await fixture.writeZip('same-id-divergent.zip', [
       { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'ttttgggg') },
     ]);
 
     await expect(
-      recoverLinkedItemsFromLocalExports(original.run, [firstZip, divergentZip], recoveryDeps())
+      recoverLinkedItemsFromLocalExports(
+        original.run,
+        [firstZip, divergentZip],
+        fixture.dependencies()
+      )
     ).rejects.toBeInstanceOf(RecoveredSourceObjectContentConflictError);
 
     expect(store.listLinkedItemRecoveryArtifacts(original.run.id)).toHaveLength(2);
@@ -543,19 +545,13 @@ describe('offline linked-item recovery executor', () => {
 
   it('adds a missing dependency after unlock without replacing an edited notebook', async () => {
     const original = await prepareReadyOriginalZip();
-    const zipA = await writeNativeZip('before-unlock-a.zip', [
+    const zipA = await fixture.writeZip('before-unlock-a.zip', [
       { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
-    await recoverLinkedItemsFromLocalExports(original.run, [zipA], recoveryDeps());
+    await recoverLinkedItemsFromLocalExports(original.run, [zipA], fixture.dependencies());
 
     const globalDb = createSchemaTestDb();
-    await unlockMigrationWorkspace({
-      workspacePath,
-      globalDb,
-      now: nextNow,
-      openStore: () => store,
-      finalizationDeps: testFinalizationDeps(globalDb),
-    });
+    await fixture.unlock(globalDb);
     const notebook = globalDb
       .prepare("SELECT id FROM catalog_entities WHERE type = 'notebook'")
       .get() as { id: string };
@@ -571,7 +567,7 @@ describe('offline linked-item recovery executor', () => {
     const notebookPackageBefore = await readFile(
       join(workspacePath, notebookReceipt.destinationPath)
     );
-    const trackedFiles = await snapshotBenchlingImportFiles();
+    const trackedFiles = await fixture.importedFiles();
     const preservedDestinations = await readUnlockedNativeDestinations(
       workspacePath,
       async () => trackedFiles
@@ -582,7 +578,7 @@ describe('offline linked-item recovery executor', () => {
     });
     expect(preservedDestinations.every((destination) => destination.kind === 'file')).toBe(true);
 
-    const zipB = await writeNativeZip('after-unlock-b.zip', [
+    const zipB = await fixture.writeZip('after-unlock-b.zip', [
       { path: `Recovered DNA B (${TARGET_B}).gb`, bytes: dnaGenBank(TARGET_B, 'ggggcccc') },
     ]);
     const finalizeUnlockedRecovery: NonNullable<
@@ -602,7 +598,7 @@ describe('offline linked-item recovery executor', () => {
       })
     );
     const recovered = await recoverLinkedItemsFromLocalExports(store.getRun()!, [zipB], {
-      ...recoveryDeps(),
+      ...fixture.dependencies(),
       listFilesAtHead: async () => trackedFiles,
       finalizeUnlockedRecovery,
     });
@@ -654,13 +650,13 @@ describe('offline linked-item recovery executor', () => {
       ])
     );
 
-    const updatedTrackedFiles = await snapshotBenchlingImportFiles();
+    const updatedTrackedFiles = await fixture.importedFiles();
     const persistPassedReport = vi.fn(async () => undefined);
     const duplicate = await runLocalExportAttempt(
       recovered,
       [zipB],
       {
-        ...recoveryDeps(),
+        ...fixture.dependencies(),
         listFilesAtHead: async () => updatedTrackedFiles,
         finalizeUnlockedRecovery,
         persistPassedReport,
@@ -681,29 +677,23 @@ describe('offline linked-item recovery executor', () => {
 
   it('rejects an untracked foreign file beside a preserved unlocked destination', async () => {
     const original = await prepareReadyOriginalZip();
-    const zipA = await writeNativeZip('foreign-check-a.zip', [
+    const zipA = await fixture.writeZip('foreign-check-a.zip', [
       { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
-    await recoverLinkedItemsFromLocalExports(original.run, [zipA], recoveryDeps());
+    await recoverLinkedItemsFromLocalExports(original.run, [zipA], fixture.dependencies());
 
     const globalDb = createSchemaTestDb();
-    await unlockMigrationWorkspace({
-      workspacePath,
-      globalDb,
-      now: nextNow,
-      openStore: () => store,
-      finalizationDeps: testFinalizationDeps(globalDb),
-    });
+    await fixture.unlock(globalDb);
     const recoveredA = receiptFor(store.listProjectionReceipts(original.run.id), TARGET_A);
-    const trackedFiles = await snapshotBenchlingImportFiles();
+    const trackedFiles = await fixture.importedFiles();
     await writeFile(join(workspacePath, dirname(recoveredA.destinationPath), 'foreign.txt'), 'no');
 
-    const zipB = await writeNativeZip('foreign-check-b.zip', [
+    const zipB = await fixture.writeZip('foreign-check-b.zip', [
       { path: `Recovered DNA B (${TARGET_B}).gb`, bytes: dnaGenBank(TARGET_B, 'ggggcccc') },
     ]);
     await expect(
       recoverLinkedItemsFromLocalExports(store.getRun()!, [zipB], {
-        ...recoveryDeps(),
+        ...fixture.dependencies(),
         listFilesAtHead: async () => trackedFiles,
       })
     ).rejects.toMatchObject({ code: 'linked_item_recovery_validation_failed' });
@@ -714,21 +704,15 @@ describe('offline linked-item recovery executor', () => {
   it('revalidates artifacts staged by a failed attempt when the same ZIP is retried', async () => {
     const original = await prepareReadyOriginalZip();
     const globalDb = createSchemaTestDb();
-    await unlockMigrationWorkspace({
-      workspacePath,
-      globalDb,
-      now: nextNow,
-      openStore: () => store,
-      finalizationDeps: testFinalizationDeps(globalDb),
-    });
-    const trackedFiles = await snapshotBenchlingImportFiles();
-    const zipA = await writeNativeZip('retry-after-validation-failure.zip', [
+    await fixture.unlock(globalDb);
+    const trackedFiles = await fixture.importedFiles();
+    const zipA = await fixture.writeZip('retry-after-validation-failure.zip', [
       { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
 
     await expect(
       recoverLinkedItemsFromLocalExports(store.getRun()!, [zipA], {
-        ...recoveryDeps(),
+        ...fixture.dependencies(),
         listFilesAtHead: async () => trackedFiles,
         renderValidator: async ({ selectedSourceObjectIds }) =>
           selectedSourceObjectIds.map((sourceObjectId) => ({ sourceObjectId, passed: false })),
@@ -758,7 +742,7 @@ describe('offline linked-item recovery executor', () => {
       })
     );
     const recovered = await recoverLinkedItemsFromLocalExports(store.getRun()!, [zipA], {
-      ...recoveryDeps(),
+      ...fixture.dependencies(),
       listFilesAtHead: async () => trackedFiles,
       finalizeUnlockedRecovery,
     });
@@ -774,8 +758,8 @@ describe('offline linked-item recovery executor', () => {
       recovered,
       [zipA],
       {
-        ...recoveryDeps(),
-        listFilesAtHead: async () => snapshotBenchlingImportFiles(),
+        ...fixture.dependencies(),
+        listFilesAtHead: async () => fixture.importedFiles(),
         finalizeUnlockedRecovery,
       },
       'workspace_append'
@@ -789,13 +773,13 @@ describe('offline linked-item recovery executor', () => {
     async (mode) => {
       const original = await prepareReadyOriginalZip();
       const originalReceipt = receiptFor(original.receipts, 'etr_RECOVERY');
-      const malformedOne = await writeBytes('bad-one.zip', Buffer.from('PK but not a ZIP'));
-      const malformedTwo = await writeBytes('bad-two.zip', Buffer.from([0, 1, 2, 3, 4]));
+      const malformedOne = await fixture.writeBytes('bad-one.zip', Buffer.from('PK but not a ZIP'));
+      const malformedTwo = await fixture.writeBytes('bad-two.zip', Buffer.from([0, 1, 2, 3, 4]));
 
       const noOpRun = await runLocalExportAttempt(
         original.run,
         [malformedOne, malformedTwo],
-        recoveryDeps(),
+        fixture.dependencies(),
         mode
       );
 
@@ -864,10 +848,15 @@ describe('offline linked-item recovery executor', () => {
       expect(JSON.stringify(failedReceipt)).not.toContain('bad-one.zip');
       expect(JSON.stringify(failedReceipt)).not.toContain(root);
 
-      const valid = await writeNativeZip('valid-after-malformed.zip', [
+      const valid = await fixture.writeZip('valid-after-malformed.zip', [
         { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
       ]);
-      const retried = await runLocalExportAttempt(store.getRun()!, [valid], recoveryDeps(), mode);
+      const retried = await runLocalExportAttempt(
+        store.getRun()!,
+        [valid],
+        fixture.dependencies(),
+        mode
+      );
       expect(retried.linkedItemRecovery?.state).toBe('completed');
       expect(store.listLinkedItemRecoveryCaptures(original.run.id)).toEqual([
         expect.objectContaining({ sourceStableId: TARGET_A }),
@@ -889,11 +878,11 @@ describe('offline linked-item recovery executor', () => {
     '%s records partial acceptance with a bounded rejection issue and preserves imported value',
     async (mode) => {
       const original = await prepareReadyOriginalZip();
-      const valid = await writeNativeZip('partial-valid.zip', [
+      const valid = await fixture.writeZip('partial-valid.zip', [
         { path: `Recovered DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
       ]);
-      const malformed = await writeBytes('partial-invalid.zip', Buffer.from('not a ZIP'));
-      await runLocalExportAttempt(original.run, [valid, malformed], recoveryDeps(), mode);
+      const malformed = await fixture.writeBytes('partial-invalid.zip', Buffer.from('not a ZIP'));
+      await runLocalExportAttempt(original.run, [valid, malformed], fixture.dependencies(), mode);
       const receipt = store
         .listMigrationTelemetryTerminalReceipts(original.run.id)
         .find((candidate) => candidate.identity.operation === mode);
@@ -913,7 +902,7 @@ describe('offline linked-item recovery executor', () => {
   );
 
   async function prepareReadyOriginalZip() {
-    const sourcePath = await writeNativeZip('original-export.zip', [
+    const sourcePath = await fixture.writeZip('original-export.zip', [
       {
         path: 'Selected Root/Recovery Notebook (etr_RECOVERY).html',
         bytes: originalNotebookHtml(),
@@ -927,7 +916,7 @@ describe('offline linked-item recovery executor', () => {
       now: nextNow,
     });
     store.saveRun(run);
-    const result = await executeLocalBundleMigration(run, localBundleDeps());
+    const result = await executeLocalBundleMigration(run, fixture.dependencies());
     expect(result.run.state).toBe('ready_to_unlock');
     expect(result.report.passed).toBe(true);
     if (!isValidationReportV2(result.report)) {
@@ -940,55 +929,6 @@ describe('offline linked-item recovery executor', () => {
     });
     expect(result.resolutions).toHaveLength(2);
     return result;
-  }
-
-  function localBundleDeps(): LocalBundleExecutorDeps {
-    return {
-      store,
-      archive,
-      now: nextNow,
-      renderValidator: passingRenderValidator,
-      persistPassedReport: async () => undefined,
-    };
-  }
-
-  function recoveryDeps(): LinkedItemRecoveryExecutorDeps {
-    return {
-      store,
-      archive,
-      now: nextNow,
-      renderValidator: passingRenderValidator,
-      persistPassedReport: async () => undefined,
-    };
-  }
-
-  async function writeNativeZip(
-    filename: string,
-    entries: Parameters<typeof buildSyntheticNativeExportZip>[0]
-  ): Promise<string> {
-    const fixture = buildSyntheticNativeExportZip(entries);
-    return writeBytes(filename, Buffer.from(fixture.bytes));
-  }
-
-  async function writeBytes(filename: string, bytes: Uint8Array): Promise<string> {
-    const path = join(root, 'selected-exports', filename);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, bytes);
-    return path;
-  }
-
-  async function snapshotBenchlingImportFiles(): Promise<string[]> {
-    const files: string[] = [];
-    const walk = async (absoluteDirectory: string, relativeDirectory: string): Promise<void> => {
-      for (const entry of await readdir(absoluteDirectory, { withFileTypes: true })) {
-        const absolutePath = join(absoluteDirectory, entry.name);
-        const relativePath = `${relativeDirectory}/${entry.name}`;
-        if (entry.isDirectory()) await walk(absolutePath, relativePath);
-        else if (entry.isFile()) files.push(relativePath);
-      }
-    };
-    await walk(join(workspacePath, 'Benchling Imports'), 'Benchling Imports');
-    return files.sort();
   }
 
   async function readProjectionDocument(receipt: ProjectionReceipt): Promise<unknown> {
