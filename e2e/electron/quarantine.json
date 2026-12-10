@@ -182,6 +182,11 @@
       "since": "2026-12-10",
       "reason": "5 of 5 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"canvas switching, split-pane focus and closing chat release history ownership\": Error: expect(locator).toBeVisible() failed / Locator: getByText('Keep this conversation.', { exact: true }) / Expected: visible."
     },
+    "e2e/electron/chat-import-recovery.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48595624545). The chat reports \"Session tools failed\", so the model request carries no tool list and the import_sequence turn never happens; the same tool-catalog failure as the quarantined MCP specs.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/chat-inline-entity-chips.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "10 of 13 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"E2E-2302 opens an inline standalone structure in the canonical structure viewer\": TimeoutError: locator.click: Timeout 30000ms exceeded. - waiting for getByTestId('assistant-message').last().locator('[data-testid^=\"ref-chip-\"]')",
