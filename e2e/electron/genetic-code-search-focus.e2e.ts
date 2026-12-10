@@ -14,7 +14,9 @@ test.beforeAll(() => {
   process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR = recordingDir;
 });
 
-test('opening Genetic code focuses the search box', async ({ page }) => {
+test('opening Genetic code focuses its search and Tab moves to Edit Description', async ({
+  page,
+}) => {
   await page.waitForFunction(
     () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
   );
@@ -42,4 +44,27 @@ test('opening Genetic code focuses the search box', async ({ page }) => {
     contentType: 'application/json',
   });
   await expect(codeSearch).toBeFocused();
+  await test.info().attach('genetic-code-search-focused', {
+    body: await page.screenshot(),
+    contentType: 'image/png',
+  });
+  await codeSearch.press('Tab');
+  const focusAfterTab = await page.evaluate(() => {
+    const active = document.activeElement;
+    return {
+      tag: active?.tagName ?? null,
+      role: active?.getAttribute('role') ?? null,
+      label: active?.getAttribute('aria-label') ?? null,
+    };
+  });
+  await test.info().attach('after-tab-focus', {
+    body: Buffer.from(JSON.stringify(focusAfterTab)),
+    contentType: 'application/json',
+  });
+  await test.info().attach('after-tab', {
+    body: await page.screenshot(),
+    contentType: 'image/png',
+  });
+  await expect(drawer.getByRole('button', { name: 'Edit Description', exact: true })).toBeFocused();
+  await expect(page.getByTestId('sequence-metadata-genetic-code-menu')).toHaveCount(0);
 });
