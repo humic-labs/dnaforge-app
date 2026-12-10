@@ -712,10 +712,9 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     this.immediateDraw.resetImmediateDrawStats();
   }
 
-  constructor() {
-    const overlay = this;
-    this.flatSearchFocus = {
-      annotationSearchFocusGraphics: this.annotationSearchFocusGraphics,
+  private static createFlatSearchFocus(overlay: SequenceAnnotationOverlay): FlatSearchFocusHost {
+    return {
+      annotationSearchFocusGraphics: overlay.annotationSearchFocusGraphics,
       annotationSearchFocusMaskDrawCount: 0,
       annotationSearchFocusPrimitiveDrawCount: 0,
       annotationSearchFocusResolvedTrackId: null,
@@ -736,15 +735,19 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       get maxCdsLane() {
         return overlay.maxCdsLane;
       },
-      featureOffset: (feature) => this.featureOffset(feature),
-      scaledBarHeight: () => this.scaledBarHeight(),
-      cdsDetailProgress: () => this.cdsDetailProgress(),
+      featureOffset: (feature) => overlay.featureOffset(feature),
+      scaledBarHeight: () => overlay.scaledBarHeight(),
+      cdsDetailProgress: () => overlay.cdsDetailProgress(),
       standardFeatureDrawPoints: (feature, endBp, pixelWidth, path, hitPts) =>
-        this.standardFeatureDrawPoints(feature, endBp, pixelWidth, path, hitPts),
+        overlay.standardFeatureDrawPoints(feature, endBp, pixelWidth, path, hitPts),
       transcriptGlyphOutlineCommands: (feature, path) =>
-        transcriptGlyphOutlineCommands(this.immediateDraw, feature, path),
+        transcriptGlyphOutlineCommands(overlay.immediateDraw, feature, path),
       strokeOutlineCommands,
     };
+  }
+
+  constructor() {
+    this.flatSearchFocus = SequenceAnnotationOverlay.createFlatSearchFocus(this);
     this.container.eventMode = 'none';
     this.container.addChild(this.graphics);
 
