@@ -567,6 +567,11 @@
       "reason": "Needs vps8ForwardCodonForResidueIndex from e2e/electron/cross-surface-residue/fixture-base.ts, which a later cleanup removed while no public spec used it (1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
       "since": "2026-12-10"
     },
+    "e2e/electron/webgl-interaction.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "Intermittent: \"F4 highlight state change stays on the isolated WebGL overlay path\" records no WebGL frame within 5 s of a highlight change (expected > 0 frame samples, received 0) in 3 of 25 suite runs, including dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48522561571 and https://github.com/humic-labs/dnaforge-app/actions/runs/48530838881. The other 11 tests in the file pass."
+    },
     "e2e/electron/work-date-system.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"one task keeps independent dates and one completion through human, agent and restart\": Error: expect(locator).toContainText(expected) failed. Locator: getByTestId('assistant-message').last() Expected substring: \"The review is complete.\"",
