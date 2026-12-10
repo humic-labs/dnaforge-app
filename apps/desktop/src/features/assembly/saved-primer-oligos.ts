@@ -1,3 +1,4 @@
+import { toUserMessage, type UserMessage } from '@waypoint/user-messages';
 import type { DesignPrimer, SequenceDesign } from '../design/public/types';
 import {
   assemblyPrimerUse,
@@ -23,7 +24,7 @@ export type AssemblyPrimerOligoStatus = 'linked' | 'match-available' | 'ambiguou
 
 export type SavedOligoLibraryCheck =
   | { state: SavedOligoLibraryAgreement }
-  | { state: 'unreadable'; message: string };
+  | { state: 'unreadable'; message: UserMessage };
 
 export type OligoBindingSplit = 'same' | 'missing' | 'different' | 'unavailable';
 
@@ -181,7 +182,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         } catch (error) {
           library = {
             state: 'unreadable',
-            message: error instanceof Error ? error.message : String(error),
+            message: toUserMessage(error, 'import.readFailed'),
           };
         }
       }

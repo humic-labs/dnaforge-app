@@ -1,3 +1,4 @@
+import { toUserMessage } from '@waypoint/user-messages';
 import type {
   AssemblyPrimerOligoEntry,
   LinkedAssemblyPrimerOligoEntry,
@@ -179,7 +180,7 @@ function LibraryNote({
       className="text-warning"
       title={
         library.state === 'unreadable'
-          ? library.message
+          ? toUserMessage(library.message, 'primer.failed')
           : `This primer is linked to ${link.catalogNumber} revision ${link.artifactRevision}, which had these exact bases and chemistry.`
       }
     >

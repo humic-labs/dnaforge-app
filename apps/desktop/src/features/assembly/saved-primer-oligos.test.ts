@@ -1,3 +1,4 @@
+import { userMessage } from '@waypoint/user-messages';
 import { describe, expect, it } from 'vitest';
 import type { DesignPrimer, SequenceDesign } from '../design/public/types';
 import type { SavedOligoSnapshot, SavedPrimerLink } from '../design/saved-primer-links';
@@ -320,7 +321,7 @@ describe('linking assembly primers to saved oligos', () => {
 
     expect(result.report!.primers.map((entry) => [entry.status, entry.library])).toEqual([
       ['linked', { state: 'missing' }],
-      ['linked', { state: 'unreadable', message: 'The file for oligo-r could not be read.' }],
+      ['linked', { state: 'unreadable', message: userMessage('import.readFailed') }],
     ]);
     expect(designs.get('design-1')!.savedPrimerLinks).toEqual(linked);
   });

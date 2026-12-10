@@ -1,3 +1,4 @@
+import { userMessage } from '@waypoint/user-messages';
 import { heldPromise as deferred } from '../../../test/fixtures/held-promise';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -283,7 +284,7 @@ describe('assembly primer table saved oligos', () => {
         entry(fourth!.forward, {
           status: 'linked',
           link: link(fourth!.forward.id, 'oligo-387'),
-          library: { state: 'unreadable', message: 'EACCES: permission denied' },
+          library: { state: 'unreadable', message: userMessage('file.permissionDenied') },
         }),
         linkedEntry(fourth!.reverse, 'P386'),
       ])
@@ -338,7 +339,7 @@ describe('assembly primer table saved oligos', () => {
     expect(savedOligoCell('3-forward')).toHaveAttribute('data-link-state', 'linked');
     const unreadable = screen.getByTestId('assembly-primer-oligo-library-3-forward');
     expect(unreadable).toHaveTextContent('P387 could not be read from the library');
-    expect(unreadable).toHaveAttribute('title', 'EACCES: permission denied');
+    expect(unreadable).toHaveAttribute('title', userMessage('file.permissionDenied'));
 
     expect(savedOligoCell('3-reverse')).toHaveTextContent('rev 2');
     expect(savedOligoCell('3-reverse')).not.toHaveTextContent('now rev');
