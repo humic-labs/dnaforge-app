@@ -454,10 +454,10 @@ jobs:
           POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
         run: |
           attempts=1
-          [ "$DESKTOP_PUBLICATION_MODE" = customer ] && attempts=10
+          [ "$DESKTOP_PUBLICATION_MODE" = customer ] && attempts=20
           for attempt in $(seq "$attempts"); do
             if node scripts/release/require-release-telemetry-proof.mjs --version "$VERSION"; then exit 0; fi
-            [ "$attempt" = "$attempts" ] || sleep 60
+            [ "$attempt" = "$attempts" ] || sleep 30
           done
           [ "$DESKTOP_PUBLICATION_MODE" = dry-run ] || exit 1
           echo "::warning::DRY RUN: the telemetry gate would block a customer release of this build."
