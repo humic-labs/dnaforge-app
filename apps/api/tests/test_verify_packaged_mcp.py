@@ -1,3 +1,4 @@
+import asyncio
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -130,3 +131,36 @@ def test_frozen_sidecar_grants_revocation_human_operation_authority(
         "http://127.0.0.1:1"
     )
 
+
+
+class _PagedToolClient:
+    def __init__(self, pages: list[tuple[list[str], str | None]]) -> None:
+        self.pages = pages
+        self.cursors: list[str | None] = []
+
+    async def list_tools(self, *, cursor: str | None = None, cache_mode: str = "use"):
+        self.cursors.append(cursor)
+        names, next_cursor = self.pages[len(self.cursors) - 1]
+        return verify_packaged_mcp.types.ListToolsResult(
+            tools=[
+                verify_packaged_mcp.types.Tool(name=name, inputSchema={"type": "object"})
+                for name in names
+            ],
+            nextCursor=next_cursor,
+        )
+
+
+def test_tool_discovery_reads_every_page() -> None:
+    client = _PagedToolClient([(["echo"], "page-2"), (["artifact.register"], None)])
+
+    names = asyncio.run(verify_packaged_mcp._all_tool_names(client))
+
+    assert names == ["echo", "artifact.register"]
+    assert client.cursors == [None, "page-2"]
+
+
+def test_tool_discovery_stops_an_endless_cursor() -> None:
+    client = _PagedToolClient([(["echo"], "again")] * 3)
+
+    with pytest.raises(verify_packaged_mcp.ProbeFailure):
+        asyncio.run(verify_packaged_mcp._all_tool_names(client, max_pages=3))
