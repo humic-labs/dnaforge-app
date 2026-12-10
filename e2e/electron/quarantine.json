@@ -232,11 +232,6 @@
       "reason": "2 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"pBR322 Forward primer keeps the selected nucleotide at its screen Y\": Error: Nucleotide 327 is not visible in Wrap",
       "since": "2026-12-10"
     },
-    "e2e/electron/custom-reference-import-pileup.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48638654401): after adding the unindexed pUC19 BAM, the Add data notice reads \"Indexed 1 BAM file. Added 1 aligned-read track.\" where the spec expects \"Coverage preparation started for pUC19-reads.bam. Follow it in Jobs.\"",
-      "since": "2026-12-10"
-    },
     "e2e/electron/desktop-signin.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
@@ -390,11 +385,6 @@
     "e2e/electron/native-notebook-save-outcomes.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/ncbi-package-user-journey.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48638654401): the BAM import never reports success; the last notice is \"Indexed 1 BAM file. Added 1 aligned-read track.\", the same notice mismatch as custom-reference-import-pileup.",
       "since": "2026-12-10"
     },
     "e2e/electron/notebook-at-registry-search.e2e.ts": {

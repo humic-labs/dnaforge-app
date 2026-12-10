@@ -1561,8 +1561,9 @@ function collectRuntimeErrors(page: Page): RuntimeErrors {
 }
 
 async function waitForBamImportSuccess(notice: Locator, runtime: RuntimeErrors): Promise<void> {
-  const acceptedSuccess =
-    'Coverage preparation started for chromosome-beta-reads.bam. Follow it in Jobs.';
+  // Adding an unindexed BAM indexes it and attaches the track; overview coverage is
+  // prepared later, when the visible view asks for a missing coverage tile.
+  const acceptedSuccess = 'Indexed 1 BAM file. Added 1 aligned-read track.';
   let lastText = '';
   let terminalFailure: Error | null = null;
   try {
