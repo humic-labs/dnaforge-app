@@ -727,7 +727,8 @@ test.describe('agent capability controls', () => {
       workspace,
       relaunchElectron,
     }) => {
-      test.setTimeout(180_000);
+      // Two folders and an app restart take 150-180 s on a standard macOS runner.
+      test.setTimeout(300_000);
       const modelTurns = chatTurnInvocations().length;
 
       await expect
