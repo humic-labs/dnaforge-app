@@ -102,6 +102,8 @@ function stepsWithSecrets(workflow) {
   );
 }
 
+const PUBLISHERS = new Set(['desktop-production', 'desktop-publish']);
+
 test('a dry run can never receive customer write credentials', () => {
   for (const workflow of [release(), native()]) {
     for (const [id, , text] of stepsWithSecrets(workflow)) {
@@ -142,7 +144,9 @@ test('only approved jobs hold write credentials; plans, lanes and certification 
       }
       if (!WRITE_SECRETS.test(text)) continue;
       assert.ok(approvedWriters[name].includes(id), `${name}.${id} holds write credentials`);
-      assert.match(String(job.environment?.name ?? job.environment), /desktop-production/, `${name}.${id}`);
+      const environment = String(job.environment?.name ?? job.environment);
+      if (name === 'release') assert.ok(PUBLISHERS.has(environment), `${name}.${id}: ${environment}`);
+      else assert.match(environment, /inputs\.publisher_environment/, `${name}.${id}`);
     }
   }
   const lanes = native().jobs;
@@ -151,16 +155,28 @@ test('only approved jobs hold write credentials; plans, lanes and certification 
   assert.equal(release().jobs.stage.environment, undefined);
 });
 
-test('the happy path asks for five approvals of the production environment', () => {
-  const workflow = release();
+test('every publication writer runs only after the production approval', () => {
+  const { jobs } = release();
   const nativeJobs = native().jobs;
-  const gated = Object.entries(workflow.jobs)
-    .filter(([, job]) => job.environment === 'desktop-production' || job.environment?.name === 'desktop-production')
-    .map(([id]) => id);
-  assert.deepEqual(gated, ['approve', 'beta', 'stable', 'finalize']);
-  assert.deepEqual(workflow.jobs.approve.needs, workflow.jobs.beta.needs, 'approve and beta share one approval');
-  assert.equal(nativeJobs.activate.environment, "${{ inputs.mode != 'production' && 'desktop-production' || '' }}");
-  assert.equal(nativeJobs.restore.environment, 'desktop-production');
+  assert.equal(jobs.approve.environment.name, 'desktop-production');
+  const publisher = jobs.beta.environment;
+  assert.ok(PUBLISHERS.has(publisher), publisher);
+  for (const id of ['stable', 'finalize']) assert.equal(jobs[id].environment, publisher, id);
+  for (const id of ['native_canary', 'native_production', 'restore_stable'])
+    assert.equal(jobs[id].with.publisher_environment, publisher, id);
+  const upstream = (id, seen = new Set()) => {
+    for (const need of [].concat(jobs[id].needs ?? []))
+      if (!seen.has(need)) {
+        seen.add(need);
+        upstream(need, seen);
+      }
+    return seen;
+  };
+  for (const id of ['beta', 'native_canary', 'stable', 'native_production', 'finalize', 'restore_stable'])
+    assert.ok(upstream(id).has('approve'), `${id} can run before the production approval`);
+  assert.match(jobs.beta.if, /needs\.approve\.result == 'success'/);
+  assert.equal(nativeJobs.activate.environment, "${{ inputs.mode != 'production' && inputs.publisher_environment || '' }}");
+  assert.equal(nativeJobs.restore.environment, '${{ inputs.publisher_environment }}');
   for (const id of ['macos', 'windows', 'certify']) assert.equal(nativeJobs[id].environment, undefined, id);
 });
 

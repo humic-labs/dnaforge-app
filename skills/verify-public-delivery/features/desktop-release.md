@@ -21,6 +21,22 @@
   Nothing is published to a download location or update feed.
 - A pull request that changes the workflow or its scripts runs the same build up
   to packaging, without secrets or signing.
+- After the build, `Prepare the release plan` checks every file against its
+  `SHA256SUMS` and writes the plan. `approve` then waits in
+  `desktop-production`. No job that writes a feed, the update mirror or a GitHub
+  Release starts before `approve` succeeds.
+- A `vX.Y.Z` tag publishes beta, then switches Stable to a canary feed that only
+  the installed-update journeys on macOS arm64, macOS x64 and Windows accept.
+  After those pass it restores Stable, publishes Stable, checks production
+  installs, finalizes the mirror and creates the GitHub Release. If Stable or
+  the production check fails, the previous Stable feed is restored.
+- A `vX.Y.Z-rc.N` tag is a dry run. Every write goes under
+  `dryrun/<version>/run-<id>-<attempt>/` in the candidates bucket, which starts
+  as a copy of the current customer feeds. Mirror changes are only recorded, the
+  installed-update journeys are skipped, and the verdict says so. A dry run
+  never receives customer-bucket or mirror credentials.
+- The canary rollout ID is derived inside each job and is never written to a
+  plan, artifact or log.
 
 ## How to get to it (user POV)
 
@@ -37,6 +53,13 @@ Pushing a `v*` tag runs the signed build. `v*` tags cannot be moved or deleted,
 so use `vX.Y.Z-rc.N` for a trial build.
 
 ## Gotchas
+
+The writer jobs' environment is the `&publisher` anchor on `beta` in
+`desktop-release.yml`. Set to `desktop-production`, each writer wave needs its own
+approval. Set to a reviewer-less environment that accepts only `v*` tags and
+holds the writer secrets, a release needs two approvals: signing and
+production. A customer release requires PostHog proof that its exact build ran
+before beta, Stable and finalize; a dry run only warns.
 
 Release builds restore no caches, so every helper, tool and the sidecar are
 compiled from the tagged commit. The macOS jobs take two to four hours and the

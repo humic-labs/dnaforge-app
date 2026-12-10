@@ -421,9 +421,9 @@ jobs:
         run: echo "Approved $VERSION for $PUBLICATION publication to beta and stable."
 
   beta:
-    needs: [select, stage]
-    if: ${{ !cancelled() && needs.select.result == 'success' && needs.stage.result == 'success' }}
-    environment: desktop-production
+    needs: [select, stage, approve]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.stage.result == 'success' && needs.approve.result == 'success' }}
+    environment: &publisher desktop-production
     concurrency: &manifests
       group: ${{ needs.select.outputs.publication == 'customer' && 'desktop-publish-manifests' || format('desktop-dry-run-{0}', github.run_id) }}
       cancel-in-progress: false
@@ -483,6 +483,7 @@ jobs:
       mode: canary
       publication: ${{ needs.select.outputs.publication }}
       prefix: ${{ needs.select.outputs.prefix }}
+      publisher_environment: *publisher
       expected_signer: ${{ vars.DNAFORGE_MAC_EXPECTED_SIGNER || 'humic' }}
     secrets: inherit
     permissions: { contents: read, actions: read }
@@ -490,7 +491,7 @@ jobs:
   stable:
     needs: [select, beta, native_canary]
     if: ${{ !cancelled() && needs.select.result == 'success' && needs.beta.result == 'success' && needs.native_canary.result == 'success' }}
-    environment: desktop-production
+    environment: *publisher
     concurrency: *manifests
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -517,6 +518,7 @@ jobs:
       mode: production
       publication: ${{ needs.select.outputs.publication }}
       prefix: ${{ needs.select.outputs.prefix }}
+      publisher_environment: *publisher
       expected_signer: ${{ vars.DNAFORGE_MAC_EXPECTED_SIGNER || 'humic' }}
     secrets: inherit
     permissions: { contents: read, actions: read }
@@ -524,7 +526,7 @@ jobs:
   finalize:
     needs: [select, native_production]
     if: ${{ !cancelled() && needs.select.result == 'success' && needs.native_production.result == 'success' }}
-    environment: desktop-production
+    environment: *publisher
     concurrency: *manifests
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -572,6 +574,7 @@ jobs:
       mode: restore
       publication: ${{ needs.select.outputs.publication }}
       prefix: ${{ needs.select.outputs.prefix }}
+      publisher_environment: *publisher
     secrets: inherit
     permissions: { contents: read, actions: read }
 

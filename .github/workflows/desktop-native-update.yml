@@ -7,6 +7,7 @@ on:
       publication: { type: string, required: true }
       prefix: { type: string, default: '' }
       expected_signer: { type: string, default: humic }
+      publisher_environment: { type: string, required: true }
 permissions: { contents: read, actions: read }
 env:
   VERSION: ${{ inputs.version }}
@@ -20,7 +21,7 @@ jobs:
     concurrency:
       group: ${{ inputs.publication == 'customer' && 'desktop-publish-manifests' || format('desktop-dry-run-{0}', github.run_id) }}
       cancel-in-progress: false
-    environment: ${{ inputs.mode != 'production' && 'desktop-production' || '' }}
+    environment: ${{ inputs.mode != 'production' && inputs.publisher_environment || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -141,7 +142,7 @@ jobs:
     name: native-${{ inputs.mode }}-restore
     if: ${{ always() && inputs.mode == 'canary' && needs.activate.result != 'skipped' }}
     needs: [activate, macos, windows]
-    environment: desktop-production
+    environment: ${{ inputs.publisher_environment }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
