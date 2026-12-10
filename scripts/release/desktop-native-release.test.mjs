@@ -160,7 +160,7 @@ test('every publication writer runs only after the production approval', () => {
   const nativeJobs = native().jobs;
   assert.equal(jobs.approve.environment.name, 'desktop-production');
   const publisher = jobs.beta.environment;
-  assert.ok(PUBLISHERS.has(publisher), publisher);
+  assert.equal(publisher, 'desktop-publish', 'writers use the reviewer-less publish environment behind one approval');
   for (const id of ['stable', 'finalize']) assert.equal(jobs[id].environment, publisher, id);
   for (const id of ['native_canary', 'native_production', 'restore_stable'])
     assert.equal(jobs[id].with.publisher_environment, publisher, id);

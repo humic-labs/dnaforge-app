@@ -6,9 +6,9 @@
   `release/*` branch builds the macOS arm64, macOS x64 and Windows x64
   installers on standard GitHub-hosted runners. A tag on any other commit is
   refused before anything is built.
-- Each tagged build waits in the `desktop-signing` environment for its required
-  reviewer. That environment accepts only `v*` tags and holds the signing
-  secrets; pull requests and branch runs never reach it.
+- Each tagged build runs in the `desktop-signing` environment, which accepts
+  only `v*` tags and holds the signing secrets; pull requests and branch runs
+  never reach it. Only repository admins can create `v*` tags.
 - The tag's version is stamped into the app. The macOS app is signed with the
   Developer ID identity from a temporary keychain and notarized. Its disk image
   and update ZIP are built from that exact app, and the disk image is notarized
@@ -42,8 +42,8 @@
 
 Open the `Desktop release` runs. The `Select the release` summary names the
 version, the commit and every workflow or release-script change since the
-previous release tag. A tagged run shows `Review deployments` until the signing
-reviewer approves it.
+previous release tag. A tagged run shows `Review deployments` once, when
+`approve` waits for the production reviewer.
 
 ## Driving it with GitHub
 
@@ -54,11 +54,12 @@ so use `vX.Y.Z-rc.N` for a trial build.
 
 ## Gotchas
 
-The writer jobs' environment is the `&publisher` anchor on `beta` in
-`desktop-release.yml`. Set to `desktop-production`, each writer wave needs its own
-approval. Set to a reviewer-less environment that accepts only `v*` tags and
-holds the writer secrets, a release needs two approvals: signing and
-production. A customer release requires PostHog proof that its exact build ran
+A release asks for one approval. Tag pushes are limited to repository admins,
+`desktop-signing` and `desktop-publish` accept only `v*` tags and have no
+reviewer, and only `approve` waits in `desktop-production`. Every job that
+writes a feed, the mirror or a GitHub Release uses `desktop-publish` (the
+`&publisher` anchor on `beta`) and runs after `approve`.
+A customer release requires PostHog proof that its exact build ran
 before beta, Stable and finalize; a dry run only warns.
 
 Release builds restore no caches, so every helper, tool and the sidecar are

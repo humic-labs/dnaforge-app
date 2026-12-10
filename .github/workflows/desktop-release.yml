@@ -423,7 +423,7 @@ jobs:
   beta:
     needs: [select, stage, approve]
     if: ${{ !cancelled() && needs.select.result == 'success' && needs.stage.result == 'success' && needs.approve.result == 'success' }}
-    environment: &publisher desktop-production
+    environment: &publisher desktop-publish
     concurrency: &manifests
       group: ${{ needs.select.outputs.publication == 'customer' && 'desktop-publish-manifests' || format('desktop-dry-run-{0}', github.run_id) }}
       cancel-in-progress: false
