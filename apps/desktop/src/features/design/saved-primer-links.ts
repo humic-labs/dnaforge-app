@@ -13,10 +13,11 @@ import type {
   DesignPrimer,
   SavedPrimerLink,
   SavedPrimerLinkOrigin,
+  UnverifiedSavedPrimerLink,
 } from './assembly-contract';
 import type { DesignRegion, SequenceDesign } from './types';
 
-export type { SavedPrimerLink, SavedPrimerLinkOrigin };
+export type { SavedPrimerLink, SavedPrimerLinkOrigin, UnverifiedSavedPrimerLink };
 
 export interface AssemblyPrimerSourceSite {
   documentId: string;
@@ -47,11 +48,9 @@ export interface AssemblyPrimerUse {
   sourceSite: AssemblyPrimerSourceSite | null;
 }
 
-export type SavedPrimerLinkState =
-  | 'current'
-  | 'draft-primer-changed'
-  | 'oligo-bases-changed'
-  | 'oligo-unavailable';
+export type SavedOligoLibraryAgreement = 'matches' | 'changed' | 'missing';
+
+export type SavedOligoReference = Pick<SavedOligoSnapshot, 'oligoId' | 'catalogNumber' | 'name'>;
 
 export type SavedOligoMatch =
   | { kind: 'none' }
@@ -120,16 +119,15 @@ export function matchSavedOligos(
   return { kind: 'ambiguous', oligos };
 }
 
-export function savedPrimerLinkState(
-  primer: Pick<AssemblyPrimerUse, 'sequence' | 'chemistry'>,
-  link: SavedPrimerLink,
-  oligo: SavedOligoSnapshot | null
-): SavedPrimerLinkState {
-  if (!oligo) return 'oligo-unavailable';
-  if (oligoMatchesPrimer(primer, oligo)) return 'current';
-  return oligo.sequenceContentHash === link.sequenceContentHash
-    ? 'draft-primer-changed'
-    : 'oligo-bases-changed';
+export function savedOligoLibraryAgreement(
+  link: Pick<SavedPrimerLink, 'linkedSequence' | 'linkedChemistryKey'>,
+  oligo: Pick<SavedOligoSnapshot, 'bases' | 'chemistry'> | null
+): SavedOligoLibraryAgreement {
+  if (!oligo) return 'missing';
+  return sameBases(link.linkedSequence, oligo.bases) &&
+    link.linkedChemistryKey === oligoChemistryKey(oligo.chemistry)
+    ? 'matches'
+    : 'changed';
 }
 
 function sourceCoordinate(region: DesignRegion, offset: number): number {
@@ -236,46 +234,92 @@ export function savedPrimerLinkContent(
 }
 
 export function savedPrimerLinkDescribesPrimer(
-  link: SavedPrimerLink,
+  link: Pick<SavedPrimerLink, 'linkedSequence' | 'linkedChemistryKey'>,
   primer: Pick<DesignPrimer, 'sequence' | 'oligo'>
 ): boolean {
-  if (link.linkedSequence === undefined) return true;
   return (
     link.linkedSequence === primer.sequence.trim().toUpperCase() &&
-    (link.linkedChemistryKey ?? '') === oligoChemistryKey(primer.oligo)
+    link.linkedChemistryKey === oligoChemistryKey(primer.oligo)
   );
 }
 
+function isCompleteSavedPrimerLink(link: SavedPrimerLink): boolean {
+  const record: Record<string, unknown> = { ...link };
+  return (
+    ['primerId', 'oligoId', 'catalogNumber', 'oligoName', 'sequenceContentHash', 'linkedAt'].every(
+      (key) => typeof record[key] === 'string'
+    ) &&
+    typeof record.linkedSequence === 'string' &&
+    typeof record.linkedChemistryKey === 'string' &&
+    Number.isSafeInteger(record.artifactRevision) &&
+    Number.isSafeInteger(record.linkedAtDesignVersion)
+  );
+}
+
+function unverifiedLink(link: SavedPrimerLink): UnverifiedSavedPrimerLink | null {
+  const record: Record<string, unknown> = { ...link };
+  if (typeof record.primerId !== 'string' || typeof record.oligoId !== 'string') return null;
+  return {
+    primerId: record.primerId,
+    oligoId: record.oligoId,
+    via: record.via === 'saved-from-assembly' ? 'saved-from-assembly' : 'matched-existing',
+  };
+}
+
 export function reconcileSavedPrimerLinks<
-  T extends Pick<SequenceDesign, 'savedPrimerLinks' | 'designPrimers'>,
+  T extends Pick<
+    SequenceDesign,
+    'savedPrimerLinks' | 'unverifiedSavedPrimerLinks' | 'designPrimers'
+  >,
 >(design: T): T {
-  const links = design.savedPrimerLinks;
-  if (!links || links.length === 0) return design;
+  const links = design.savedPrimerLinks ?? [];
+  const pending = design.unverifiedSavedPrimerLinks ?? [];
+  if (links.length === 0 && pending.length === 0) return design;
   const primers = designPrimerList(design);
-  if (primers.length === 0) return design;
   const byId = new Map(primers.map((item) => [item.id, item]));
-  const claimed = new Set(links.map((link) => link.primerId).filter((id) => byId.has(id)));
-  const kept: SavedPrimerLink[] = [];
-  let changed = false;
-  for (const link of links) {
+  const parked = primers.length === 0;
+  const unverified = new Map<string, UnverifiedSavedPrimerLink>();
+  for (const link of pending) {
+    if (parked || byId.has(link.primerId)) unverified.set(link.primerId, link);
+  }
+  const complete = links.filter((link) => {
+    if (isCompleteSavedPrimerLink(link)) return true;
+    const held = unverifiedLink(link);
+    if (held && (parked || byId.has(held.primerId))) unverified.set(held.primerId, held);
+    return false;
+  });
+  const claimed = new Set(complete.map((link) => link.primerId).filter((id) => byId.has(id)));
+  const kept: SavedPrimerLink[] = parked ? complete : [];
+  for (const link of parked ? [] : complete) {
     const primer = byId.get(link.primerId);
     if (primer) {
       if (savedPrimerLinkDescribesPrimer(link, primer)) kept.push(link);
-      else changed = true;
       continue;
     }
-    const moved =
-      link.linkedSequence === undefined
-        ? []
-        : primers.filter(
-            (item) => !claimed.has(item.id) && savedPrimerLinkDescribesPrimer(link, item)
-          );
-    changed = true;
+    const moved = primers.filter(
+      (item) => !claimed.has(item.id) && savedPrimerLinkDescribesPrimer(link, item)
+    );
     if (moved.length !== 1) continue;
     claimed.add(moved[0]!.id);
     kept.push({ ...link, primerId: moved[0]!.id });
   }
-  return changed ? { ...design, savedPrimerLinks: kept } : design;
+  for (const link of kept) unverified.delete(link.primerId);
+  const nextUnverified = [...unverified.values()].sort((left, right) =>
+    left.primerId.localeCompare(right.primerId)
+  );
+  const unchanged =
+    kept.length === links.length &&
+    kept.every((link, index) => link === links[index]) &&
+    nextUnverified.length === pending.length &&
+    nextUnverified.every(
+      (link, index) =>
+        link.primerId === pending[index]?.primerId && link.oligoId === pending[index]?.oligoId
+    );
+  if (unchanged) return design;
+  const next = { ...design, savedPrimerLinks: kept };
+  if (nextUnverified.length > 0) next.unverifiedSavedPrimerLinks = nextUnverified;
+  else delete next.unverifiedSavedPrimerLinks;
+  return next;
 }
 
 export function mergeSavedPrimerLinks(
@@ -318,7 +362,7 @@ export function sameSavedPrimerLinks(
 export interface OligoAssemblyUse {
   use: AssemblyPrimerUse;
   link: SavedPrimerLink;
-  state: Exclude<SavedPrimerLinkState, 'oligo-unavailable'>;
+  state: Exclude<SavedOligoLibraryAgreement, 'missing'>;
   oligoRevisedSinceLink: boolean;
   polymerase: string | null;
   sourceAttachment: SourceAttachmentAgreement;
@@ -335,8 +379,8 @@ export function assemblyUsesOfOligo(
       const primer = designPrimerList(design).find((item) => item.id === link.primerId);
       if (!primer) continue;
       const use = assemblyPrimerUse(design, primer);
-      const state = savedPrimerLinkState(use, link, oligo);
-      if (state === 'oligo-unavailable') continue;
+      const state = savedOligoLibraryAgreement(link, oligo);
+      if (state === 'missing') continue;
       uses.push({
         use,
         link,

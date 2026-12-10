@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AcceptedAssemblyOligoUse } from '../accepted-oligo-uses';
-import type { SavedPrimerLink } from '../../design/saved-primer-links';
+import { oligoChemistryKey, type SavedPrimerLink } from '../../design/saved-primer-links';
 import { useDesignStore } from '../../design/public/store';
 import type { DesignPrimer, SequenceDesign } from '../../design/public/types';
 import {
@@ -60,6 +60,10 @@ function link(artifact: PrimerArtifactV1, overrides: Partial<SavedPrimerLink> = 
   return {
     primerId: 'p-f',
     oligoId: artifact.id,
+    catalogNumber: artifact.catalogNumber,
+    oligoName: artifact.name,
+    linkedSequence: artifact.sequence.bases.toUpperCase(),
+    linkedChemistryKey: oligoChemistryKey(artifact.oligo ?? null),
     artifactRevision: artifact.artifactRevision,
     sequenceContentHash: artifact.sequence.contentHash,
     linkedAtDesignVersion: 11,
@@ -234,7 +238,7 @@ describe('PrimerAssemblyUses', () => {
     const use = screen.getByTestId('primer-assembly-use');
     expect(use).toHaveAttribute('data-design-id', 'design-1');
     expect(use).toHaveAttribute('data-primer-id', 'p-f');
-    expect(use).toHaveAttribute('data-link-state', 'current');
+    expect(use).toHaveAttribute('data-link-state', 'matches');
     expect(screen.getByTestId('primer-assembly-use-open-design')).toHaveTextContent('TamB Gibson');
     expect(use).toHaveTextContent('Part 1 · forward · Gibson · design version 12');
     expect(screen.getByTestId('primer-assembly-use-revision')).toHaveTextContent(
@@ -360,40 +364,26 @@ describe('PrimerAssemblyUses', () => {
     );
   });
 
-  it('warns when the draft primer or the oligo changed after linking', async () => {
+  it('warns when the oligo changed after linking and keeps the revision the assembly recorded', async () => {
     const artifact = await artifactFor();
-    const base = design();
-    seedDesigns(
-      design({
-        designPrimers: [
-          {
-            ...base.designPrimers[0]!,
-            forward: primer('p-f', 'forward', `AA${OLIGO}`, BINDING),
-          },
-        ],
-        savedPrimerLinks: [link(artifact)],
-      }),
-      design({
-        id: 'design-2',
-        name: 'Zeta design',
-        designPrimers: [
-          {
-            ...base.designPrimers[0]!,
-            forward: primer('p-f', 'forward', `CC${OLIGO}`, BINDING),
-          },
-        ],
-        savedPrimerLinks: [link(artifact, { sequenceContentHash: 'hash-before-edit' })],
-      })
+    seedDesigns(design({ savedPrimerLinks: [link(artifact)] }));
+
+    render(
+      <PrimerAssemblyUses
+        artifact={{
+          ...artifact,
+          artifactRevision: 3,
+          sequence: { ...artifact.sequence, bases: `AA${artifact.sequence.bases}` },
+        }}
+      />
     );
 
-    render(<PrimerAssemblyUses artifact={{ ...artifact, artifactRevision: 3 }} />);
-
-    const [draftChanged, oligoChanged] = screen.getAllByTestId('primer-assembly-use');
-    expect(draftChanged).toHaveAttribute('data-link-state', 'draft-primer-changed');
-    expect(draftChanged).toHaveTextContent('The draft primer no longer matches this oligo.');
-    expect(oligoChanged).toHaveAttribute('data-link-state', 'oligo-bases-changed');
-    expect(oligoChanged).toHaveTextContent("This oligo's bases changed after it was linked.");
-    expect(within(draftChanged!).getByTestId('primer-assembly-use-revision')).toHaveTextContent(
+    const use = screen.getByTestId('primer-assembly-use');
+    expect(use).toHaveAttribute('data-link-state', 'changed');
+    expect(use).toHaveTextContent(
+      "This oligo's bases or chemistry changed after it was linked; the assembly keeps the revision it was linked to."
+    );
+    expect(within(use).getByTestId('primer-assembly-use-revision')).toHaveTextContent(
       'Linked at design version 11, oligo revision 1; this oligo is now revision 3'
     );
   });

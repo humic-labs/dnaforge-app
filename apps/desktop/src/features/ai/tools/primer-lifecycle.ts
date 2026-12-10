@@ -1051,7 +1051,7 @@ export function createGetPrimerTool(
     getUserFolders(folders).length === 1 ? singleWorkspaceGetPrimerSchema : getPrimerSchema;
   return resultTool({
     description:
-      'Read one file-authoritative primer and its exact artifact, binding, target identity, mismatch evidence, design/Tm provenance, LIMS registry projection, catalog file relation, and compatibility projection. assemblyUses lists each assembly design primer linked to this oligo, with its binding part, 5-prime tail, source site and whether the link is still current. Use the returned artifactRevision for the next mutation.',
+      'Read one file-authoritative primer and its exact artifact, binding, target identity, mismatch evidence, design/Tm provenance, LIMS registry projection, catalog file relation, and compatibility projection. assemblyUses lists each assembly design primer linked to this oligo, with its binding part, 5-prime tail, source site and whether this oligo still has the exact bases and chemistry the link recorded (matches) or was changed after linking (changed). Use the returned artifactRevision for the next mutation.',
     inputSchema: inputSchema as z.ZodTypeAny,
     execute: async (input: z.infer<typeof getPrimerSchema>) =>
       runDesignTool('GET_PRIMER_FAILED', async (effects) => {

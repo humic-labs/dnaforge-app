@@ -20,6 +20,7 @@ import type {
   RegionSourceType,
   RestrictionDigestEnds,
   SavedPrimerLink,
+  UnverifiedSavedPrimerLink,
   ValidationError,
 } from './assembly-contract';
 
@@ -170,6 +171,8 @@ export interface SequenceDesign {
   designPrimers: DesignPrimerPair[];
 
   savedPrimerLinks?: SavedPrimerLink[];
+
+  unverifiedSavedPrimerLinks?: UnverifiedSavedPrimerLink[];
 
   assemblyWorkbench?: AssemblyWorkbenchDesignState;
 

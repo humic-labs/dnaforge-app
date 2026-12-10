@@ -26,9 +26,9 @@ const METHOD_LABELS: Record<OligoAssemblyUse['use']['assemblyMethod'], string> =
 };
 
 const STATE_WARNINGS: Record<OligoAssemblyUse['state'], string | null> = {
-  current: null,
-  'draft-primer-changed': 'The draft primer no longer matches this oligo.',
-  'oligo-bases-changed': "This oligo's bases changed after it was linked.",
+  matches: null,
+  changed:
+    "This oligo's bases or chemistry changed after it was linked; the assembly keeps the revision it was linked to.",
 };
 
 function sourceAttachmentNote(attachment: OligoAssemblyUse['sourceAttachment']): string | null {

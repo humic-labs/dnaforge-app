@@ -684,6 +684,10 @@ describe('PrimerCreationTab', () => {
             {
               primerId: 'p-f',
               oligoId: artifact.id,
+              catalogNumber: artifact.catalogNumber,
+              oligoName: artifact.name,
+              linkedSequence: artifact.sequence.bases.toUpperCase(),
+              linkedChemistryKey: '',
               artifactRevision: artifact.artifactRevision,
               sequenceContentHash: artifact.sequence.contentHash,
               linkedAtDesignVersion: 11,
@@ -703,7 +707,7 @@ describe('PrimerCreationTab', () => {
     const use = within(uses).getByTestId('primer-assembly-use');
     expect(use).toHaveAttribute('data-design-id', 'design-1');
     expect(use).toHaveAttribute('data-primer-id', 'p-f');
-    expect(use).toHaveAttribute('data-link-state', 'current');
+    expect(use).toHaveAttribute('data-link-state', 'matches');
     expect(within(use).getByTestId('primer-assembly-use-tail')).toHaveTextContent(
       `5′ tail (8 nt)${tail}`
     );

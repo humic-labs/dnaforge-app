@@ -12937,10 +12937,7 @@
                         }
                       ]
                     },
-                    "state": {
-                      "type": "string",
-                      "enum": ["current", "draft-primer-changed", "oligo-bases-changed"]
-                    },
+                    "state": { "type": "string", "enum": ["matches", "changed"] },
                     "linkedAtDesignVersion": { "type": "number" },
                     "linkedArtifactRevision": { "type": "number" },
                     "sourceAttachment": { "type": "string", "enum": ["agrees", "differs", "none"] }
@@ -13835,6 +13832,8 @@
                                   "type": "object",
                                   "properties": {
                                     "oligoId": { "type": "string" },
+                                    "catalogNumber": { "type": "string" },
+                                    "name": { "type": "string" },
                                     "artifactRevision": { "type": "number" },
                                     "sequenceContentHash": { "type": "string" },
                                     "linkedAtDesignVersion": { "type": "number" },
@@ -13846,6 +13845,8 @@
                                   },
                                   "required": [
                                     "oligoId",
+                                    "catalogNumber",
+                                    "name",
                                     "artifactRevision",
                                     "sequenceContentHash",
                                     "linkedAtDesignVersion",
@@ -55991,18 +55992,6 @@
                 }
               },
               "unsaved": { "type": "array", "items": { "type": "string" } },
-              "withdrawn": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "primerId": { "type": "string" },
-                    "oligoId": { "type": "string" }
-                  },
-                  "required": ["primerId", "oligoId"],
-                  "additionalProperties": false
-                }
-              },
               "bindingSplitRestored": {
                 "type": "array",
                 "items": {
@@ -56087,16 +56076,18 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": [
-                        "linked",
-                        "draft-primer-changed",
-                        "oligo-bases-changed",
-                        "oligo-unavailable",
-                        "match-available",
-                        "ambiguous",
-                        "unsaved"
+                      "enum": ["linked", "match-available", "ambiguous", "unsaved"]
+                    },
+                    "library": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": ["matches", "changed", "missing", "unreadable"]
+                        },
+                        { "type": "null" }
                       ]
                     },
+                    "libraryError": { "type": ["string", "null"] },
                     "savedOligo": {
                       "anyOf": [
                         {
@@ -56106,7 +56097,10 @@
                             "catalogNumber": { "type": "string" },
                             "name": { "type": "string" },
                             "artifactRevision": {
-                              "$ref": "#/properties/result/properties/designVersion"
+                              "anyOf": [
+                                { "$ref": "#/properties/result/properties/designVersion" },
+                                { "type": "null" }
+                              ]
                             },
                             "linkedArtifactRevision": {
                               "anyOf": [
@@ -56198,6 +56192,8 @@
                     "tmC",
                     "sourceSite",
                     "status",
+                    "library",
+                    "libraryError",
                     "savedOligo",
                     "candidateOligoIds",
                     "sourceAttachment"
@@ -56215,7 +56211,6 @@
               "kept",
               "ambiguous",
               "unsaved",
-              "withdrawn",
               "bindingSplitRestored",
               "failed",
               "tm",

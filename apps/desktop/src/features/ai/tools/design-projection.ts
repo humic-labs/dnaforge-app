@@ -263,6 +263,8 @@ function projectSavedOligo(design: SequenceDesign, primerId: string) {
   if (!link) return null;
   return {
     oligoId: link.oligoId,
+    catalogNumber: link.catalogNumber,
+    name: link.oligoName,
     artifactRevision: link.artifactRevision,
     sequenceContentHash: link.sequenceContentHash,
     linkedAtDesignVersion: link.linkedAtDesignVersion,
