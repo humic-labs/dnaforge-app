@@ -212,6 +212,11 @@
       "reason": "1 of 13 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"native preference wire distinguishes focus, menu, noop, keyboard changes and system following\": Error: expect(received).toEqual(expected) // deep equality. - Expected  - 1 + Received  + 1",
       "since": "2026-12-10"
     },
+    "e2e/electron/docs-lims-register-open-sequence.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "Intermittent on the official build: passed 2 of 3 runs. In https://github.com/humic-labs/dnaforge-app/actions/runs/48535937390, \"registers and previews the exact sequence from the LIMS guide\" timed out after 30 s waiting to click the sequence metadata drawer's Save button."
+    },
     "e2e/electron/entity-create-primer.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: \"existing primer schema fields edit and survive a restart without Add field\" fails the deep-equality check on the saved schema fields in https://github.com/humic-labs/dnaforge-app/actions/runs/48503960698 and dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48488035559, and passes in other runs.",
@@ -381,6 +386,11 @@
       "owner": "@pnciaccia",
       "reason": "4 of 4 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
       "since": "2026-12-10"
+    },
+    "e2e/electron/pdf-viewer.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "Intermittent on the official build: passed 2 of 3 runs. In https://github.com/humic-labs/dnaforge-app/actions/runs/48535937390, \"a late canvas completion leaves the current PDF zoom generation intact\" found PDF page 1 without the expected zoom-generation attribute. The other 8 tests in the file pass."
     },
     "e2e/electron/perf/structure-ribosome-preview-regression.e2e.ts": {
       "owner": "@pnciaccia",
