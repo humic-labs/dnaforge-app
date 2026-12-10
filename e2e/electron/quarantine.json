@@ -177,6 +177,11 @@
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"registers and previews the exact sequence from the LIMS guide\": TimeoutError: locator.click: Timeout 30000ms exceeded. - waiting for getByTestId('sequence-metadata-drawer').getByTestId('sequence-metadata-save')",
       "since": "2026-12-09"
     },
+    "e2e/electron/entity-create-primer.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Intermittent: \"existing primer schema fields edit and survive a restart without Add field\" fails the deep-equality check on the saved schema fields in https://github.com/humic-labs/dnaforge-app/actions/runs/48503960698 and dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48488035559, and passes in other runs.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/entity-create-strain.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
