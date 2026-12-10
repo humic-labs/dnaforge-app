@@ -172,7 +172,8 @@ jobs:
           dir="apps/desktop/resources/binaries/waypoint-api-$triple"
           node scripts/sidecar-build-receipt.cjs verify --repo-root "$GITHUB_WORKSPACE" --sidecar-dir "$GITHUB_WORKSPACE/$dir" --target "$triple"
           python apps/api/scripts/verify_sidecar_architecture.py --target "$triple" --binary "$dir/waypoint-api"
-          (cd apps/api && uv sync --locked --inexact --extra sidecar --extra genome --python "$VIRTUAL_ENV/bin/python")
+          sync=(uv sync --locked --inexact --extra sidecar --extra genome --python "$VIRTUAL_ENV/bin/python")
+          (cd apps/api && { "${sync[@]}" --offline || UV_HTTP_RETRIES=8 "${sync[@]}"; })
       - working-directory: apps/desktop
         run: node scripts/build-helpers.cjs dna-indexer dna-coverage
       - run: ./apps/desktop/scripts/bundle-bio-tools.sh
@@ -339,7 +340,10 @@ jobs:
           update: true
           install: base-devel diffutils tar gzip curl make mingw-w64-x86_64-binutils mingw-w64-x86_64-gcc
       - working-directory: apps/api
-        run: uv sync --locked --inexact --extra sidecar --python "$env:VIRTUAL_ENV/Scripts/python.exe"
+        run: |
+          $sync = @('sync', '--locked', '--inexact', '--extra', 'sidecar', '--python', "$env:VIRTUAL_ENV/Scripts/python.exe")
+          uv @sync --offline
+          if ($LASTEXITCODE -ne 0) { $env:UV_HTTP_RETRIES = '8'; uv @sync }
       - name: Build native tools
         run: ./scripts/release/windows-build-operations.ps1 native-helpers
       - name: Build the signed installer
