@@ -11,6 +11,28 @@ import {
 } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
+function currentTimestampSeconds<Name extends string>(name: Name) {
+  return integer(name, { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date());
+}
+
+function ownedWorkspaceId() {
+  return integer('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' });
+}
+
+function optionalWorkspaceId() {
+  return integer('workspace_id').references(() => workspaces.id, { onDelete: 'set null' });
+}
+
+function ownedCatalogEntityId<Name extends string>(name: Name) {
+  return text(name)
+    .notNull()
+    .references(() => catalogEntities.id, { onDelete: 'cascade' });
+}
+
 export const retainedFileSourceRevisions = sqliteTable('retained_file_source_revisions', {
   id: text('id').primaryKey().notNull(),
   workspaceId: integer('workspace_id'),
@@ -56,9 +78,7 @@ export const entityProjectionSources = sqliteTable(
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
-  updatedAt: integer('updated_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  updatedAt: currentTimestampSeconds('updated_at'),
 });
 
 export const remoteEndpointProfiles = sqliteTable('remote_endpoint_profiles', {
@@ -96,10 +116,7 @@ export const workspaces = sqliteTable('workspaces', {
 });
 
 export const scientificWorkspaceIdentities = sqliteTable('scientific_workspace_identities', {
-  workspaceId: integer('workspace_id')
-    .primaryKey()
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId().primaryKey(),
   logicalWorkspaceId: text('logical_workspace_id').notNull(),
   remoteWorkspaceId: text('remote_workspace_id'),
 });
@@ -107,9 +124,7 @@ export const scientificWorkspaceIdentities = sqliteTable('scientific_workspace_i
 export const scientificRevisionRecords = sqliteTable(
   'scientific_revision_records',
   {
-    workspaceId: integer('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    workspaceId: ownedWorkspaceId(),
     recordId: text('record_id').notNull(),
     recordKind: text('record_kind').notNull(),
     canonicalJson: text('canonical_json').notNull(),
@@ -120,9 +135,7 @@ export const scientificRevisionRecords = sqliteTable(
 export const scientificRevisionRefs = sqliteTable(
   'scientific_revision_refs',
   {
-    workspaceId: integer('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    workspaceId: ownedWorkspaceId(),
     refName: text('ref_name').notNull(),
     head: text('head'),
   },
@@ -138,9 +151,7 @@ export const scientificRevisionRefs = sqliteTable(
 export const scientificRevisionBlobs = sqliteTable(
   'scientific_revision_blobs',
   {
-    workspaceId: integer('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    workspaceId: ownedWorkspaceId(),
     blobHash: text('blob_hash').notNull(),
     byteLength: integer('byte_length').notNull(),
     bytes: blob('bytes', { mode: 'buffer' }).notNull(),
@@ -151,9 +162,7 @@ export const scientificRevisionBlobs = sqliteTable(
 export const scientificMaterializationJobs = sqliteTable(
   'scientific_materialization_jobs',
   {
-    workspaceId: integer('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    workspaceId: ownedWorkspaceId(),
     versionId: text('version_id').notNull(),
     operationId: text('operation_id').notNull(),
     baseVersionId: text('base_version_id'),
@@ -193,9 +202,7 @@ export const workspaceSyncDevice = sqliteTable('workspace_sync_device', {
 });
 
 export const workspaceSyncBindings = sqliteTable('workspace_sync_bindings', {
-  workspaceId: integer('workspace_id')
-    .primaryKey()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId().primaryKey(),
   workspaceUuid: text('workspace_uuid').notNull().unique(),
   ownerAccountId: text('owner_account_id').notNull(),
   ownerOrgId: text('owner_org_id'),
@@ -218,9 +225,7 @@ export const workspaceSyncBindings = sqliteTable('workspace_sync_bindings', {
 
 export const workspaceSyncQueue = sqliteTable('workspace_sync_queue', {
   id: text('id').primaryKey(),
-  workspaceId: integer('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId(),
   operation: text('operation').notNull(),
   status: text('status').notNull(),
   idempotencyKey: text('idempotency_key').unique(),
@@ -243,9 +248,7 @@ export const workspaceSyncQueue = sqliteTable('workspace_sync_queue', {
 
 export const workspaceSyncRendererDeliveries = sqliteTable('workspace_sync_renderer_deliveries', {
   id: text('id').primaryKey().notNull(),
-  workspaceId: integer('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId(),
   workspaceUuid: text('workspace_uuid'),
   workspaceRoot: text('workspace_root'),
   ownerAccountId: text('owner_account_id'),
@@ -275,9 +278,7 @@ export const workspaceSyncUploadSnapshots = sqliteTable('workspace_sync_upload_s
 
 export const workspaceSyncVersions = sqliteTable('workspace_sync_versions', {
   id: text('id').primaryKey(),
-  workspaceId: integer('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId(),
   remoteVersionId: text('remote_version_id').notNull().unique(),
   versionNumber: integer('version_number').notNull(),
   contentSha256: text('content_sha256').notNull(),
@@ -296,9 +297,7 @@ export const workspaceSyncVersions = sqliteTable('workspace_sync_versions', {
 
 export const workspaceSyncMergeConflicts = sqliteTable('workspace_sync_merge_conflicts', {
   id: text('id').primaryKey(),
-  workspaceId: integer('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId(),
   workspaceUuid: text('workspace_uuid').notNull(),
   baseRemoteVersionId: text('base_remote_version_id'),
   remoteVersionId: text('remote_version_id').notNull(),
@@ -315,9 +314,7 @@ export const workspaceSyncMergeConflicts = sqliteTable('workspace_sync_merge_con
 });
 
 export const workspaceSyncRestoreLocks = sqliteTable('workspace_sync_restore_locks', {
-  workspaceId: integer('workspace_id')
-    .primaryKey()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId().primaryKey(),
   lockId: text('lock_id').notNull().unique(),
   sourceRemoteVersionId: text('source_remote_version_id'),
   remoteWorkspaceId: text('remote_workspace_id'),
@@ -499,17 +496,13 @@ export const orgRegistryConflicts = sqliteTable('org_registry_conflicts', {
 
 export const indexedFiles = sqliteTable('indexed_files', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  workspaceId: integer('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId(),
   path: text('path').notNull(),
   name: text('name').notNull(),
   extension: text('extension').notNull(),
   sizeBytes: integer('size_bytes'),
   modifiedAt: integer('modified_at', { mode: 'timestamp' }),
-  indexedAt: integer('indexed_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  indexedAt: currentTimestampSeconds('indexed_at'),
   metadata: text('metadata', { mode: 'json' }),
 });
 
@@ -532,12 +525,8 @@ export const pages = sqliteTable('pages', {
   title: text('title').notNull(),
   content: text('content', { mode: 'json' }).notNull(),
   date: integer('date', { mode: 'timestamp' }),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
+  updatedAt: currentTimestampSeconds('updated_at'),
 });
 
 export const notebookReferenceProjections = sqliteTable(
@@ -598,26 +587,16 @@ export const catalogEntities = sqliteTable('catalog_entities', {
   locator: text('locator').notNull().unique(),
   storageType: text('storage_type').notNull(),
   status: text('status').notNull().default('active'),
-  workspaceId: integer('workspace_id').references(() => workspaces.id, {
-    onDelete: 'set null',
-  }),
+  workspaceId: optionalWorkspaceId(),
   metadata: text('metadata', { mode: 'json' }),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
+  updatedAt: currentTimestampSeconds('updated_at'),
 });
 
 export const catalogEntityFiles = sqliteTable('catalog_entity_files', {
   id: text('id').primaryKey(),
-  entityId: text('entity_id')
-    .notNull()
-    .references(() => catalogEntities.id, { onDelete: 'cascade' }),
-  workspaceId: integer('workspace_id').references(() => workspaces.id, {
-    onDelete: 'set null',
-  }),
+  entityId: ownedCatalogEntityId('entity_id'),
+  workspaceId: optionalWorkspaceId(),
   path: text('path').notNull().unique(),
   relativePath: text('relative_path'),
   fileKind: text('file_kind').notNull(),
@@ -629,45 +608,29 @@ export const catalogEntityFiles = sqliteTable('catalog_entity_files', {
   status: text('status').notNull().default('current'),
   lastSeenAt: integer('last_seen_at', { mode: 'timestamp' }),
   missingSince: integer('missing_since', { mode: 'timestamp' }),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
+  updatedAt: currentTimestampSeconds('updated_at'),
 });
 
 export const catalogEntityLinks = sqliteTable('catalog_entity_links', {
   id: text('id').primaryKey(),
-  sourceEntityId: text('source_entity_id')
-    .notNull()
-    .references(() => catalogEntities.id, { onDelete: 'cascade' }),
+  sourceEntityId: ownedCatalogEntityId('source_entity_id'),
   relation: text('relation').notNull(),
-  targetEntityId: text('target_entity_id')
-    .notNull()
-    .references(() => catalogEntities.id, { onDelete: 'cascade' }),
+  targetEntityId: ownedCatalogEntityId('target_entity_id'),
   confidence: text('confidence').notNull().default('suggested'),
   evidence: text('evidence', { mode: 'json' }),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
+  updatedAt: currentTimestampSeconds('updated_at'),
 });
 
 export const catalogEntityEvents = sqliteTable('catalog_entity_events', {
   id: text('id').primaryKey(),
-  entityId: text('entity_id')
-    .notNull()
-    .references(() => catalogEntities.id, { onDelete: 'cascade' }),
+  entityId: ownedCatalogEntityId('entity_id'),
   eventType: text('event_type').notNull(),
   actor: text('actor').notNull().default('user'),
   summary: text('summary'),
   payload: text('payload', { mode: 'json' }),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
 });
 
 export const catalogProviderBindings = sqliteTable('catalog_provider_bindings', {
@@ -675,26 +638,18 @@ export const catalogProviderBindings = sqliteTable('catalog_provider_bindings', 
   provider: text('provider').notNull(),
   stableObjectId: text('stable_object_id').notNull(),
   objectClass: text('object_class').notNull(),
-  entityId: text('entity_id')
-    .notNull()
-    .references(() => catalogEntities.id, { onDelete: 'cascade' }),
+  entityId: ownedCatalogEntityId('entity_id'),
   bindingKind: text('binding_kind').notNull(),
   providerAccountHint: text('provider_account_hint'),
   canonicalUrl: text('canonical_url'),
   evidenceJson: text('evidence_json').notNull(),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
+  updatedAt: currentTimestampSeconds('updated_at'),
 });
 
 export const nativeCatalogPublicationOutbox = sqliteTable('native_catalog_publication_outbox', {
   operationId: text('operation_id').primaryKey().notNull(),
-  workspaceId: integer('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId(),
 });
 
 export const meaningfulActivityPending = sqliteTable('meaningful_activity_pending', {
@@ -735,9 +690,7 @@ export const catalogWorkspacePlacements = sqliteTable('catalog_workspace_placeme
   entityId: text('entity_id')
     .primaryKey()
     .references(() => catalogEntities.id, { onDelete: 'cascade' }),
-  workspaceId: integer('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId(),
   parentRelativePath: text('parent_relative_path').notNull(),
   displayName: text('display_name').notNull(),
   normalizedSiblingName: text('normalized_sibling_name').notNull(),
@@ -757,18 +710,12 @@ export const limsSchemas = sqliteTable('lims_schema', {
   currentRevisionId: text('current_revision_id'),
   version: integer('version').notNull().default(1),
   builtin: integer('builtin', { mode: 'boolean' }).notNull().default(false),
-  workspaceId: integer('workspace_id').references(() => workspaces.id, {
-    onDelete: 'set null',
-  }),
+  workspaceId: optionalWorkspaceId(),
   actor: text('actor'),
   eventSeq: integer('event_seq'),
   tombstone: integer('tombstone', { mode: 'boolean' }).notNull().default(false),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
+  updatedAt: currentTimestampSeconds('updated_at'),
   archivedAt: integer('archived_at', { mode: 'timestamp' }),
 });
 
@@ -780,14 +727,10 @@ export const limsSchemaRevisions = sqliteTable('lims_schema_revision', {
   version: integer('version').notNull(),
   fields: text('fields', { mode: 'json' }).notNull(),
   actor: text('actor'),
-  workspaceId: integer('workspace_id').references(() => workspaces.id, {
-    onDelete: 'set null',
-  }),
+  workspaceId: optionalWorkspaceId(),
   eventSeq: integer('event_seq'),
   tombstone: integer('tombstone', { mode: 'boolean' }).notNull().default(false),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
   archivedAt: integer('archived_at', { mode: 'timestamp' }),
 });
 
@@ -805,18 +748,12 @@ export const limsEntities = sqliteTable('lims_entity', {
   registrationStatus: text('registration_status').notNull(),
   domainStatus: text('domain_status'),
   registryId: text('registry_id'),
-  workspaceId: integer('workspace_id').references(() => workspaces.id, {
-    onDelete: 'set null',
-  }),
+  workspaceId: optionalWorkspaceId(),
   actor: text('actor'),
   eventSeq: integer('event_seq'),
   tombstone: integer('tombstone', { mode: 'boolean' }).notNull().default(false),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
+  updatedAt: currentTimestampSeconds('updated_at'),
   archivedAt: integer('archived_at', { mode: 'timestamp' }),
 });
 
@@ -830,18 +767,12 @@ export const limsLinks = sqliteTable('lims_link', {
     .references(() => limsEntities.id, { onDelete: 'restrict' }),
   type: text('type').notNull(),
   payload: text('payload', { mode: 'json' }).notNull(),
-  workspaceId: integer('workspace_id').references(() => workspaces.id, {
-    onDelete: 'set null',
-  }),
+  workspaceId: optionalWorkspaceId(),
   actor: text('actor'),
   eventSeq: integer('event_seq'),
   tombstone: integer('tombstone', { mode: 'boolean' }).notNull().default(false),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
-  updatedAt: integer('updated_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
+  updatedAt: currentTimestampSeconds('updated_at'),
   archivedAt: integer('archived_at', { mode: 'timestamp' }),
 });
 
@@ -858,18 +789,14 @@ export const limsAudit = sqliteTable('lims_audit', {
   actor: text('actor'),
   actorClientId: text('actor_client_id'),
   actorUserId: text('actor_user_id'),
-  workspaceId: integer('workspace_id').references(() => workspaces.id, {
-    onDelete: 'set null',
-  }),
+  workspaceId: optionalWorkspaceId(),
   before: text('before', { mode: 'json' }),
   after: text('after', { mode: 'json' }),
   payload: text('payload', { mode: 'json' }),
   prevHash: text('prev_hash'),
   hash: text('hash'),
   tombstone: integer('tombstone', { mode: 'boolean' }).notNull().default(false),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
 });
 
 export const limsEventSequence = sqliteTable('lims_event_sequence', {
@@ -1106,9 +1033,7 @@ export const messageReferences = sqliteTable('message_references', {
 
 export const graphNodes = sqliteTable('graph_nodes', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  workspaceId: integer('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId(),
   fileId: integer('file_id').references(() => indexedFiles.id, {
     onDelete: 'set null',
   }),
@@ -1119,16 +1044,12 @@ export const graphNodes = sqliteTable('graph_nodes', {
   nodeType: text('node_type').notNull().default('sequence'),
   sourceResolution: text('source_resolution'),
   metadata: text('metadata', { mode: 'json' }),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
 });
 
 export const graphEdges = sqliteTable('graph_edges', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  workspaceId: integer('workspace_id')
-    .notNull()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId(),
   sourceNodeId: integer('source_node_id')
     .notNull()
     .references(() => graphNodes.id, { onDelete: 'cascade' }),
@@ -1140,9 +1061,7 @@ export const graphEdges = sqliteTable('graph_edges', {
   isManual: integer('is_manual', { mode: 'boolean' }).default(false),
   isVerified: integer('is_verified', { mode: 'boolean' }).default(false),
   metadata: text('metadata', { mode: 'json' }),
-  createdAt: integer('created_at', { mode: 'timestamp' })
-    .notNull()
-    .$defaultFn(() => new Date()),
+  createdAt: currentTimestampSeconds('created_at'),
 });
 
 export type Setting = typeof settings.$inferSelect;
@@ -1292,9 +1211,7 @@ export const administrationPreferences = sqliteTable('administration_preferences
 export const scientificWorkCommands = sqliteTable(
   'scientific_work_commands',
   {
-    workspaceId: integer('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    workspaceId: ownedWorkspaceId(),
     operationId: text('operation_id').notNull(),
     requestHash: text('request_hash').notNull(),
     actor: text('actor').notNull(),
@@ -1304,9 +1221,7 @@ export const scientificWorkCommands = sqliteTable(
 );
 
 export const scientificWorkDispatch = sqliteTable('scientific_work_dispatch', {
-  workspaceId: integer('workspace_id')
-    .primaryKey()
-    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: ownedWorkspaceId().primaryKey(),
   installationId: text('installation_id').notNull(),
   state: text('state').notNull(),
   epoch: integer('epoch').notNull(),
@@ -1316,9 +1231,7 @@ export const scientificWorkDispatch = sqliteTable('scientific_work_dispatch', {
 export const scientificWorkConsent = sqliteTable(
   'scientific_work_consent',
   {
-    workspaceId: integer('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    workspaceId: ownedWorkspaceId(),
     principal: text('principal').notNull(),
     inbox: integer('inbox').notNull(),
     desktop: integer('desktop').notNull(),
@@ -1331,9 +1244,7 @@ export const scientificWorkRules = sqliteTable(
   'scientific_work_rules',
   {
     id: text('id').primaryKey(),
-    workspaceId: integer('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    workspaceId: ownedWorkspaceId(),
     principal: text('principal').notNull(),
     taskId: text('task_id').notNull(),
     role: text('role').notNull(),
@@ -1353,9 +1264,7 @@ export const scientificWorkEffects = sqliteTable(
   {
     id: text('id').primaryKey(),
     effectKey: text('effect_key').notNull().unique(),
-    workspaceId: integer('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    workspaceId: ownedWorkspaceId(),
     principal: text('principal').notNull(),
     taskId: text('task_id').notNull(),
     ruleId: text('rule_id').notNull(),
@@ -1379,9 +1288,7 @@ export const scientificWorkEffects = sqliteTable(
 export const scientificWorkReminderReceipts = sqliteTable(
   'scientific_work_reminder_receipts',
   {
-    workspaceId: integer('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    workspaceId: ownedWorkspaceId(),
     principal: text('principal').notNull(),
     requestId: text('request_id').notNull(),
     commandJson: text('command_json').notNull(),
