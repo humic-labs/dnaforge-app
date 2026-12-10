@@ -2,53 +2,7 @@ import type { Page } from 'playwright';
 import { expect } from '../electron-fixtures';
 import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
 
-export function createTextSSE(text: string): string {
-  const msgId = `msg_${Date.now()}`;
-  const events: string[] = [];
-
-  events.push(
-    `event: message_start\ndata: ${JSON.stringify({
-      type: 'message_start',
-      message: {
-        id: msgId,
-        type: 'message',
-        role: 'assistant',
-        content: [],
-        model: 'claude-sonnet-4-20250514',
-        stop_reason: null,
-        stop_sequence: null,
-        usage: { input_tokens: 100, output_tokens: 1 },
-      },
-    })}\n\n`
-  );
-  events.push(
-    `event: content_block_start\ndata: ${JSON.stringify({
-      type: 'content_block_start',
-      index: 0,
-      content_block: { type: 'text', text: '' },
-    })}\n\n`
-  );
-  events.push(
-    `event: content_block_delta\ndata: ${JSON.stringify({
-      type: 'content_block_delta',
-      index: 0,
-      delta: { type: 'text_delta', text },
-    })}\n\n`
-  );
-  events.push(
-    `event: content_block_stop\ndata: ${JSON.stringify({ type: 'content_block_stop', index: 0 })}\n\n`
-  );
-  events.push(
-    `event: message_delta\ndata: ${JSON.stringify({
-      type: 'message_delta',
-      delta: { stop_reason: 'end_turn', stop_sequence: null },
-      usage: { output_tokens: 50 },
-    })}\n\n`
-  );
-  events.push(`event: message_stop\ndata: ${JSON.stringify({ type: 'message_stop' })}\n\n`);
-
-  return events.join('');
-}
+export { createTextSSE } from './mock-message-stream';
 
 export async function setupAIChat(page: Page): Promise<void> {
   await page.evaluate(() => {
