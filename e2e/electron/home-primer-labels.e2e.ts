@@ -41,7 +41,24 @@ test('Home retains readable spreadsheet primer names and opens the same saved ar
     await page.getByTestId('sheet-sync-choose-file').click();
     await expect(page.getByText('2 records ready', { exact: true })).toBeVisible();
     await page.getByTestId('sheet-sync-connect').click();
-    await expect(page.getByTestId('sheet-sync-connection-status')).toContainText('2 created');
+    const status = page.getByTestId('sheet-sync-connection-status');
+    await status.waitFor({ state: 'visible', timeout: 15000 }).catch(() => undefined);
+    await testInfo.attach('sheet-sync-after-connect', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
+    await testInfo.attach('sheet-sync-after-connect-state', {
+      body: JSON.stringify({
+        errors: await page.getByTestId('sheet-sync-error').allTextContents(),
+        connections: await readdir(join(workspace.dir, '.waypoint', 'sheet-sync')).catch(
+          (error: unknown) => String(error)
+        ),
+        history: workspace.git('log --oneline -5'),
+        status: workspace.git('status --porcelain'),
+      }),
+      contentType: 'application/json',
+    });
+    await expect(status).toContainText('2 created');
     const syncDirectory = join(workspace.dir, '.waypoint', 'sheet-sync');
     const connections = (await readdir(syncDirectory)).filter((name) => name.endsWith('.json'));
     expect(connections).toHaveLength(1);
