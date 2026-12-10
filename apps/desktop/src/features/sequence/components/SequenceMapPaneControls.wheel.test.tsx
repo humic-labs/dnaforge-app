@@ -346,11 +346,13 @@ it.each([1, 2])('ordinary map zoom-bar wheel preserves browser deltaMode %i', (d
 });
 
 it('removing and restoring the map bar retires its listener and restores camera routing', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const map = createMapPane();
   try {
     const retired = map.view.getByTestId('map-pane-zoom-slider');
     map.show(false);
     fireEvent.wheel(retired, { deltaY: -4, cancelable: true });
+    vi.runOnlyPendingTimers();
     now = 16;
     map.flush();
     expect(map.state.zoom).toBe(4);
@@ -359,6 +361,7 @@ it('removing and restoring the map bar retires its listener and restores camera 
       deltaY: -4,
       cancelable: true,
     });
+    vi.runOnlyPendingTimers();
     now = 32;
     map.flush();
     expect(map.state.zoom).toBeCloseTo(4 * Math.exp(0.032), 10);
@@ -366,5 +369,6 @@ it('removing and restoring the map bar retires its listener and restores camera 
     expect(map.props.onMapZoomChange).not.toHaveBeenCalled();
   } finally {
     map.cleanup();
+    vi.useRealTimers();
   }
 });
