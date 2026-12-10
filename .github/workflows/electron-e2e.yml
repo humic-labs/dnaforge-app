@@ -121,13 +121,13 @@ jobs:
         run: pnpm --dir apps/desktop run build:e2e
       # The bundle and the bundled PDF parser runtime are built for Linux. The parser
       # runtime is a platform-specific Java image, so macOS groups build their own.
+      # A tarball keeps the runtime's executable bits, which artifacts drop.
+      - name: Pack the build
+        run: tar -C apps/desktop -cf "$RUNNER_TEMP/electron-e2e-app.tar" out resources/binaries/opendataloader-pdf
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: electron-e2e-app
-          path: |
-            apps/desktop/out
-            apps/desktop/resources/binaries/opendataloader-pdf
-          include-hidden-files: true
+          path: ${{ runner.temp }}/electron-e2e-app.tar
           if-no-files-found: error
           retention-days: 3
 
@@ -180,18 +180,24 @@ jobs:
           node apps/desktop/scripts/install-test-sqlite.cjs
           EXPLICIT_REBUILD=1 REQUIRE_ELECTRON_ABI_VERIFY=1 node apps/desktop/scripts/rebuild-native.cjs
       - name: Install Chromium's system libraries
+        # Playwright has no package list for Ubuntu releases newer than 24.04 and then
+        # installs nothing while still succeeding; its 24.04 list installs on newer ones.
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
         run: pnpm exec playwright install-deps chromium
+      - &python-runtime
+        name: Install the security-patched Python the sidecar pins
+        run: node scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
       - &sidecar
         name: Install the sidecar
-        run: |
-          set -euo pipefail
-          node scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
-          cd apps/api
-          uv sync --frozen --extra genome --python "$VIRTUAL_ENV/bin/python"
+        working-directory: apps/api
+        run: uv sync --frozen --extra genome --python "$VIRTUAL_ENV/bin/python"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: electron-e2e-app
-          path: apps/desktop
+          path: ${{ runner.temp }}
+      - name: Unpack the build
+        run: tar -C apps/desktop -xf "$RUNNER_TEMP/electron-e2e-app.tar"
       - &helpers
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -239,6 +245,7 @@ jobs:
       - *python
       - *uv
       - *deps
+      - *python-runtime
       - *sidecar
       - name: Build the app in test mode
         env:
