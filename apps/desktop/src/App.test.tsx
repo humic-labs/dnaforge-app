@@ -6,19 +6,13 @@ import { DESKTOP_ANALYTICS_TOAST_MESSAGE } from '@waypoint/analytics-policy';
 import { StrictMode } from 'react';
 import type { PlatformBridge } from './platform/types';
 
-type WorkspaceStore = typeof import('./stores/workspaceStore').useWorkspaceStore;
-type WorkspaceState = ReturnType<WorkspaceStore['getState']>;
+import { useWorkspaceStore, type WorkspaceFolder } from './stores/workspaceStore';
 
 const appTestMocks = vi.hoisted(() => ({
-  workspaceOwner: null as WorkspaceStore | null,
   readWorkspaceSelection: vi.fn().mockResolvedValue(null),
   readWorkspaceOwners: vi.fn().mockResolvedValue(null),
   writeWorkspaceSelection: vi.fn(),
   persistedWorkspacePath: null as string | null,
-  addFolder: vi.fn(),
-  getFolders: vi.fn(
-    () => [] as Array<{ path: string; name: string; addedAt: number; pinned?: boolean }>
-  ),
   openInFocusedPanel: vi.fn(),
   openWithSmartPlacement: vi.fn(),
   createPage: vi.fn(),
@@ -34,7 +28,6 @@ const appTestMocks = vi.hoisted(() => ({
   addToast: vi.fn(),
   dismissToast: vi.fn(),
   latestFileBrowserProps: null as Record<string, any> | null,
-  latestActivityBarProps: null as Record<string, any> | null,
   managedOperationsSnapshot: {
     status: 'detached',
     scopeId: null,
@@ -46,9 +39,6 @@ const appTestMocks = vi.hoisted(() => ({
     kindCatalogByKind: {},
     reconnectAvailable: false,
   } as Record<string, any>,
-  selectedPath: null as string | null,
-  revealPath: vi.fn(),
-  bumpFileTreeRefresh: vi.fn(),
   reconcileWorkspaceOnMount: vi.fn().mockResolvedValue(undefined),
   reconcileWorkspaceAfterFilesChanged: vi.fn().mockResolvedValue(null),
   pages: {} as Record<string, { title: string; content: unknown }>,
@@ -63,8 +53,6 @@ const appTestMocks = vi.hoisted(() => ({
     >(() => () => {}),
   },
   ensureWorkspaceOwner: vi.fn().mockResolvedValue(1),
-  setWorkspaceState: vi.fn(),
-  resetWorkspaceState: vi.fn(),
   canvasPanels: {} as Record<
     string,
     {
@@ -102,8 +90,6 @@ const appTestMocks = vi.hoisted(() => ({
   } as Record<string, any>,
 }));
 
-const mockAddFolder = appTestMocks.addFolder;
-const mockGetFolders = appTestMocks.getFolders;
 const mockOpenInFocusedPanel = appTestMocks.openInFocusedPanel;
 const mockCreatePage = appTestMocks.createPage;
 const mockCreateDesign = appTestMocks.createDesign;
@@ -280,74 +266,6 @@ vi.mock('./features/ai/settings', () => ({
   ),
 }));
 
-vi.mock('./stores/workspaceStore', () => {
-  let expandedPaths = new Set<string>();
-  const snapshot = () => ({
-    folders: mockGetFolders(),
-    selectedPath: appTestMocks.selectedPath,
-    expandedPaths,
-    revealRequestId: 0,
-    activeWorkspaceFile: null,
-    lastRemovedFolderPath: null,
-    addFolder: mockAddFolder,
-    clearWorkspace: vi.fn(),
-    revealPath: appTestMocks.revealPath,
-    fileTreeRefreshToken: 0,
-    bumpFileTreeRefresh: appTestMocks.bumpFileTreeRefresh,
-  });
-  const listeners = new Set<
-    (current: ReturnType<typeof snapshot>, previous: ReturnType<typeof snapshot>) => void
-  >();
-  appTestMocks.resetWorkspaceState.mockImplementation(() => {
-    expandedPaths = new Set();
-    listeners.clear();
-  });
-  appTestMocks.setWorkspaceState.mockImplementation(
-    (patch: Partial<ReturnType<typeof snapshot>>) => {
-      if (appTestMocks.workspaceOwner) {
-        appTestMocks.workspaceOwner.setState(patch);
-        return;
-      }
-      const previous = snapshot();
-      if (patch.folders) mockGetFolders.mockReturnValue(patch.folders);
-      if (patch.expandedPaths) expandedPaths = patch.expandedPaths;
-      if (patch.selectedPath !== undefined) appTestMocks.selectedPath = patch.selectedPath;
-      const current = snapshot();
-      for (const listener of listeners) listener(current, previous);
-    }
-  );
-  return {
-    useWorkspaceStore: Object.assign(
-      vi.fn((selector?: (state: WorkspaceState) => unknown) => {
-        const owner = appTestMocks.workspaceOwner;
-        if (owner) return selector ? owner(selector) : owner();
-        return selector ? selector(snapshot() as WorkspaceState) : snapshot();
-      }),
-      {
-        getState: vi.fn(() => appTestMocks.workspaceOwner?.getState() ?? snapshot()),
-        setState: appTestMocks.setWorkspaceState,
-        subscribe: (
-          listener: (
-            current: ReturnType<typeof snapshot>,
-            previous: ReturnType<typeof snapshot>
-          ) => void
-        ) => {
-          if (appTestMocks.workspaceOwner) {
-            return appTestMocks.workspaceOwner.subscribe((current, previous) =>
-              listener(
-                current as ReturnType<typeof snapshot>,
-                previous as ReturnType<typeof snapshot>
-              )
-            );
-          }
-          listeners.add(listener);
-          return () => listeners.delete(listener);
-        },
-      }
-    ),
-  };
-});
-
 vi.mock('./features/canvas', () => ({
   CanvasLayout: () => <div data-testid="canvas-layout">Mock Canvas</div>,
   useCanvasStore: Object.assign(
@@ -470,17 +388,11 @@ vi.mock('./services/mounted-workspace-reconcile', () => ({
   }),
 }));
 
-vi.mock('./services/workspace-operations', () => ({
+vi.mock('./services/workspace-operations', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./services/workspace-operations')>()),
   reconcileWorkspaceOnMount: appTestMocks.reconcileWorkspaceOnMount,
   reconcileWorkspaceAfterFilesChanged: appTestMocks.reconcileWorkspaceAfterFilesChanged,
   runWorkspaceReconcileOperation: vi.fn(),
-  resolveReconcileWorkspaceRoot: (root: string | null | undefined, path: string | null) => {
-    const folders = mockGetFolders();
-    const resolved =
-      root ?? folders.find((folder) => path?.startsWith(`${folder.path}/`))?.path ?? null;
-    if (!resolved) appTestMocks.bumpFileTreeRefresh();
-    return null;
-  },
 }));
 
 vi.mock('./shared/components', () => ({
@@ -619,63 +531,7 @@ vi.mock('./features/jobs/agent-jobs-store', () => ({
   ),
 }));
 
-vi.mock('./components/ActivityBar', () => ({
-  ActivityBar: (props: {
-    activeView: string;
-    sidebarVisible: boolean;
-    onViewChange: (
-      view: 'home' | 'files' | 'search' | 'jobs' | 'settings' | 'lims' | 'references'
-    ) => void;
-    onOpenReferenceGenome?: () => void;
-    jobsActiveCount?: number;
-    jobsAttentionCount?: number;
-  }) => {
-    appTestMocks.latestActivityBarProps = props;
-    return (
-      <div
-        data-testid="activity-bar"
-        data-active-view={props.activeView}
-        data-sidebar-visible={String(props.sidebarVisible)}
-      >
-        <button type="button" data-testid="home-button" onClick={() => props.onViewChange('home')}>
-          Home
-        </button>
-        <button
-          type="button"
-          data-testid="files-button"
-          onClick={() => props.onViewChange('files')}
-        >
-          Files
-        </button>
-        <button
-          type="button"
-          data-testid="search-button"
-          onClick={() => props.onViewChange('search')}
-        >
-          Search
-        </button>
-        <button type="button" data-testid="jobs-button" onClick={() => props.onViewChange('jobs')}>
-          Jobs
-        </button>
-        <button
-          type="button"
-          data-testid="settings-button"
-          onClick={() => props.onViewChange('settings')}
-        >
-          Settings
-        </button>
-        <button
-          type="button"
-          data-testid="reference-picker-open"
-          onClick={props.onOpenReferenceGenome ?? (() => props.onViewChange('references'))}
-        >
-          References
-        </button>
-      </div>
-    );
-  },
-  FULL_SCREEN_ACTIVITY_VIEWS: new Set(['settings', 'home', 'references']),
-}));
+vi.mock('./features/auth/AccountActivityButton', () => ({ AccountActivityButton: () => null }));
 
 vi.mock('./components/SettingsPanel', () => ({
   SettingsPanel: () => <div>Settings</div>,
@@ -733,6 +589,10 @@ type MockRichToastInput = {
   actions?: Array<{ label: string; onClick: () => void }>;
 };
 
+function seedWorkspaceFolders(folders: WorkspaceFolder[]) {
+  useWorkspaceStore.setState({ folders });
+}
+
 function mockWorkspace(path: string | null, { loading = false } = {}) {
   vi.mocked(useWorkspace).mockReturnValue({
     path,
@@ -754,8 +614,6 @@ function renderApp() {
 }
 
 async function workspaceOwnerFixture() {
-  const { useWorkspaceStore } =
-    await vi.importActual<typeof import('./stores/workspaceStore')>('./stores/workspaceStore');
   const { useWorkspace: useWorkspaceOwner } =
     await vi.importActual<typeof import('./hooks/useWorkspace')>('./hooks/useWorkspace');
   const electronSession = await import('./features/workspace-session/electron-session');
@@ -765,7 +623,6 @@ async function workspaceOwnerFixture() {
   onTestFinished(() => initializeSession.mockRestore());
   await useWorkspaceStore.getState().clearWorkspaceSelection();
   useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
-  appTestMocks.workspaceOwner = useWorkspaceStore;
   vi.mocked(isBrowserOnly).mockReturnValue(false);
   vi.mocked(useWorkspace).mockImplementation(useWorkspaceOwner);
   const publishedRoots = vi.fn();
@@ -783,7 +640,7 @@ describe('App', () => {
     vi.mocked(environment.isDesktopRuntime).mockReturnValue(true);
     window.history.replaceState({}, '', '/?e2e=true');
     const root = '/workspace/jobs-runtime-status';
-    mockGetFolders.mockReturnValue([{ path: root, name: 'Jobs status', addedAt: 1 }]);
+    seedWorkspaceFolders([{ path: root, name: 'Jobs status', addedAt: 1 }]);
     mockWorkspace(root);
     const view = renderApp();
     let initialComputeRetirements = 0;
@@ -834,7 +691,7 @@ describe('App', () => {
     vi.mocked(environment.isDesktopRuntime).mockReturnValue(true);
     window.history.replaceState({}, '', '/?e2e=true');
     const folders = [{ path: '/workspace/restored', name: 'Restored', addedAt: 1 }];
-    mockGetFolders.mockReturnValue(folders);
+    seedWorkspaceFolders(folders);
     mockWorkspace(folders[0].path);
     appTestMocks.reconcileWorkspaceOnMount.mockImplementation(
       (_root: string, { signal }: { signal: AbortSignal }) =>
@@ -867,7 +724,7 @@ describe('App', () => {
     vi.mocked(environment.isDesktopRuntime).mockReturnValue(true);
     window.history.replaceState({}, '', '/?e2e=true');
     const root = '/workspace/index-retry';
-    mockGetFolders.mockReturnValue([{ path: root, name: 'Retry', addedAt: 1 }]);
+    seedWorkspaceFolders([{ path: root, name: 'Retry', addedAt: 1 }]);
     const { promise: pending, resolve: finish } = Promise.withResolvers<void>();
     appTestMocks.reconcileWorkspaceOnMount
       .mockRejectedValueOnce(new Error('controlled index failure'))
@@ -905,7 +762,8 @@ describe('App', () => {
   it('installs the files-changed notification adapter and owns no reconcile command', async () => {
     mockWorkspace('/Users/test/my-workspace');
     renderApp();
-    await waitFor(() => expect(mockAddFolder).toHaveBeenCalled());
+    await waitFor(() => expect(useWorkspaceStore.getState().folders).toHaveLength(1));
+    const refreshToken = useWorkspaceStore.getState().fileTreeRefreshToken;
 
     act(() =>
       window.dispatchEvent(
@@ -914,7 +772,7 @@ describe('App', () => {
         })
       )
     );
-    expect(appTestMocks.bumpFileTreeRefresh).toHaveBeenCalledOnce();
+    expect(useWorkspaceStore.getState().fileTreeRefreshToken).toBe(refreshToken + 1);
     act(() =>
       window.dispatchEvent(
         new CustomEvent('waypoint:workspace-files-changed', {
@@ -926,7 +784,6 @@ describe('App', () => {
   });
   beforeEach(() => {
     vi.clearAllMocks();
-    appTestMocks.workspaceOwner = null;
     appTestMocks.readWorkspaceSelection.mockResolvedValue(null);
     appTestMocks.readWorkspaceOwners.mockResolvedValue(null);
     appTestMocks.persistedWorkspacePath = null;
@@ -937,11 +794,8 @@ describe('App', () => {
     vi.mocked(setSetting).mockResolvedValue(undefined);
     window.history.replaceState({}, '', '/');
     __resetWorkspaceTelemetryForTests();
-    appTestMocks.resetWorkspaceState();
-    mockGetFolders.mockReturnValue([]);
-    appTestMocks.selectedPath = null;
+    useWorkspaceStore.setState(useWorkspaceStore.getInitialState(), true);
     appTestMocks.latestFileBrowserProps = null;
-    appTestMocks.latestActivityBarProps = null;
     appTestMocks.managedOperationsSnapshot = {
       status: 'detached',
       scopeId: null,
@@ -1035,7 +889,7 @@ describe('App', () => {
     };
     try {
       act(() => _setDevOverride(progress));
-      expect(appTestMocks.latestActivityBarProps?.toolboxBadge).toBe('downloading');
+      expect(screen.getByTestId('toolbox-button').parentElement?.querySelector('.animate-spin')).toBeVisible();
       expect(titleBar.parentElement?.querySelector(':scope > :not([hidden])')).toBe(titleBar);
     } finally {
       view.unmount();
@@ -1100,7 +954,7 @@ describe('App', () => {
 
     expect(appTestMocks.openWithSmartPlacement).not.toHaveBeenCalled();
     expect(screen.getByTestId('reference-library')).toBeInTheDocument();
-    expect(screen.getByTestId('activity-bar')).toHaveAttribute('data-active-view', 'references');
+    expect(screen.getByTestId('reference-picker-open')).toHaveClass('text-accent');
     expect(screen.getByTestId('files-sidebar')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('canvas-layout')).toBeInTheDocument();
   });
@@ -1118,10 +972,7 @@ describe('App', () => {
     renderApp();
 
     await waitFor(() => expect(screen.getByTestId('activity-bar')).toBeInTheDocument());
-    expect(screen.getByTestId('activity-bar')).not.toHaveAttribute(
-      'data-active-view',
-      'references'
-    );
+    expect(screen.getByTestId('reference-picker-open')).not.toHaveClass('text-accent');
     expect(screen.queryByTestId('reference-library')).not.toBeInTheDocument();
   });
 
@@ -1310,10 +1161,7 @@ describe('App', () => {
     expect(screen.getByTestId('jobs-sidebar')).toBeInTheDocument();
     expect(screen.getAllByText('pUC19.gb')).toHaveLength(2);
     expect(screen.queryByText('document-a')).not.toBeInTheDocument();
-    expect(appTestMocks.latestActivityBarProps).toMatchObject({
-      jobsActiveCount: 3,
-      jobsAttentionCount: 1,
-    });
+    expect(screen.getByTestId('jobs-button')).toHaveAttribute('title', 'Jobs, 3 active, 1 needs attention');
     expect(appTestMocks.latestFileBrowserProps?.active).toBe(false);
     expect(screen.getByTestId('canvas-layout')).toBeInTheDocument();
 
@@ -1936,8 +1784,8 @@ describe('App', () => {
   it('passes the workspace selected path into FileBrowser for tab reveal', async () => {
     const testPath = '/Users/test/my-workspace';
     const selectedPath = `${testPath}/nested/inside.txt`;
-    mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
-    appTestMocks.selectedPath = selectedPath;
+    seedWorkspaceFolders([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
+    useWorkspaceStore.getState().setSelectedPath(selectedPath);
 
     mockWorkspace(testPath);
 
@@ -1950,7 +1798,7 @@ describe('App', () => {
 
   it('opens the Search sidebar when FileBrowser requests Find in Folder', async () => {
     const testPath = '/Users/test/my-workspace';
-    mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
+    seedWorkspaceFolders([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
     mockWorkspace(testPath);
 
     renderApp();
@@ -1965,7 +1813,7 @@ describe('App', () => {
 
   it('opens a notebook tab and writes the requested notebook artifact from FileBrowser creation context', async () => {
     const testPath = '/Users/test/my-workspace';
-    mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
+    seedWorkspaceFolders([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
     mockWorkspace(testPath);
 
     renderApp();
@@ -2004,7 +1852,7 @@ describe('App', () => {
 
   it('keeps a created notebook visible and writes its package when catalog registration fails', async () => {
     const testPath = '/Users/test/my-workspace';
-    mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
+    seedWorkspaceFolders([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
     mockWorkspace(testPath);
     appTestMocks.registerContextualCatalogEntity.mockRejectedValueOnce(
       new Error('catalog unavailable')
@@ -2047,7 +1895,7 @@ describe('App', () => {
     const pinned = { path: '/fixtures', name: 'Fixtures', addedAt: 3, pinned: true };
 
     async function openWith(folders: (typeof project)[]) {
-      mockGetFolders.mockReturnValue(folders);
+      seedWorkspaceFolders(folders);
       mockWorkspace(null);
       renderApp();
       await screen.findByTestId('file-browser');
@@ -2146,7 +1994,7 @@ describe('App', () => {
 
   it('opens a design tab and writes the requested assembly artifact from FileBrowser creation context', async () => {
     const testPath = '/Users/test/my-workspace';
-    mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
+    seedWorkspaceFolders([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
     mockWorkspace(testPath);
 
     renderApp();
@@ -2181,7 +2029,7 @@ describe('App', () => {
     );
     expect(appTestMocks.endWorkspaceMutation).toHaveBeenCalledWith('app-test-workspace-mutation');
     await waitFor(() => {
-      expect(appTestMocks.revealPath).toHaveBeenCalledWith(
+      expect(useWorkspaceStore.getState().revealTargetPath).toBe(
         '/Users/test/my-workspace/Assembly 1.wpdesign.json'
       );
     });
@@ -2189,7 +2037,7 @@ describe('App', () => {
 
   it('keeps a created design visible when its workspace artifact cannot be registered', async () => {
     const testPath = '/Users/test/my-workspace';
-    mockGetFolders.mockReturnValue([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
+    seedWorkspaceFolders([{ path: testPath, name: 'my-workspace', addedAt: Date.now() }]);
     mockWorkspace(testPath);
     appTestMocks.registerContextualCatalogEntity.mockRejectedValueOnce(
       new Error('catalog unavailable')
