@@ -85,6 +85,27 @@ jobs:
           echo "linux=$(jq -c .linux <<<"$plan")" >> "$GITHUB_OUTPUT"
           echo "macos=$(jq -c .macos <<<"$plan")" >> "$GITHUB_OUTPUT"
           echo "Roster: $(jq -c .counts <<<"$plan")" >> "$GITHUB_STEP_SUMMARY"
+      # Large fixtures live in Git LFS. Download them once per set of objects and let every
+      # shard and group restore them from the Actions cache instead of from LFS.
+      - &lfs-key
+        id: lfs
+        name: Key the Git LFS fixtures by their object IDs
+        run: echo "key=electron-e2e-lfs-$(git lfs ls-files --long | cut -d ' ' -f 1 | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      - id: lfs-cache
+        if: steps.unchanged.outputs.run == 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: &lfs-objects .git/lfs/objects
+          key: ${{ steps.lfs.outputs.key }}
+          lookup-only: true
+      - name: Download the Git LFS fixtures
+        if: steps.unchanged.outputs.run == 'true' && steps.lfs-cache.outputs.cache-hit != 'true'
+        run: git lfs fetch
+      - if: steps.unchanged.outputs.run == 'true' && steps.lfs-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: *lfs-objects
+          key: ${{ steps.lfs.outputs.key }}
 
   helpers-linux:
     name: Rust helpers on Linux
@@ -149,6 +170,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - *lfs-key
+      - &lfs-restore
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: *lfs-objects
+          key: ${{ steps.lfs.outputs.key }}
+      - &lfs-pull
+        name: Check out the Git LFS fixtures
+        run: git lfs pull
       - &pnpm
         uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
       - &node
@@ -246,6 +276,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - *lfs-key
+      - *lfs-restore
+      - *lfs-pull
       - *pnpm
       - *node
       - *python
