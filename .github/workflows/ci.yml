@@ -107,6 +107,9 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Release script regressions (advisory)
+        continue-on-error: true
+        run: node --test scripts/release/*.test.mjs scripts/lib/desktop-native-release-state.test.mjs
 
       - name: Check shared UI appearance
         env:

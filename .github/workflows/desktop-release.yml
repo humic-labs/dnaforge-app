@@ -6,7 +6,13 @@ on:
     branches: [dev]
     paths:
       - .github/workflows/desktop-release.yml
+      - .github/workflows/desktop-native-update.yml
+      - .github/actions/desktop-release-tools/**
       - scripts/release/**
+      - scripts/lib/desktop-native-release-state.mjs
+      - scripts/lib/patch-update-feed-base.mjs
+      - scripts/lib/update-acceptance-outage.mjs
+      - scripts/lib/semver.mjs
       - scripts/lib/macos-signing-identity.mjs
       - scripts/lib/macos-signing-keychain.mjs
       - scripts/lib/apple-stapler-retry.mjs
@@ -27,6 +33,8 @@ jobs:
       version: ${{ steps.select.outputs.version }}
       signed: ${{ steps.select.outputs.signed }}
       channel: ${{ steps.select.outputs.channel }}
+      publication: ${{ steps.select.outputs.publication }}
+      prefix: ${{ steps.select.outputs.prefix }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -54,16 +62,26 @@ jobs:
             signed=false
           fi
           case "$version" in *-*) channel=closed_beta ;; *) channel=prod ;; esac
+          publication=none
+          prefix=
+          if [ "$signed" = true ] && [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            publication=customer
+          elif [ "$signed" = true ] && [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            publication=dry-run
+            prefix="dryrun/$version/run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/"
+          fi
           {
             echo "version=$version"
             echo "signed=$signed"
             echo "channel=$channel"
+            echo "publication=$publication"
+            echo "prefix=$prefix"
           } >> "$GITHUB_OUTPUT"
           previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-rc.*' "$SHA^" 2>/dev/null || true)
           {
             echo "## Desktop release $version"
             echo
-            echo "Commit \`$SHA\`. Signed: $signed."
+            echo "Commit \`$SHA\`. Signed: $signed. Publication: $publication${prefix:+ (candidates bucket, \`$prefix\`)}."
             echo
             if [ -n "$previous" ]; then
               echo "### Workflow and release-script changes since $previous"
@@ -356,3 +374,247 @@ jobs:
           BUCKET: ${{ secrets.CANDIDATE_R2_BUCKET_NAME }}
           ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
         run: aws s3 cp $env:STAGE "s3://$env:BUCKET/desktop/$env:VERSION/run-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT/windows-x64/" --recursive --endpoint-url "https://$env:ACCOUNT.r2.cloudflarestorage.com" --only-show-errors
+
+  stage:
+    name: Prepare the release plan
+    needs: [select, macos, windows]
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read, actions: read }
+    env: &publication
+      VERSION: ${{ needs.select.outputs.version }}
+      DESKTOP_PUBLICATION_MODE: ${{ needs.select.outputs.publication }}
+      DESKTOP_PUBLICATION_PREFIX: ${{ needs.select.outputs.prefix }}
+      UPDATE_MIRROR_REPO: ${{ vars.UPDATE_MIRROR_REPO }}
+      UPDATE_MIRROR_PAGES_URL: ${{ vars.UPDATE_MIRROR_PAGES_URL }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ needs.select.outputs.version }}', plan: 'false' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          node scripts/release/desktop-native-release.mjs prepare "$VERSION" "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/release-plan"
+          cat "$RUNNER_TEMP/release-plan/approval.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-plan-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/release-plan
+          if-no-files-found: error
+          retention-days: 90
+
+  approve:
+    needs: [select, stage]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.stage.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: desktop-production
+      url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - env:
+          VERSION: ${{ needs.select.outputs.version }}
+          PUBLICATION: ${{ needs.select.outputs.publication }}
+        run: echo "Approved $VERSION for $PUBLICATION publication to beta and stable."
+
+  beta:
+    needs: [select, stage, approve]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.stage.result == 'success' && needs.approve.result == 'success' }}
+    environment: &publisher desktop-publish
+    concurrency: &manifests
+      group: ${{ needs.select.outputs.publication == 'customer' && 'desktop-publish-manifests' || format('desktop-dry-run-{0}', github.run_id) }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read, actions: read }
+    env: *publication
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - id: tools
+        uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ needs.select.outputs.version }}', plan: 'false' }
+      - &mirror-token
+        id: mirror
+        if: needs.select.outputs.publication == 'customer'
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          app-id: ${{ vars.UPDATE_MIRROR_APP_ID }}
+          private-key: ${{ secrets.UPDATE_MIRROR_APP_PRIVATE_KEY }}
+          owner: ${{ steps.tools.outputs.mirror-owner }}
+          repositories: ${{ steps.tools.outputs.mirror-name }}
+          permission-contents: write
+      - &telemetry-gate
+        name: Require production telemetry from this exact build
+        env:
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_READONLY_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+        run: |
+          attempts=1
+          [ "$DESKTOP_PUBLICATION_MODE" = customer ] && attempts=20
+          for attempt in $(seq "$attempts"); do
+            if node scripts/release/require-release-telemetry-proof.mjs --version "$VERSION"; then exit 0; fi
+            [ "$attempt" = "$attempts" ] || sleep 30
+          done
+          [ "$DESKTOP_PUBLICATION_MODE" = dry-run ] || exit 1
+          echo "::warning::DRY RUN: the telemetry gate would block a customer release of this build."
+      - name: Seed the dry-run prefix with the current customer feeds
+        if: needs.select.outputs.publication == 'dry-run'
+        env: &writer
+          GH_TOKEN: ${{ github.token }}
+          MIRROR_TOKEN: ${{ steps.mirror.outputs.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          CANDIDATE_R2_BUCKET_NAME: ${{ secrets.CANDIDATE_R2_BUCKET_NAME }}
+          R2_BUCKET_NAME: ${{ needs.select.outputs.publication == 'customer' && secrets.R2_BUCKET_NAME || needs.select.outputs.publication == 'dry-run' && secrets.CANDIDATE_R2_BUCKET_NAME || '' }}
+          AWS_ACCESS_KEY_ID: ${{ needs.select.outputs.publication == 'customer' && secrets.R2_ACCESS_KEY_ID || needs.select.outputs.publication == 'dry-run' && secrets.CANDIDATE_R2_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ needs.select.outputs.publication == 'customer' && secrets.R2_SECRET_ACCESS_KEY || needs.select.outputs.publication == 'dry-run' && secrets.CANDIDATE_R2_SECRET_ACCESS_KEY || '' }}
+          AWS_DEFAULT_REGION: auto
+          DESKTOP_NATIVE_PLAN: ${{ runner.temp }}/plan/native-plan.json
+        run: node scripts/release/desktop-publication-artifacts.mjs seed "$VERSION"
+      - name: Publish the beta channel on both update authorities
+        env: *writer
+        run: node scripts/release/desktop-publish-channel.mjs --channel beta --version "$VERSION" --dir "$RUNNER_TEMP/artifacts"
+
+  native_canary:
+    needs: [select, approve, beta]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.approve.result == 'success' && needs.beta.result == 'success' }}
+    uses: ./.github/workflows/desktop-native-update.yml
+    with:
+      version: ${{ needs.select.outputs.version }}
+      mode: canary
+      publication: ${{ needs.select.outputs.publication }}
+      prefix: ${{ needs.select.outputs.prefix }}
+      publisher_environment: *publisher
+      expected_signer: ${{ vars.DNAFORGE_MAC_EXPECTED_SIGNER || 'humic' }}
+    secrets: inherit
+    permissions: { contents: read, actions: read }
+
+  stable:
+    needs: [select, beta, native_canary]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.beta.result == 'success' && needs.native_canary.result == 'success' }}
+    environment: *publisher
+    concurrency: *manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read, actions: read }
+    env: *publication
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - id: tools
+        uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ needs.select.outputs.version }}' }
+      - *mirror-token
+      - *telemetry-gate
+      - name: Move Stable to the canary-certified build on both update authorities
+        env: *writer
+        run: node scripts/release/desktop-publish-channel.mjs --channel stable --version "$VERSION" --dir "$RUNNER_TEMP/artifacts"
+
+  native_production:
+    needs: [select, stable]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.stable.result == 'success' }}
+    uses: ./.github/workflows/desktop-native-update.yml
+    with:
+      version: ${{ needs.select.outputs.version }}
+      mode: production
+      publication: ${{ needs.select.outputs.publication }}
+      prefix: ${{ needs.select.outputs.prefix }}
+      publisher_environment: *publisher
+      expected_signer: ${{ vars.DNAFORGE_MAC_EXPECTED_SIGNER || 'humic' }}
+    secrets: inherit
+    permissions: { contents: read, actions: read }
+
+  finalize:
+    needs: [select, native_production]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.native_production.result == 'success' }}
+    environment: *publisher
+    concurrency: *manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: write, actions: read }
+    env: *publication
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - id: tools
+        uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ needs.select.outputs.version }}' }
+      - *mirror-token
+      - *telemetry-gate
+      - name: Confirm production on both authorities and mark the mirror release latest
+        env: *writer
+        run: node scripts/release/desktop-native-release.mjs finalize "$VERSION" "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/plan/native-plan.json"
+      - name: GitHub Release for the tag
+        if: needs.select.outputs.publication == 'customer'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/artifacts"
+          cat "$dir"/SHA256SUMS-* > "$RUNNER_TEMP/SHA256SUMS"
+          {
+            echo "Signed DNAForge $VERSION for macOS and Windows."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/SHA256SUMS"
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+          if ! gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release create "v$VERSION" --verify-tag --draft --title "DNAForge $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft)" = true ]; then
+            gh release upload "v$VERSION" --clobber "$dir"/*.dmg "$dir"/*.zip "$dir"/*.blockmap "$dir"/*.exe "$dir"/latest*.yml "$RUNNER_TEMP/SHA256SUMS"
+            gh release edit "v$VERSION" --draft=false --latest
+          fi
+
+  restore_stable:
+    if: ${{ always() && needs.native_canary.result == 'success' && (needs.stable.result != 'success' || needs.native_production.result != 'success') }}
+    needs: [select, native_canary, stable, native_production]
+    uses: ./.github/workflows/desktop-native-update.yml
+    with:
+      version: ${{ needs.select.outputs.version }}
+      mode: restore
+      publication: ${{ needs.select.outputs.publication }}
+      prefix: ${{ needs.select.outputs.prefix }}
+      publisher_environment: *publisher
+    secrets: inherit
+    permissions: { contents: read, actions: read }
+
+  release_verdict:
+    if: ${{ always() }}
+    needs:
+      - select
+      - macos
+      - windows
+      - stage
+      - approve
+      - beta
+      - native_canary
+      - stable
+      - native_production
+      - finalize
+      - restore_stable
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { RELEASE_RESULTS: '${{ toJSON(needs) }}' }
+        run: |
+          node --input-type=module <<'NODE'
+          const jobs = JSON.parse(process.env.RELEASE_RESULTS);
+          const publication = jobs.select.outputs?.publication ?? 'none';
+          const publishing = ['stage', 'approve', 'beta', 'native_canary', 'stable', 'native_production', 'finalize'];
+          const expected = Object.fromEntries(['select', 'macos', 'windows'].map((name) => [name, 'success']));
+          for (const name of publishing) expected[name] = publication === 'none' ? 'skipped' : 'success';
+          expected.restore_stable = 'skipped';
+          for (const [name, result] of Object.entries(expected)) {
+            if (jobs[name]?.result !== result) throw new Error(`Incomplete desktop release: ${name}=${jobs[name]?.result}; required ${result}`);
+          }
+          console.log(publication === 'none'
+            ? 'Signed artifacts built; this run publishes nothing.'
+            : publication === 'dry-run'
+              ? `DRY RUN complete under ${jobs.select.outputs.prefix} in the candidates bucket. Native installed-update lanes were NOT exercised and nothing reached customers.`
+              : 'All signed-artifact, approval, native update and publication jobs completed.');
+          NODE
