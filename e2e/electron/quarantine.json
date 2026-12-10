@@ -247,6 +247,11 @@
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"hosted feedback uses HTTP receipts and preserves its draft until accepted\": Recorded feature final state did not capture.",
       "since": "2026-12-09"
     },
+    "e2e/electron/hosted-reference-annotation-update.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: it imports the hosted reference catalog, whose module uses import.meta, which Playwright's CommonJS transform rejects.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/hosted-reference-cache-reconciler.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Fails to load: it imports a desktop module that uses import.meta, and Playwright compiles the spec as CommonJS (\"exports is not defined in ES module scope\").",
