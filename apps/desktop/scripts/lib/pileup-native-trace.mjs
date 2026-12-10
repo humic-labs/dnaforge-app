@@ -15,7 +15,7 @@ const categories =
   'cc,benchmark,gpu,viz,blink.user_timing,disabled-by-default-devtools.timeline.frame';
 const firstZoomPhase = 'zoom-26612bp';
 
-async function finishTrace(cdp, outputPath) {
+export async function finishChromiumTrace(cdp, outputPath) {
   let listener;
   let timer;
   const completion = new Promise((resolve, reject) => {
@@ -180,7 +180,7 @@ export function createPileupNativeTrace({
       }
       let trace;
       try {
-        trace = await finishTrace(cdp, `${filePrefix}.trace.json.gz`);
+        trace = await finishChromiumTrace(cdp, `${filePrefix}.trace.json.gz`);
       } catch (failure) {
         error = failure;
         token.traceError = String(failure);
@@ -260,7 +260,7 @@ export function createPileupNativeTrace({
       assert.equal(cdp, journeyCdp, 'The native trace belongs to another CDP session.');
       finalization ??= (async () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
-        const trace = await finishTrace(cdp);
+        const trace = await finishChromiumTrace(cdp);
         await mkdir(output, { recursive: true });
         await writeFile(
           path.join(output, 'journey.trace.json.gz'),
