@@ -5,9 +5,15 @@ import { FileBrowser } from './FileBrowser';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import { fileRelocationOwner } from '../features/workspace/file-relocation';
 import * as sequencePackageProduct from '../features/sequence/sequence-package-product';
-import type { FileEntry } from '../hooks/useFileBrowser';
+import { writeExpandedPaths } from '../shared/ui-persistence';
+import {
+  buildSequencePackageDocument,
+  serializeSequencePackageDocument,
+} from '../db/sequence-package';
 import type {
   WorkspaceBrowserCatalogEntry,
+  WorkspaceListChildrenRequest,
+  WorkspaceListChildrenResult,
   WorkspaceBrowserPartialError,
 } from '../shared/workspace-browser-types';
 import type {
@@ -55,6 +61,7 @@ const platformMocks = vi.hoisted(() => ({
   exists: vi.fn(),
   stat: vi.fn(),
   readFile: vi.fn(),
+  readTextFile: vi.fn<(path: string) => Promise<string>>(),
   assertFileDocumentsClean: vi.fn<(path: string) => Promise<void>>(),
   writeWorkspaceBinaryFileAtomic: vi.fn(),
   writeTextFile: vi.fn(),
@@ -101,13 +108,9 @@ const fileBrowserMockState = vi.hoisted(() => ({
       packageKind?: 'notebook' | 'sequence' | 'protocol' | 'protocol-run';
     }
   >(),
-  expandedPaths: new Set<string>(['/mock/test/workspace/notes']),
   gitStatusMap: new Map<string, string>(),
   catalogEntriesByParent: new Map<string, readonly WorkspaceBrowserCatalogEntry[]>(),
   partialError: null as WorkspaceBrowserPartialError | null,
-  expandDirectory: vi.fn(),
-  expandPathChain: vi.fn(),
-  collapseDirectory: vi.fn(),
 }));
 
 async function runFileTrashMock(
@@ -220,6 +223,8 @@ vi.mock('../platform', () => ({
     scientificObjects: { catalog: vi.fn(async () => ({ head: null, entries: [] })) },
     trackViews: platformMocks.trackViews,
     fs: {
+      readDir: async (path: string) => directoryEntries(path),
+      readTextFile: platformMocks.readTextFile,
       validateWorkspacePath: platformMocks.validateWorkspacePath,
       exists: platformMocks.exists,
       stat: platformMocks.stat,
@@ -231,6 +236,7 @@ vi.mock('../platform', () => ({
       rename: platformMocks.rename,
     },
     workspace: {
+      listChildren,
       relocateEntityFile: platformMocks.relocateEntityFile,
     },
     benchlingMigration: {
@@ -304,102 +310,50 @@ vi.mock('../hooks/useFolderGitState', () => ({
   }),
 }));
 
-vi.mock('../hooks/useFileBrowser', () => ({
-  useFileBrowser: (path: string) => {
-    type IdentityLessFileEntry = Omit<FileEntry, 'kind' | 'entryId' | 'children'> & {
-      children?: IdentityLessFileEntry[];
-    };
-    const entriesForParent = (parentPath: string) =>
-      Array.from(fileBrowserMockState.createdEntries.entries())
-        .filter(([entryPath]) => entryPath.slice(0, entryPath.lastIndexOf('/')) === parentPath)
-        .map(([entryPath, entry]) => {
-          const name = entryPath.split('/').pop() ?? entryPath;
-          const lastDot = name.lastIndexOf('.');
-          return {
-            name: entry.packageKind === 'sequence' ? 'Sequence' : name,
-            path: entryPath,
-            isDirectory: entry.isDirectory && !entry.packageKind,
-            packageKind: entry.packageKind,
-            isBiologyFile: entry.packageKind === 'sequence',
-            extension:
-              !entry.isDirectory && !entry.packageKind && lastDot >= 0
-                ? name.slice(lastDot + 1)
-                : null,
-            children:
-              entry.isDirectory && !entry.packageKind ? entriesForParent(entryPath) : undefined,
-          };
-        });
+function directoryEntries(parent: string) {
+  const entries = new Map<string, boolean>();
+  if (parent === '/mock/test/workspace') {
+    for (const name of ['sample.fasta', 'plasmid.gb', 'chrIV.gbff', 'notes'])
+      entries.set(name, name === 'notes');
+  }
+  for (const [path, entry] of fileBrowserMockState.createdEntries) {
+    if (path.slice(0, path.lastIndexOf('/')) === parent)
+      entries.set(path.slice(parent.length + 1), entry.isDirectory);
+    if (parent === path + '/.forge' && entry.packageKind)
+      entries.set(
+        entry.packageKind === 'sequence' ? 'plasmid.json' : entry.packageKind + '.json',
+        false
+      );
+  }
+  return Array.from(entries, ([name, isDirectory]) => ({
+    kind: 'filesystem' as const,
+    name,
+    isDirectory,
+    isFile: !isDirectory,
+    path: parent + '/' + name,
+    entryId: 'filesystem:' + parent + '/' + name,
+  }));
+}
 
-    const mockFiles: IdentityLessFileEntry[] =
-      path === '/mock/test/workspace'
-        ? [
-            {
-              name: 'sample',
-              path: '/mock/test/workspace/sample.fasta',
-              isDirectory: false,
-              isBiologyFile: true,
-              extension: 'fasta',
-            },
-            {
-              name: 'plasmid',
-              path: '/mock/test/workspace/plasmid.gb',
-              isDirectory: false,
-              isBiologyFile: true,
-              extension: 'gb',
-            },
-            {
-              name: 'chrIV',
-              path: '/mock/test/workspace/chrIV.gbff',
-              isDirectory: false,
-              isBiologyFile: true,
-              extension: 'gbff',
-            },
-            {
-              name: 'notes',
-              path: '/mock/test/workspace/notes',
-              isDirectory: true,
-              isBiologyFile: false,
-              children: entriesForParent('/mock/test/workspace/notes'),
-            },
-            ...entriesForParent('/mock/test/workspace'),
-          ]
-        : entriesForParent(path);
+const notesListing = { workspaceRoot: '/mock/test/workspace', parentRelativePath: 'notes' };
 
-    const attachIdentity = (entry: IdentityLessFileEntry): FileEntry => ({
-      ...entry,
-      kind: 'filesystem',
-      entryId: `filesystem:${entry.path}`,
-      children: entry.children?.map(attachIdentity),
-    });
-
+const listChildren = vi.fn(
+  async ({
+    workspaceRoot,
+    parentRelativePath,
+  }: WorkspaceListChildrenRequest): Promise<WorkspaceListChildrenResult> => {
+    const path = parentRelativePath ? workspaceRoot + '/' + parentRelativePath : workspaceRoot;
     return {
-      entries: mockFiles.map(attachIdentity),
-      loading: false,
-      error: null,
-      catalogEntriesByParent: fileBrowserMockState.catalogEntriesByParent,
+      workspaceId: 1,
+      parentRelativePath,
+      entries: [
+        ...directoryEntries(path),
+        ...(fileBrowserMockState.catalogEntriesByParent.get(path) ?? []),
+      ],
       partialError: fileBrowserMockState.partialError,
-      refresh: vi.fn(),
-      expandDirectory: fileBrowserMockState.expandDirectory.mockImplementation(
-        (expandedPath: string) => {
-          fileBrowserMockState.expandedPaths.add(expandedPath);
-        }
-      ),
-      expandPathChain: fileBrowserMockState.expandPathChain.mockImplementation(
-        async (expandedPaths: string[]) => {
-          expandedPaths.forEach((expandedPath) => {
-            fileBrowserMockState.expandedPaths.add(expandedPath);
-          });
-        }
-      ),
-      collapseDirectory: fileBrowserMockState.collapseDirectory.mockImplementation(
-        (collapsedPath: string) => {
-          fileBrowserMockState.expandedPaths.delete(collapsedPath);
-        }
-      ),
-      expandedPaths: fileBrowserMockState.expandedPaths,
     };
-  },
-}));
+  }
+);
 
 function setMockWorkspaceState(updates: Partial<typeof initialWorkspace>) {
   act(() => useWorkspaceStore.setState(updates));
@@ -426,17 +380,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   platformMocks.assertFileDocumentsClean.mockReset().mockResolvedValue(undefined);
   fileBrowserMockState.createdEntries.clear();
-  fileBrowserMockState.expandedPaths = new Set<string>(['/mock/test/workspace/notes']);
+  localStorage.clear();
+  writeExpandedPaths('/mock/test/workspace', ['/mock/test/workspace/notes']);
   fileBrowserMockState.gitStatusMap = new Map<string, string>();
   fileBrowserMockState.catalogEntriesByParent = new Map();
   fileBrowserMockState.partialError = null;
-  fileBrowserMockState.expandDirectory.mockReset();
-  fileBrowserMockState.expandPathChain.mockReset();
-  fileBrowserMockState.collapseDirectory.mockReset();
   useToastStore.setState({ toasts: [] });
   platformMocks.exists.mockReset();
-  platformMocks.exists.mockImplementation(async (path: string) =>
-    fileBrowserMockState.createdEntries.has(path)
+  platformMocks.exists.mockImplementation(
+    async (path: string) =>
+      fileBrowserMockState.createdEntries.has(path) ||
+      (path.endsWith('/.forge') &&
+        Boolean(fileBrowserMockState.createdEntries.get(path.slice(0, -7))?.packageKind))
   );
   platformMocks.stat.mockReset();
   platformMocks.stat.mockImplementation(async (path: string) => {
@@ -455,6 +410,16 @@ beforeEach(() => {
   platformMocks.writeTextFile.mockReset();
   platformMocks.writeTextFile.mockImplementation(async (path: string) => {
     fileBrowserMockState.createdEntries.set(path, { isDirectory: false });
+  });
+  platformMocks.readTextFile.mockReset().mockImplementation(async (path) => {
+    if (!path.endsWith('/.forge/plasmid.json')) throw new Error('Missing file: ' + path);
+    return serializeSequencePackageDocument(
+      buildSequencePackageDocument({
+        id: 'explorer-package',
+        name: 'Sequence',
+        product: { file: 'product.gb', topology: 'circular' },
+      })
+    );
   });
   platformMocks.readFile.mockReset();
   platformMocks.readFile.mockResolvedValue(new Uint8Array([0, 255, 19, 128]));
@@ -582,7 +547,7 @@ describe('FileBrowser', () => {
     });
     const onFileSelect = vi.fn();
     renderWorkspaceBrowser({ onFileSelect });
-    fireEvent.contextMenu(screen.getByText('sample'));
+    fireEvent.contextMenu(await screen.findByText('sample'));
     fireEvent.click(screen.getByRole('menuitem', { name: /^Open$/ }));
     await waitFor(() =>
       expect(onFileSelect).toHaveBeenCalledExactlyOnceWith(
@@ -594,7 +559,7 @@ describe('FileBrowser', () => {
 
   it.each(['root', 'nested folder'] as const)(
     'omits inert Open from the actual %s context menu',
-    (kind) => {
+    async (kind) => {
       setMockWorkspaceState({
         folders: [{ path: '/mock/test/workspace', name: 'Project', addedAt: 1 }],
         expandedPaths: new Set(['/mock/test/workspace']),
@@ -602,7 +567,9 @@ describe('FileBrowser', () => {
       const onFileSelect = vi.fn();
       renderWorkspaceBrowser({ onFileSelect });
       const target =
-        kind === 'root' ? rootTreeItemByPath('/mock/test/workspace') : screen.getByText('notes');
+        kind === 'root'
+          ? rootTreeItemByPath('/mock/test/workspace')
+          : await screen.findByText('notes');
       fireEvent.contextMenu(target);
       expect(screen.getByRole('menu')).toBeInTheDocument();
       expect(screen.queryByRole('menuitem', { name: /^Open$/ })).not.toBeInTheDocument();
@@ -779,7 +746,7 @@ describe('FileBrowser', () => {
       expect(platformMocks.rename).not.toHaveBeenCalled();
     });
 
-    it('renders pinned fixture roots as reference projects without write controls', () => {
+    it('renders pinned fixture roots as reference projects without write controls', async () => {
       fileBrowserMockState.createdEntries.set('/repo/test-fixtures/example.gb', {
         isDirectory: false,
       });
@@ -815,9 +782,9 @@ describe('FileBrowser', () => {
       const fixtureRoot = rootTreeItemByPath('/repo/test-fixtures');
       expect(fixtureRoot.querySelector('[data-project-root-icon="true"]')).not.toBeNull();
 
-      const fixtureFile = screen
-        .getByText('example')
-        .closest('[data-testid="file-tree-item"]') as HTMLElement;
+      const fixtureFile = (await screen.findByText('example')).closest(
+        '[data-testid="file-tree-item"]'
+      ) as HTMLElement;
       fireEvent.contextMenu(fixtureFile);
       for (const writeAction of [
         'Duplicate',
@@ -1629,13 +1596,14 @@ describe('FileBrowser', () => {
     it.each(['context-menu', 'keyboard'])(
       'reports an unreadable sequence package during %s Rename without offering a file move',
       async (gesture) => {
+        platformMocks.readTextFile.mockRejectedValue(new Error('Unreadable package metadata'));
         fileBrowserMockState.createdEntries.set('/mock/test/workspace/physical-package', {
           isDirectory: true,
           packageKind: 'sequence',
         });
         renderWorkspaceBrowser();
 
-        const label = await screen.findByText('Sequence');
+        const label = await screen.findByText('physical-package');
         if (gesture === 'context-menu') {
           chooseFileCommand(label, 'Rename');
         } else {
@@ -1657,7 +1625,7 @@ describe('FileBrowser', () => {
     );
 
     it('does not double-expand the parent chain when revealing a new pending file inside a collapsed folder  review)', async () => {
-      fileBrowserMockState.expandedPaths = new Set();
+      writeExpandedPaths('/mock/test/workspace', []);
 
       renderWorkspaceBrowser({ onCreateEntity: vi.fn() });
 
@@ -1678,11 +1646,11 @@ describe('FileBrowser', () => {
       await screen.findByDisplayValue('Untitled DNA sequence');
 
       await waitFor(() => {
-        expect(fileBrowserMockState.expandPathChain).toHaveBeenCalledWith([
-          '/mock/test/workspace/notes',
-        ]);
+        expect(listChildren).toHaveBeenCalledWith(notesListing);
       });
-      expect(fileBrowserMockState.expandPathChain).toHaveBeenCalledTimes(1);
+      expect(
+        listChildren.mock.calls.filter(([request]) => request.parentRelativePath === 'notes')
+      ).toHaveLength(1);
     });
 
     it('repoints selection at the real path on commit, and clears it on cancel, instead of stranding it on the placeholder  review)', async () => {
@@ -2431,7 +2399,7 @@ describe('FileBrowser', () => {
     it('loads both nested result paths and highlights both rows until the user selects another', async () => {
       const first = '/mock/test/workspace/notes/first.txt';
       const second = '/mock/test/other/experiments/second.txt';
-      fileBrowserMockState.expandedPaths = new Set();
+      writeExpandedPaths('/mock/test/workspace', []);
       fileBrowserMockState.createdEntries.set(first, { isDirectory: false });
       fileBrowserMockState.createdEntries.set('/mock/test/other/experiments', {
         isDirectory: true,
@@ -2450,12 +2418,11 @@ describe('FileBrowser', () => {
       const props = { onFileSelect: vi.fn(), onAddFolder: vi.fn(), selectedPath: first };
       const { rerender } = render(<FileBrowser {...props} />);
       await waitFor(() => {
-        expect(fileBrowserMockState.expandPathChain).toHaveBeenCalledWith([
-          '/mock/test/workspace/notes',
-        ]);
-        expect(fileBrowserMockState.expandPathChain).toHaveBeenCalledWith([
-          '/mock/test/other/experiments',
-        ]);
+        expect(listChildren).toHaveBeenCalledWith(notesListing);
+        expect(listChildren).toHaveBeenCalledWith({
+          workspaceRoot: '/mock/test/other',
+          parentRelativePath: 'experiments',
+        });
       });
       rerender(<FileBrowser {...props} />);
       const firstRow = screen.getByText('first').closest('[data-testid="file-tree-item"]');
@@ -2479,7 +2446,7 @@ describe('FileBrowser', () => {
     });
 
     it('loads the full parent chain and scrolls the selected tree row into view', async () => {
-      fileBrowserMockState.expandedPaths = new Set();
+      writeExpandedPaths('/mock/test/workspace', []);
       fileBrowserMockState.createdEntries.set('/mock/test/workspace/notes/selected.txt', {
         isDirectory: false,
       });
@@ -2496,9 +2463,7 @@ describe('FileBrowser', () => {
       });
 
       await waitFor(() => {
-        expect(fileBrowserMockState.expandPathChain).toHaveBeenCalledWith([
-          '/mock/test/workspace/notes',
-        ]);
+        expect(listChildren).toHaveBeenCalledWith(notesListing);
       });
       rerender(
         <FileBrowser
@@ -2550,7 +2515,7 @@ describe('FileBrowser', () => {
     });
 
     it('expands a collapsed root only when an explicit reveal request arrives', async () => {
-      fileBrowserMockState.expandedPaths = new Set();
+      writeExpandedPaths('/mock/test/workspace', []);
       fileBrowserMockState.createdEntries.set('/mock/test/workspace/notes/selected.txt', {
         isDirectory: false,
       });
@@ -2566,9 +2531,7 @@ describe('FileBrowser', () => {
         expect(mockExpandPath).toHaveBeenCalledWith('/mock/test/workspace');
       });
       await waitFor(() => {
-        expect(fileBrowserMockState.expandPathChain).toHaveBeenCalledWith([
-          '/mock/test/workspace/notes',
-        ]);
+        expect(listChildren).toHaveBeenCalledWith(notesListing);
       });
     });
   });
@@ -2765,14 +2728,10 @@ describe('FileBrowser', () => {
         .closest('[data-testid="file-tree-item"]') as HTMLElement;
 
       fireEvent.keyDown(notesRow, { key: 'ArrowLeft' });
-      expect(fileBrowserMockState.collapseDirectory).toHaveBeenCalledWith(
-        '/mock/test/workspace/notes'
-      );
+      expect(notesRow).toHaveAttribute('aria-expanded', 'false');
 
       fireEvent.keyDown(notesRow, { key: 'ArrowRight' });
-      expect(fileBrowserMockState.expandDirectory).toHaveBeenCalledWith(
-        '/mock/test/workspace/notes'
-      );
+      await waitFor(() => expect(notesRow).toHaveAttribute('aria-expanded', 'true'));
     });
 
     it('opens the focused file with Enter, not with arrow navigation', async () => {
