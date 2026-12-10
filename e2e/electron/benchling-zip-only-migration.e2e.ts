@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { ELECTRON_MAIN } from './helpers/electron-application-paths';
+import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
@@ -12,7 +12,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { buildSyntheticNativeExportZip } from '../../apps/desktop/src/main/benchling-migration/__fixtures__/native-export-zip-fixture';
 import { MIGRATION_LOCAL_IGNORE_BLOCK } from '../../apps/desktop/src/main/benchling-migration/migration-local-ignore';
 import {
@@ -32,36 +32,6 @@ const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
 const FOLDER_NAME = 'ZIP Only Lab Notebook';
 const ENTRY_TITLE = 'ZIP only entry';
 const NEEDS_SEQUENCE_ID = 'seq_NEEDS001';
-
-function launchEnv(): NodeJS.ProcessEnv {
-  const { DESKTOP_DEV_PORT: _unused, ...rest } = process.env;
-  return rest;
-}
-
-async function launchOffline(userDataDir: string): Promise<ElectronApplication> {
-  return _electron.launch({
-    args: [
-      ELECTRON_MAIN,
-      `--user-data-dir=${userDataDir}`,
-      '--e2e',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-    env: {
-      ...launchEnv(),
-      ELECTRON_DISABLE_GPU: '1',
-      NODE_ENV: 'test',
-      WAYPOINT_TEST: '1',
-    },
-    timeout: 30_000,
-  });
-}
-
-async function readyPage(app: ElectronApplication): Promise<Page> {
-  const page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
-  return page;
-}
 
 function buildExportZip(downloadDirectory: string): string {
   const sourcePath = join(downloadDirectory, `${FOLDER_NAME}.zip`);
@@ -232,9 +202,9 @@ test('ZIP-only migration unlocks into native objects that survive without migrat
   let app: ElectronApplication | null = null;
 
   try {
-    app = await launchOffline(userDataDir);
+    app = await launchStandaloneElectron(userDataDir);
     const runningApp = app;
-    const page = await readyPage(runningApp);
+    const page = await waitForFilesWindow(runningApp);
     await runningApp.evaluate(({ shell }) => {
       const state = globalThis as unknown as { dnaforgeOpenedBenchlingUrls: string[] };
       state.dnaforgeOpenedBenchlingUrls = [];
@@ -384,8 +354,8 @@ test('ZIP-only migration unlocks into native objects that survive without migrat
 
     await runningApp.close();
     app = null;
-    app = await launchOffline(userDataDir);
-    const restartedPage = await readyPage(app);
+    app = await launchStandaloneElectron(userDataDir);
+    const restartedPage = await waitForFilesWindow(app);
     await openNativeEntity({
       page: restartedPage,
       workspacePath,
@@ -451,8 +421,8 @@ test('ZIP import converts a notebook whose title contains #', async () => {
 
   try {
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    app = await launchOffline(userDataDir);
-    const page = await readyPage(app);
+    app = await launchStandaloneElectron(userDataDir);
+    const page = await waitForFilesWindow(app);
     await installOpenDialogQueue(app, [[sourcePath]]);
     const whatsNew = page.getByTestId('whats-new-dialog');
     if (await whatsNew.isVisible().catch(() => false)) {
@@ -516,8 +486,8 @@ test('imports the production 0.8.10 ASPG notebook ZIP', async () => {
 
   try {
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    app = await launchOffline(userDataDir);
-    const page = await readyPage(app);
+    app = await launchStandaloneElectron(userDataDir);
+    const page = await waitForFilesWindow(app);
     await installOpenDialogQueue(app, [[PRODUCTION_ASPG_ZIP]]);
     const whatsNew = page.getByTestId('whats-new-dialog');
     if (await whatsNew.isVisible().catch(() => false)) {

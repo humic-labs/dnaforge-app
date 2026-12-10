@@ -1,6 +1,7 @@
 // @electron-lane linux
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
-import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
+import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
+import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { join, basename } from 'path';
 import { mkdirSync, writeFileSync, rmSync, existsSync, unlinkSync, cpSync } from 'fs';
 import { homedir } from 'os';
@@ -9,11 +10,6 @@ const TEST_API_PORT = '8099';
 
 const TEST_ROOT = join(homedir(), '.waypoint-test');
 const FIXTURE_GB = join(__dirname, '../../test-fixtures/sequences/circular/pUC19.gb');
-
-function launchEnv(): NodeJS.ProcessEnv {
-  const { DESKTOP_DEV_PORT: _unused, ...rest } = process.env;
-  return rest;
-}
 
 function createNestedWorkspace(name: string): string {
   mkdirSync(TEST_ROOT, { recursive: true });
@@ -25,30 +21,8 @@ function createNestedWorkspace(name: string): string {
   return dir;
 }
 
-async function launchElectron(userDataDir: string, workspaceDir: string) {
-  return _electron.launch({
-    args: [
-      '--password-store=basic',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-      ELECTRON_MAIN,
-      `--workspace=${workspaceDir}`,
-      `--user-data-dir=${userDataDir}`,
-      '--e2e',
-    ],
-    env: {
-      ...launchEnv(),
-      ELECTRON_DISABLE_GPU: '1',
-      NODE_ENV: 'test',
-      WAYPOINT_TEST: '1',
-    },
-    timeout: 30_000,
-  });
-}
-
 async function openWorkspace(app: ElectronApplication, workspaceDir: string): Promise<Page> {
-  const page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
+  const page = await waitForFilesWindow(app, 30_000);
 
   await page.waitForFunction(
     () =>
@@ -102,7 +76,7 @@ test.describe('sidebar + file tree persistence (real Electron)', () => {
     const userDataDir = prepareUserData('session');
     let app: ElectronApplication | null = null;
     try {
-      app = await launchElectron(userDataDir, workspaceDir);
+      app = await launchStandaloneElectron(userDataDir, workspaceDir);
       const page = await openWorkspace(app, workspaceDir);
 
       const l1 = join(workspaceDir, 'level-1');
@@ -149,7 +123,7 @@ test.describe('sidebar + file tree persistence (real Electron)', () => {
     let phase1: ElectronApplication | null = null;
     let phase2: ElectronApplication | null = null;
     try {
-      phase1 = await launchElectron(userDataDir, workspaceDir);
+      phase1 = await launchStandaloneElectron(userDataDir, workspaceDir);
       const p1 = await openWorkspace(phase1, workspaceDir);
 
       await expandRow(p1, l1);
@@ -171,7 +145,7 @@ test.describe('sidebar + file tree persistence (real Electron)', () => {
       await phase1.close();
       phase1 = null;
 
-      phase2 = await launchElectron(userDataDir, workspaceDir);
+      phase2 = await launchStandaloneElectron(userDataDir, workspaceDir);
       const p2 = await openWorkspace(phase2, workspaceDir);
 
       const pageErrors: string[] = [];
@@ -213,7 +187,7 @@ test.describe('sidebar + file tree persistence (real Electron)', () => {
     let phase1: ElectronApplication | null = null;
     let phase2: ElectronApplication | null = null;
     try {
-      phase1 = await launchElectron(userDataDir, workspaceDir);
+      phase1 = await launchStandaloneElectron(userDataDir, workspaceDir);
       const p1 = await openWorkspace(phase1, workspaceDir);
       await expandRow(p1, l1);
       await expandRow(p1, l2);
@@ -222,7 +196,7 @@ test.describe('sidebar + file tree persistence (real Electron)', () => {
 
       rmSync(l2, { recursive: true, force: true });
 
-      phase2 = await launchElectron(userDataDir, workspaceDir);
+      phase2 = await launchStandaloneElectron(userDataDir, workspaceDir);
       const p2 = await openWorkspace(phase2, workspaceDir);
 
       await expect(row(p2, l1)).toHaveAttribute('aria-expanded', 'true', { timeout: 30_000 });

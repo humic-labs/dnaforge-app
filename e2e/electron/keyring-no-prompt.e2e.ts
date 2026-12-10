@@ -1,6 +1,7 @@
 // @electron-lane linux
+import { waitForFilesWindow } from './helpers/standalone-electron';
 import { test, expect } from './electron-fixtures';
-import type { ElectronApplication, Page } from '@playwright/test';
+import type { ElectronApplication } from '@playwright/test';
 import { readdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -54,18 +55,11 @@ async function getCounts(app: ElectronApplication): Promise<SafeStorageCounts> {
   );
 }
 
-async function readyPage(app: ElectronApplication): Promise<Page> {
-  const page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('[data-testid="files-button"]', { timeout: 20000 });
-  return page;
-}
-
 test.describe('keychain — no first-run prompt', () => {
   test('opening the AI surface for a no-key profile performs ZERO safeStorage calls', async ({
     isolatedElectronApp,
   }) => {
-    const page = await readyPage(isolatedElectronApp);
+    const page = await waitForFilesWindow(isolatedElectronApp);
     await instrumentSafeStorage(isolatedElectronApp);
     await resetCounts(isolatedElectronApp);
 
@@ -141,7 +135,7 @@ test.describe('keychain — no first-run prompt', () => {
       'safeStorage unavailable on this runner — dual-read needs encrypt/decrypt'
     );
 
-    const page = await readyPage(isolatedElectronApp);
+    const page = await waitForFilesWindow(isolatedElectronApp);
 
     await page.evaluate(
       async ([service, account]) => {

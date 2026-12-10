@@ -1,6 +1,6 @@
 // @electron-lane linux
-import { ELECTRON_MAIN } from './helpers/electron-application-paths';
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
   existsSync,
   mkdirSync,
@@ -52,7 +52,7 @@ test('imports a valid record and keeps a failed file from an unzipped Benchling 
 
   let app: ElectronApplication | null = null;
   try {
-    app = await launchOffline(userDataDir);
+    app = await launchStandaloneElectron(userDataDir);
     const cleanupDiagnostics: string[] = [];
     const captureCleanupDiagnostic = (chunk: Buffer | string) => {
       const message = String(chunk);
@@ -60,7 +60,7 @@ test('imports a valid record and keeps a failed file from an unzipped Benchling 
     };
     app.process().stdout?.on('data', captureCleanupDiagnostic);
     app.process().stderr?.on('data', captureCleanupDiagnostic);
-    const page = await readyPage(app);
+    const page = await waitForFilesWindow(app);
     const systemTempDir = await app.evaluate(({ app }) => app.getPath('temp'));
     const preparedExportsRoot = join(systemTempDir, 'dnaforge-benchling-prepared-exports');
     const preparedExportsBefore = directoryEntries(preparedExportsRoot);
@@ -136,8 +136,8 @@ test('imports a valid record and keeps a failed file from an unzipped Benchling 
 
     await restoreOpenDialog(app);
     await app.close();
-    app = await launchOffline(userDataDir);
-    const restartedPage = await readyPage(app);
+    app = await launchStandaloneElectron(userDataDir);
+    const restartedPage = await waitForFilesWindow(app);
     const restoredWorkspaceRoot = restartedPage.locator(
       `[role="treeitem"][data-entry-path=${JSON.stringify(workspacePath)}]`
     );
@@ -153,27 +153,6 @@ test('imports a valid record and keeps a failed file from an unzipped Benchling 
     rmSync(downloadDirectory, { recursive: true, force: true });
   }
 });
-
-async function launchOffline(userDataDir: string): Promise<ElectronApplication> {
-  const { DESKTOP_DEV_PORT: _unused, ...env } = process.env;
-  return _electron.launch({
-    args: [
-      ELECTRON_MAIN,
-      `--user-data-dir=${userDataDir}`,
-      '--e2e',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-    env: { ...env, ELECTRON_DISABLE_GPU: '1', NODE_ENV: 'test', WAYPOINT_TEST: '1' },
-    timeout: 30_000,
-  });
-}
-
-async function readyPage(app: ElectronApplication): Promise<Page> {
-  const page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
-  return page;
-}
 
 async function waitForCompletion(page: Page): Promise<void> {
   await expect(page.getByTestId('benchling-migration-import-complete')).toBeVisible({
