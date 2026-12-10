@@ -199,7 +199,7 @@ describe('save_design_primers', () => {
       kept: [],
       ambiguous: [],
       unsaved: [],
-      unresolved: [],
+      withdrawn: [],
       bindingSplitRestored: [],
       failed: [],
       tm: { evaluates: 'binding-part', modelLabel: 'Default (SantaLucia)', primerConcNm: 250 },
