@@ -42,6 +42,11 @@
       "reason": "7 of 7 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"text-only response renders in chat\": Error: expect(locator).toBeVisible() failed. Locator: locator('text=Hello from the mock LLM!') Uses the renderer chat mock (e2e/electron/helpers/ai-chat-mock.ts), which replaces renderer fetch calls to api.anthropic.com; the mocked reply never appears.",
       "since": "2026-12-09"
     },
+    "e2e/electron/alignment-dev-scenario.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"reviewing and applying a mutation updates the real GenBank reference and marks alignments\": the Review button never became visible.",
+      "since": "2026-12-09"
+    },
     "e2e/electron/annotation-provisioning-managed-operation.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"annotation setup has one retained operation and one physical writer per attempt\": Error: expect(received).toBe(expected) // Object.is equality. Expected: 1",
@@ -115,6 +120,11 @@
     "e2e/electron/home-sidebar-tab.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 7 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"Recently Edited admits writable workspaces and rejects reference workspaces before inspecting file k\": Error: page.evaluate: Error: Workspace reconciliation failed for 1 item(s): /home/runner/work/dnaforge-app/dnaforge-app/test-results/dev-sce.",
+      "since": "2026-12-09"
+    },
+    "e2e/electron/hosted-feedback-http.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"hosted feedback uses HTTP receipts and preserves its draft until accepted\": Recorded feature final state did not capture.",
       "since": "2026-12-09"
     },
     "e2e/electron/lims-registry-layout.e2e.ts": {
@@ -205,6 +215,11 @@
     "e2e/electron/schema-refusal-startup.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 3 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"@tripwire real Electron launch ignores the removed boot-recovery marker and hands a newer shared sch\": Error: expect(received).toBe(expected) // Object.is equality. Expected: true",
+      "since": "2026-12-09"
+    },
+    "e2e/electron/scientific-managed-revision.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"accepted package attachments, retained evidence and item Restore use their native owners\": fs:prepareSequenceEvidenceRun failed with WORKSPACE_SYNC_DATABASE_BUSY.",
       "since": "2026-12-09"
     },
     "e2e/electron/sequence-feature-parity-audit.e2e.ts": {
