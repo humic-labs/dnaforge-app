@@ -91,7 +91,7 @@ function measure(out) {
   });
 }
 
-function greenNights(out) {
+function greenNights(out, artifact) {
   const gh = (command, ...rest) => [
     ...command.split(' '),
     ...rest,
@@ -101,15 +101,17 @@ function greenNights(out) {
   const list =
     'run list --workflow nightly-perf.yml --branch dev --status success --json databaseId,headSha --limit';
   const runs = JSON.parse(
-    execFileSync('gh', gh(list, String(BASELINE_NIGHTS)), { encoding: 'utf8' })
+    execFileSync('gh', gh(list, String(BASELINE_NIGHTS * 3)), { encoding: 'utf8' })
   );
-  const nights = runs.flatMap(({ databaseId, headSha }) => {
+  const nights = [];
+  for (const { databaseId, headSha } of runs) {
+    if (nights.length === BASELINE_NIGHTS) break;
     const dir = path.join(out, 'baseline', String(databaseId));
-    const download = gh('run download -n nightly-perf', String(databaseId), '-D', dir);
-    if (spawnSync('gh', download, { stdio: 'inherit' }).status !== 0) return [];
+    const download = gh(`run download -n ${artifact}`, String(databaseId), '-D', dir);
+    if (spawnSync('gh', download, { stdio: 'inherit' }).status !== 0) continue;
     const { metrics } = JSON.parse(readFileSync(path.join(dir, 'metrics.json'), 'utf8'));
-    return [{ run: databaseId, sha: headSha, metrics }];
-  });
+    nights.push({ run: databaseId, sha: headSha, metrics });
+  }
   return {
     nights: nights.map(({ run, sha }) => ({ run, sha })),
     metrics: medians(nights.map((night) => night.metrics)),
@@ -166,7 +168,9 @@ function main(argv) {
     return 1;
   }
   const baselineFile = option('--baseline');
-  const baseline = baselineFile ? JSON.parse(readFileSync(baselineFile, 'utf8')) : greenNights(out);
+  const baseline = baselineFile
+    ? JSON.parse(readFileSync(baselineFile, 'utf8'))
+    : greenNights(out, option('--artifact') ?? 'nightly-perf');
   write('baseline.json', baseline);
   const rows = compare(metrics, baseline.metrics);
   report(rows, baseline, sha);
