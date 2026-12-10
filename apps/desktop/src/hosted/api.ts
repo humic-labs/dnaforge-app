@@ -302,36 +302,6 @@ export async function downloadHostedFile(args: {
   return bytes;
 }
 
-export async function publishHostedFile(args: {
-  workspaceId: string;
-  baseVersionId: string | null;
-  baseFiles?: readonly HostedManifestFile[];
-  path: string;
-  bytes: Uint8Array;
-  contentType: string;
-  onProgress?: (sent: number, total: number) => void;
-  expectedAccountId?: string;
-}): Promise<{
-  id: string;
-  versionNumber: number;
-  contentSha256: string;
-  file: HostedManifestFile;
-}> {
-  const result = await publishHostedWorkspaceFiles({
-    workspaceId: args.workspaceId,
-    baseVersionId: args.baseVersionId,
-    baseFiles: args.baseFiles ?? [],
-    files: [{ path: args.path, bytes: args.bytes, contentType: args.contentType }],
-    onProgress: args.onProgress,
-    expectedAccountId: args.expectedAccountId,
-  });
-  const file = result.files.find((candidate) => candidate.path === args.path);
-  if (!file) {
-    throw new HostedWorkspaceApiError(502, 'BAD_RESPONSE', 'Accepted revision omitted the file.');
-  }
-  return { ...result, file };
-}
-
 export interface HostedWorkspacePublishInput {
   workspaceId: string;
   baseVersionId: string | null;

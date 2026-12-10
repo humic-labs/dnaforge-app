@@ -1033,26 +1033,6 @@ export function getMockFileContent(path: string): string | null {
   return typeof content === 'string' ? content : null;
 }
 
-export async function loadMockFileFromUrl(path: string, url: string): Promise<void> {
-  try {
-    const response = await fetch(url);
-    if (
-      response.headers.get('content-type')?.includes('text') ||
-      path.endsWith('.gb') ||
-      path.endsWith('.fasta') ||
-      path.endsWith('.fa')
-    ) {
-      const text = await response.text();
-      setMockFileContent(path, text);
-    } else {
-      const buffer = await response.arrayBuffer();
-      setMockFileContent(path, new Uint8Array(buffer));
-    }
-  } catch (error) {
-    console.error(`[MockFs] Failed to load mock from URL ${url}:`, error);
-  }
-}
-
 export function setFileTree(
   dirPath: string,
   entries: Array<{ name: string; isDirectory: boolean; content?: string | Uint8Array }>
