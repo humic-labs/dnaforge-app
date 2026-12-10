@@ -1890,49 +1890,58 @@ export async function writeAssemblyCompiledBroadInteractionCache(
         diskManifest.detailRangeCatalog = projection.detailRangeCatalog;
       }
       const token = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const tempCompactPath = `${compactPath}.tmp-${token}`;
-      const tempManifestPath = `${manifestPath}.tmp-${token}`;
-      const writeFn = deps.writeFileImpl ?? defaultWrite;
-      const renameFn = deps.renameImpl ?? defaultRename;
-      const unlinkFn = deps.unlinkImpl ?? defaultUnlink;
-      let compactTempExists = false;
-      let manifestTempExists = false;
-      try {
-        await writeFn(
-          tempCompactPath,
-          Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)
-        );
-        compactTempExists = true;
-        await writeFn(tempManifestPath, JSON.stringify(diskManifest, null, 2));
-        manifestTempExists = true;
-        const beforeCommit = await readAssemblyAnnotationSceneCacheIndex(input, deps);
-        if (
-          !beforeCommit ||
-          beforeCommit.status !== 'hit' ||
-          !sameAnnotationSceneIndex(indexed, beforeCommit)
-        ) {
-          return false;
-        }
-        await renameFn(tempCompactPath, compactPath);
-        compactTempExists = false;
-        const finalParent = await readAssemblyAnnotationSceneCacheIndex(input, deps);
-        if (
-          !finalParent ||
-          finalParent.status !== 'hit' ||
-          !sameAnnotationSceneIndex(indexed, finalParent)
-        ) {
-          return false;
-        }
-        await renameFn(tempManifestPath, manifestPath);
-        manifestTempExists = false;
-        return true;
-      } finally {
-        if (compactTempExists) await unlinkFn(tempCompactPath).catch(() => undefined);
-        if (manifestTempExists) await unlinkFn(tempManifestPath).catch(() => undefined);
-      }
+      return publishAnnotationSceneFiles(
+        [{ path: compactPath, bytes: payload }],
+        manifestPath,
+        diskManifest,
+        token,
+        async () => {
+          const current = await readAssemblyAnnotationSceneCacheIndex(input, deps);
+          return current?.status === 'hit' && sameAnnotationSceneIndex(indexed, current);
+        },
+        deps
+      );
     });
   } catch {
     return false;
+  }
+}
+
+async function publishAnnotationSceneFiles(
+  files: ReadonlyArray<{ path: string; bytes: Uint8Array }>,
+  manifestPath: string,
+  manifest: AssemblyAnnotationSceneDiskManifestV6,
+  token: string,
+  revisionMatches: () => Promise<boolean>,
+  deps: AssemblyTextureCacheDeps
+): Promise<boolean> {
+  const write = deps.writeFileImpl ?? defaultWrite;
+  const rename = deps.renameImpl ?? defaultRename;
+  const unlink = deps.unlinkImpl ?? defaultUnlink;
+  const staged = new Set<string>();
+  const temporary = (path: string) => `${path}.tmp-${token}`;
+  const stage = async (path: string, data: Buffer | string) => {
+    const temp = temporary(path);
+    await write(temp, data);
+    staged.add(temp);
+  };
+  const publish = async (path: string) => {
+    const temp = temporary(path);
+    await rename(temp, path);
+    staged.delete(temp);
+  };
+  try {
+    for (const { path, bytes } of files) {
+      await stage(path, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    }
+    await stage(manifestPath, JSON.stringify(manifest, null, 2));
+    if (!(await revisionMatches())) return false;
+    for (const { path } of files) await publish(path);
+    if (!(await revisionMatches())) return false;
+    await publish(manifestPath);
+    return true;
+  } finally {
+    for (const path of staged) await unlink(path).catch(() => undefined);
   }
 }
 
@@ -2102,11 +2111,7 @@ export async function writeAssemblyAnnotationSceneCache(
         return null;
       }
       const tempToken = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const tempScenePath = `${scenePath}.tmp-${tempToken}`;
-      const tempManifestPath = `${manifestPath}.tmp-${tempToken}`;
-      const tempCompactPath = compactPath ? `${compactPath}.tmp-${tempToken}` : null;
       const rolePath = roleSidecar ? joinPath(dir, roleSidecar.descriptor.file) : null;
-      const tempRolePath = rolePath ? `${rolePath}.tmp-${tempToken}` : null;
       const diskManifest: AssemblyAnnotationSceneDiskManifestV6 = {
         version: ASSEMBLY_ANNOTATION_SCENE_CACHE_VERSION,
         assemblyId: input.assemblyId,
@@ -2138,86 +2143,22 @@ export async function writeAssemblyAnnotationSceneCache(
       };
 
       await (deps.mkdirImpl ?? defaultMkdir)(dir);
-      const writeFn = deps.writeFileImpl ?? defaultWrite;
-      const renameFn = deps.renameImpl ?? defaultRename;
-      const unlinkFn = deps.unlinkImpl ?? defaultUnlink;
-      let tempSceneExists = false;
-      let tempManifestExists = false;
-      let tempCompactExists = false;
-      let tempRoleExists = false;
-      try {
-        await writeFn(
-          tempScenePath,
-          Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)
-        );
-        tempSceneExists = true;
-        if (compiledBroadInteraction && tempCompactPath) {
-          await writeFn(
-            tempCompactPath,
-            Buffer.from(
-              compiledBroadInteraction.payload.buffer,
-              compiledBroadInteraction.payload.byteOffset,
-              compiledBroadInteraction.payload.byteLength
-            )
-          );
-          tempCompactExists = true;
-        }
-        if (roleSidecar && tempRolePath) {
-          await writeFn(
-            tempRolePath,
-            Buffer.from(
-              roleSidecar.payload.buffer,
-              roleSidecar.payload.byteOffset,
-              roleSidecar.payload.byteLength
-            )
-          );
-          tempRoleExists = true;
-        }
-        await writeFn(tempManifestPath, JSON.stringify(diskManifest, null, 2));
-        tempManifestExists = true;
-        if (
-          !(await annotationSceneRevisionMatches(
-            input,
-            deps,
-            fingerprint,
-            compilerContractFingerprint
-          ))
-        ) {
-          return null;
-        }
-        await renameFn(tempScenePath, scenePath);
-        tempSceneExists = false;
-        if (tempCompactPath && compactPath) {
-          await renameFn(tempCompactPath, compactPath);
-          tempCompactExists = false;
-        }
-        if (tempRolePath && rolePath) {
-          await renameFn(tempRolePath, rolePath);
-          tempRoleExists = false;
-        }
-        if (
-          !(await annotationSceneRevisionMatches(
-            input,
-            deps,
-            fingerprint,
-            compilerContractFingerprint
-          ))
-        ) {
-          return null;
-        }
-        await renameFn(tempManifestPath, manifestPath);
-        tempManifestExists = false;
-        return { fingerprint, byteCount: payload.byteLength, scenePath, manifestPath };
-      } finally {
-        if (tempSceneExists) await unlinkFn(tempScenePath).catch(() => undefined);
-        if (tempCompactExists && tempCompactPath) {
-          await unlinkFn(tempCompactPath).catch(() => undefined);
-        }
-        if (tempRoleExists && tempRolePath) {
-          await unlinkFn(tempRolePath).catch(() => undefined);
-        }
-        if (tempManifestExists) await unlinkFn(tempManifestPath).catch(() => undefined);
+      const files = [{ path: scenePath, bytes: payload }];
+      if (compactPath && compiledBroadInteraction) {
+        files.push({ path: compactPath, bytes: compiledBroadInteraction.payload });
       }
+      if (rolePath && roleSidecar) files.push({ path: rolePath, bytes: roleSidecar.payload });
+      const published = await publishAnnotationSceneFiles(
+        files,
+        manifestPath,
+        diskManifest,
+        tempToken,
+        () => annotationSceneRevisionMatches(input, deps, fingerprint, compilerContractFingerprint),
+        deps
+      );
+      return published
+        ? { fingerprint, byteCount: payload.byteLength, scenePath, manifestPath }
+        : null;
     });
   } catch {
     return null;
