@@ -10,10 +10,7 @@ test('damaged .dnas recovers a preserved copy with explicit unknown bases and re
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const original = readFileSync(
-    join(
-      __dirname,
-      '../../test-fixtures/loose-sequences/S288C_YPRWdelta20_YPRWdelta20_genomic.dnas'
-    )
+    join(__dirname, '../../test-fixtures/loose-sequences/dnaforge-damaged-sequence.dnas')
   );
   const expected = original.toString('utf8').split('\n').slice(1).join('').replace('`', 'N');
   await page.waitForFunction(() => !!window.__test?.mountFolderInPlace);

@@ -212,11 +212,6 @@
       "reason": "2 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"pBR322 Forward primer keeps the selected nucleotide at its screen Y\": Error: Nucleotide 327 is not visible in Wrap",
       "since": "2026-12-10"
     },
-    "e2e/electron/damaged-sequence-recovery.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs test-fixtures/loose-sequences/S288C_YPRWdelta20_YPRWdelta20_genomic.dnas, which stays out of this repository. Switch it to the public test-fixtures/loose-sequences/dnaforge-damaged-sequence.dnas once that fixture lands.",
-      "since": "2026-12-10"
-    },
     "e2e/electron/desktop-signin.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
@@ -422,11 +417,6 @@
       "reason": "1 of 9 tests fail on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147). First: \"an actual owned worker runtime error offers same-context Retry with a distinct healthy worker\": Error: worker.evaluate: Target page, context or browser has been closed.",
       "since": "2026-12-09"
     },
-    "e2e/electron/perf/structure-ribosome-preview-regression.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs test-fixtures/structure-complexes/rcsb/6ZU1.cif, 7NBU.cif, 7ZP8.cif and 9Q87.cif, which are not in this repository (about 74 MB of RCSB structures).",
-      "since": "2026-12-10"
-    },
     "e2e/electron/plasmid-draft-maturation.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",
@@ -581,11 +571,6 @@
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48476171854: \"sleep and wake preserve the live renderer and unsaved sequence edits without a restart warning\": fs:sequenceDocument failed with WORKSPACE_SYNC_DATABASE_BUSY, the same error as scientific-managed-revision."
-    },
-    "e2e/electron/structure-drawer.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs test-fixtures/structure-complexes/rcsb/5GAD.pdb, which is not in this repository (8 MB RCSB structure).",
-      "since": "2026-12-10"
     },
     "e2e/electron/structure-prediction-confidence.e2e.ts": {
       "owner": "@pnciaccia",
