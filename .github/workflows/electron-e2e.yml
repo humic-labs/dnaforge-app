@@ -1,6 +1,7 @@
 name: Electron E2E suite
 # The full Electron end-to-end suite on standard GitHub-hosted runners: Linux shards
-# plus macOS groups for specs that need a real GPU or native input. It runs after every
+# plus macOS groups for specs that need a real GPU or native input, and browser-mode
+# shards that test the renderer in Chromium against mocked app services. It runs after every
 # merge to dev, nightly, on demand, and on pull requests that change the suite itself.
 # It is informational: no branch requires it.
 on:
@@ -20,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       spec:
-        description: 'Run only this spec file (path under e2e/electron). Empty runs the suite.'
+        description: 'Run only this spec file (path under e2e/electron or e2e/desktop). Empty runs the suite.'
         required: false
         default: ''
 permissions:
@@ -44,6 +45,7 @@ jobs:
       run: ${{ steps.unchanged.outputs.run }}
       linux: ${{ steps.plan.outputs.linux }}
       macos: ${{ steps.plan.outputs.macos }}
+      browser: ${{ steps.plan.outputs.browser }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -73,17 +75,21 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "$SPEC" ]; then
-            lane="$(head -1 "$SPEC" | sed -n 's#^// @electron-lane \([a-z-]*\).*#\1#p')"
-            if [ "$lane" = macos-gpu ]; then
-              echo 'linux=[]' >> "$GITHUB_OUTPUT"; echo 'macos=[1]' >> "$GITHUB_OUTPUT"
+            if [[ $SPEC == e2e/desktop/* ]]; then
+              printf 'linux=[]\nmacos=[]\nbrowser=[1]\n' >> "$GITHUB_OUTPUT"
+            elif [ "$(head -1 "$SPEC" | sed -n 's#^// @electron-lane \([a-z-]*\).*#\1#p')" = macos-gpu ]; then
+              printf 'linux=[]\nmacos=[1]\nbrowser=[]\n' >> "$GITHUB_OUTPUT"
             else
-              echo 'linux=[1]' >> "$GITHUB_OUTPUT"; echo 'macos=[]' >> "$GITHUB_OUTPUT"
+              printf 'linux=[1]\nmacos=[]\nbrowser=[]\n' >> "$GITHUB_OUTPUT"
             fi
             exit 0
           fi
           plan="$(node scripts/ci/electron-e2e-roster.cjs plan)"
-          echo "linux=$(jq -c .linux <<<"$plan")" >> "$GITHUB_OUTPUT"
-          echo "macos=$(jq -c .macos <<<"$plan")" >> "$GITHUB_OUTPUT"
+          {
+            echo "linux=$(jq -c .linux <<<"$plan")"
+            echo "macos=$(jq -c .macos <<<"$plan")"
+            echo 'browser=[1,2,3,4]'
+          } >> "$GITHUB_OUTPUT"
           echo "Roster: $(jq -c .counts <<<"$plan")" >> "$GITHUB_STEP_SUMMARY"
       # Large fixtures live in Git LFS. Download them once per set of objects and let every
       # shard and group restore them from the Actions cache instead of from LFS.
@@ -126,7 +132,7 @@ jobs:
   build:
     name: Build the test-mode app
     needs: plan
-    if: needs.plan.outputs.run == 'true'
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.linux != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -300,9 +306,49 @@ jobs:
         run: bash scripts/ci/electron-e2e-run.sh "${{ matrix.shard }}/$SHARD_TOTAL" ${SPEC:+"$SPEC"}
       - *results
 
+  browser:
+    name: Browser-mode shard ${{ matrix.shard }}
+    needs: plan
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.browser != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.browser) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - *pnpm
+      - *node
+      - run: pnpm install --frozen-lockfile
+      - name: Install Playwright's Chromium
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+        run: pnpm exec playwright install --with-deps chromium
+      # Builds the renderer, serves it on a free port and runs the shard against it.
+      - name: Run the shard
+        env:
+          SPEC: ${{ inputs.spec }}
+          SHARD_TOTAL: ${{ strategy.job-total }}
+          DNAFORGE_E2E_SUITE: ${{ !inputs.spec && '1' || '' }}
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: ${{ github.workspace }}/blob-report
+        run: node e2e/desktop/ci-renderer.mjs test --shard "${{ matrix.shard }}/$SHARD_TOTAL" --reporter=blob,line ${SPEC:+"$SPEC"}
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: browser-e2e-${{ matrix.shard }}
+          path: |
+            blob-report/
+            e2e/desktop/test-results/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
   report:
     name: Electron E2E suite result
-    needs: [plan, build, helpers-linux, helpers-macos, linux, macos]
+    needs: [plan, build, helpers-linux, helpers-macos, linux, macos, browser]
     if: always() && needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -333,6 +379,23 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR="$RUNNER_TEMP/report/html" \
             pnpm exec playwright merge-reports --config e2e/electron/playwright.config.ts --reporter html,json "$RUNNER_TEMP/blobs"
           node scripts/ci/electron-e2e-report.mjs summarize "$RUNNER_TEMP/report/results.json"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: browser-e2e-*
+          path: ${{ runner.temp }}/browser-shards
+      - name: Merge the browser-mode shard reports
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/browser-blobs"
+          find "$RUNNER_TEMP/browser-shards" -path '*/blob-report/*.zip' -exec cp {} "$RUNNER_TEMP/browser-blobs/" \; 2>/dev/null || true
+          if [ -z "$(ls -A "$RUNNER_TEMP/browser-blobs")" ]; then
+            echo 'No browser-mode shard produced a report.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/report/browser/results.json" \
+          PLAYWRIGHT_HTML_OUTPUT_DIR="$RUNNER_TEMP/report/browser/html" \
+            pnpm exec playwright merge-reports --config e2e/desktop/playwright.config.ts --reporter html,json "$RUNNER_TEMP/browser-blobs"
+          node scripts/ci/electron-e2e-report.mjs summarize "$RUNNER_TEMP/report/browser/results.json"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
