@@ -31,16 +31,27 @@ export function visualLayer(input: {
 const SURFACE_CONTEXT_ALPHA = 0.13;
 const FOCUS_CONTEXT_SURFACE_ALPHA = 0.2;
 
-const DEFAULT_CARTOON_CANVAS: CanvasRenderSettings = {
-  outlineEnabled: false,
-  aoEnabled: false,
-  ambientIntensity: 0.4,
-  advancedSettings: {
-    outlineEnabled: false,
+export function plainCanvas(ambientIntensity: number): CanvasRenderSettings {
+  const advancedSettings = { outlineEnabled: false, aoEnabled: false, ambientIntensity };
+  return { ...advancedSettings, advancedSettings };
+}
+
+function outlinedCanvas(ambientIntensity: number): CanvasRenderSettings {
+  return {
+    outlineEnabled: true,
     aoEnabled: false,
-    ambientIntensity: 0.4,
-  },
-};
+    ambientIntensity,
+    advancedSettings: {
+      outlineEnabled: true,
+      outlineScale: 1,
+      outlineThreshold: 0.4,
+      outlineColor: 0x000000,
+      ambientIntensity,
+    },
+  };
+}
+
+const DEFAULT_CARTOON_CANVAS = plainCanvas(0.4);
 
 interface StructureViewStateSeed {
   cameraSnapshot?: string;
@@ -88,16 +99,7 @@ export function createBallAndStickRecipe(
         order: 10,
       }),
     ],
-    canvas: {
-      outlineEnabled: false,
-      aoEnabled: false,
-      ambientIntensity: 0.4,
-      advancedSettings: {
-        outlineEnabled: false,
-        aoEnabled: false,
-        ambientIntensity: 0.4,
-      },
-    },
+    canvas: plainCanvas(0.4),
   };
 }
 
@@ -187,45 +189,51 @@ export function createHybridRecipe(
   };
 }
 
+function ligandLayer(id: string, order: number): VisualLayer {
+  return visualLayer({
+    id,
+    target: { kind: 'member-kind', memberKinds: ['ligand', 'ion'] },
+    representation: 'ball-and-stick',
+    color: { mode: 'element' },
+    order,
+  });
+}
+
+export function complexLayers(
+  prefix: string,
+  representation: Structure3dRepresentation,
+  colorMode: ColorPrimitive['mode'] = 'source-default',
+  material?: VisualLayer['material']
+): VisualLayer[] {
+  return [
+    visualLayer({
+      id: `${prefix}context-complex-${representation}`,
+      target: { kind: 'whole-complex' },
+      representation,
+      color: { mode: 'context-muted' },
+      material,
+      order: 10,
+    }),
+    visualLayer({
+      id: `${prefix}query-anchor-${representation}`,
+      target: { kind: 'query-anchor' },
+      representation,
+      color: { mode: colorMode },
+      material,
+      order: 20,
+    }),
+    ligandLayer(`${prefix}ligands-ball-and-stick`, 30),
+  ];
+}
+
 export function createQueryInComplexRecipe(): ViewRecipe {
   return {
     schemaVersion: 1,
     id: 'query-in-complex',
     name: 'Cartoon Context',
     origin: 'builtin',
-    layers: [
-      visualLayer({
-        id: 'context-complex-cartoon',
-        target: { kind: 'whole-complex' },
-        representation: 'cartoon',
-        color: { mode: 'context-muted' },
-        order: 10,
-      }),
-      visualLayer({
-        id: 'query-anchor-cartoon',
-        target: { kind: 'query-anchor' },
-        representation: 'cartoon',
-        color: { mode: 'source-default' },
-        order: 20,
-      }),
-      visualLayer({
-        id: 'ligands-ball-and-stick',
-        target: { kind: 'member-kind', memberKinds: ['ligand', 'ion'] },
-        representation: 'ball-and-stick',
-        color: { mode: 'element' },
-        order: 30,
-      }),
-    ],
-    canvas: {
-      outlineEnabled: false,
-      aoEnabled: false,
-      ambientIntensity: 0.4,
-      advancedSettings: {
-        outlineEnabled: false,
-        aoEnabled: false,
-        ambientIntensity: 0.4,
-      },
-    },
+    layers: complexLayers('', 'cartoon'),
+    canvas: plainCanvas(0.4),
   };
 }
 
@@ -267,39 +275,8 @@ export function createQueryInComplexPreviewRecipe(): ViewRecipe {
     id: 'query-in-complex-preview',
     name: 'Complex Preview',
     origin: 'builtin',
-    layers: [
-      visualLayer({
-        id: 'preview-context-complex-cartoon',
-        target: { kind: 'whole-complex' },
-        representation: 'cartoon',
-        color: { mode: 'context-muted' },
-        order: 10,
-      }),
-      visualLayer({
-        id: 'preview-query-anchor-cartoon',
-        target: { kind: 'query-anchor' },
-        representation: 'cartoon',
-        color: { mode: 'source-default' },
-        order: 20,
-      }),
-      visualLayer({
-        id: 'preview-ligands-ball-and-stick',
-        target: { kind: 'member-kind', memberKinds: ['ligand', 'ion'] },
-        representation: 'ball-and-stick',
-        color: { mode: 'element' },
-        order: 30,
-      }),
-    ],
-    canvas: {
-      outlineEnabled: false,
-      aoEnabled: false,
-      ambientIntensity: 0.4,
-      advancedSettings: {
-        outlineEnabled: false,
-        aoEnabled: false,
-        ambientIntensity: 0.4,
-      },
-    },
+    layers: complexLayers('preview-', 'cartoon'),
+    canvas: plainCanvas(0.4),
   };
 }
 
@@ -325,26 +302,9 @@ export function createQueryInComplexSurfaceRecipe(): ViewRecipe {
         color: { mode: 'source-default' },
         order: 20,
       }),
-      visualLayer({
-        id: 'ligands-ball-and-stick',
-        target: { kind: 'member-kind', memberKinds: ['ligand', 'ion'] },
-        representation: 'ball-and-stick',
-        color: { mode: 'element' },
-        order: 30,
-      }),
+      ligandLayer('ligands-ball-and-stick', 30),
     ],
-    canvas: {
-      outlineEnabled: true,
-      aoEnabled: false,
-      ambientIntensity: 0.45,
-      advancedSettings: {
-        outlineEnabled: true,
-        outlineScale: 1,
-        outlineThreshold: 0.4,
-        outlineColor: 0x000000,
-        ambientIntensity: 0.45,
-      },
-    },
+    canvas: outlinedCanvas(0.45),
   };
 }
 
@@ -378,26 +338,9 @@ export function createFocusInContextRecipe(): ViewRecipe {
         color: { mode: 'source-default' },
         order: 30,
       }),
-      visualLayer({
-        id: 'ligands-ball-and-stick',
-        target: { kind: 'member-kind', memberKinds: ['ligand', 'ion'] },
-        representation: 'ball-and-stick',
-        color: { mode: 'element' },
-        order: 40,
-      }),
+      ligandLayer('ligands-ball-and-stick', 40),
     ],
-    canvas: {
-      outlineEnabled: true,
-      aoEnabled: false,
-      ambientIntensity: 0.45,
-      advancedSettings: {
-        outlineEnabled: true,
-        outlineScale: 1,
-        outlineThreshold: 0.4,
-        outlineColor: 0x000000,
-        ambientIntensity: 0.45,
-      },
-    },
+    canvas: outlinedCanvas(0.45),
   };
 }
 
@@ -423,26 +366,9 @@ export function createAssemblyOverviewRecipe(): ViewRecipe {
         color: { mode: 'source-default' },
         order: 20,
       }),
-      visualLayer({
-        id: 'assembly-ligands-ball-and-stick',
-        target: { kind: 'member-kind', memberKinds: ['ligand', 'ion'] },
-        representation: 'ball-and-stick',
-        color: { mode: 'element' },
-        order: 30,
-      }),
+      ligandLayer('assembly-ligands-ball-and-stick', 30),
     ],
-    canvas: {
-      outlineEnabled: true,
-      aoEnabled: false,
-      ambientIntensity: 0.5,
-      advancedSettings: {
-        outlineEnabled: true,
-        outlineScale: 1,
-        outlineThreshold: 0.4,
-        outlineColor: 0x000000,
-        ambientIntensity: 0.5,
-      },
-    },
+    canvas: outlinedCanvas(0.5),
   };
 }
 
@@ -475,26 +401,9 @@ export function createInterfaceRecipe(): ViewRecipe {
         color: { mode: 'source-default' },
         order: 30,
       }),
-      visualLayer({
-        id: 'interface-ligands-ball-and-stick',
-        target: { kind: 'member-kind', memberKinds: ['ligand', 'ion'] },
-        representation: 'ball-and-stick',
-        color: { mode: 'element' },
-        order: 40,
-      }),
+      ligandLayer('interface-ligands-ball-and-stick', 40),
     ],
-    canvas: {
-      outlineEnabled: true,
-      aoEnabled: false,
-      ambientIntensity: 0.45,
-      advancedSettings: {
-        outlineEnabled: true,
-        outlineScale: 1,
-        outlineThreshold: 0.4,
-        outlineColor: 0x000000,
-        ambientIntensity: 0.45,
-      },
-    },
+    canvas: outlinedCanvas(0.45),
   };
 }
 
@@ -520,26 +429,9 @@ export function createLigandSiteRecipe(): ViewRecipe {
         color: { mode: 'source-default' },
         order: 20,
       }),
-      visualLayer({
-        id: 'ligand-site-ligands-ball-and-stick',
-        target: { kind: 'member-kind', memberKinds: ['ligand', 'ion'] },
-        representation: 'ball-and-stick',
-        color: { mode: 'element' },
-        order: 30,
-      }),
+      ligandLayer('ligand-site-ligands-ball-and-stick', 30),
     ],
-    canvas: {
-      outlineEnabled: true,
-      aoEnabled: false,
-      ambientIntensity: 0.48,
-      advancedSettings: {
-        outlineEnabled: true,
-        outlineScale: 1,
-        outlineThreshold: 0.4,
-        outlineColor: 0x000000,
-        ambientIntensity: 0.48,
-      },
-    },
+    canvas: outlinedCanvas(0.48),
   };
 }
 
@@ -565,24 +457,9 @@ export function createSurfaceDetailRecipe(): ViewRecipe {
         material: { alpha: 0.24, quality: 'auto' },
         order: 20,
       }),
-      visualLayer({
-        id: 'surface-detail-ligands-ball-and-stick',
-        target: { kind: 'member-kind', memberKinds: ['ligand', 'ion'] },
-        representation: 'ball-and-stick',
-        color: { mode: 'element' },
-        order: 30,
-      }),
+      ligandLayer('surface-detail-ligands-ball-and-stick', 30),
     ],
-    canvas: {
-      outlineEnabled: false,
-      aoEnabled: false,
-      ambientIntensity: 0.45,
-      advancedSettings: {
-        outlineEnabled: false,
-        aoEnabled: false,
-        ambientIntensity: 0.45,
-      },
-    },
+    canvas: plainCanvas(0.45),
   };
 }
 
@@ -601,16 +478,7 @@ export function createAtomicDetailRecipe(): ViewRecipe {
         order: 10,
       }),
     ],
-    canvas: {
-      outlineEnabled: false,
-      aoEnabled: false,
-      ambientIntensity: 0.45,
-      advancedSettings: {
-        outlineEnabled: false,
-        aoEnabled: false,
-        ambientIntensity: 0.45,
-      },
-    },
+    canvas: plainCanvas(0.45),
   };
 }
 
@@ -629,16 +497,7 @@ export function createConfidenceRecipe(): ViewRecipe {
         order: 10,
       }),
     ],
-    canvas: {
-      outlineEnabled: false,
-      aoEnabled: false,
-      ambientIntensity: 0.45,
-      advancedSettings: {
-        outlineEnabled: false,
-        aoEnabled: false,
-        ambientIntensity: 0.45,
-      },
-    },
+    canvas: plainCanvas(0.45),
   };
 }
 
