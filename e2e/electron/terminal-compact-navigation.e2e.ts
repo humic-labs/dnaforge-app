@@ -1,17 +1,15 @@
 // @electron-lane linux
 import { test, expect } from './electron-fixtures';
-import { navigationStyleClasses } from './fixtures/terminal-navigation-style-source.cjs';
-import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
+import {
+  UI_NAVIGATION_ROW_CLASS,
+  UI_NAVIGATION_PRIMARY_CLASS,
+  UI_NAVIGATION_TEXT_CLASS,
+  UI_NAVIGATION_LINE_CLASS,
+  UI_NAVIGATION_TITLE_CLASS,
+  UI_NAVIGATION_DETAIL_CLASS,
+} from '../../apps/desktop/src/components/ui/styles';
 
 test('compact conversation navigation preserves the active workspace terminal', async ({ page, workspace }) => {
-  const {
-    UI_NAVIGATION_ROW_CLASS,
-    UI_NAVIGATION_PRIMARY_CLASS,
-    UI_NAVIGATION_TEXT_CLASS,
-    UI_NAVIGATION_LINE_CLASS,
-    UI_NAVIGATION_TITLE_CLASS,
-    UI_NAVIGATION_DETAIL_CLASS,
-  } = navigationStyleClasses(ELECTRON_APPLICATION_ROOT);
   const failures: string[] = [];
   page.on('pageerror', (error) => {
     if (/terminal|navigation|tooltip/i.test(error.message)) failures.push(error.message);
