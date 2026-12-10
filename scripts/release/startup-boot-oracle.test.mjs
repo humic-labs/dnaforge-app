@@ -64,6 +64,17 @@ test('Windows acceptance requires its own complete live startup and rejects anot
   assert.equal(inspect(noRenderer, { expectedPlatform: 'win32' }).status, 'waiting');
 });
 
+test('accepts release-candidate and nightly prerelease versions and rejects other suffixes', () => {
+  assert.equal(inspect(ready('0.10.4-rc.3'), { expectedVersion: '0.10.4-rc.3' }).status, 'ready');
+  assert.equal(inspect(ready('0.10.4'), { expectedVersion: '0.10.4-rc.3' }).status, 'waiting');
+  assert.equal(
+    inspect(ready('0.10.4-nightly.7'), { expectedVersion: '0.10.4-nightly.7' }).status,
+    'ready'
+  );
+  for (const expectedVersion of ['0.10.4-beta.1', '0.10.4-rc', 'v0.10.4'])
+    assert.throws(() => inspect(ready(), { expectedVersion }), /invalid expected version/);
+});
+
 test('accepts only one complete post-offset startup from the expected live candidate', () => {
   assert.equal(inspect(ready()).status, 'ready');
   assert.equal(inspect(ready(), { pidAlive: false }).status, 'waiting');

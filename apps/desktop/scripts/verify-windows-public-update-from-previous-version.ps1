@@ -390,7 +390,7 @@ function Wait-ForCandidateRelaunch {
   $readyPid = 0
   do {
     Assert-LegacyRescueState
-    if ((Get-ExecutableVersion $script:InstalledExe) -eq $CandidateVersion -and (Test-Path -LiteralPath $BootLog)) {
+    if ((Get-ExecutableVersion $script:InstalledExe) -eq (Normalize-ProductVersion $CandidateVersion) -and (Test-Path -LiteralPath $BootLog)) {
       $main = Get-ExactMainProcess
       $live = if ($main) { '1' } else { '0' }
       $raw = node (Join-Path $script:RepoRoot 'scripts\release\startup-boot-oracle.mjs') $BootLog $BootOffset $CandidateVersion 1 $live win32
