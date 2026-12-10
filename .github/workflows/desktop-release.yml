@@ -453,7 +453,12 @@ jobs:
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_READONLY_API_KEY }}
           POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
         run: |
-          if node scripts/release/require-release-telemetry-proof.mjs --version "$VERSION"; then exit 0; fi
+          attempts=1
+          [ "$DESKTOP_PUBLICATION_MODE" = customer ] && attempts=10
+          for attempt in $(seq "$attempts"); do
+            if node scripts/release/require-release-telemetry-proof.mjs --version "$VERSION"; then exit 0; fi
+            [ "$attempt" = "$attempts" ] || sleep 60
+          done
           [ "$DESKTOP_PUBLICATION_MODE" = dry-run ] || exit 1
           echo "::warning::DRY RUN: the telemetry gate would block a customer release of this build."
       - name: Seed the dry-run prefix with the current customer feeds
