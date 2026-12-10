@@ -1,3 +1,5 @@
+import { useStore } from 'zustand';
+import { createRegistryPagination } from '../registry-pagination';
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { useShallow } from 'zustand/react/shallow';
 import { RegistryTemporalFilter } from './registry/RegistryTemporalFilter';
@@ -15,6 +17,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type ComponentProps,
@@ -32,7 +35,6 @@ import {
 import {
   type LimsIdScheme,
   type LimsRegistrationStatus,
-  type LimsRegistryPreview,
   type LimsRegistrySort,
   type LimsRegistrySummary,
   type LimsRegistrySummaryPage,
@@ -104,6 +106,7 @@ import {
   useLimsOverlayStore,
   type RegistryPresentationRequest,
 } from '../lims-overlay-store';
+import { initialRegistryViewState, registryViewReducer } from '../registry-view-state';
 import { useRegistryColumnResize } from './registry/useRegistryColumnResize';
 import { RegistryFilterPopover } from './registry/RegistryFilterPopover';
 import { RegistryFilters, type RegistryFilterFacet } from './registry/RegistryFilters';
@@ -225,20 +228,19 @@ export function LimsPanel({
 
   const [openFilterKey, setOpenFilterKey] = useState<string | null>(null);
   const [filterAnchor, setFilterAnchor] = useState<{ top: number; left: number } | null>(null);
-  const [registryPage, setRegistryPage] = useState<LimsRegistrySummaryPage>({
-    summaries: [],
-    totalCount: 0,
-    limit: 100,
-    offset: 0,
-  });
-  const [registryPreview, setRegistryPreview] = useState<LimsRegistryPreview | null>(null);
+  const [registryPages] = useState(() => createRegistryPagination(REGISTRY_PAGE_SIZE));
+  const { page: registryPage, phase: registryPagePhase } = useStore(registryPages);
+  const [registryView, dispatchView] = useReducer(registryViewReducer, initialRegistryViewState);
+  const { phase, cycle, selection } = registryView;
+  const registryOverlayMounted = phase !== 'compact';
+  const registryExpanded = registryOverlayMounted && phase !== 'closing';
+  const registryOverlayShown = phase === 'expanding' || phase === 'open';
+  const registryMorphing = phase === 'expanding' || ('morph' in registryView && registryView.morph);
+  const registryMorphRect = registryView.phase === 'compact' ? null : registryView.rect;
+  const registryPreview = selection?.preview ?? null;
   const viewedEntityId = registryPreview?.entity.id;
-  const registryPreviewRef = useRef(registryPreview);
-  registryPreviewRef.current = registryPreview;
-  const [registryLoading, setRegistryLoading] = useState(false);
-  const [registryLoadingMore, setRegistryLoadingMore] = useState(false);
-
-  const [registryExpanded, setRegistryExpanded] = useState(false);
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
 
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [sortMenuPos, setSortMenuPos] = useState<{ top: number; right: number } | null>(null);
@@ -250,21 +252,11 @@ export function LimsPanel({
     setSortMenuOpen(true);
   }, []);
 
-  const [registryOverlayMounted, setRegistryOverlayMounted] = useState(false);
-  const [registryOverlayShown, setRegistryOverlayShown] = useState(false);
   useEffect(() => {
     if (viewedEntityId && registryOverlayShown)
       useEntityViewHistory.getState().recordView(viewedEntityId);
   }, [viewedEntityId, registryOverlayShown]);
 
-  const [registryMorphRect, setRegistryMorphRect] = useState<{
-    top: number;
-    left: number;
-    right: number;
-    bottom: number;
-  } | null>(null);
-
-  const [registryMorphing, setRegistryMorphing] = useState(false);
   const registryActionTimersRef = useRef<Set<number>>(new Set());
 
   const [registryCategoricalFilters, setRegistryCategoricalFilters] = useState<
@@ -278,36 +270,45 @@ export function LimsPanel({
   const [dateFilters, setDateFilters] = useState<LimsRegistryDateFilter[]>([]);
   const [dateSort, setDateSort] = useState<LimsQueryRegistrySummariesInput['dateSort']>();
   const [registrySort, setRegistrySort] = useState<LimsRegistrySort>('updated_desc');
-  const [registryShowArchived, setRegistryShowArchived] = useState(false);
-  const [registryReveal, setRegistryReveal] = useState<{
-    entityId: string;
-    archived: boolean;
-  } | null>(null);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const revealedId = selection?.kind === 'linked' ? selection.preview.entity.id : null;
+  const registryShowArchived =
+    includeArchived || (selection?.kind === 'linked' && selection.preview.summary.archived);
   const [limsSchemas, setLimsSchemas] = useState<LimsSchemaDefinitionView[]>([]);
   const [originalSourceDialog, setOriginalSourceDialog] = useState<{
     request: ComponentProps<typeof OriginalProviderSourceDialog>['request'];
     label: string;
   } | null>(null);
 
-  const registryReqRef = useRef(0);
-
   const registryPreviewReqRef = useRef(0);
   const registryPreviewPublishedReqRef = useRef(0);
+  const registryPreviewRefreshRef = useRef(0);
   const pendingRegistryPresentationRef = useRef<{
     request: RegistryPresentationRequest;
     ready: boolean;
     previewGeneration: number;
     accountId?: string | null;
   } | null>(null);
-  const registryWasExpandedRef = useRef(false);
   const registryPresentationMountRef = useRef(0);
   const cancelRegistryPresentation = useCallback(() => {
+    registryPreviewPublishedReqRef.current = ++registryPreviewReqRef.current;
     const pending = pendingRegistryPresentationRef.current;
     if (!pending) return;
     pendingRegistryPresentationRef.current = null;
-    registryPreviewReqRef.current += 1;
     observeRegistryPresentation(pending.request, { kind: 'cancelled' });
   }, []);
+  const dismissRegistryPreview = useCallback(() => {
+    cancelRegistryPresentation();
+    dispatchView({ type: 'dismiss' });
+  }, [cancelRegistryPresentation]);
+  const collapseRegistry = useCallback(
+    (morph: boolean) => {
+      if (pendingRegistryPresentationRef.current) dispatchView({ type: 'dismiss' });
+      cancelRegistryPresentation();
+      dispatchView({ type: 'collapse', morph });
+    },
+    [cancelRegistryPresentation]
+  );
   useEffect(() => {
     const mount = ++registryPresentationMountRef.current;
     return () => {
@@ -435,7 +436,6 @@ export function LimsPanel({
   const registryPanelRef = useRef<HTMLDivElement>(null);
   const registryCompactScrollRef = useRef<HTMLDivElement>(null);
   const registryCompactSentinelRef = useRef<HTMLDivElement>(null);
-  const loadMoreRegistryRef = useRef<() => void>(() => {});
 
   const measurePanelRect = useCallback(() => {
     const el = registryPanelRef.current;
@@ -449,6 +449,10 @@ export function LimsPanel({
       bottom: Math.max(0, window.innerHeight - r.bottom),
     };
   }, []);
+
+  const expandRegistry = useCallback(() => {
+    dispatchView({ type: 'expand', rect: measurePanelRect(), morph: true });
+  }, [measurePanelRect]);
 
   const unconnected = useActionablePendingRefs();
   const [unconnectedOnly, setUnconnectedOnly] = useState(false);
@@ -481,8 +485,8 @@ export function LimsPanel({
       ...(activeDateSort ? { dateSort: activeDateSort } : {}),
       ...(activeDateFilters.length ? { dateFilters: activeDateFilters } : {}),
       includeArchived: registryShowArchived || undefined,
-      ...(registryReveal
-        ? { ids: [registryReveal.entityId] }
+      ...(revealedId
+        ? { ids: [revealedId] }
         : unconnectedOnly
           ? { ids: unconnected.entityIds }
           : {}),
@@ -499,7 +503,7 @@ export function LimsPanel({
     registryUpdatedFilter,
     unconnectedOnly,
     unconnected.entityIds,
-    registryReveal,
+    revealedId,
   ]);
   const currentRegistryQueryFilters = useRef(registryQueryFilters);
   currentRegistryQueryFilters.current = registryQueryFilters;
@@ -510,38 +514,38 @@ export function LimsPanel({
     registryFilterGenerationRef.current += 1;
   }, [registryQueryKey]);
   useEffect(() => {
-    if (!registryReveal) return;
+    if (!revealedId) return;
     if (
       registrySearch.trim() ||
+      registryProjectIds.length ||
       Object.values(registryTextFilters).some((value) => value.trim()) ||
       Object.values(registryCategoricalFilters).some((values) => values.length) ||
       registryUpdatedFilter?.date ||
       activeDateFilters.length ||
       unconnectedOnly ||
-      registryScope !== 'local' ||
-      registryShowArchived !== registryReveal.archived
+      registryScope !== 'local'
     )
-      setRegistryReveal(null);
+      dispatchView({ type: 'releaseReveal' });
   }, [
-    registryReveal,
+    revealedId,
     activeDateFilters,
+    registryProjectIds,
     registrySearch,
     registryTextFilters,
     registryCategoricalFilters,
     registryUpdatedFilter,
     unconnectedOnly,
     registryScope,
-    registryShowArchived,
   ]);
   const clearRegistryFilters = useCallback(() => {
     setRegistryProjectIds([]);
-    setRegistryReveal(null);
+    dispatchView({ type: 'releaseReveal' });
     setRegistrySearch('');
     setRegistryTextFilters({});
     setRegistryCategoricalFilters({});
     setRegistryUpdatedFilter(null);
     setDateFilters([]);
-    setRegistryShowArchived(false);
+    setIncludeArchived(false);
     setRegistryRemoteFilterProjectIds([]);
     setOrganizationRegistrySearch('');
     setUnconnectedOnly(false);
@@ -621,8 +625,7 @@ export function LimsPanel({
   const reloadRegistry = useCallback(
     async (beforePublish?: () => void): Promise<LimsRegistrySummaryPage | null> => {
       beforePublish?.();
-      const reqId = ++registryReqRef.current;
-      setRegistryLoading(true);
+      const request = registryPages.replace();
       try {
         const filters = currentRegistryQueryFilters.current();
         const page = await queryLimsRegistrySummaries({
@@ -630,8 +633,8 @@ export function LimsPanel({
           limit: REGISTRY_PAGE_SIZE,
           offset: 0,
         });
-        if (reqId !== registryReqRef.current) return null;
-        const previewId = registryPreviewRef.current?.entity.id;
+        if (!registryPages.isCurrent(request)) return null;
+        const previewId = selectionRef.current?.preview.entity.id;
         let previewMatches = page.summaries.some((summary) => summary.id === previewId);
 
         if (previewId && !previewMatches && (!filters.ids || filters.ids.includes(previewId))) {
@@ -643,59 +646,34 @@ export function LimsPanel({
           });
           previewMatches = selectedPage.summaries.some((summary) => summary.id === previewId);
         }
-        if (reqId !== registryReqRef.current) return null;
+        if (!registryPages.isCurrent(request)) return null;
         beforePublish?.();
-        setRegistryPage(page);
+        if (!registryPages.finish(request, page)) return null;
         if (registryScrollRef.current) registryScrollRef.current.scrollTop = 0;
-        setRegistryPreview((current) => {
-          if (current?.entity.id !== previewId) return current;
-          return previewMatches ? current : null;
-        });
+        if (previewId && !previewMatches) dispatchView({ type: 'exclude', entityId: previewId });
         return page;
-      } finally {
-        if (reqId === registryReqRef.current) setRegistryLoading(false);
+      } catch (error) {
+        registryPages.finish(request);
+        throw error;
       }
     },
-    []
+    [registryPages]
   );
 
   const loadMoreRegistry = useCallback(async () => {
-    if (registryLoading || registryLoadingMore) return;
-    if (registryPage.summaries.length >= registryPage.totalCount) return;
-    const reqId = registryReqRef.current;
-    setRegistryLoadingMore(true);
+    const request = registryPages.append();
+    if (!request) return;
+    let page: LimsRegistrySummaryPage | undefined;
     try {
-      const page = await queryLimsRegistrySummaries({
+      page = await queryLimsRegistrySummaries({
         ...currentRegistryQueryFilters.current(),
         limit: REGISTRY_PAGE_SIZE,
-        offset: registryPage.summaries.length,
-      });
-      setRegistryPage((current) => {
-        if (reqId !== registryReqRef.current) return current;
-        const seen = new Set(current.summaries.map((summary) => summary.id));
-        return {
-          ...page,
-          summaries: [
-            ...current.summaries,
-            ...page.summaries.filter((summary) => !seen.has(summary.id)),
-          ],
-        };
+        offset: request.page.summaries.length,
       });
     } finally {
-      if (reqId === registryReqRef.current) setRegistryLoadingMore(false);
+      registryPages.finish(request, page);
     }
-  }, [
-    registryLoading,
-    registryLoadingMore,
-    registryPage.summaries.length,
-    registryPage.totalCount,
-  ]);
-
-  useEffect(() => {
-    loadMoreRegistryRef.current = () => {
-      void loadMoreRegistry();
-    };
-  }, [loadMoreRegistry]);
+  }, [registryPages]);
 
   const registryHasMore = registryPage.summaries.length < registryPage.totalCount;
 
@@ -707,18 +685,22 @@ export function LimsPanel({
   });
 
   useEffect(() => {
-    const sentinel = registrySentinelRef.current;
-
-    if (!sentinel || !registryOverlayMounted || !registryHasMore) return;
+    const sentinel = registryOverlayMounted
+      ? registrySentinelRef.current
+      : registryCompactSentinelRef.current;
+    const root = registryOverlayMounted
+      ? registryScrollRef.current
+      : registryCompactScrollRef.current;
+    if (registryScope !== 'local' || !sentinel || !registryHasMore) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMoreRegistryRef.current();
+        if (entries.some((entry) => entry.isIntersecting)) void loadMoreRegistry();
       },
-      { root: registryScrollRef.current ?? null, rootMargin: '200px' }
+      { root, rootMargin: '200px' }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [registryOverlayMounted, registryHasMore]);
+  }, [registryOverlayMounted, registryHasMore, registryScope]);
 
   useEffect(() => {
     void reloadRegistry();
@@ -739,40 +721,25 @@ export function LimsPanel({
   }, []);
 
   useEffect(() => {
-    if (registryExpanded) {
-      setRegistryOverlayMounted(true);
-      const raf = requestAnimationFrame(() => setRegistryOverlayShown(true));
-      return () => cancelAnimationFrame(raf);
-    }
-    setRegistryOverlayShown(false);
-
-    const timer = window.setTimeout(() => setRegistryOverlayMounted(false), 260);
-    return () => window.clearTimeout(timer);
-  }, [registryExpanded]);
-
+    if (phase !== 'mounting') return;
+    const frame = requestAnimationFrame(() => dispatchView({ type: 'frame', cycle }));
+    return () => cancelAnimationFrame(frame);
+  }, [phase, cycle]);
   useEffect(() => {
     if (!registryMorphing) return;
-    const timer = window.setTimeout(() => setRegistryMorphing(false), 220);
+    const timer = window.setTimeout(() => dispatchView({ type: 'morphFinished', cycle }), 220);
     return () => window.clearTimeout(timer);
-  }, [registryExpanded, registryMorphing]);
+  }, [registryMorphing, cycle]);
+  useEffect(() => {
+    if (phase !== 'closing') return;
+    const timer = window.setTimeout(() => dispatchView({ type: 'exitFinished', cycle }), 260);
+    return () => window.clearTimeout(timer);
+  }, [phase, cycle]);
 
   useLayoutEffect(() => {
-    useLimsOverlayStore.getState().setActive(registryExpanded || registryOverlayMounted);
-  }, [registryExpanded, registryOverlayMounted]);
+    useLimsOverlayStore.getState().setActive(registryOverlayMounted);
+  }, [registryOverlayMounted]);
   useEffect(() => () => useLimsOverlayStore.getState().setActive(false), []);
-
-  useEffect(() => {
-    const sentinel = registryCompactSentinelRef.current;
-    if (!sentinel || registryExpanded || !registryHasMore) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMoreRegistryRef.current();
-      },
-      { root: registryCompactScrollRef.current ?? null, rootMargin: '200px' }
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [registryExpanded, registryHasMore]);
 
   useEffect(() => {
     if (!openFilterKey) return;
@@ -834,16 +801,15 @@ export function LimsPanel({
   useEffect(() => {
     if (expandRegistrySignal === handledExpandSignalRef.current) return;
     handledExpandSignalRef.current = expandRegistrySignal;
-    setRegistryMorphRect(measurePanelRect());
-    setRegistryExpanded(true);
+    dispatchView({ type: 'expand', rect: measurePanelRect(), morph: false });
   }, [expandRegistrySignal, measurePanelRect]);
 
   const handledCollapseSignalRef = useRef(collapseRegistrySignal);
   useEffect(() => {
     if (collapseRegistrySignal === handledCollapseSignalRef.current) return;
     handledCollapseSignalRef.current = collapseRegistrySignal;
-    setRegistryExpanded(false);
-  }, [collapseRegistrySignal]);
+    collapseRegistry(false);
+  }, [collapseRegistrySignal, collapseRegistry]);
 
   const handleImportFile = useCallback(
     (file: File) => prepareLimsFileImport(file, limsSchemas),
@@ -921,38 +887,28 @@ export function LimsPanel({
     []
   );
 
-  const beginExpandMorph = useCallback(() => {
-    setRegistryMorphRect(measurePanelRect());
-    setRegistryMorphing(true);
-  }, [measurePanelRect]);
-  const expandRegistry = useCallback(() => {
-    beginExpandMorph();
-    setRegistryExpanded(true);
-  }, [beginExpandMorph]);
-
   const selectOrganizationRecord = useCallback(
     (record: OrganizationRegistryRecord) => {
       setSelectedOrganizationRecordId(record.id);
       expandRegistry();
     },
-    [expandRegistry]
+    [expandRegistry, setSelectedOrganizationRecordId]
   );
 
   const openOrganizationRecord = useCallback(
     (record?: OrganizationRegistryRecord) =>
       openOrganizationRegistryRecord(record, selectOrganizationRecord, () =>
-        setRegistryExpanded(false)
+        collapseRegistry(false)
       ),
-    [openOrganizationRegistryRecord, selectOrganizationRecord]
+    [collapseRegistry, openOrganizationRegistryRecord, selectOrganizationRecord]
   );
 
   const closeRegistryOverlay = useCallback(() => {
-    setRegistryMorphing(true);
-    setRegistryExpanded(false);
+    collapseRegistry(true);
     scheduleRegistryAction(() => {
       safeFocus(document.querySelector<HTMLElement>('[data-testid="lims-registry-expand"]'));
     }, 0);
-  }, [scheduleRegistryAction]);
+  }, [collapseRegistry, scheduleRegistryAction]);
 
   const focusRegistryRowAt = useCallback(
     (index: number) => {
@@ -1129,10 +1085,7 @@ export function LimsPanel({
   const selectRegistrySummary = useCallback(
     async (summary: LimsRegistrySummary) => {
       useLimsOverlayStore.getState().supersedeRegistryRequest();
-      if (!registryExpanded) {
-        beginExpandMorph();
-        setRegistryExpanded(true);
-      }
+      if (!registryExpanded) expandRegistry();
       const reqId = ++registryPreviewReqRef.current;
       const queryGeneration = registryFilterGenerationRef.current;
       const nextPreview = await getLimsRegistryPreview({ entityId: summary.id });
@@ -1143,9 +1096,9 @@ export function LimsPanel({
         return;
       }
       registryPreviewPublishedReqRef.current = reqId;
-      setRegistryPreview(nextPreview);
+      dispatchView({ type: 'selectRow', preview: nextPreview });
     },
-    [beginExpandMorph, registryExpanded]
+    [expandRegistry, registryExpanded]
   );
 
   const organizationNavigationRef = useRef<{ id: number; accountId: string | null } | null>(null);
@@ -1193,15 +1146,14 @@ export function LimsPanel({
       accountId: registryAccountId,
     };
     consumeRegistryRequest(registryRequest.requestId);
-    beginExpandMorph();
-    setRegistryExpanded(true);
+    expandRegistry();
     setOrganizationRegistrySearch('');
     setRegistryRemoteFilterProjectIds([]);
     if (registryRequest.entityId) {
       const record = organizationRegistry.entities.find(
         (entity) => entity.id === registryRequest.entityId
       );
-      setRegistryShowArchived(record?.archivedAt != null);
+      setIncludeArchived(record?.archivedAt != null);
       setSelectedOrganizationRecordId(registryRequest.entityId);
     }
     if (registryRequest.action === 'claim') setRegistryClaimOpen(true);
@@ -1216,7 +1168,7 @@ export function LimsPanel({
     chooseRegistryOrganization,
     setRegistryScope,
     consumeRegistryRequest,
-    beginExpandMorph,
+    expandRegistry,
     setOrganizationRegistrySearch,
     setSelectedOrganizationRecordId,
   ]);
@@ -1230,15 +1182,14 @@ export function LimsPanel({
     const pending = { request: registryRequest, ready: false, previewGeneration: reqId };
     pendingRegistryPresentationRef.current = pending;
     consumeRegistryRequest(registryRequest.requestId);
-    beginExpandMorph();
-    setRegistryExpanded(true);
+    expandRegistry();
     setRegistryScope('local');
     setMessage(null);
     clearRegistryFilters();
     if (!registryRequest.entityId) {
       setRegistrySearch(registryRequest.fallbackSearch);
       pending.ready = true;
-      setRegistryPreview(null);
+      dispatchView({ type: 'dismiss' });
       return;
     }
     void getLimsRegistryPreview({ entityId: registryRequest.entityId })
@@ -1256,7 +1207,7 @@ export function LimsPanel({
           nextPreview.summary.id !== registryRequest.entityId
         ) {
           pendingRegistryPresentationRef.current = null;
-          setRegistryPreview(null);
+          dispatchView({ type: 'dismiss' });
           setRegistrySearch(registryRequest.fallbackSearch);
           setMessage(
             userMessageWithValues('registry.notice.couldn-t-find-in-the-registry', {
@@ -1267,14 +1218,9 @@ export function LimsPanel({
           observeRegistryPresentation(registryRequest, { kind: 'mismatch' });
           return;
         }
-        setRegistryShowArchived(nextPreview.summary.archived);
-        setRegistryReveal({
-          entityId: nextPreview.entity.id,
-          archived: nextPreview.summary.archived,
-        });
         pending.ready = true;
         registryPreviewPublishedReqRef.current = reqId;
-        setRegistryPreview(nextPreview);
+        dispatchView({ type: 'reveal', preview: nextPreview });
       })
       .catch(() => {
         if (reqId !== registryPreviewReqRef.current) {
@@ -1285,7 +1231,7 @@ export function LimsPanel({
         if (current?.requestId !== registryRequest.requestId || current.status !== 'pending')
           return;
         pendingRegistryPresentationRef.current = null;
-        setRegistryPreview(null);
+        dispatchView({ type: 'dismiss' });
         setRegistrySearch(registryRequest.fallbackSearch);
         setMessage(
           userMessageWithValues('registry.notice.couldn-t-find-in-the-registry', {
@@ -1295,24 +1241,11 @@ export function LimsPanel({
         setMessageTone('error');
         observeRegistryPresentation(registryRequest, { kind: 'missing' });
       });
-  }, [beginExpandMorph, consumeRegistryRequest, registryRequest, clearRegistryFilters]);
+  }, [expandRegistry, consumeRegistryRequest, registryRequest, clearRegistryFilters]);
 
   useLayoutEffect(() => {
-    const wasExpanded = registryWasExpandedRef.current;
-    registryWasExpandedRef.current = registryExpanded;
-    if (wasExpanded && !registryExpanded) {
-      cancelRegistryPresentation();
-      return;
-    }
     const pending = pendingRegistryPresentationRef.current;
-    if (
-      !pending?.ready ||
-      !registryExpanded ||
-      !registryOverlayMounted ||
-      !registryOverlayShown ||
-      registryMorphing
-    )
-      return;
+    if (!pending?.ready || phase !== 'open') return;
     const request = pending.request;
     const current = useLimsOverlayStore.getState().registryRequestResult;
     if (current?.requestId !== request.requestId || current.status !== 'pending') return;
@@ -1359,11 +1292,7 @@ export function LimsPanel({
       observeRegistryPresentation(request, { kind: 'search' });
     }
   }, [
-    cancelRegistryPresentation,
-    registryExpanded,
-    registryOverlayMounted,
-    registryOverlayShown,
-    registryMorphing,
+    phase,
     registryPreview,
     registryRequest,
     registryScope,
@@ -1386,34 +1315,44 @@ export function LimsPanel({
         focus,
       });
       if (isLimsEntityOpened(result)) {
-        setRegistryExpanded(false);
+        collapseRegistry(false);
       } else if (result.status === 'not_found') {
-        setRegistryPreview(null);
+        dispatchView({ type: 'exclude', entityId: summary.id });
         await reloadRegistry();
       } else {
         setMessage(toUserMessage(result.message, 'registry.importFailed'));
       }
     },
-    [reloadRegistry]
+    [collapseRegistry, reloadRegistry]
   );
 
   const refreshPreviewFor = useCallback(async (entityId: string, beforePublish?: () => void) => {
-    const reqId = ++registryPreviewReqRef.current;
+    const generation = registryPreviewReqRef.current;
+    if (
+      selectionRef.current?.preview.entity.id !== entityId ||
+      registryPreviewPublishedReqRef.current !== generation
+    ) {
+      return;
+    }
+    const refresh = ++registryPreviewRefreshRef.current;
     const next = await getLimsRegistryPreview({ entityId });
-    if (reqId !== registryPreviewReqRef.current) return;
+    if (
+      generation !== registryPreviewReqRef.current ||
+      refresh !== registryPreviewRefreshRef.current
+    ) {
+      return;
+    }
     beforePublish?.();
-    registryPreviewPublishedReqRef.current = reqId;
-    setRegistryPreview(next);
+    dispatchView({ type: 'refresh', entityId, preview: next });
   }, []);
 
   useEffect(
     () =>
       subscribeLimsRegistryChanged(() => {
         void reloadRegistry();
-        const selectedId = registryPreviewRef.current?.entity.id;
+        const selectedId = selectionRef.current?.preview.entity.id;
 
-        if (!selectedId || registryPreviewPublishedReqRef.current !== registryPreviewReqRef.current)
-          return;
+        if (!selectedId) return;
         void refreshPreviewFor(selectedId).catch((error: unknown) => {
           console.warn('[LIMS] Could not refresh the edited record preview:', error);
         });
@@ -1424,7 +1363,7 @@ export function LimsPanel({
   useEffect(
     () =>
       registerWorkspaceDisplayParticipant(async ({ assertCurrent }) => {
-        const selectedEntityId = registryPreviewRef.current?.entity.id;
+        const selectedEntityId = selectionRef.current?.preview.entity.id;
 
         let page: LimsRegistrySummaryPage | null = null;
         for (let attempt = 0; attempt < 3 && page === null; attempt += 1) {
@@ -1671,7 +1610,10 @@ export function LimsPanel({
       updatedFilter={registryScope === 'local' ? registryUpdatedFilter : undefined}
       onUpdatedFilterChange={registryScope === 'local' ? setRegistryUpdatedFilter : undefined}
       showArchived={registryShowArchived}
-      onShowArchivedChange={setRegistryShowArchived}
+      onShowArchivedChange={(checked) => {
+        dispatchView({ type: 'releaseReveal' });
+        setIncludeArchived(checked);
+      }}
       unresolvedOnly={registryScope === 'local' ? unconnectedOnly : undefined}
       unresolvedCount={unconnectedEntityIds.size}
       onUnresolvedChange={registryScope === 'local' ? setUnconnectedOnly : undefined}
@@ -1716,7 +1658,7 @@ export function LimsPanel({
         if (event.key !== 'Escape') return;
 
         if (sortMenuOpen || openFilterKey || registryFiltersOpen) return;
-        if (registryExpanded || registryOverlayMounted) return;
+        if (registryOverlayMounted) return;
         if (wizardStep !== null) return;
         event.preventDefault();
         onHide?.();
@@ -1772,7 +1714,7 @@ export function LimsPanel({
           Drop a file to import into the registry
         </div>
       )}
-      {!registryExpanded && !registryOverlayMounted && (
+      {!registryOverlayMounted && (
         <RegistryCompactDrawer
           registrySearch={visibleRegistrySearch}
           setRegistrySearch={setVisibleRegistrySearch}
@@ -1808,14 +1750,13 @@ export function LimsPanel({
           filtered={registryHasFilters}
           selectRegistrySummary={selectRegistrySummary}
           openRegistrySummary={openRegistrySummary}
-          registryLoading={registryLoading}
+          registryPagePhase={registryPagePhase}
           registryHasMore={registryHasMore}
-          registryLoadingMore={registryLoadingMore}
           unconnectedEntityIds={unconnectedEntityIds}
         />
       )}
 
-      {(registryExpanded || registryOverlayMounted) && (
+      {registryOverlayMounted && (
         <div
           data-testid="lims-registry-overlay"
           tabIndex={-1}
@@ -1833,10 +1774,10 @@ export function LimsPanel({
                 return;
               }
               if (registryPreview) {
-                setRegistryPreview(null);
+                dismissRegistryPreview();
                 return;
               }
-              setRegistryExpanded(false);
+              collapseRegistry(false);
 
               safeFocus(registryPanelRef.current);
             }
@@ -2005,16 +1946,15 @@ export function LimsPanel({
                 selectRegistrySummary={selectRegistrySummary}
                 openRegistrySummary={openRegistrySummary}
                 handleRegistryRowKeyDown={handleRegistryRowKeyDown}
-                registryLoading={registryLoading}
+                registryPagePhase={registryPagePhase}
                 registryHasMore={registryHasMore}
-                registryLoadingMore={registryLoadingMore}
                 totalCount={registryPage.totalCount}
                 unconnectedEntityIds={unconnectedEntityIds}
                 workspaceFolders={projectEditFolders}
               />
               {registryPreview && (
                 <RegistryPreviewPane
-                  onClose={() => setRegistryPreview(null)}
+                  onClose={dismissRegistryPreview}
                   registryPreview={registryPreview}
                   openRegistrySummary={openRegistrySummary}
                   onViewOriginalSource={setOriginalSourceDialog}

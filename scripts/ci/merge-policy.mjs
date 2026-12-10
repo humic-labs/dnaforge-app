@@ -12,6 +12,21 @@ export function branchPolicy(target) {
   return policy.branches[target];
 }
 
+export function hotfixBaseFor(candidate, sourceSha) {
+  const base = policy.branches[candidate.base.ref]?.hotfixBase;
+  if (
+    base &&
+    candidate.head?.repo?.id === policy.repository.id &&
+    candidate.head.sha === sourceSha &&
+    /^release\/\d+\.\d+\.\d+$/u.test(candidate.head.ref ?? '')
+  ) return base;
+  return null;
+}
+
+export function includesAncestor(status) {
+  return status === 'ahead' || status === 'identical';
+}
+
 export function selectWorkflowRun(runs, path, headSha) {
   const prefix = `https://api.github.com/repos/${policy.repository.name}/actions/`;
   return runs
@@ -263,7 +278,10 @@ export function assessQualification(candidate, observation) {
           'Promotion selected source differs from the expected source'
         );
         reject(
-          ['ahead', 'identical'].includes(promotion.ancestry),
+          includesAncestor(promotion.ancestry) ||
+            (hotfixBaseFor(candidate, promotion.sourceSha) &&
+              SHA.test(promotion.hotfixBaseSha ?? '') &&
+              includesAncestor(promotion.hotfixAncestry)),
           `Promotion source is not contained by ${config.upstream}`
         );
         reject(

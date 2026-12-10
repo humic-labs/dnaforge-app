@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mockAutoUpdater } from './updater-provider-fixture';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,27 +9,6 @@ const userDataRoot = vi.hoisted(() => ({ value: '' }));
 const appIdentityName = vi.hoisted(() => ({ value: 'DNAForge' }));
 const quitApp = vi.hoisted(() => vi.fn());
 const appEvents = vi.hoisted(() => new Map<string, (...args: unknown[]) => void>());
-
-const mockAutoUpdater = {
-  emit: vi.fn(),
-  checkForUpdates: vi.fn().mockResolvedValue(null),
-  downloadUpdate: vi.fn().mockResolvedValue([]),
-  quitAndInstall: vi.fn(),
-  on: vi.fn(),
-  removeListener: vi.fn(),
-  setFeedURL: vi.fn(),
-  isUserWithinRollout: vi.fn().mockResolvedValue(true),
-  autoDownload: true,
-  autoInstallOnAppQuit: true,
-  allowPrerelease: false,
-  allowDowngrade: false,
-  disableWebInstaller: false,
-};
-
-vi.mock('electron-updater', () => ({
-  default: { autoUpdater: mockAutoUpdater },
-  autoUpdater: mockAutoUpdater,
-}));
 
 vi.mock('electron', () => ({
   app: {

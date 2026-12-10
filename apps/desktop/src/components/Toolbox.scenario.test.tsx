@@ -1,40 +1,19 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import { Toolbox } from './Toolbox';
-import { _resetToolboxState } from '../hooks/useToolboxStatus';
 import { sidecarScenarios, withPlugin } from '../test/scenarios';
-import { serviceManager } from '../services/service-manager';
+import { setupToolboxRenderer } from '../test/fixtures/toolbox-renderer';
 
-const TEST_SIDECAR_BASE_URL = 'http://toolbox-sidecar.test.invalid';
-
-function stubReadyElectronRenderer(): void {
-  vi.stubGlobal('electronAPI', {
-    config: { getSidecarStatus: vi.fn().mockResolvedValue('ready') },
-  });
-}
+const fetchMock = setupToolboxRenderer();
 
 function mockFetchWith(scenario: { capabilities: unknown[] }) {
-  (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+  fetchMock.mockResolvedValue({
     ok: true,
     json: async () => scenario,
   });
 }
 
 describe('Toolbox with scenario presets', () => {
-  beforeEach(() => {
-    _resetToolboxState();
-    stubReadyElectronRenderer();
-    serviceManager.setBaseUrl(TEST_SIDECAR_BASE_URL);
-    global.fetch = vi.fn();
-  });
-
-  afterEach(() => {
-    cleanup();
-    _resetToolboxState();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it('renders fresh install state — all unavailable', async () => {
     mockFetchWith(sidecarScenarios.freshInstall());
     render(<Toolbox />);
@@ -89,7 +68,7 @@ describe('Toolbox with scenario presets', () => {
   });
 
   it('renders loading state before fetch completes', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}));
+    fetchMock.mockReturnValue(new Promise(() => {}));
     render(<Toolbox />);
     await waitFor(() => {
       expect(document.body).toBeDefined();
@@ -97,7 +76,7 @@ describe('Toolbox with scenario presets', () => {
   });
 
   it('shows error when sidecar unreachable', async () => {
-    (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Network error'));
+    fetchMock.mockRejectedValue(new Error('Network error'));
     render(<Toolbox />);
     await waitFor(() => {
       const content = document.body.textContent ?? '';
@@ -117,8 +96,6 @@ describe('Toolbox with scenario presets', () => {
   it('transitions from downloading to ready', async () => {
     vi.useFakeTimers();
     try {
-      const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
-
       fetchMock.mockResolvedValue({
         ok: true,
         json: async () => sidecarScenarios.downloadingTools(90),

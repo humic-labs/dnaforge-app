@@ -1,20 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-
-vi.mock('electron-updater', () => ({
-  default: { autoUpdater: { on: vi.fn(), checkForUpdates: vi.fn() } },
-  autoUpdater: { on: vi.fn(), checkForUpdates: vi.fn() },
-}));
-vi.mock('electron', () => ({
-  app: { getVersion: () => '0.0.0', isPackaged: true, on: vi.fn() },
-  BrowserWindow: vi.fn(),
-  ipcMain: {
-    on: vi.fn(),
-    handle: vi.fn(),
-    once: vi.fn(),
-    removeHandler: vi.fn(),
-    removeListener: vi.fn(),
-  },
-}));
+import { describe, it, expect } from 'vitest';
+import './updater-provider-fixture';
 
 import { classifyCheckErrorReason, type CheckErrorReason } from '../auto-updater';
 

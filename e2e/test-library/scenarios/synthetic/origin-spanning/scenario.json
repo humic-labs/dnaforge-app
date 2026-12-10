@@ -1,0 +1,106 @@
+{
+  "id": "synthetic-origin-spanning",
+  "name": "Origin-Spanning Fragment — Circular Coordinate Challenge",
+  "category": "synthetic",
+  "description": "Synthetic 3-fragment Gibson assembly where Fragment C wraps the origin of the circular product (covers positions 4500-500 on a 5000bp plasmid). Tests whether the engine correctly handles circular coordinate arithmetic, origin-spanning alignments, and fragment boundary detection across the linearization point.",
+
+  "product": {
+    "id": "synth-origin-spanning-product",
+    "name": "Origin-spanning assembly product",
+    "length": 5000,
+    "circular": true
+  },
+
+  "assembly": {
+    "method": "GIBSON",
+    "fragmentCount": 3,
+    "fragmentTypes": ["PCR", "PCR", "PCR"],
+    "homologyArmLength": 30
+  },
+
+  "fragments": [
+    {
+      "index": 0,
+      "type": "PCR",
+      "templateId": "synth-origin-spanning-templateA",
+      "templateName": "Template A (GeneA source)",
+      "productStart": 500,
+      "productEnd": 2500,
+      "length": 2060,
+      "notes": "Normal fragment: product[470:2530] including 30bp homology arms"
+    },
+    {
+      "index": 1,
+      "type": "PCR",
+      "templateId": "synth-origin-spanning-templateB",
+      "templateName": "Template B (GeneB source)",
+      "productStart": 2500,
+      "productEnd": 4500,
+      "length": 2060,
+      "notes": "Normal fragment: product[2470:4530] including 30bp homology arms"
+    },
+    {
+      "index": 2,
+      "type": "PCR",
+      "templateId": "synth-origin-spanning-templateC",
+      "templateName": "Template C (ori region, origin-spanning source)",
+      "productStart": 4500,
+      "productEnd": 500,
+      "length": 1060,
+      "notes": "ORIGIN-SPANNING: covers product[4470:5000] + product[0:530] including 30bp homology arms. This fragment wraps the linearization point."
+    }
+  ],
+
+  "expectedBehavior": {
+    "junctions": [
+      {
+        "position": 500,
+        "type": "gibson-pcr-pcr",
+        "between": [2, 0],
+        "notes": "Fragment C end joins Fragment A start (near origin)"
+      },
+      {
+        "position": 2500,
+        "type": "gibson-pcr-pcr",
+        "between": [0, 1],
+        "notes": "Normal mid-plasmid junction"
+      },
+      {
+        "position": 4500,
+        "type": "gibson-pcr-pcr",
+        "between": [1, 2],
+        "notes": "Fragment B end joins Fragment C start (approaching origin)"
+      }
+    ],
+    "templateAttribution": "All 3 fragments attributed to their templates. Fragment C is the key test: its sequence on the product spans the origin boundary.",
+    "keyChallenge": "Fragment C covers positions 4500-500 (wrapping through position 0). The engine must either: (a) search with a doubled/rotated product sequence, (b) explicitly handle circular coordinate alignment, or (c) detect the split match at both ends of the linearized product and merge them."
+  },
+
+  "circularCoordinates": {
+    "productLength": 5000,
+    "originPosition": 0,
+    "fragmentCProductRegion": {
+      "part1": { "start": 4470, "end": 5000, "length": 530 },
+      "part2": { "start": 0, "end": 530, "length": 530 },
+      "totalLength": 1060,
+      "notes": "When linearized, Fragment C appears as TWO separate alignment hits unless the engine uses circular-aware alignment"
+    }
+  },
+
+  "sourceFiles": [
+    { "path": "product.json", "role": "product", "notes": "5000bp circular product" },
+    { "path": "template-A.json", "role": "source-template", "notes": "Fragment A source (4060bp)" },
+    { "path": "template-B.json", "role": "source-template", "notes": "Fragment B source (3860bp)" },
+    {
+      "path": "template-C.json",
+      "role": "source-template",
+      "notes": "Fragment C source — origin-spanning (2560bp)"
+    }
+  ],
+
+  "discoveredFrom": {
+    "source": "synthetic",
+    "date": "2026-03-28",
+    "method": "Hand-crafted synthetic fixture for v4 engine benchmark — tests circular coordinate handling"
+  }
+}

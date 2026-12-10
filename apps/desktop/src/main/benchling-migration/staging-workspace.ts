@@ -68,9 +68,9 @@ import {
 } from './projection-writer';
 import { readBenchlingRegistryProjectionDocuments } from './registry-projection-store';
 import { transitionMigrationRun } from './state-machine';
-import { ContentArchive } from './content-archive';
+import { indexManifestAssociations, ContentArchive } from './content-archive';
 import { migrationEvidenceId } from './evidence-id';
-import { verifyExternalZipSource } from './external-zip-source';
+import { externalZipSourceManifest, verifyExternalZipSource } from './external-zip-source';
 import { buildNativeMigrationMaterializationPlan } from './native-materialization';
 import {
   addNativeRegistryRelationshipRepairs,
@@ -2082,32 +2082,13 @@ async function verifyImmutableSourceBeforeUnlock(
   try {
     if (run.externalZipSource) {
       await verifyExternalZipSource(run.externalZipSource);
-      if (!run.externalZipEntries) {
-        throw new Error('External ZIP entry evidence is missing.');
-      }
-      const localPart = snapshot.parts.find(
-        (part) => part.kind === 'local_export' && part.sourceObjectId === null
+      sourceManifest = externalZipSourceManifest(snapshot, run.externalZipEntries, () =>
+        store.listSourceObjects(run.id)
       );
-      if (!localPart) throw new Error('External ZIP snapshot part is missing.');
-      const objectIdByStableId = new Map(
-        store
-          .listSourceObjects(run.id)
-          .map((sourceObject) => [sourceObject.stableId, sourceObject.id] as const)
-      );
-      sourceManifest = {
-        version: 1,
-        entries: run.externalZipEntries.map((entry) => ({
-          logicalFilename: basename(entry.entryPath),
-          sourceArchivePath: entry.entryPath,
-          sha256: entry.entrySha256.slice('sha256:'.length),
-          size: entry.sizeBytes,
-          archivePartId: localPart.id,
-          sourceObjectId: objectIdByStableId.get(entry.sourceObjectId) ?? null,
-        })),
-      };
     } else {
       sourceManifest = await archive.verifyManifest(snapshot.archiveManifestId);
     }
+    const countPrimaryAssociations = indexManifestAssociations(sourceManifest);
     for (const part of snapshot.parts) {
       const mainExternalSource =
         run.externalZipSource &&
@@ -2127,13 +2108,7 @@ async function verifyImmutableSourceBeforeUnlock(
           : null);
       if (externalSource) await verifyExternalZipSource(externalSource);
       else await archive.verifyBlob(part.sha256, part.sizeBytes);
-      const primaryExactAssociations = sourceManifest.entries.filter(
-        (entry) =>
-          entry.archivePartId === part.id &&
-          (entry.sourceObjectId ?? null) === part.sourceObjectId &&
-          entry.sha256 === part.sha256 &&
-          entry.size === part.sizeBytes
-      );
+      const primaryCount = countPrimaryAssociations(part);
       const additiveManifestKind =
         part.kind === 'targeted_read'
           ? 'targeted'
@@ -2141,7 +2116,7 @@ async function verifyImmutableSourceBeforeUnlock(
             ? 'supplemental'
             : null;
       const associationManifest =
-        additiveManifestKind && primaryExactAssociations.length === 0
+        additiveManifestKind && primaryCount === 0
           ? supplementalExternalRecord?.schema ===
             'dnaforge.benchling.linked-item-recovery-source.v2'
             ? {
@@ -2161,14 +2136,11 @@ async function verifyImmutableSourceBeforeUnlock(
               }
             : await archive.verifyManifest(migrationEvidenceId(additiveManifestKind, part.id))
           : sourceManifest;
-      const exactAssociations = associationManifest.entries.filter(
-        (entry) =>
-          entry.archivePartId === part.id &&
-          (entry.sourceObjectId ?? null) === part.sourceObjectId &&
-          entry.sha256 === part.sha256 &&
-          entry.size === part.sizeBytes
-      );
-      if (!externalSource && exactAssociations.length !== 1) {
+      const exactCount =
+        associationManifest === sourceManifest
+          ? primaryCount
+          : indexManifestAssociations(associationManifest)(part);
+      if (!externalSource && exactCount !== 1) {
         throw new Error(
           `Snapshot part ${part.id} does not have one exact immutable manifest association.`
         );

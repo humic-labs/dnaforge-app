@@ -55991,24 +55991,15 @@
                 }
               },
               "unsaved": { "type": "array", "items": { "type": "string" } },
-              "unresolved": {
+              "withdrawn": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "properties": {
                     "primerId": { "type": "string" },
-                    "state": {
-                      "type": "string",
-                      "enum": [
-                        "current",
-                        "draft-primer-changed",
-                        "oligo-bases-changed",
-                        "oligo-unavailable"
-                      ]
-                    },
                     "oligoId": { "type": "string" }
                   },
-                  "required": ["primerId", "state", "oligoId"],
+                  "required": ["primerId", "oligoId"],
                   "additionalProperties": false
                 }
               },
@@ -56224,7 +56215,7 @@
               "kept",
               "ambiguous",
               "unsaved",
-              "unresolved",
+              "withdrawn",
               "bindingSplitRestored",
               "failed",
               "tm",

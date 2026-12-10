@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockAutoUpdater, updaterEvents } from './__tests__/updater-provider-fixture';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,30 +10,15 @@ import {
   CLOSED_BETA_EVENT_VERSIONS,
 } from '../shared/analytics-registry.generated';
 
-const mocks = vi.hoisted(() => ({
+const mocks = {
   userData: '',
   online: vi.fn(() => true),
   trackEvent: vi.fn<(event: string, properties: Record<string, unknown>) => void>(),
-  events: new Map<string, (...args: unknown[]) => void>(),
+  events: updaterEvents,
   handlers: new Map<string, (...args: unknown[]) => unknown>(),
   appEvents: new Map<string, () => void>(),
-  checkForUpdates: vi.fn<() => Promise<null>>(),
-}));
-
-vi.mock('electron-updater', () => {
-  const autoUpdater = {
-    checkForUpdates: mocks.checkForUpdates,
-    downloadUpdate: vi.fn().mockResolvedValue([]),
-    quitAndInstall: vi.fn(),
-    setFeedURL: vi.fn(),
-    isUserWithinRollout: vi.fn().mockResolvedValue(true),
-    on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
-      mocks.events.set(event, listener);
-    }),
-    removeListener: vi.fn(),
-  };
-  return { default: { autoUpdater }, autoUpdater };
-});
+  checkForUpdates: mockAutoUpdater.checkForUpdates,
+};
 
 vi.mock('electron', () => ({
   net: { isOnline: mocks.online },

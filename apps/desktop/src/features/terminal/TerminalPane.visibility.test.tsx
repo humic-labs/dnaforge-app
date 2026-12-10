@@ -1,164 +1,23 @@
 /** @vitest-environment jsdom */
 
+import { FitAddon } from '@xterm/addon-fit';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TerminalPort } from '../../shared/terminal-port';
 import { PresentationBoundary } from '../../presentation/PresentationSurface';
 import { parseTerminalPreferences, type TerminalPreferences } from './terminal-preferences';
 
+vi.hoisted(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((type: string) =>
+    type === '2d' ? ({ clearRect() {}, fillRect() {} } as CanvasRenderingContext2D) : null
+  );
+});
+
 const h = vi.hoisted(() => ({
   shown: true,
   proposed: { cols: 100, rows: 30 },
   registry: { dispatchCommand: () => undefined },
 }));
-
-vi.mock('@xterm/xterm', () => {
-  const disposable = () => ({ dispose: () => undefined });
-  const buffer = {
-    type: 'normal',
-    viewportY: 0,
-    baseY: 0,
-    cursorX: 0,
-    cursorY: 0,
-    length: 0,
-    getLine: () => undefined,
-  };
-  class Terminal {
-    options: Record<string, unknown>;
-    cols = 80;
-    rows = 24;
-    element: HTMLElement | undefined;
-    textarea: HTMLTextAreaElement | undefined;
-    buffer = { active: buffer, normal: buffer };
-    unicode = { activeVersion: '6' };
-    modes = { bracketedPasteMode: false, mouseTrackingMode: 'none' };
-    parser = { registerOscHandler: disposable, registerCsiHandler: disposable };
-    constructor(options: Record<string, unknown>) {
-      this.options = { ...options };
-    }
-    loadAddon(addon: { activate?(terminal: unknown): void }) {
-      addon.activate?.(this);
-    }
-    open(parent: HTMLElement) {
-      this.element = document.createElement('div');
-      this.textarea = document.createElement('textarea');
-      this.element.append(this.textarea);
-      parent.append(this.element);
-    }
-    resize(cols: number, rows: number) {
-      this.cols = cols;
-      this.rows = rows;
-    }
-    write(_data: string, callback?: () => void) {
-      callback?.();
-    }
-    onData = disposable;
-    onBinary = disposable;
-    onBell = disposable;
-    onSelectionChange = disposable;
-    onRender = disposable;
-    registerLinkProvider = disposable;
-    attachCustomKeyEventHandler() {}
-    hasSelection() {
-      return false;
-    }
-    refresh() {}
-    clear() {}
-    paste() {}
-    dispose() {}
-  }
-  return { Terminal };
-});
-
-vi.mock('@xterm/addon-fit', () => ({
-  FitAddon: class {
-    activate() {}
-    dispose() {}
-    proposeDimensions() {
-      return h.shown ? h.proposed : undefined;
-    }
-  },
-}));
-
-vi.mock('@xterm/addon-search', () => ({
-  SearchAddon: class {
-    activate() {}
-    dispose() {}
-  },
-}));
-
-vi.mock('@xterm/addon-web-links', () => ({
-  WebLinksAddon: class {
-    activate() {}
-    dispose() {}
-  },
-}));
-
-vi.mock('@xterm/addon-unicode11', () => ({
-  Unicode11Addon: class {
-    activate() {}
-    dispose() {}
-  },
-}));
-
-vi.mock('./terminal-rendering', () => ({
-  TerminalRendering: class {
-    configure() {}
-    dispose() {}
-  },
-}));
-
-vi.mock('./terminal-command-decorations', () => ({
-  TerminalCommandDecorations: class {
-    configure() {}
-    sync() {}
-    clear() {}
-    refresh() {}
-    locations() {
-      return [];
-    }
-    dispose() {}
-  },
-}));
-
-vi.mock('./terminal-sticky-scroll', () => ({
-  TerminalStickyScroll: class {
-    configure() {}
-    refresh() {}
-    dispose() {}
-  },
-}));
-
-vi.mock('../../shared/terminal-color-scheme', () => ({
-  TerminalColorScheme: class {
-    restore() {}
-    resynchronize() {}
-    paletteChanged() {}
-    dispose() {}
-  },
-}));
-
-vi.mock('../../shared/terminal-prompt-resize', () => ({
-  TerminalPromptResize: class {
-    seed() {}
-    prepare() {
-      return undefined;
-    }
-    revealPrompt() {}
-    dispose() {}
-  },
-}));
-
-vi.mock('./terminal-links', () => ({
-  createTerminalFileLinkProvider: () => ({ provideLinks: () => undefined }),
-}));
-
-vi.mock('./terminal-theme', () => ({
-  syncTerminalTheme: () => false,
-  terminalTheme: () => ({}),
-}));
-
-vi.mock('./TerminalSearch', () => ({ TerminalSearch: () => null }));
 
 vi.mock('../../commands', () => ({
   useCommandRegistry: () => h.registry,
@@ -181,7 +40,7 @@ const port = {
     attachmentId: 'attachment-1',
     sequence: 0,
     replay: '',
-    session: { cols: 80, rows: 24 },
+    session: { cols: 80, rows: 24, commands: [] },
   }),
   detach: async () => undefined,
   acknowledge: async () => undefined,
@@ -191,6 +50,10 @@ const port = {
 let observedResizes = 0;
 
 beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addListener() {}, removeListener() {} }));
+  vi.spyOn(FitAddon.prototype, 'proposeDimensions').mockImplementation(() =>
+    h.shown ? h.proposed : undefined
+  );
   h.shown = true;
   h.proposed = { cols: 100, rows: 30 };
   resize.mockClear();

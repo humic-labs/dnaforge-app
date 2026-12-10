@@ -615,8 +615,7 @@ async def verify_real_routes(executable: Path) -> None:
                         version="1.0.0",
                     ),
                 ) as client:
-                    tools = await client.list_tools(cache_mode="reload")
-                    tool_names = [tool.name for tool in tools.tools]
+                    tool_names = await _all_tool_names(client)
                     require("echo" in tool_names, "real route discovery includes echo")
                     require(
                         "artifact.register" in tool_names,
@@ -670,9 +669,8 @@ async def verify_real_routes(executable: Path) -> None:
                             "real cancelable call returned after cancellation"
                         )
                     await asyncio.to_thread(_wait_for_canceled_action, db_path)
-                    clean = await client.list_tools(cache_mode="reload")
                     require(
-                        "echo" in [tool.name for tool in clean.tools],
+                        "echo" in await _all_tool_names(client),
                         "connection was not clean after real cancellation",
                     )
 
@@ -719,9 +717,8 @@ async def verify_real_routes(executable: Path) -> None:
                         version="1.0.0",
                     ),
                 ) as client:
-                    seeded = await client.list_tools(cache_mode="reload")
                     require(
-                        "echo" in [tool.name for tool in seeded.tools],
+                        "echo" in await _all_tool_names(client),
                         "expiry fixture grant did not start authorized",
                     )
 
@@ -774,6 +771,18 @@ def _expire_agent_identity(db_path: Path, identity: str) -> None:
                 f"updated {cursor.rowcount}: {identity}"
             )
         connection.commit()
+
+
+async def _all_tool_names(client: Client, *, max_pages: int = 100) -> list[str]:
+    names: list[str] = []
+    cursor: str | None = None
+    for _ in range(max_pages):
+        page = await client.list_tools(cursor=cursor, cache_mode="reload")
+        names.extend(tool.name for tool in page.tools)
+        cursor = page.next_cursor
+        if not cursor:
+            return names
+    raise ProbeFailure(f"tools/list did not finish within {max_pages} pages")
 
 
 def require(condition: bool, label: str) -> None:

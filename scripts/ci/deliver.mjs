@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { assessQualification, branchPolicy, policy, proposedRules, selectWorkflowRun } from './merge-policy.mjs';
+import { assessQualification, branchPolicy, hotfixBaseFor, includesAncestor, policy, proposedRules, selectWorkflowRun } from './merge-policy.mjs';
 
 const repositoryRoute = `repos/${policy.repository.name}`;
 const SHA = /^[a-f0-9]{40}$/u;
@@ -53,7 +53,7 @@ export function readQualificationArtifact(run, api = githubApi) {
 }
 
 function identity(pr) {
-  return JSON.stringify({ state: pr.state, head: pr.head?.sha, base: pr.base?.sha, target: pr.base?.ref,
+  return JSON.stringify({ state: pr.state, head: pr.head?.sha, headRef: pr.head?.ref, base: pr.base?.sha, target: pr.base?.ref,
     repository: pr.base?.repo?.id, headRepository: pr.head?.repo?.id, draft: pr.draft,
     labels: pr.labels?.map((label) => label.name).sort(), autoMerge: pr.auto_merge });
 }
@@ -83,6 +83,7 @@ export function inspectPullRequest(number, { expectedHead, sourceSha, api = gith
     observation.jobs[run.id] = inventory(api, `${repositoryRoute}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs`, 'jobs');
   }
   const ci = latestRuns[0];
+  let hotfixBase;
   if (config.role === 'promotion') {
     const selectedSource = sourceSha ?? candidate.head.sha;
     const source = api(`${repositoryRoute}/commits/${selectedSource}`);
@@ -94,6 +95,14 @@ export function inspectPullRequest(number, { expectedHead, sourceSha, api = gith
       headAncestry: selectedSource === candidate.head.sha ? 'identical'
         : api(`${repositoryRoute}/compare/${selectedSource}...${candidate.head.sha}`).status,
     };
+    if (!includesAncestor(observation.promotion.ancestry)) {
+      hotfixBase = hotfixBaseFor(candidate, selectedSource);
+      if (hotfixBase) {
+        const baseSha = api(`${repositoryRoute}/branches/${hotfixBase}`).commit.sha;
+        observation.promotion.hotfixBaseSha = baseSha;
+        observation.promotion.hotfixAncestry = api(`${repositoryRoute}/compare/${baseSha}...${selectedSource}`).status;
+      }
+    }
     if (ci?.status === 'completed' && ci.conclusion === 'success') {
       try {
         const { value, artifact } = readArtifact(ci, api);
@@ -108,6 +117,9 @@ export function inspectPullRequest(number, { expectedHead, sourceSha, api = gith
         observation.errors.push(`Qualification evidence unavailable: ${error.message}`);
       }
     }
+  }
+  if (hotfixBase && api(`${repositoryRoute}/branches/${hotfixBase}`).commit.sha !== observation.promotion.hotfixBaseSha) {
+    observation.errors.push('Production changed during hotfix inspection');
   }
   const reread = api(`${repositoryRoute}/pulls/${number}`);
   if (identity(reread) !== initialIdentity) observation.errors.push('Pull request changed during inspection; this observation cannot admit it');

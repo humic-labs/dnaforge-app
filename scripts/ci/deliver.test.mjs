@@ -201,6 +201,36 @@ test('inspection refuses a retarget to another branch at the same base commit', 
   assert.equal(harness.writes.length, 0);
 });
 
+test('staging can promote the exact production-based release head through the required checks', () => {
+  const harness = apiFixture('staging');
+  harness.candidate.head.ref = 'release/0.10.3';
+  const prod = '7'.repeat(40);
+  const api = (path, options) => {
+    if (path === `${route}/branches/prod`) return { commit: { sha: prod } };
+    if (path === `${route}/compare/${head}...${harness.candidate.base.sha}`) return { status: 'diverged' };
+    if (path === `${route}/compare/${prod}...${head}`) return { status: 'ahead' };
+    return harness.api(path, options);
+  };
+  const options = { ...harness, ...local, sourceSha: head, api };
+  let prodReads = 0;
+  const movingProduction = (path, request) => {
+    if (path === `${route}/branches/prod` && ++prodReads > 1) return { commit: { sha: '8'.repeat(40) } };
+    return api(path, request);
+  };
+  const changed = promoteQualifiedPullRequest(99, { ...options, api: movingProduction });
+  assert(changed.decision.reasons.includes('Production changed during hotfix inspection'));
+  harness.candidate.labels = [{ name: 'hold' }];
+  assert.equal(promoteQualifiedPullRequest(99, options).decision.state, 'rejected');
+  harness.candidate.labels = [];
+  const electron = harness.observation.checks.find((check) => check.name === 'Electron E2E');
+  electron.conclusion = 'failure';
+  assert.equal(promoteQualifiedPullRequest(99, options).decision.state, 'rejected');
+  assert.equal(harness.writes.length, 0);
+  electron.conclusion = 'success';
+  assert.equal(promoteQualifiedPullRequest(99, options).decision.state, 'qualified');
+  assert.equal(harness.writes.length, 1);
+});
+
 test('promotion reads the distinct selected source ancestry and refuses an unrelated same-tree head', () => {
   const harness = apiFixture('staging');
   const sourceSha = '6'.repeat(40);

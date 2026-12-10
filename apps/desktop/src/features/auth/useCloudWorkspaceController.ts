@@ -46,6 +46,8 @@ import {
 } from './share-snapshot';
 import { formatCloudSurfaceError } from './cloud-surface-error';
 import {
+  beginOpenProject,
+  beginWorkspaceCommand,
   useCloudWorkspaceCommandStore,
   type CloudWorkspaceCommandAction,
 } from './cloud-workspace-command-store';
@@ -188,10 +190,31 @@ export function useCloudWorkspaceController(
 
   const commandInFlight = syncBusy !== null || openingRemoteWorkspaceId !== null;
 
-  function reportWorkspaceOpened(workspaceName: string, warnings?: readonly UserMessage[]): void {
+  function readOpenedWorkspace(uuid: string) {
+    return platform().db.select<OpenedSyncWorkspaceRow[]>(
+      `SELECT path, name FROM workspaces WHERE repo_uuid = ? LIMIT 1`,
+      [uuid]
+    );
+  }
+
+  function revealOpenedWorkspace(
+    rows: OpenedSyncWorkspaceRow[],
+    warnings?: readonly UserMessage[]
+  ): void {
+    const workspace = rows.find(
+      (row) => typeof row.path === 'string' && typeof row.name === 'string'
+    );
+    if (!workspace) {
+      throw withUserMessage(
+        new Error('Cloud project opened but the local project record was not found.'),
+        'validation.compatible.19'
+      );
+    }
+    addFolder(workspace.path, workspace.name);
+    revealPath(workspace.path);
     if (!warnings || warnings.length === 0) {
       addToast(
-        userMessageWithValues('notice.opened-value', { value0: userMessageValue(workspaceName) }),
+        userMessageWithValues('notice.opened-value', { value0: userMessageValue(workspace.name) }),
         {
           definition: 'use-cloud-workspace-controller-opened-example',
         }
@@ -480,10 +503,8 @@ export function useCloudWorkspaceController(
   ): Promise<void> {
     const uuid = syncWorkspaceUuid;
     if (!uuid) return;
-    const command = useCloudWorkspaceCommandStore
-      .getState()
-      .tryBeginWorkspaceCommand(uuid, 'people');
-    if (command === null) return;
+    const finish = beginWorkspaceCommand(uuid, 'people');
+    if (!finish) return;
     const viewEpoch = viewEpochRef.current;
     try {
       const result = await operation();
@@ -499,7 +520,7 @@ export function useCloudWorkspaceController(
         definition: 'cloud-action-failed',
       });
     } finally {
-      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
+      finish();
     }
   }
 
@@ -637,10 +658,8 @@ export function useCloudWorkspaceController(
   async function runReconcile(): Promise<void> {
     const uuid = syncWorkspaceUuid;
     if (!uuid) return;
-    const command = useCloudWorkspaceCommandStore
-      .getState()
-      .tryBeginWorkspaceCommand(uuid, 'reconcile');
-    if (command === null) return;
+    const finish = beginWorkspaceCommand(uuid, 'reconcile');
+    if (!finish) return;
     const viewEpoch = viewEpochRef.current;
     try {
       const result = await platform().cloudSync.reconcile(uuid);
@@ -680,7 +699,7 @@ export function useCloudWorkspaceController(
         }
       );
     } finally {
-      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
+      finish();
     }
   }
 
@@ -690,10 +709,8 @@ export function useCloudWorkspaceController(
     const uuid = syncWorkspaceUuid;
     const conflict = mergeConflict;
     if (!uuid || !conflict) return;
-    const command = useCloudWorkspaceCommandStore
-      .getState()
-      .tryBeginWorkspaceCommand(uuid, 'resolve-merge');
-    if (command === null) return;
+    const finish = beginWorkspaceCommand(uuid, 'resolve-merge');
+    if (!finish) return;
     const viewEpoch = viewEpochRef.current;
     try {
       const result = await platform().cloudSync.resolveMergeConflict(uuid, {
@@ -730,7 +747,7 @@ export function useCloudWorkspaceController(
         }
       );
     } finally {
-      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
+      finish();
     }
   }
 
@@ -748,10 +765,8 @@ export function useCloudWorkspaceController(
     const workspaceUuid = syncWorkspaceUuid;
     const selection = uploadPreview?.selection;
     if (!workspaceUuid || !selection) return;
-    const command = useCloudWorkspaceCommandStore
-      .getState()
-      .tryBeginWorkspaceCommand(workspaceUuid, 'selection');
-    if (command === null) return;
+    const finish = beginWorkspaceCommand(workspaceUuid, 'selection');
+    if (!finish) return;
     const viewEpoch = viewEpochRef.current;
     try {
       const request =
@@ -806,7 +821,7 @@ export function useCloudWorkspaceController(
         });
       }
     } finally {
-      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(workspaceUuid, command);
+      finish();
     }
   }
 
@@ -862,10 +877,8 @@ export function useCloudWorkspaceController(
       if (!confirmed || !isViewActiveFor(uuid, confirmEpoch)) return;
     }
 
-    const command = useCloudWorkspaceCommandStore
-      .getState()
-      .tryBeginWorkspaceCommand(uuid, action);
-    if (command === null) return;
+    const finish = beginWorkspaceCommand(uuid, action);
+    if (!finish) return;
     const viewEpoch = viewEpochRef.current;
     try {
       if (action === 'delete') {
@@ -958,7 +971,7 @@ export function useCloudWorkspaceController(
         definition: 'use-cloud-workspace-controller-sync-action-failed',
       });
     } finally {
-      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
+      finish();
     }
   }
 
@@ -990,10 +1003,8 @@ export function useCloudWorkspaceController(
     let serverResolved = false;
     const action: SyncAction =
       resolution === 'keep_local' ? 'resolve-keep-local' : 'resolve-use-remote';
-    const command = useCloudWorkspaceCommandStore
-      .getState()
-      .tryBeginWorkspaceCommand(uuid, action);
-    if (command === null) return;
+    const finish = beginWorkspaceCommand(uuid, action);
+    if (!finish) return;
     const viewEpoch = viewEpochRef.current;
     try {
       const result = await platform().cloudSync.resolveConflict(uuid, resolution);
@@ -1004,25 +1015,7 @@ export function useCloudWorkspaceController(
       serverResolved = true;
 
       if (resolution === 'use_remote' && result.workspaceUuid) {
-        const rows = await platform().db.select<OpenedSyncWorkspaceRow[]>(
-          `SELECT path, name
-           FROM workspaces
-           WHERE repo_uuid = ?
-           LIMIT 1`,
-          [result.workspaceUuid]
-        );
-        const workspace = rows.find(
-          (row) => typeof row.path === 'string' && typeof row.name === 'string'
-        );
-        if (!workspace) {
-          throw withUserMessage(
-            new Error('Cloud project opened but the local project record was not found.'),
-            'validation.compatible.19'
-          );
-        }
-        addFolder(workspace.path, workspace.name);
-        revealPath(workspace.path);
-        reportWorkspaceOpened(workspace.name, result.warnings);
+        revealOpenedWorkspace(await readOpenedWorkspace(result.workspaceUuid), result.warnings);
         if (isViewActiveFor(uuid, viewEpoch)) onProjectOpened();
         return;
       }
@@ -1042,15 +1035,13 @@ export function useCloudWorkspaceController(
         await refreshSyncStatus(uuid, viewEpoch).catch(() => undefined);
       }
     } finally {
-      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
+      finish();
     }
   }
 
   async function openSyncedProject(project: WorkspaceSyncProjectSummary): Promise<void> {
-    const command = useCloudWorkspaceCommandStore
-      .getState()
-      .tryBeginOpenProject(project.remoteWorkspaceId, currentWorkspaceUuidRef.current);
-    if (command === null) return;
+    const finish = beginOpenProject(project.remoteWorkspaceId, currentWorkspaceUuidRef.current);
+    if (!finish) return;
     const viewEpoch = viewEpochRef.current;
     try {
       const result = await platform().cloudSync.openSyncedProject(project.remoteWorkspaceId);
@@ -1058,25 +1049,7 @@ export function useCloudWorkspaceController(
         reportSyncActionFailure(result);
         return;
       }
-      const rows = await platform().db.select<OpenedSyncWorkspaceRow[]>(
-        `SELECT path, name
-         FROM workspaces
-         WHERE repo_uuid = ?
-         LIMIT 1`,
-        [result.workspaceUuid]
-      );
-      const workspace = rows.find(
-        (row) => typeof row.path === 'string' && typeof row.name === 'string'
-      );
-      if (!workspace) {
-        throw withUserMessage(
-          new Error('Cloud project opened but the local project record was not found.'),
-          'validation.compatible.19'
-        );
-      }
-      addFolder(workspace.path, workspace.name);
-      revealPath(workspace.path);
-      reportWorkspaceOpened(workspace.name, result.warnings);
+      revealOpenedWorkspace(await readOpenedWorkspace(result.workspaceUuid), result.warnings);
       if (mountedRef.current && activeRef.current && viewEpochRef.current === viewEpoch) {
         onProjectOpened();
       }
@@ -1088,7 +1061,7 @@ export function useCloudWorkspaceController(
         }
       );
     } finally {
-      useCloudWorkspaceCommandStore.getState().finishOpenProject(command);
+      finish();
     }
   }
 
@@ -1122,10 +1095,8 @@ export function useCloudWorkspaceController(
       confirmingRef.current = false;
     }
     if (!confirmed || !isViewActiveFor(uuid, confirmEpoch)) return;
-    const command = useCloudWorkspaceCommandStore
-      .getState()
-      .tryBeginWorkspaceCommand(uuid, 'recover');
-    if (command === null) return;
+    const finish = beginWorkspaceCommand(uuid, 'recover');
+    if (!finish) return;
     try {
       const result = await platform().cloudSync.recoverScientificDrafts(
         uuid,
@@ -1161,7 +1132,7 @@ export function useCloudWorkspaceController(
         }
       );
     } finally {
-      useCloudWorkspaceCommandStore.getState().finishWorkspaceCommand(uuid, command);
+      finish();
     }
   }
 

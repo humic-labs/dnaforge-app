@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { link, lstat, mkdir, open, readFile, readdir, stat, unlink } from 'node:fs/promises';
 import { posix, resolve, win32 } from 'node:path';
+import type { SourceSnapshotPart } from '../../shared/benchling-migration';
 
 export interface ContentBlobReceipt {
   sha256: string;
@@ -33,6 +34,24 @@ export interface LogicalContentManifestEntry {
 export interface ContentArchiveManifest {
   version: 1;
   entries: readonly LogicalContentManifestEntry[];
+}
+
+export function indexManifestAssociations(manifest: ContentArchiveManifest | null) {
+  const counts = new Map<string, number>();
+  for (const entry of manifest?.entries ?? []) {
+    if (entry.archivePartId === undefined) continue;
+    const key = JSON.stringify([
+      entry.archivePartId,
+      entry.sourceObjectId ?? null,
+      entry.sha256,
+      entry.size,
+    ]);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return (
+    part: Pick<SourceSnapshotPart, 'id' | 'sourceObjectId' | 'sha256' | 'sizeBytes'>
+  ): number =>
+    counts.get(JSON.stringify([part.id, part.sourceObjectId, part.sha256, part.sizeBytes])) ?? 0;
 }
 
 export interface ProviderArchiveEntry {
@@ -113,6 +132,21 @@ const NESTED_ARCHIVE_SUFFIXES = [
   '.bz2',
   '.xz',
 ] as const;
+
+const MANIFEST_ENTRY_FIELDS = new Set<string>([
+  'logicalFilename',
+  'sourceArchivePath',
+  'sha256',
+  'size',
+  'archivePartId',
+  'sourceObjectId',
+] satisfies (keyof LogicalContentManifestEntry)[]);
+
+function manifestRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
 
 function validationError(
   code: ArchiveEntryValidationErrorCode,
@@ -579,14 +613,7 @@ export class ContentArchive {
       if (!SHA256_PATTERN.test(entry.sha256)) {
         throw new Error(`Manifest entry has an invalid SHA-256 digest: ${entry.sha256}`);
       }
-      const hasArchivePartId = Object.prototype.hasOwnProperty.call(entry, 'archivePartId');
-      const hasSourceObjectId = Object.prototype.hasOwnProperty.call(entry, 'sourceObjectId');
-      if (hasArchivePartId !== hasSourceObjectId) {
-        throw new Error('Content manifest association must include both identities.');
-      }
-      if (hasArchivePartId) {
-        assertManifestAssociation(entry.archivePartId, entry.sourceObjectId);
-      }
+      parseManifestAssociation(entry, 'Content manifest association must include both identities.');
       const blobPath = this.blobPath(entry.sha256);
       const blobStat = await stat(blobPath);
       if (!blobStat.isFile() || blobStat.size !== entry.size) {
@@ -630,65 +657,35 @@ export class ContentArchive {
       throw new Error('Manifest ID contains unsupported characters.');
     }
     const path = resolve(this.rootDirectory, 'manifests', `${manifestId}.json`);
-    const parsed = JSON.parse(await readFile(path, 'utf8')) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error(`Content archive manifest is malformed: ${manifestId}`);
-    }
-    const candidate = parsed as Record<string, unknown>;
+    const manifest = manifestRecord(JSON.parse(await readFile(path, 'utf8')));
     if (
-      candidate.version !== 1 ||
-      !Array.isArray(candidate.entries) ||
-      Object.keys(candidate).some((key) => key !== 'version' && key !== 'entries')
+      manifest?.version !== 1 ||
+      !Array.isArray(manifest.entries) ||
+      Object.keys(manifest).length !== 2
     ) {
       throw new Error(`Content archive manifest is malformed: ${manifestId}`);
     }
-    const entries = candidate.entries.map((entry, index): LogicalContentManifestEntry => {
-      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-        throw new Error(`Content archive manifest entry ${index + 1} is malformed.`);
-      }
-      const value = entry as Record<string, unknown>;
-      const hasArchivePartId = Object.prototype.hasOwnProperty.call(value, 'archivePartId');
-      const hasSourceObjectId = Object.prototype.hasOwnProperty.call(value, 'sourceObjectId');
+    const entries = manifest.entries.map((entry, index): LogicalContentManifestEntry => {
+      const row = manifestRecord(entry);
+      const malformed = `Content archive manifest entry ${index + 1} is malformed.`;
+      if (!row || Object.keys(row).some((key) => !MANIFEST_ENTRY_FIELDS.has(key)))
+        throw new Error(malformed);
+      const { logicalFilename, sourceArchivePath, sha256, size } = row;
       if (
-        typeof value.logicalFilename !== 'string' ||
-        value.logicalFilename.length === 0 ||
-        value.logicalFilename.includes('\u0000') ||
-        typeof value.sourceArchivePath !== 'string' ||
-        typeof value.sha256 !== 'string' ||
-        !SHA256_PATTERN.test(value.sha256) ||
-        !Number.isSafeInteger(value.size) ||
-        (value.size as number) < 0 ||
-        Object.keys(value).some(
-          (key) =>
-            key !== 'logicalFilename' &&
-            key !== 'sourceArchivePath' &&
-            key !== 'sha256' &&
-            key !== 'size' &&
-            key !== 'archivePartId' &&
-            key !== 'sourceObjectId'
-        )
-      ) {
-        throw new Error(`Content archive manifest entry ${index + 1} is malformed.`);
-      }
-      if (hasArchivePartId !== hasSourceObjectId) {
-        throw new Error(`Content archive manifest entry ${index + 1} is malformed.`);
-      }
-      if (hasArchivePartId) {
-        assertManifestAssociation(value.archivePartId, value.sourceObjectId);
-      }
-      assertSafeProviderPath(value.sourceArchivePath);
-      return {
-        logicalFilename: value.logicalFilename,
-        sourceArchivePath: value.sourceArchivePath,
-        sha256: value.sha256,
-        size: value.size as number,
-        ...(hasArchivePartId
-          ? {
-              archivePartId: value.archivePartId as string,
-              sourceObjectId: value.sourceObjectId as string | null,
-            }
-          : {}),
-      };
+        typeof logicalFilename !== 'string' ||
+        !logicalFilename ||
+        logicalFilename.includes('\u0000') ||
+        typeof sourceArchivePath !== 'string' ||
+        typeof sha256 !== 'string' ||
+        !SHA256_PATTERN.test(sha256) ||
+        typeof size !== 'number' ||
+        !Number.isSafeInteger(size) ||
+        size < 0
+      )
+        throw new Error(malformed);
+      const association = parseManifestAssociation(row, malformed);
+      assertSafeProviderPath(sourceArchivePath);
+      return { logicalFilename, sourceArchivePath, sha256, size, ...association };
     });
     const collisionKeys = new Set<string>();
     for (const entry of entries) {
@@ -752,13 +749,21 @@ export class ContentArchive {
   }
 }
 
-function assertManifestAssociation(archivePartId: unknown, sourceObjectId: unknown): void {
-  if (!isStableManifestIdentity(archivePartId)) {
+function parseManifestAssociation(
+  entry: { archivePartId?: unknown; sourceObjectId?: unknown },
+  missingIdentity: string
+): Pick<LogicalContentManifestEntry, 'archivePartId' | 'sourceObjectId'> | undefined {
+  const hasPart = Object.prototype.hasOwnProperty.call(entry, 'archivePartId');
+  if (hasPart !== Object.prototype.hasOwnProperty.call(entry, 'sourceObjectId'))
+    throw new Error(missingIdentity);
+  if (!hasPart) return;
+  const { archivePartId, sourceObjectId } = entry;
+  if (!isStableManifestIdentity(archivePartId))
     throw new Error('Content manifest archive-part identity is invalid.');
-  }
   if (sourceObjectId !== null && !isStableManifestIdentity(sourceObjectId)) {
     throw new Error('Content manifest source-object identity is invalid.');
   }
+  return { archivePartId, sourceObjectId };
 }
 
 function isStableManifestIdentity(value: unknown): value is string {

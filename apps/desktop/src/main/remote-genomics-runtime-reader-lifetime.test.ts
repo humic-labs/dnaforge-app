@@ -231,11 +231,20 @@ describe('remote gateway reader lifetime over real TCP', () => {
     const fixture = await streamingFixture({ rangeProof: 'hung' });
     const reader = await fixture.openReader('bytes=0-');
     await fixture.waitForBackpressure();
+    const reconnected = new Promise<void>((resolve) => {
+      const unsubscribe = fixture.runtime.subscribe(({ reason }) => {
+        if (reason === 'connected') {
+          unsubscribe();
+          resolve();
+        }
+      });
+    });
     fixture.destroyUpstream();
     const consumed = readBytes(reader).catch(() => -1);
 
     await expect.poll(() => fixture.disconnect.mock.calls.length).toBe(1);
-    await expect.poll(() => fixture.runtime.listStatuses()[0]?.transportGeneration).toBe(2);
+    await reconnected;
+    expect(fixture.runtime.listStatuses()[0]?.transportGeneration).toBe(2);
     expect(fixture.connect).toHaveBeenCalledTimes(2);
     expect(await consumed).toBe(-1);
     await fixture.requireFreshRange();

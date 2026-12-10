@@ -5,6 +5,7 @@ import {
   matchSavedOligos,
   mergeSavedPrimerLinks,
   oligoMatchesPrimer,
+  savedPrimerLinkContent,
   savedPrimerLinkFor,
   savedPrimerLinkState,
   sourceAttachmentAgreement,
@@ -12,7 +13,6 @@ import {
   type SavedOligoSnapshot,
   type SavedPrimerLink,
   type SavedPrimerLinkOrigin,
-  type SavedPrimerLinkState,
   type SourceAttachmentAgreement,
 } from '../design/saved-primer-links';
 import type { AssemblyTmContext } from '../junction-workbench/settings';
@@ -32,6 +32,7 @@ export interface AssemblyPrimerOligoEntry {
   use: AssemblyPrimerUse;
   status: AssemblyPrimerOligoStatus;
   link: SavedPrimerLink | null;
+  linkedOligo: SavedOligoSnapshot | null;
   oligo: SavedOligoSnapshot | null;
   candidates: SavedOligoSnapshot[];
   oligoRevisedSinceLink: boolean;
@@ -84,7 +85,7 @@ export interface LinkAssemblyPrimerOligosResult {
   kept: string[];
   ambiguous: Array<{ primerId: string; oligoIds: string[] }>;
   unsaved: string[];
-  unresolved: Array<{ primerId: string; state: SavedPrimerLinkState; oligoId: string }>;
+  withdrawn: Array<{ primerId: string; oligoId: string }>;
   bindingSplitRestored: Array<{ primerId: string; oligoId: string; artifactRevision: number }>;
   failed: Array<{ primerId: string; message: string }>;
   oligoWrites: OligoWrite[];
@@ -131,7 +132,7 @@ function refusal(
     kept: [],
     ambiguous: [],
     unsaved: [],
-    unresolved: [],
+    withdrawn: [],
     bindingSplitRestored: [],
     failed: [],
     oligoWrites,
@@ -155,6 +156,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         use,
         status: 'linked',
         link,
+        linkedOligo: linked,
         oligo: linked,
         candidates: [],
         oligoRevisedSinceLink: (linked?.artifactRevision ?? 0) > link.artifactRevision,
@@ -171,6 +173,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         use,
         status: state === 'current' ? 'linked' : state,
         link,
+        linkedOligo: linked,
         oligo: linked,
         candidates: [],
         oligoRevisedSinceLink: (linked?.artifactRevision ?? 0) > link.artifactRevision,
@@ -183,6 +186,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         use,
         status: 'match-available',
         link,
+        linkedOligo: linked,
         oligo: match.oligo,
         candidates: [match.oligo],
         oligoRevisedSinceLink: false,
@@ -194,6 +198,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
       use,
       status: match.kind === 'ambiguous' ? 'ambiguous' : 'unsaved',
       link,
+      linkedOligo: linked,
       oligo: null,
       candidates: match.kind === 'ambiguous' ? match.oligos : [],
       oligoRevisedSinceLink: false,
@@ -274,7 +279,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
       kept: [],
       ambiguous: [],
       unsaved: [],
-      unresolved: [],
+      withdrawn: [],
       bindingSplitRestored: [],
       failed: [],
       oligoWrites: [],
@@ -283,6 +288,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
     const additions: SavedPrimerLink[] = [];
     const linkedAt = dependencies.now().toISOString();
     const linkTo = (primerId: string, oligo: SavedOligoSnapshot, via: SavedPrimerLinkOrigin) => {
+      const use = before.primers.find((item) => item.use.primerId === primerId)?.use;
       additions.push({
         primerId,
         oligoId: oligo.oligoId,
@@ -291,6 +297,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         linkedAtDesignVersion: design.version,
         linkedAt,
         via,
+        ...(use ? savedPrimerLinkContent(use) : {}),
       });
       result.linked.push({ primerId, oligoId: oligo.oligoId, via });
     };
@@ -317,13 +324,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
           const savedOligo = await dependencies.saveOligo(primer, workspaceRoot);
           result.oligoWrites.push({ primerId, oligoId: savedOligo.oligoId, kind: 'oligo-saved' });
           target = { oligo: savedOligo, via: 'saved-from-assembly' };
-        } else if (entry.link && entry.status !== 'unsaved') {
-          result.unresolved.push({
-            primerId,
-            state: entry.status as SavedPrimerLinkState,
-            oligoId: entry.link.oligoId,
-          });
-        } else {
+        } else if (!entry.link || entry.status === 'unsaved') {
           result.unsaved.push(primerId);
         }
 
@@ -363,6 +364,20 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
       }
     }
 
+    const addedPrimerIds = new Set(additions.map((addition) => addition.primerId));
+    const withdrawnIds = new Set<string>();
+    const confirmed = new Map<string, SavedPrimerLink>();
+    for (const entry of before.primers) {
+      const primerId = entry.use.primerId;
+      if (!entry.link || !entry.linkedOligo || addedPrimerIds.has(primerId)) continue;
+      if (!oligoMatchesPrimer(entry.use, entry.linkedOligo)) {
+        withdrawnIds.add(primerId);
+        result.withdrawn.push({ primerId, oligoId: entry.link.oligoId });
+      } else if (entry.link.linkedSequence === undefined) {
+        confirmed.set(primerId, { ...entry.link, ...savedPrimerLinkContent(entry.use) });
+      }
+    }
+
     const latest = dependencies.getDesign(design.id);
     if (!latest || latest.version !== design.version) {
       return refusal(
@@ -372,11 +387,13 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         result.oligoWrites
       );
     }
-    if (additions.length > 0) {
+    if (additions.length > 0 || withdrawnIds.size > 0 || confirmed.size > 0) {
       try {
         result.changed = dependencies.setSavedPrimerLinks(
           design.id,
           mergeSavedPrimerLinks(latest, additions)
+            .filter((link) => !withdrawnIds.has(link.primerId))
+            .map((link) => confirmed.get(link.primerId) ?? link)
         );
       } catch (error) {
         return refusal(

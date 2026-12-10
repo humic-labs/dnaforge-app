@@ -149,6 +149,7 @@ function entry(
     },
     status: 'unsaved',
     link: null,
+    linkedOligo: null,
     oligo: null,
     candidates: [],
     oligoRevisedSinceLink: false,
@@ -198,7 +199,7 @@ function completed(
     kept: [],
     ambiguous: [],
     unsaved: [],
-    unresolved: [],
+    withdrawn: [],
     bindingSplitRestored: [],
     failed: [],
     oligoWrites: [],
@@ -206,7 +207,6 @@ function completed(
     ...overrides,
   };
 }
-
 
 function renderTable(current: SequenceDesign, projectRoot: string | null = '/project') {
   return render(
@@ -607,7 +607,7 @@ describe('assembly primer table saved oligos', () => {
     warn.mockRestore();
   });
 
-  it('offers Save to registry for a link whose draft primer changed', async () => {
+  it('removes a link whose draft primer changed and offers Save to registry', async () => {
     const current = design();
     const [pair] = current.designPrimers;
     const stale = report([
@@ -623,9 +623,7 @@ describe('assembly primer table saved oligos', () => {
       completed({
         changed: false,
         kept: [pair!.reverse.id],
-        unresolved: [
-          { primerId: pair!.forward.id, state: 'draft-primer-changed', oligoId: 'oligo-380' },
-        ],
+        withdrawn: [{ primerId: pair!.forward.id, oligoId: 'oligo-380' }],
         report: stale,
       })
     );
@@ -635,7 +633,7 @@ describe('assembly primer table saved oligos', () => {
 
     await waitFor(() =>
       expect(status()).toHaveTextContent(
-        '1 primer no longer matches its saved oligo; use Save to registry to save the current bases.'
+        '1 already linked. 1 primer no longer matched its saved oligo, so its link was removed; use Save to registry to save the current bases.'
       )
     );
     expect(screen.getByTestId('assembly-primers-save-to-registry')).toBeEnabled();
