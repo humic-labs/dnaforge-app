@@ -1766,6 +1766,7 @@ function normalizeExitSignal(value: string): string {
 }
 
 export async function shutdownAnalytics(): Promise<void> {
+  contextQueue.flushPendingWithFallback();
   analyticsEnabled = false;
   acceptedOptionalContext = null;
   mayResumePersistedContext = false;

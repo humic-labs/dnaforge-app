@@ -33,7 +33,7 @@ export class MainAnalyticsContextQueue {
 
   constructor(options: MainAnalyticsContextQueueOptions) {
     this.emit = options.emit;
-    this.deadlineMs = options.deadlineMs ?? 5_000;
+    this.deadlineMs = options.deadlineMs ?? 30_000;
     this.fallbackFactory = options.fallbackFactory ?? createFallbackContext;
     this.scheduleDeadline =
       options.scheduleDeadline ??
