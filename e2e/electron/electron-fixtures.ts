@@ -1570,6 +1570,83 @@ export type ElectronTestFixtures = {
   noWorkspacePage: Page;
 };
 
+async function useFixtureApp(
+  profilePrefix: string,
+  sidecarRuntime: ElectronE2eSidecarRuntime,
+  electronLaunchConfig: ElectronLaunchConfig,
+  deviceScaleFactor: number | undefined,
+  startup: { file: string } | { workspace: string } | undefined,
+  use: (app: ElectronApplication) => Promise<void>,
+  testInfo: TestInfo
+): Promise<void> {
+  await assertE2eStartupAvailable(ELECTRON_MAIN, sidecarRuntime);
+  assertFixtureLaunchCustody();
+  mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
+  const tmpUserData = allocateFixtureProfile(profilePrefix);
+  let buildEnv: FixtureBuildEnv | undefined;
+
+  let app: ElectronApplication | null = null;
+  let primaryFailure: { value: unknown } | undefined;
+  try {
+    buildEnv = installFixtureBuildEnv(sidecarRuntime.apiPort);
+    const scale = electronScaleArgs(deviceScaleFactor);
+    const sandbox = process.env.CI ? ['--no-sandbox'] : [];
+    const common = [
+      `--user-data-dir=${tmpUserData}`,
+      '--e2e',
+      `--e2e-owned-sidecar-port=${sidecarRuntime.apiPort}`,
+    ];
+    const args =
+      startup && 'workspace' in startup
+        ? [
+            '--password-store=basic',
+            ...scale,
+            ...sandbox,
+            ELECTRON_MAIN,
+            `--workspace=${startup.workspace}`,
+            ...common,
+          ]
+        : [...scale, ELECTRON_MAIN, ...(startup ? [startup.file] : []), ...common, ...sandbox];
+    app = await launchFixtureElectron(tmpUserData, {
+      args,
+      env: {
+        ...launchEnv(tmpUserData, sidecarRuntime, electronLaunchConfig),
+        ...(process.env.PLAYWRIGHT_GPU_AVAILABLE === '1' ? {} : { ELECTRON_DISABLE_GPU: '1' }),
+        NODE_ENV: 'test',
+        WAYPOINT_TEST: '1',
+      },
+      timeout: 30000,
+    });
+    registerElectronBootDiagnostics(app, tmpUserData);
+    await use(app);
+  } catch (value) {
+    primaryFailure = { value };
+    if (!app) {
+      retainFixtureProfileFailure(
+        { path: tmpUserData, primaryPresent: true, primary: value, secondary: [] },
+        value
+      );
+    }
+    throw value;
+  } finally {
+    if (buildEnv) {
+      await finishFixtureApp(
+        app,
+        buildEnv,
+        sidecarRuntime,
+        {
+          diagnostics: testInfo.status !== testInfo.expectedStatus,
+          primaryFailure,
+        },
+        (assertReleased) => {
+          assertReleased();
+          rmSync(tmpUserData, { recursive: true, force: true });
+        }
+      );
+    }
+  }
+}
+
 export const test = base.extend<ElectronTestFixtures>({
   electronLaunchConfig: [{}, { option: true }],
   startupMode: ['workspace', { option: true }],
@@ -1759,127 +1836,31 @@ export const test = base.extend<ElectronTestFixtures>({
     { workspace: _workspace, sidecarRuntime, deviceScaleFactor, electronLaunchConfig },
     use,
     testInfo
-  ) => {
-    await assertE2eStartupAvailable(ELECTRON_MAIN, sidecarRuntime);
-    assertFixtureLaunchCustody();
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const tmpUserData = allocateFixtureProfile('no-workspace-userdata-');
-    let buildEnv: FixtureBuildEnv | undefined;
-
-    let app: ElectronApplication | null = null;
-    let primaryFailure: { value: unknown } | undefined;
-    try {
-      buildEnv = installFixtureBuildEnv(sidecarRuntime.apiPort);
-      app = await launchFixtureElectron(tmpUserData, {
-        args: [
-          ...electronScaleArgs(deviceScaleFactor),
-          ELECTRON_MAIN,
-
-          `--user-data-dir=${tmpUserData}`,
-          '--e2e',
-          `--e2e-owned-sidecar-port=${sidecarRuntime.apiPort}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: {
-          ...launchEnv(tmpUserData, sidecarRuntime, electronLaunchConfig),
-          ...(process.env.PLAYWRIGHT_GPU_AVAILABLE === '1' ? {} : { ELECTRON_DISABLE_GPU: '1' }),
-          NODE_ENV: 'test',
-          WAYPOINT_TEST: '1',
-        },
-        timeout: 30000,
-      });
-      registerElectronBootDiagnostics(app, tmpUserData);
-      await use(app);
-    } catch (value) {
-      primaryFailure = { value };
-      if (!app) {
-        retainFixtureProfileFailure(
-          { path: tmpUserData, primaryPresent: true, primary: value, secondary: [] },
-          value
-        );
-      }
-      throw value;
-    } finally {
-      if (buildEnv) {
-        await finishFixtureApp(
-          app,
-          buildEnv,
-          sidecarRuntime,
-          {
-            diagnostics: testInfo.status !== testInfo.expectedStatus,
-            primaryFailure,
-          },
-          (assertReleased) => {
-            assertReleased();
-            rmSync(tmpUserData, { recursive: true, force: true });
-          }
-        );
-      }
-    }
-  },
+  ) =>
+    useFixtureApp(
+      'no-workspace-userdata-',
+      sidecarRuntime,
+      electronLaunchConfig,
+      deviceScaleFactor,
+      undefined,
+      use,
+      testInfo
+    ),
 
   coldFileOpenElectronApp: async (
     { workspace, sidecarRuntime, deviceScaleFactor, electronLaunchConfig },
     use,
     testInfo
-  ) => {
-    await assertE2eStartupAvailable(ELECTRON_MAIN, sidecarRuntime);
-    assertFixtureLaunchCustody();
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const tmpUserData = allocateFixtureProfile('cold-file-open-userdata-');
-    let buildEnv: FixtureBuildEnv | undefined;
-
-    let app: ElectronApplication | null = null;
-    let primaryFailure: { value: unknown } | undefined;
-    try {
-      buildEnv = installFixtureBuildEnv(sidecarRuntime.apiPort);
-      app = await launchFixtureElectron(tmpUserData, {
-        args: [
-          ...electronScaleArgs(deviceScaleFactor),
-          ELECTRON_MAIN,
-          workspace.gbFile,
-          `--user-data-dir=${tmpUserData}`,
-          '--e2e',
-          `--e2e-owned-sidecar-port=${sidecarRuntime.apiPort}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: {
-          ...launchEnv(tmpUserData, sidecarRuntime, electronLaunchConfig),
-          ...(process.env.PLAYWRIGHT_GPU_AVAILABLE === '1' ? {} : { ELECTRON_DISABLE_GPU: '1' }),
-          NODE_ENV: 'test',
-          WAYPOINT_TEST: '1',
-        },
-        timeout: 30000,
-      });
-      registerElectronBootDiagnostics(app, tmpUserData);
-      await use(app);
-    } catch (value) {
-      primaryFailure = { value };
-      if (!app) {
-        retainFixtureProfileFailure(
-          { path: tmpUserData, primaryPresent: true, primary: value, secondary: [] },
-          value
-        );
-      }
-      throw value;
-    } finally {
-      if (buildEnv) {
-        await finishFixtureApp(
-          app,
-          buildEnv,
-          sidecarRuntime,
-          {
-            diagnostics: testInfo.status !== testInfo.expectedStatus,
-            primaryFailure,
-          },
-          (assertReleased) => {
-            assertReleased();
-            rmSync(tmpUserData, { recursive: true, force: true });
-          }
-        );
-      }
-    }
-  },
+  ) =>
+    useFixtureApp(
+      'cold-file-open-userdata-',
+      sidecarRuntime,
+      electronLaunchConfig,
+      deviceScaleFactor,
+      { file: workspace.gbFile },
+      use,
+      testInfo
+    ),
 
   noWorkspacePage: async ({ noWorkspaceElectronApp }, use) => {
     const page = await firstWindowWithBootDiagnostics(noWorkspaceElectronApp);
@@ -1893,67 +1874,19 @@ export const test = base.extend<ElectronTestFixtures>({
     { workspace, sidecarRuntime, deviceScaleFactor, electronLaunchConfig },
     use,
     testInfo
-  ) => {
-    await assertE2eStartupAvailable(ELECTRON_MAIN, sidecarRuntime);
-    assertFixtureLaunchCustody();
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const tmpUserData = allocateFixtureProfile('isolated-electron-userdata-');
-    let buildEnv: FixtureBuildEnv | undefined;
-
-    let app: ElectronApplication | null = null;
-    let primaryFailure: { value: unknown } | undefined;
-    try {
-      buildEnv = installFixtureBuildEnv(sidecarRuntime.apiPort);
-      app = await launchFixtureElectron(tmpUserData, {
-        args: [
-          '--password-store=basic',
-          ...electronScaleArgs(deviceScaleFactor),
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-          ELECTRON_MAIN,
-          `--workspace=${workspace.dir}`,
-          `--user-data-dir=${tmpUserData}`,
-          '--e2e',
-          `--e2e-owned-sidecar-port=${sidecarRuntime.apiPort}`,
-        ],
-        env: {
-          ...launchEnv(tmpUserData, sidecarRuntime, electronLaunchConfig),
-          ...(process.env.PLAYWRIGHT_GPU_AVAILABLE === '1' ? {} : { ELECTRON_DISABLE_GPU: '1' }),
-          NODE_ENV: 'test',
-
-          WAYPOINT_TEST: '1',
-        },
-        timeout: 30000,
-      });
-      registerElectronBootDiagnostics(app, tmpUserData);
-      await waitForMainTestBridge(app);
-      await use(app);
-    } catch (value) {
-      primaryFailure = { value };
-      if (!app) {
-        retainFixtureProfileFailure(
-          { path: tmpUserData, primaryPresent: true, primary: value, secondary: [] },
-          value
-        );
-      }
-      throw value;
-    } finally {
-      if (buildEnv) {
-        await finishFixtureApp(
-          app,
-          buildEnv,
-          sidecarRuntime,
-          {
-            diagnostics: testInfo.status !== testInfo.expectedStatus,
-            primaryFailure,
-          },
-          (assertReleased) => {
-            assertReleased();
-            rmSync(tmpUserData, { recursive: true, force: true });
-          }
-        );
-      }
-    }
-  },
+  ) =>
+    useFixtureApp(
+      'isolated-electron-userdata-',
+      sidecarRuntime,
+      electronLaunchConfig,
+      deviceScaleFactor,
+      { workspace: workspace.dir },
+      async (app) => {
+        await waitForMainTestBridge(app);
+        await use(app);
+      },
+      testInfo
+    ),
 
   page: async ({ electronApp, workspace }, use) => {
     const page = await firstWindowWithBootDiagnostics(electronApp);
