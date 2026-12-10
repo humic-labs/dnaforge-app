@@ -1,7 +1,47 @@
-export function abortTransaction(transaction: IDBTransaction): void {
-  try {
-    transaction.abort();
-  } catch {}
+type ReadRequest = <T>(request: IDBRequest<T>, receive: (value: T) => void) => void;
+
+export function writeBrowserStorage(
+  db: IDBDatabase,
+  stores: string | string[],
+  interrupted: string,
+  write: (transaction: IDBTransaction, read: ReadRequest) => void,
+  confirm?: () => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(stores, 'readwrite', { durability: 'strict' });
+    let failure: unknown;
+    const abort = (error: unknown) => {
+      failure = error;
+      try {
+        transaction.abort();
+      } catch {}
+    };
+    const read: ReadRequest = (request, receive) => {
+      request.onsuccess = () => {
+        try {
+          receive(request.result);
+        } catch (error) {
+          abort(error);
+        }
+      };
+      request.onerror = () => abort(request.error);
+    };
+    transaction.oncomplete = () => {
+      try {
+        confirm?.();
+        resolve();
+      } catch (error) {
+        reject(error);
+      }
+    };
+    transaction.onabort = () => reject(failure ?? transaction.error ?? new Error(interrupted));
+    transaction.onerror = () => reject(failure ?? transaction.error);
+    try {
+      write(transaction, read);
+    } catch (error) {
+      abort(error);
+    }
+  });
 }
 
 export class HostedStorageConnection {

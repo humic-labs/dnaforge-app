@@ -1,5 +1,5 @@
 import { createPublicationQueue } from '../shared/publication-queue';
-import { abortTransaction, HostedStorageConnection } from './storage-connection';
+import { HostedStorageConnection, writeBrowserStorage } from './storage-connection';
 import {
   appendStoredChatMessage,
   deleteStoredChatMessage,
@@ -94,36 +94,6 @@ function readStoredChat(db: IDBDatabase, accountId: string): Promise<StoredChat 
   });
 }
 
-function writeStoredChat(
-  db: IDBDatabase,
-  accountId: string,
-  value: StoredChat,
-  assertAccount: () => void
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('accounts', 'readwrite', { durability: 'strict' });
-    let failure: unknown;
-    try {
-      assertAccount();
-      transaction.objectStore('accounts').put(value, accountId);
-    } catch (error) {
-      failure = error;
-      abortTransaction(transaction);
-    }
-    transaction.oncomplete = () => {
-      try {
-        assertAccount();
-        resolve();
-      } catch (error) {
-        reject(error);
-      }
-    };
-    transaction.onabort = () =>
-      reject(failure ?? transaction.error ?? new Error('Browser chat save was interrupted.'));
-    transaction.onerror = () => reject(failure ?? transaction.error);
-  });
-}
-
 function assertConversationOwners(snapshot: HostedMemoryDbSnapshot): void {
   const tables = new Map(snapshot.tables);
   const conversations = new Set<unknown>((tables.get('conversations') ?? []).map((row) => row.id));
@@ -179,7 +149,18 @@ export function createHostedDurableChatDb(options: {
       if (write) {
         const snapshot = memory.snapshot();
         assertConversationOwners(snapshot);
-        await writeStoredChat(db, accountId, { version: 1, state: snapshot }, assertAccount);
+        await writeBrowserStorage(
+          db,
+          'accounts',
+          'Browser chat save was interrupted.',
+          (transaction) => {
+            assertAccount();
+            transaction
+              .objectStore('accounts')
+              .put({ version: 1, state: snapshot } satisfies StoredChat, accountId);
+          },
+          assertAccount
+        );
       }
       return result;
     });

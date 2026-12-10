@@ -1,4 +1,4 @@
-import { abortTransaction, HostedStorageConnection } from './storage-connection';
+import { HostedStorageConnection, writeBrowserStorage } from './storage-connection';
 import type {
   WorkspaceSessionFileWrite,
   WorkspaceSessionIndex,
@@ -130,23 +130,16 @@ export class HostedSyncStore {
     const db = await this.connection.open();
     if (canWrite && !canWrite())
       throw new Error('The account changed before browser storage could save its selection.');
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(store, 'readwrite', { durability: 'strict' });
-      let failure: unknown;
-      try {
-        if (canWrite && !canWrite()) {
+    return writeBrowserStorage(
+      db,
+      store,
+      'Browser storage write was interrupted.',
+      (transaction) => {
+        if (canWrite && !canWrite())
           throw new Error('The account changed before browser storage could save its selection.');
-        }
         transaction.objectStore(store).put(value, key);
-      } catch (error) {
-        failure = error;
-        abortTransaction(transaction);
       }
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () =>
-        reject(failure ?? transaction.error ?? new Error('Browser storage write was interrupted.'));
-      transaction.onerror = () => reject(failure ?? transaction.error);
-    });
+    );
   }
 
   async saveIndex(index: WorkspaceSessionIndex, canWrite?: () => boolean): Promise<void> {
@@ -164,50 +157,26 @@ export class HostedSyncStore {
 
   async clearAccount(accountId?: string): Promise<void> {
     const db = await this.connection.open();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(['metadata', 'workspaces', 'bytes'], 'readwrite', {
-        durability: 'strict',
-      });
-      const metadataStore = transaction.objectStore('metadata');
-      const workspacesStore = transaction.objectStore('workspaces');
-      const bytesStore = transaction.objectStore('bytes');
-      let failure: unknown;
-      const fail = (error: unknown) => {
-        failure = error;
-        abortTransaction(transaction);
-      };
-      try {
-        metadataStore.put(null, 'index');
-        if (accountId === undefined) {
-          workspacesStore.clear();
-          bytesStore.clear();
-        } else {
-          const deleteMatching = (objectStore: IDBObjectStore) => {
-            const keysRequest = objectStore.getAllKeys();
-            keysRequest.onsuccess = () => {
-              try {
-                for (const key of keysRequest.result) {
-                  if (isAccountScopedKey(key, accountId)) objectStore.delete(key);
-                }
-              } catch (error) {
-                fail(error);
+    return writeBrowserStorage(
+      db,
+      ['metadata', 'workspaces', 'bytes'],
+      'Browser storage cleanup was interrupted.',
+      (transaction, read) => {
+        transaction.objectStore('metadata').put(null, 'index');
+        for (const name of ['workspaces', 'bytes']) {
+          const store = transaction.objectStore(name);
+          if (accountId === undefined) {
+            store.clear();
+          } else {
+            read(store.getAllKeys(), (keys) => {
+              for (const key of keys) {
+                if (isAccountScopedKey(key, accountId)) store.delete(key);
               }
-            };
-            keysRequest.onerror = () => fail(keysRequest.error);
-          };
-          deleteMatching(workspacesStore);
-          deleteMatching(bytesStore);
+            });
+          }
         }
-      } catch (error) {
-        fail(error);
       }
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () =>
-        reject(
-          failure ?? transaction.error ?? new Error('Browser storage cleanup was interrupted.')
-        );
-      transaction.onerror = () => reject(failure ?? transaction.error);
-    });
+    );
   }
 
   load(accountId: string, workspaceId: string): Promise<HostedSyncRecord | undefined> {
@@ -223,34 +192,24 @@ export class HostedSyncStore {
     const db = await this.connection.open();
     if (canWrite && !canWrite())
       throw new Error('The account changed before browser storage could save this draft.');
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction('workspaces', 'readwrite', { durability: 'strict' });
-      const store = transaction.objectStore('workspaces');
-      const request = store.get([accountId, workspaceId]);
-      let result: HostedSyncRecord;
-      let failure: unknown;
-      request.onsuccess = () => {
-        try {
+    let result!: HostedSyncRecord;
+    await writeBrowserStorage(
+      db,
+      'workspaces',
+      'Browser save was interrupted.',
+      (transaction, read) => {
+        const store = transaction.objectStore('workspaces');
+        read(store.get([accountId, workspaceId]), (current) => {
           if (canWrite && !canWrite())
             throw new Error('The account changed before browser storage could save this draft.');
-          result = update(request.result as HostedSyncRecord | undefined);
+          result = update(current as HostedSyncRecord | undefined);
           if (result.accountId !== accountId || result.workspaceId !== workspaceId)
             throw new Error('Browser queue ownership mismatch.');
           store.put(result, [accountId, workspaceId]);
-        } catch (error) {
-          failure = error;
-          abortTransaction(transaction);
-        }
-      };
-      request.onerror = () => {
-        failure = request.error;
-        abortTransaction(transaction);
-      };
-      transaction.oncomplete = () => resolve(result!);
-      transaction.onabort = () =>
-        reject(failure ?? transaction.error ?? new Error('Browser save was interrupted.'));
-      transaction.onerror = () => reject(failure ?? transaction.error);
-    });
+        });
+      }
+    );
+    return result;
   }
 
   async readBytes(
@@ -286,15 +245,15 @@ export class HostedSyncStore {
     retainedRevisionPaths: ReadonlySet<string>
   ): Promise<number> {
     const db = await this.connection.open();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction('bytes', 'readwrite', { durability: 'strict' });
-      const store = transaction.objectStore('bytes');
-      const keysRequest = store.getAllKeys();
-      let deleted = 0;
-      let failure: unknown;
-      keysRequest.onsuccess = () => {
-        try {
-          for (const key of keysRequest.result) {
+    let deleted = 0;
+    await writeBrowserStorage(
+      db,
+      'bytes',
+      'Browser cache cleanup was interrupted.',
+      (transaction, read) => {
+        const store = transaction.objectStore('bytes');
+        read(store.getAllKeys(), (keys) => {
+          for (const key of keys) {
             if (!Array.isArray(key) || key.length < 4) continue;
             if (key[0] !== accountId || key[1] !== workspaceId) continue;
             const signature = `${String(key[2])}\u0000${String(key[3])}`;
@@ -303,40 +262,29 @@ export class HostedSyncStore {
               deleted += 1;
             }
           }
-        } catch (error) {
-          failure = error;
-          abortTransaction(transaction);
-        }
-      };
-      keysRequest.onerror = () => {
-        failure = keysRequest.error;
-        abortTransaction(transaction);
-      };
-      transaction.oncomplete = () => resolve(deleted);
-      transaction.onabort = () =>
-        reject(failure ?? transaction.error ?? new Error('Browser cache cleanup was interrupted.'));
-      transaction.onerror = () => reject(failure ?? transaction.error);
-    });
+        });
+      }
+    );
+    return deleted;
   }
 
   private async evictBytesCache(protectedKey: string, canWrite?: () => boolean): Promise<void> {
     if (canWrite && !canWrite()) return;
     const db = await this.connection.open();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction('bytes', 'readwrite', { durability: 'strict' });
-      const store = transaction.objectStore('bytes');
-      const entries: Array<{
-        key: IDBValidKey;
-        signature: string;
-        size: number;
-        touchedAt: number;
-      }> = [];
-      let totalBytes = 0;
-      let failure: unknown;
-      const cursorRequest = store.openCursor();
-      cursorRequest.onsuccess = () => {
-        try {
-          const cursor = cursorRequest.result;
+    return writeBrowserStorage(
+      db,
+      'bytes',
+      'Browser cache eviction was interrupted.',
+      (transaction, read) => {
+        const store = transaction.objectStore('bytes');
+        const entries: Array<{
+          key: IDBValidKey;
+          signature: string;
+          size: number;
+          touchedAt: number;
+        }> = [];
+        let totalBytes = 0;
+        read(store.openCursor(), (cursor) => {
           if (cursor) {
             const decoded = decodeStoredBytes(cursor.value);
             const size = decoded?.byteLength ?? 0;
@@ -353,10 +301,7 @@ export class HostedSyncStore {
             cursor.continue();
             return;
           }
-          if (
-            entries.length <= this.maxBytesCacheEntries &&
-            totalBytes <= this.maxBytesCacheSize
-          ) {
+          if (entries.length <= this.maxBytesCacheEntries && totalBytes <= this.maxBytesCacheSize) {
             return;
           }
           let count = entries.length;
@@ -369,22 +314,9 @@ export class HostedSyncStore {
             count -= 1;
             totalBytes -= item.size;
           }
-        } catch (error) {
-          failure = error;
-          abortTransaction(transaction);
-        }
-      };
-      cursorRequest.onerror = () => {
-        failure = cursorRequest.error;
-        abortTransaction(transaction);
-      };
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () =>
-        reject(
-          failure ?? transaction.error ?? new Error('Browser cache eviction was interrupted.')
-        );
-      transaction.onerror = () => reject(failure ?? transaction.error);
-    });
+        });
+      }
+    );
   }
 
   async listPending(accountId: string): Promise<HostedSyncRecord[]> {
