@@ -3,21 +3,25 @@
 ## Sub-features
 
 - Every merge to `dev` runs the Electron end-to-end suite on standard
-  GitHub-hosted runners: Linux shards, plus macOS groups for specs whose lane
-  is `macos-gpu`. A running suite is never cancelled; a newer push replaces
-  only the run still waiting.
+  GitHub-hosted runners: Linux shards, plus macOS groups for specs whose lane is
+  `macos-gpu`. A running suite is never cancelled; a newer push replaces only
+  the run still waiting.
 - The nightly run skips a commit that already passed the suite.
+- Every pull request into `staging` or `prod` runs the whole suite. A pull
+  request into `dev` runs it only when it changes `e2e/`, the workflow or its
+  `scripts/ci/electron-e2e-*` helpers; otherwise only the plan job runs.
+- The `Electron E2E` job is the suite's single result. It fails when the plan
+  fails, so it never reports a skip in place of a result.
 - Each spec's first line declares its lane. Manual, live-provider and
   informational specs stay out of the suite, and so does every spec listed in
   `e2e/electron/quarantine.json` with its owner, reason and date.
-- The suite is informational. No branch requires it.
 
 ## How to get to it (user POV)
 
-Open the `Electron E2E suite` runs for `dev` in the Actions tab. The
-`Electron E2E suite result` job summary lists passed, failed, flaky and skipped
-tests and names each failing spec. The `electron-e2e-report` artifact holds the
-merged HTML report and `results.json`.
+Open the `Electron E2E suite` runs for `dev` in the Actions tab, or the checks
+of a promotion pull request. The `Electron E2E` job summary lists passed,
+failed, flaky and skipped tests and names each failing spec. The
+`electron-e2e-report` artifact holds the merged HTML report and `results.json`.
 
 ## Driving it with GitHub and the roster
 
