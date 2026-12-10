@@ -437,11 +437,6 @@
       "reason": "1 of 4 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Find broad query retires in-flight Wrap navigation and permits a fresh result\": Error: expect(received).toBeLessThanOrEqual(expected). Expected: <= 0.5 Received:    1",
       "since": "2026-12-10"
     },
-    "e2e/electron/sequence-read-wheel.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs the lab Sanger trace and pPCY505 references in test-fixtures/sanger, which are not in this repository: their use is authorized for private testing only.",
-      "since": "2026-12-10"
-    },
     "e2e/electron/sequence-save-wire-privacy-linux.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "4 of 4 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). Every spec on that helper fails the same way.",
