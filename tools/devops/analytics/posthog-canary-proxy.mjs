@@ -45,10 +45,13 @@ export async function startPostHogCanaryProxy({
   allowLoopbackUpstreamForTest = false,
   sdk,
   fetchImpl = globalThis.fetch,
+  onForward,
 } = {}) {
   const upstream = validateUpstream(upstreamHost, allowLoopbackUpstreamForTest);
   const projectApiKey = validateSdk(sdk);
   if (typeof fetchImpl !== 'function') throw new Error('Canary transport is unavailable');
+  if (onForward !== undefined && typeof onForward !== 'function')
+    throw new Error('Canary forward observer must be a function');
   const assetOrigin = ASSET_ORIGINS.get(upstream.origin) ?? upstream.origin;
   const token = randomBytes(32).toString('hex');
   const sockets = new Set();
@@ -130,6 +133,16 @@ export async function startPostHogCanaryProxy({
       if (upstreamResponse.status >= 300 && upstreamResponse.status < 400)
         throw new Error('Upstream redirects are refused');
       const responseBody = await readBoundedResponse(upstreamResponse);
+      if (route.ingest && upstreamResponse.ok)
+        onForward?.({
+          path: incomingUrl.pathname,
+          search: incomingUrl.search,
+          headers: {
+            'content-type': firstHeader(request.headers['content-type']) ?? '',
+            'content-encoding': firstHeader(request.headers['content-encoding']) ?? '',
+          },
+          body,
+        });
       const responseHeaders = forwardResponseHeaders(upstreamResponse.headers);
       if (requestOrigin) {
         responseHeaders['access-control-allow-origin'] = requestOrigin;
@@ -187,7 +200,7 @@ function validateSdk(sdk) {
 
 function resolveRoute(url, projectApiKey) {
   if (APPROVED_REQUEST_PATHS.has(url.pathname))
-    return { method: 'POST', publicRead: false, assets: false };
+    return { method: 'POST', publicRead: false, assets: false, ingest: true };
   if (!projectApiKey) return null;
   const digits = (value) => /^\d{1,20}$/.test(value);
   const version = (value) => /^[A-Za-z0-9._-]{1,64}$/.test(value);

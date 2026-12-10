@@ -520,6 +520,8 @@ jobs:
           set -euo pipefail
           pnpm exec playwright test --config e2e/electron/playwright.packaged.config.ts e2e/electron/telemetry-ingestion-canary.e2e.ts --workers=1 --reporter=list,json
           node scripts/release/desktop-qualify.mjs require-playwright "$PLAYWRIGHT_JSON_OUTPUT_NAME"
+      - name: Apply the release telemetry checks to the session PostHog accepted
+        run: node scripts/release/desktop-qualify.mjs require-telemetry-session
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

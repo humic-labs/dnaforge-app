@@ -172,6 +172,17 @@ test('the nightly on dev saves the Electron download cache that release tags res
   for (const id of ['macos', 'windows']) assert.deepEqual(nightly, electronSteps(release().jobs[id].steps), id);
 });
 
+test('the release telemetry checks judge the signed app session before the production approval', () => {
+  const { jobs } = release();
+  const steps = jobs.qualify_telemetry.steps;
+  const drive = steps.findIndex((step) => step.run?.includes('e2e/electron/telemetry-ingestion-canary.e2e.ts'));
+  const check = steps.findIndex((step) => step.run === 'node scripts/release/desktop-qualify.mjs require-telemetry-session');
+  assert.ok(drive >= 0 && check > drive, 'the checks read the session the canary test just drove');
+  assert.equal(steps[check].if, undefined, 'a failed session cannot be skipped');
+  assert.deepEqual(jobs.approve.needs, ['select', 'stage']);
+  assert.ok(jobs.stage.needs.includes('qualify_telemetry') && jobs.stage.if.includes("needs.qualify_telemetry.result == 'success'"));
+});
+
 test('native acceptance keeps independent Mac architectures, Windows and unconditional rollback', () => {
   const workflow = native();
   assert.deepEqual(

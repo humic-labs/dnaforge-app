@@ -15,6 +15,30 @@ const ANONYMOUS_RESTORE_WORKFLOWS = new Set([
   'appearance_palette',
 ]);
 
+const CANARY_ROW_LIMIT = 100;
+const CANARY_ROW_COLUMNS = [
+  'event',
+  'properties.pseudonymous_install_id',
+  'properties.release_channel',
+  'properties.platform_family',
+  'properties.environment',
+  'properties.is_synthetic',
+  'properties.app_version',
+  'properties.build_tag',
+  'distinct_id',
+  'properties.workflow',
+  'properties.workflow_action',
+  'properties.workflow_status',
+  'properties.feature_area',
+  'properties.telemetry_canary_id',
+  'properties.tool_id',
+  'properties.surface',
+  'properties.action',
+  'properties.identity_kind',
+  'properties.telemetry_actor',
+  'properties.ci_run_id',
+];
+
 export class PostHogQueryError extends Error {
   constructor(status, message) {
     super(message);
@@ -128,14 +152,41 @@ export function buildCanaryWindowHogQl(canaryId, lookbackDays) {
 }
 
 function canaryRowsHogQl(normalizedId, interval) {
-  return `SELECT event, properties.pseudonymous_install_id, properties.release_channel, properties.platform_family, properties.environment, properties.is_synthetic, properties.app_version, properties.build_tag, distinct_id, properties.workflow, properties.workflow_action, properties.workflow_status, properties.feature_area, properties.telemetry_canary_id, properties.tool_id, properties.surface, properties.action, properties.identity_kind, properties.telemetry_actor, properties.ci_run_id
+  return `SELECT ${CANARY_ROW_COLUMNS.join(', ')}
 FROM events
 WHERE timestamp > now() - INTERVAL ${interval}
   AND properties.telemetry_canary_id = '${normalizedId}'
   AND properties.telemetry_actor = 'canary'
   AND coalesce(toBool(properties.is_synthetic), false) = true
 ORDER BY timestamp ASC
-LIMIT 100`;
+LIMIT ${CANARY_ROW_LIMIT}`;
+}
+
+export function forwardedCanaryRows(events, canaryId) {
+  const normalizedId = requireUuid(canaryId, 'canary id');
+  return events
+    .map((event, index) => {
+      const at = Date.parse(event?.timestamp);
+      return { event, index, at: Number.isFinite(at) ? at : Number.MAX_SAFE_INTEGER };
+    })
+    .filter(({ event }) => {
+      const properties = event?.properties ?? {};
+      return (
+        properties.telemetry_canary_id === normalizedId &&
+        properties.telemetry_actor === 'canary' &&
+        (properties.is_synthetic === true || properties.is_synthetic === 'true')
+      );
+    })
+    .sort((a, b) => a.at - b.at || a.index - b.index)
+    .slice(0, CANARY_ROW_LIMIT)
+    .map(({ event }) =>
+      CANARY_ROW_COLUMNS.map((column) => {
+        if (column === 'event') return event.event ?? null;
+        if (column === 'distinct_id')
+          return event.distinct_id ?? event.properties.distinct_id ?? null;
+        return event.properties[column.slice('properties.'.length)] ?? null;
+      })
+    );
 }
 
 export function assessCanaryRows(
