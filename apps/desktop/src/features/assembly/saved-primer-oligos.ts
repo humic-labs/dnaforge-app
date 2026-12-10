@@ -32,6 +32,7 @@ export interface AssemblyPrimerOligoEntry {
   use: AssemblyPrimerUse;
   status: AssemblyPrimerOligoStatus;
   link: SavedPrimerLink | null;
+  linkedOligo: SavedOligoSnapshot | null;
   oligo: SavedOligoSnapshot | null;
   candidates: SavedOligoSnapshot[];
   oligoRevisedSinceLink: boolean;
@@ -155,6 +156,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         use,
         status: 'linked',
         link,
+        linkedOligo: linked,
         oligo: linked,
         candidates: [],
         oligoRevisedSinceLink: (linked?.artifactRevision ?? 0) > link.artifactRevision,
@@ -171,6 +173,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         use,
         status: state === 'current' ? 'linked' : state,
         link,
+        linkedOligo: linked,
         oligo: linked,
         candidates: [],
         oligoRevisedSinceLink: (linked?.artifactRevision ?? 0) > link.artifactRevision,
@@ -183,6 +186,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         use,
         status: 'match-available',
         link,
+        linkedOligo: linked,
         oligo: match.oligo,
         candidates: [match.oligo],
         oligoRevisedSinceLink: false,
@@ -194,6 +198,7 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
       use,
       status: match.kind === 'ambiguous' ? 'ambiguous' : 'unsaved',
       link,
+      linkedOligo: linked,
       oligo: null,
       candidates: match.kind === 'ambiguous' ? match.oligos : [],
       oligoRevisedSinceLink: false,
@@ -361,12 +366,16 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
 
     const addedPrimerIds = new Set(additions.map((addition) => addition.primerId));
     const withdrawnIds = new Set<string>();
+    const confirmed = new Map<string, SavedPrimerLink>();
     for (const entry of before.primers) {
-      if (!entry.link || entry.status === 'linked' || addedPrimerIds.has(entry.use.primerId)) {
-        continue;
+      const primerId = entry.use.primerId;
+      if (!entry.link || !entry.linkedOligo || addedPrimerIds.has(primerId)) continue;
+      if (!oligoMatchesPrimer(entry.use, entry.linkedOligo)) {
+        withdrawnIds.add(primerId);
+        result.withdrawn.push({ primerId, oligoId: entry.link.oligoId });
+      } else if (entry.link.linkedSequence === undefined) {
+        confirmed.set(primerId, { ...entry.link, ...savedPrimerLinkContent(entry.use) });
       }
-      withdrawnIds.add(entry.use.primerId);
-      result.withdrawn.push({ primerId: entry.use.primerId, oligoId: entry.link.oligoId });
     }
 
     const latest = dependencies.getDesign(design.id);
@@ -378,13 +387,13 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         result.oligoWrites
       );
     }
-    if (additions.length > 0 || withdrawnIds.size > 0) {
+    if (additions.length > 0 || withdrawnIds.size > 0 || confirmed.size > 0) {
       try {
         result.changed = dependencies.setSavedPrimerLinks(
           design.id,
-          mergeSavedPrimerLinks(latest, additions).filter(
-            (link) => !withdrawnIds.has(link.primerId)
-          )
+          mergeSavedPrimerLinks(latest, additions)
+            .filter((link) => !withdrawnIds.has(link.primerId))
+            .map((link) => confirmed.get(link.primerId) ?? link)
         );
       } catch (error) {
         return refusal(

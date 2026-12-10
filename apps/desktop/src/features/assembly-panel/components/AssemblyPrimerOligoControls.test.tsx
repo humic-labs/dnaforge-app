@@ -149,6 +149,7 @@ function entry(
     },
     status: 'unsaved',
     link: null,
+    linkedOligo: null,
     oligo: null,
     candidates: [],
     oligoRevisedSinceLink: false,
