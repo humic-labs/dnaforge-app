@@ -5,23 +5,16 @@ import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import {
-  test as base,
+  testWithWorkspace,
   expect,
   fileTreeItemByName,
   finishElectronBrowserTrace,
   resolveSequenceDocumentId,
 } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import type { TestWorkspace } from './fixtures/git-workspace';
 import { interceptDialog, restoreDialog } from './helpers/dialog-intercept';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'blank-window-recovery' });
-    await use(workspace);
-    workspace.cleanup();
-  },
-});
+const test = testWithWorkspace({ name: 'blank-window-recovery' });
 
 async function dirty(app: ElectronApplication): Promise<boolean> {
   return app.evaluate(() => {

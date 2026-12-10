@@ -2,8 +2,7 @@
 import { basename } from 'node:path';
 import type { Page } from '@playwright/test';
 
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import {
   approveExpectedToolMutations,
   createTextSSE,
@@ -13,16 +12,9 @@ import {
   setupCapturingToolLLM,
 } from './helpers/ai-tool-call-mock';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'paper-reference-graph',
-      fixture: 'paperReferenceGraphPdf',
-    });
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({
+  name: 'paper-reference-graph',
+  fixture: 'paperReferenceGraphPdf',
 });
 
 test('records exact PDF reference evidence and reads it back through chat', async ({

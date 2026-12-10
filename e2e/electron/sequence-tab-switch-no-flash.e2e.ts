@@ -1,20 +1,13 @@
 // @electron-lane linux
 import { expect, type Page } from '@playwright/test';
 import { basename } from 'path';
-import { test as base, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, FIXTURE_FILES } from './fixtures/git-workspace';
+import { testWithWorkspace, fileTreeItemByName } from './electron-fixtures';
+import { FIXTURE_FILES } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
-      name: 'e2e-tab-switch',
-      additionalFiles: ['homingEndoTargets'],
-    });
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({
+  name: 'e2e-tab-switch',
+  additionalFiles: ['homingEndoTargets'],
 });
 
 type CanvasSample = { event: string; rgba: number[] | null };

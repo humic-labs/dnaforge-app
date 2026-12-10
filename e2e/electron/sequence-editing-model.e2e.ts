@@ -5,25 +5,17 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull, type Annotation } from '@waypoint/sequence-utils';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import {
-  test as electronTest,
+  testWithWorkspace,
   expect,
   fileTreeItemByName,
   resolveSequenceDocumentId,
 } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { declareStandaloneGenBank } from './fixtures/standalone-genbank';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
-const test = electronTest.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'sequence-editing-model',
-      additionalFiles: ['linearSfgfpCds'],
-    });
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({
+  name: 'sequence-editing-model',
+  additionalFiles: ['linearSfgfpCds'],
 });
 
 const fileHistoryTest = test.extend({

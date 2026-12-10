@@ -15,6 +15,7 @@ import {
   createTestWorkspace,
   createStagedWorkspace,
   type TestWorkspace,
+  type TestWorkspaceOptions,
 } from './fixtures/git-workspace';
 import { dirname, join, sep, win32 } from 'path';
 import { createRequire } from 'node:module';
@@ -2097,6 +2098,17 @@ export const test = base.extend<ElectronTestFixtures>({
     if (primaryFailure) throw primaryFailure.value;
   },
 });
+
+export function testWithWorkspace(options: TestWorkspaceOptions) {
+  return test.extend({
+    // eslint-disable-next-line no-empty-pattern
+    workspace: async ({}, use) => {
+      const workspace = createTestWorkspace(options);
+      await use(workspace);
+      workspace.cleanup();
+    },
+  });
+}
 
 export { expect };
 
