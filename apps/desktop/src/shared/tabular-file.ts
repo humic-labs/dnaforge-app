@@ -1,5 +1,6 @@
 import { columnIndexToLetter } from './spreadsheet-column';
-import { parseDelimitedRows } from './delimited-rows';
+import { readDelimitedRecords } from './delimited-rows';
+import { inferStreamHeaderRow } from './tabular-stream-scanner';
 export { parseDelimitedRows } from './delimited-rows';
 
 export type TabularDelimiter = ',' | '\t';
@@ -30,54 +31,56 @@ interface ParseOptions {
 }
 
 export function parseTabularPreview(text: string, options: ParseOptions): TabularParseResult {
-  const parsed = parseDelimitedRows(
-    text.startsWith('\uFEFF') ? text.slice(1) : text,
-    options.delimiter
+  return buildTabularPreview(options, (accept) =>
+    readDelimitedRecords(text.replace(/^\uFEFF/, ''), options.delimiter, (row, _, terminated) => {
+      if ((terminated || !options.inputTruncated) && row.some((cell) => cell.trim() !== '')) {
+        accept(row);
+      }
+    })
   );
-  if (!parsed.ok) return parsed;
-
-  const completeRows =
-    options.inputTruncated && !text.endsWith('\n') && !text.endsWith('\r')
-      ? parsed.rows.slice(0, -1)
-      : parsed.rows;
-  const normalizedRows = completeRows.filter((row) => row.some((cell) => cell.trim() !== ''));
-  return tabularPreviewFromRows(normalizedRows, options);
 }
 
-export function tabularPreviewFromRows(
-  normalizedRows: string[][],
-  options: Pick<ParseOptions, 'maxRows' | 'inputTruncated'>
+type PreviewOptions = Pick<ParseOptions, 'maxRows' | 'inputTruncated'>;
+
+export function tabularPreviewFromRows(rows: string[][], options: PreviewOptions): TabularParseResult {
+  return buildTabularPreview(options, (accept) => rows.forEach(accept));
+}
+
+function buildTabularPreview(
+  options: PreviewOptions,
+  read: (accept: (row: string[]) => void) => string | null | void
 ): TabularParseResult {
-  if (normalizedRows.length === 0) {
-    return { ok: false, error: 'No table rows were found.' };
-  }
+  const maxRows = Math.max(0, Math.trunc(options.maxRows) || 0);
+  const sample: string[][] = [];
+  let totalSourceRows = 0;
+  let totalColumns = 0;
+  const error = read((row) => {
+    totalSourceRows++;
+    totalColumns = Math.max(totalColumns, row.length);
+    if (sample.length <= maxRows) sample.push(row);
+  });
+  if (error) return { ok: false, error };
+  if (!totalSourceRows) return { ok: false, error: 'No table rows were found.' };
+  if (totalColumns < 2) return { ok: false, error: 'Expected at least two columns.' };
 
-  const totalColumns = Math.max(...normalizedRows.map((row) => row.length));
-  if (totalColumns < 2) {
-    return { ok: false, error: 'Expected at least two columns.' };
-  }
-
-  const paddedRows = normalizedRows.map((row) => padRow(row, totalColumns));
-  const hasHeader = inferHeaderRow(paddedRows);
+  const first = sample[0];
+  const hasHeader = first.length === totalColumns && inferStreamHeaderRow(sample, totalSourceRows);
   const headers = hasHeader
-    ? paddedRows[0].map((cell, index) => cell.trim() || columnIndexToLetter(index))
+    ? first.map((cell) => cell.trim())
     : Array.from({ length: totalColumns }, (_, index) => columnIndexToLetter(index));
-  const dataRows = hasHeader ? paddedRows.slice(1) : paddedRows;
-  const previewRows = dataRows.slice(0, Math.max(0, options.maxRows));
-  const sourcePreviewRows = paddedRows.slice(
-    0,
-    hasHeader ? previewRows.length + 1 : previewRows.length
-  );
-
+  const headerRows = hasHeader ? 1 : 0;
+  const sourceRows = sample.slice(0, maxRows + headerRows).map((row) => padRow(row, totalColumns));
+  const rows = sourceRows.slice(headerRows);
+  const totalRows = totalSourceRows - headerRows;
   return {
     ok: true,
     headers,
-    rows: previewRows,
-    sourceRows: sourcePreviewRows,
-    totalRows: dataRows.length,
-    totalSourceRows: paddedRows.length,
+    rows,
+    sourceRows,
+    totalRows,
+    totalSourceRows,
     totalColumns,
-    truncated: options.inputTruncated === true || dataRows.length > previewRows.length,
+    truncated: options.inputTruncated === true || totalRows > rows.length,
     hasHeader,
   };
 }
@@ -111,13 +114,4 @@ function serializeField(value: string, delimiter: TabularDelimiter): string {
     value.includes('"');
   if (!needsQuotes) return value;
   return `"${value.replace(/"/g, '""')}"`;
-}
-
-function inferHeaderRow(rows: string[][]): boolean {
-  if (rows.length < 2) return false;
-  const first = rows[0];
-  return first.every((cell) => {
-    const trimmed = cell.trim();
-    return trimmed.length > 0 && Number.isNaN(Number(trimmed));
-  });
 }

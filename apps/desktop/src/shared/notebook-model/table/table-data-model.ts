@@ -12,6 +12,7 @@ import {
   parseCSV,
   clipboardTextToCells,
   csvToCells,
+  rectangularCells,
   isCSVLike,
   cellsToCSV,
 } from './utils/csv-data';
@@ -108,10 +109,6 @@ function findChangedRange(oldCells: Cell[][], newCells: Cell[][]): SelectionRang
 function copyCell(cell: Cell | undefined): Cell {
   if (!cell) return createEmptyCell();
   return { ...cell, format: cell.format ? { ...cell.format } : undefined };
-}
-function rectangularBlock(block: Cell[][]): Cell[][] {
-  const width = block.reduce((largest, row) => Math.max(largest, row.length), 0);
-  return block.map((row) => Array.from({ length: width }, (_, col) => copyCell(row[col])));
 }
 function inRange(row: number, col: number, range: SelectionRange): boolean {
   return (
@@ -628,7 +625,7 @@ export function tableDataModel({
     if (isCut) clearCut();
   };
   const pasteCSV = (text: string, startRow: number, startCol: number): boolean => {
-    if (!isCSVLike(text) && !/[\t\r\n]/.test(text)) return false;
+    if (!/[,\t\r\n]/.test(text)) return false;
     const parsed = clipboardTextToCells(text);
     if (!parsed.length || !parsed[0]?.length) return false;
     pasteCells(startRow, startCol, parsed);
@@ -637,14 +634,14 @@ export function tableDataModel({
   const pasteHTMLTable = (html: string, startRow: number, startCol: number): boolean => {
     const parsed = browserActions?.parseHTML(html) ?? null;
     if (!parsed?.length || !parsed[0]?.length) return false;
-    pasteCells(startRow, startCol, rectangularBlock(parsed));
+    pasteCells(startRow, startCol, rectangularCells(parsed, copyCell));
     return true;
   };
   const replaceTableFromClipboard = (text: string, html = ''): boolean => {
     const parsedHTML = html ? (browserActions?.parseHTML(html) ?? null) : null;
     const parsed = parsedHTML?.length ? parsedHTML : text.trim() ? clipboardTextToCells(text) : [];
     if (!parsed.length || !parsed[0]?.length) return false;
-    persistCells(rectangularBlock(parsed), {}, 'replace');
+    persistCells(rectangularCells(parsed, copyCell), {}, 'replace');
     clearCut();
     return true;
   };
