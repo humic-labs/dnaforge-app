@@ -102,91 +102,120 @@ function stubGraphics(): Graphics {
   } as unknown as Graphics;
 }
 
-export type AnnotationLayoutGlue = {
-  lastRenderKeyParts: AnnotationRenderKeyParts | null;
-  hashRetainedLinearTranscriptFeatureKey(featuresToRender: readonly Feature[]): string;
-  prepackedAnnotationRuntimePolicy: AnnotationPolicyGpuRuntimeV1 | null;
-  prepackedAnnotationSceneOwnerKey: string | null;
-  prepackedAnnotationSceneResidents: Map<string, LaneEnvelopeResident> & {
-    get(
-      key: string
-    ): { policyTrackLaneMaxima?: AnnotationPolicyGpuTrackLaneMaximaV1 | null } | undefined;
+type LayoutOwners = {
+  retained: {
+    lastRenderKeyParts: AnnotationRenderKeyParts | null;
+    prebuiltRasterEligibleForLastFrame: boolean;
+    prebuiltRasterContractForLastFrame: PrebuiltAnnotationRasterContractMatch;
+    retainedLinearFullSetMeshResident: boolean;
+    overviewCache: { invalidate(): void };
+    retainedOverviewHitBins: unknown[];
+    retainedOverviewPassthroughDrawn: boolean;
+    lastRenderKey: string;
+    retainedOverviewLayer: ResettableLayer | null;
+    genomeWideTextureCacheLayer: ResettableLayer | null;
+    retainedLinearFeatureLayer: ResettableLayer | null;
+    retainedLinearTranscriptLayer: ResettableLayer | null;
+    retainedLinearTranscriptKey: string;
+    retainedLinearTranscriptFeatureSet: unknown;
+    retainedLinearTranscriptMembershipNeedsRebind: boolean;
+    retainedLinearSourceWindow: unknown;
+    graphics: Graphics;
+    retainedTranscriptDecorationGraphics: Graphics;
+    labelIndex: number;
+    curvedLabels: { reset(): void };
+    labelPool: Text[];
+    labelOccupancyCache: unknown[];
+    overviewBinDrawCount: number;
+    hashRetainedLinearTranscriptFeatureKey(featuresToRender: readonly Feature[]): string;
+    resetRenderStats(): void;
+    resetRetainedOverviewDebug(opts: { preserveTranscriptMesh?: boolean }): void;
+    clearDecorationCache(): void;
   };
-  annotationTrackStackMaxLane(policy: AnnotationPolicyGpuRuntimeV1): number;
-  prebuiltRasterEligibleForLastFrame: boolean;
-  prebuiltRasterContractForLastFrame: PrebuiltAnnotationRasterContractMatch;
-  compiledBroadSurfaceSourcePlacementAuthority: {
-    genomeIdentity: string;
-    genomeLengthBp: number;
-    sourceFingerprint: string;
-    placementFingerprint: string;
-  } | null;
-  compiledBroadSurfacePresenter: unknown;
-  compiledBroadSurfaceCandidatePresenter: unknown;
-  compiledBroadSurfaceTrackOwners: { readonly size: number };
-  compiledBroadSurfaceTrackCandidateOwners: { readonly size: number };
-  compiledBroadSurfaceRequirement: {
-    genomeLengthBp?: number;
-    broadCorridorFinestSpanBp?: number;
-  } | null;
-  compiledBroadSurfaceManifest: { genomeLengthBp?: number } | null;
-  compiledBroadAnnotationInteractionResidents: Map<string, CompactInteractionResident>;
-  compiledBroadAnnotationInteractionResidentGeneration: number;
-  prepackedAnnotationSceneLayer: unknown;
-  prepackedAnnotationSceneStatus: string;
-  prepackedAnnotationSceneInput: {
-    scene: unknown;
-    gpuReadyScene?: { featureIndices: { readonly length: number } } | null;
-  } | null;
-  retainedLinearFullSetMeshResident: boolean;
-  labelCache: { clear(): void };
-  overviewCache: { invalidate(): void };
-  retainedOverviewHitBins: unknown[];
-  retainedOverviewPassthroughDrawn: boolean;
-  lastRenderKey: string;
-  retainedOverviewLayer: ResettableLayer | null;
-  genomeWideTextureCacheLayer: ResettableLayer | null;
-  retainedLinearFeatureLayer: ResettableLayer | null;
-  retainedLinearTranscriptLayer: ResettableLayer | null;
-  retainedLinearTranscriptKey: string;
-  retainedLinearTranscriptFeatureSet: unknown;
-  retainedLinearTranscriptMembershipNeedsRebind: boolean;
-  retainedLinearSourceWindow: unknown;
-  annotationResidentPageStreams: { clear(): void };
-  activeAnnotationResidentPageStreamKey: string | null;
-  annotationResidentPageStore: { sourceIdentity: string; genomeLengthBp: number } | null;
-  residentAnnotationViewportSelectionCache: unknown;
-  residentAnnotationViewportSelectionStatus: string;
-  residentAnnotationViewportSelectedPageCount: number;
-  residentAnnotationViewportSelectedFeatureCount: number;
-  residentAnnotationViewportExpectedPageCount: number;
-  residentAnnotationViewportMissingPageCount: number;
-  residentAnnotationViewportCoverageComplete: boolean;
-  residentAnnotationViewportProducerCoverageComplete: boolean;
-  graphics: Graphics;
-  retainedTranscriptDecorationGraphics: Graphics;
-  annotationSearchFocusGraphics: Graphics;
-  interactionGraphics: Graphics;
-  labelIndex: number;
-  curvedLabels: { reset(): void };
-  labelPool: Text[];
-  hitCache: unknown[];
-  outlineCache: { clear(): void };
-  labelOccupancyCache: unknown[];
-  overviewBinDrawCount: number;
-  lastInteractionOutlineCommandCount: number;
-  annotationSearchFocusMaskDrawCount: number;
-  annotationSearchFocusPrimitiveDrawCount: number;
-  annotationSearchFocusResolvedTrackId: string | null;
-  annotationSearchFocusResolvedCanonicalIdentity: string | null;
-  annotationSearchFocusPresentationLane: number | null;
-  clearCompiledBroadSurfaceRequirement(): void;
-  disposePrepackedAnnotationScene(reason: string): void;
-  resetRenderStats(): void;
-  resetTilePyramid(opts: { retainRtt?: boolean }): void;
-  resetRetainedOverviewDebug(opts: { preserveTranscriptMesh?: boolean }): void;
-  clearDecorationCache(): void;
+  prepacked: {
+    prepackedAnnotationRuntimePolicy: AnnotationPolicyGpuRuntimeV1 | null;
+    prepackedAnnotationSceneOwnerKey: string | null;
+    prepackedAnnotationSceneResidents: Map<string, LaneEnvelopeResident> & {
+      get(
+        key: string
+      ): { policyTrackLaneMaxima?: AnnotationPolicyGpuTrackLaneMaximaV1 | null } | undefined;
+    };
+    prepackedAnnotationSceneLayer: unknown;
+    prepackedAnnotationSceneStatus: string;
+    prepackedAnnotationSceneInput: {
+      scene: unknown;
+      gpuReadyScene?: { featureIndices: { readonly length: number } } | null;
+    } | null;
+    disposePrepackedAnnotationScene(reason: string): void;
+  };
+  compiledBroad: {
+    compiledBroadSurfaceSourcePlacementAuthority: {
+      genomeIdentity: string;
+      genomeLengthBp: number;
+      sourceFingerprint: string;
+      placementFingerprint: string;
+    } | null;
+    compiledBroadSurfacePresenter: unknown;
+    compiledBroadSurfaceCandidatePresenter: unknown;
+    compiledBroadSurfaceTrackOwners: { readonly size: number };
+    compiledBroadSurfaceTrackCandidateOwners: { readonly size: number };
+    compiledBroadSurfaceRequirement: {
+      genomeLengthBp?: number;
+      broadCorridorFinestSpanBp?: number;
+    } | null;
+    compiledBroadSurfaceManifest: { genomeLengthBp?: number } | null;
+    compiledBroadAnnotationInteractionResidents: Map<string, CompactInteractionResident>;
+    compiledBroadAnnotationInteractionResidentGeneration: number;
+    annotationTrackStackMaxLane(policy: AnnotationPolicyGpuRuntimeV1): number;
+    clearCompiledBroadSurfaceRequirement(): void;
+    requireCompiledBroadSurface?: OverlayPresenterCollaborators['compiledBroad']['requireCompiledBroadSurface'];
+  };
+  immediateDraw: {
+    labelCache: { clear(): void };
+    outlineCache: { clear(): void };
+  };
+  residentPages: {
+    annotationResidentPageStreams: { clear(): void };
+    activeAnnotationResidentPageStreamKey: string | null;
+    annotationResidentPageStore: { sourceIdentity: string; genomeLengthBp: number } | null;
+    residentAnnotationViewportSelectionCache: unknown;
+    residentAnnotationViewportSelectionStatus: string;
+    residentAnnotationViewportSelectedPageCount: number;
+    residentAnnotationViewportSelectedFeatureCount: number;
+    residentAnnotationViewportExpectedPageCount: number;
+    residentAnnotationViewportMissingPageCount: number;
+    residentAnnotationViewportCoverageComplete: boolean;
+    residentAnnotationViewportProducerCoverageComplete: boolean;
+  };
+  searchFocus: {
+    annotationSearchFocusGraphics: Graphics;
+    annotationSearchFocusMaskDrawCount: number;
+    annotationSearchFocusPrimitiveDrawCount: number;
+    annotationSearchFocusResolvedTrackId: string | null;
+    annotationSearchFocusResolvedCanonicalIdentity: string | null;
+    annotationSearchFocusPresentationLane: number | null;
+  };
+  outlines: {
+    interactionGraphics: Graphics;
+    lastInteractionOutlineCommandCount: number;
+  };
+  hits: {
+    hitCache: unknown[];
+  };
+  tilePyramid: { reset(opts: { retainRtt?: boolean }): void };
 };
+
+export type AnnotationLayoutGlue =
+  LayoutOwners['retained'] &
+  LayoutOwners['prepacked'] &
+  LayoutOwners['compiledBroad'] &
+  LayoutOwners['immediateDraw'] &
+  LayoutOwners['residentPages'] &
+  LayoutOwners['searchFocus'] &
+  LayoutOwners['outlines'] &
+  LayoutOwners['hits'] & {
+    resetTilePyramid(opts: { retainRtt?: boolean }): void;
+  };
 
 export function idleAnnotationLayoutGlue(): AnnotationLayoutGlue {
   return {
@@ -308,393 +337,54 @@ export class AnnotationLayoutState
   >();
   activeAnnotationPresentationStreamKey: string | null = null;
 
-  private glue: AnnotationLayoutGlue = idleAnnotationLayoutGlue();
-  private clearCompiledBroad: () => void = () => {};
+  private owners: LayoutOwners;
 
-  constructor() {}
+  constructor() {
+    const idle = idleAnnotationLayoutGlue();
+    this.owners = {
+      retained: idle,
+      prepacked: idle,
+      compiledBroad: idle,
+      immediateDraw: idle,
+      residentPages: idle,
+      searchFocus: idle,
+      outlines: idle,
+      hits: idle,
+      tilePyramid: { reset: idle.resetTilePyramid },
+    };
+  }
+
   attach(collaborators: OverlayPresenterCollaborators): void {
-    this.clearCompiledBroad = () =>
-      collaborators.compiledBroad.clearCompiledBroadSurfaceRequirement();
-    this.glue = {
-      get lastRenderKeyParts() {
-        return collaborators.retained.lastRenderKeyParts;
-      },
-      set lastRenderKeyParts(value) {
-        collaborators.retained.lastRenderKeyParts = value;
-      },
-      hashRetainedLinearTranscriptFeatureKey: (featuresToRender) =>
-        collaborators.retained.hashRetainedLinearTranscriptFeatureKey(featuresToRender),
-      get prepackedAnnotationRuntimePolicy() {
-        return collaborators.prepacked.prepackedAnnotationRuntimePolicy;
-      },
-      set prepackedAnnotationRuntimePolicy(value) {
-        collaborators.prepacked.prepackedAnnotationRuntimePolicy = value;
-      },
-      get prepackedAnnotationSceneOwnerKey() {
-        return collaborators.prepacked.prepackedAnnotationSceneOwnerKey;
-      },
-      set prepackedAnnotationSceneOwnerKey(value) {
-        collaborators.prepacked.prepackedAnnotationSceneOwnerKey = value;
-      },
-      get prepackedAnnotationSceneResidents() {
-        return collaborators.prepacked
-          .prepackedAnnotationSceneResidents as AnnotationLayoutGlue['prepackedAnnotationSceneResidents'];
-      },
-      annotationTrackStackMaxLane: (policy) =>
-        collaborators.compiledBroad.annotationTrackStackMaxLane(policy),
-      get prebuiltRasterEligibleForLastFrame() {
-        return collaborators.retained.prebuiltRasterEligibleForLastFrame;
-      },
-      set prebuiltRasterEligibleForLastFrame(value) {
-        collaborators.retained.prebuiltRasterEligibleForLastFrame = value;
-      },
-      get prebuiltRasterContractForLastFrame() {
-        return collaborators.retained.prebuiltRasterContractForLastFrame;
-      },
-      set prebuiltRasterContractForLastFrame(value) {
-        collaborators.retained.prebuiltRasterContractForLastFrame = value;
-      },
-      get compiledBroadSurfaceSourcePlacementAuthority() {
-        return collaborators.compiledBroad
-          .compiledBroadSurfaceSourcePlacementAuthority as AnnotationLayoutGlue['compiledBroadSurfaceSourcePlacementAuthority'];
-      },
-      set compiledBroadSurfaceSourcePlacementAuthority(value) {
-        collaborators.compiledBroad.compiledBroadSurfaceSourcePlacementAuthority =
-          value as typeof collaborators.compiledBroad.compiledBroadSurfaceSourcePlacementAuthority;
-      },
-      get compiledBroadSurfacePresenter() {
-        return collaborators.compiledBroad.compiledBroadSurfacePresenter;
-      },
-      set compiledBroadSurfacePresenter(value) {
-        collaborators.compiledBroad.compiledBroadSurfacePresenter = value;
-      },
-      get compiledBroadSurfaceCandidatePresenter() {
-        return collaborators.compiledBroad.compiledBroadSurfaceCandidatePresenter;
-      },
-      set compiledBroadSurfaceCandidatePresenter(value) {
-        collaborators.compiledBroad.compiledBroadSurfaceCandidatePresenter = value;
-      },
-      get compiledBroadSurfaceTrackOwners() {
-        return collaborators.compiledBroad.compiledBroadSurfaceTrackOwners;
-      },
-      get compiledBroadSurfaceTrackCandidateOwners() {
-        return collaborators.compiledBroad.compiledBroadSurfaceTrackCandidateOwners;
-      },
-      get compiledBroadSurfaceRequirement() {
-        return collaborators.compiledBroad.compiledBroadSurfaceRequirement;
-      },
-      set compiledBroadSurfaceRequirement(value) {
-        if (!value) {
-          collaborators.compiledBroad.clearCompiledBroadSurfaceRequirement();
-          return;
-        }
-        collaborators.compiledBroad.requireCompiledBroadSurface({
-          genomeLengthBp: value.genomeLengthBp ?? 0,
-          broadCorridorFinestSpanBp: value.broadCorridorFinestSpanBp ?? 0,
-        });
-      },
-      get compiledBroadSurfaceManifest() {
-        return collaborators.compiledBroad.compiledBroadSurfaceManifest;
-      },
-      set compiledBroadSurfaceManifest(value) {
-        collaborators.compiledBroad.compiledBroadSurfaceManifest = value;
-      },
-      get compiledBroadAnnotationInteractionResidents() {
-        return collaborators.compiledBroad
-          .compiledBroadAnnotationInteractionResidents as AnnotationLayoutGlue['compiledBroadAnnotationInteractionResidents'];
-      },
-      get compiledBroadAnnotationInteractionResidentGeneration() {
-        return collaborators.compiledBroad.compiledBroadAnnotationInteractionResidentGeneration;
-      },
-      set compiledBroadAnnotationInteractionResidentGeneration(value) {
-        collaborators.compiledBroad.compiledBroadAnnotationInteractionResidentGeneration = value;
-      },
-      get prepackedAnnotationSceneLayer() {
-        return collaborators.prepacked.prepackedAnnotationSceneLayer;
-      },
-      set prepackedAnnotationSceneLayer(value) {
-        collaborators.prepacked.prepackedAnnotationSceneLayer =
-          value as typeof collaborators.prepacked.prepackedAnnotationSceneLayer;
-      },
-      get prepackedAnnotationSceneStatus() {
-        return collaborators.prepacked.prepackedAnnotationSceneStatus;
-      },
-      set prepackedAnnotationSceneStatus(value) {
-        collaborators.prepacked.prepackedAnnotationSceneStatus =
-          value as typeof collaborators.prepacked.prepackedAnnotationSceneStatus;
-      },
-      get prepackedAnnotationSceneInput() {
-        return collaborators.prepacked
-          .prepackedAnnotationSceneInput as AnnotationLayoutGlue['prepackedAnnotationSceneInput'];
-      },
-      set prepackedAnnotationSceneInput(value) {
-        collaborators.prepacked.prepackedAnnotationSceneInput =
-          value as typeof collaborators.prepacked.prepackedAnnotationSceneInput;
-      },
-      get retainedLinearFullSetMeshResident() {
-        return collaborators.retained.retainedLinearFullSetMeshResident;
-      },
-      set retainedLinearFullSetMeshResident(value) {
-        collaborators.retained.retainedLinearFullSetMeshResident = value;
-      },
-      get labelCache() {
-        return collaborators.immediateDraw.labelCache;
-      },
-      get overviewCache() {
-        return collaborators.retained.overviewCache;
-      },
-      get retainedOverviewHitBins() {
-        return collaborators.retained.retainedOverviewHitBins;
-      },
-      set retainedOverviewHitBins(value) {
-        collaborators.retained.retainedOverviewHitBins =
-          value as typeof collaborators.retained.retainedOverviewHitBins;
-      },
-      get retainedOverviewPassthroughDrawn() {
-        return collaborators.retained.retainedOverviewPassthroughDrawn;
-      },
-      set retainedOverviewPassthroughDrawn(value) {
-        collaborators.retained.retainedOverviewPassthroughDrawn = value;
-      },
-      get lastRenderKey() {
-        return collaborators.retained.lastRenderKey;
-      },
-      set lastRenderKey(value) {
-        collaborators.retained.lastRenderKey = value;
-      },
-      get retainedOverviewLayer() {
-        return collaborators.retained.retainedOverviewLayer;
-      },
-      set retainedOverviewLayer(value) {
-        collaborators.retained.retainedOverviewLayer =
-          value as typeof collaborators.retained.retainedOverviewLayer;
-      },
-      get genomeWideTextureCacheLayer() {
-        return collaborators.retained.genomeWideTextureCacheLayer;
-      },
-      set genomeWideTextureCacheLayer(value) {
-        collaborators.retained.genomeWideTextureCacheLayer =
-          value as typeof collaborators.retained.genomeWideTextureCacheLayer;
-      },
-      get retainedLinearFeatureLayer() {
-        return collaborators.retained.retainedLinearFeatureLayer;
-      },
-      set retainedLinearFeatureLayer(value) {
-        collaborators.retained.retainedLinearFeatureLayer =
-          value as typeof collaborators.retained.retainedLinearFeatureLayer;
-      },
-      get retainedLinearTranscriptLayer() {
-        return collaborators.retained.retainedLinearTranscriptLayer;
-      },
-      set retainedLinearTranscriptLayer(value) {
-        collaborators.retained.retainedLinearTranscriptLayer =
-          value as typeof collaborators.retained.retainedLinearTranscriptLayer;
-      },
-      get retainedLinearTranscriptKey() {
-        return collaborators.retained.retainedLinearTranscriptKey;
-      },
-      set retainedLinearTranscriptKey(value) {
-        collaborators.retained.retainedLinearTranscriptKey = value;
-      },
-      get retainedLinearTranscriptFeatureSet() {
-        return collaborators.retained.retainedLinearTranscriptFeatureSet;
-      },
-      set retainedLinearTranscriptFeatureSet(value) {
-        collaborators.retained.retainedLinearTranscriptFeatureSet =
-          value as typeof collaborators.retained.retainedLinearTranscriptFeatureSet;
-      },
-      get retainedLinearTranscriptMembershipNeedsRebind() {
-        return collaborators.retained.retainedLinearTranscriptMembershipNeedsRebind;
-      },
-      set retainedLinearTranscriptMembershipNeedsRebind(value) {
-        collaborators.retained.retainedLinearTranscriptMembershipNeedsRebind = value;
-      },
-      get retainedLinearSourceWindow() {
-        return collaborators.retained.retainedLinearSourceWindow;
-      },
-      set retainedLinearSourceWindow(value) {
-        collaborators.retained.retainedLinearSourceWindow =
-          value as typeof collaborators.retained.retainedLinearSourceWindow;
-      },
-      get annotationResidentPageStreams() {
-        return collaborators.residentPages.annotationResidentPageStreams;
-      },
-      get activeAnnotationResidentPageStreamKey() {
-        return collaborators.residentPages.activeAnnotationResidentPageStreamKey;
-      },
-      set activeAnnotationResidentPageStreamKey(value) {
-        collaborators.residentPages.activeAnnotationResidentPageStreamKey = value;
-      },
-      get annotationResidentPageStore() {
-        return collaborators.residentPages.annotationResidentPageStore;
-      },
-      set annotationResidentPageStore(value) {
-        collaborators.residentPages.annotationResidentPageStore = value;
-      },
-      get residentAnnotationViewportSelectionCache() {
-        return collaborators.residentPages.residentAnnotationViewportSelectionCache;
-      },
-      set residentAnnotationViewportSelectionCache(value) {
-        collaborators.residentPages.residentAnnotationViewportSelectionCache = value;
-      },
-      get residentAnnotationViewportSelectionStatus() {
-        return collaborators.residentPages.residentAnnotationViewportSelectionStatus;
-      },
-      set residentAnnotationViewportSelectionStatus(value) {
-        collaborators.residentPages.residentAnnotationViewportSelectionStatus = value;
-      },
-      get residentAnnotationViewportSelectedPageCount() {
-        return collaborators.residentPages.residentAnnotationViewportSelectedPageCount;
-      },
-      set residentAnnotationViewportSelectedPageCount(value) {
-        collaborators.residentPages.residentAnnotationViewportSelectedPageCount = value;
-      },
-      get residentAnnotationViewportSelectedFeatureCount() {
-        return collaborators.residentPages.residentAnnotationViewportSelectedFeatureCount;
-      },
-      set residentAnnotationViewportSelectedFeatureCount(value) {
-        collaborators.residentPages.residentAnnotationViewportSelectedFeatureCount = value;
-      },
-      get residentAnnotationViewportExpectedPageCount() {
-        return collaborators.residentPages.residentAnnotationViewportExpectedPageCount;
-      },
-      set residentAnnotationViewportExpectedPageCount(value) {
-        collaborators.residentPages.residentAnnotationViewportExpectedPageCount = value;
-      },
-      get residentAnnotationViewportMissingPageCount() {
-        return collaborators.residentPages.residentAnnotationViewportMissingPageCount;
-      },
-      set residentAnnotationViewportMissingPageCount(value) {
-        collaborators.residentPages.residentAnnotationViewportMissingPageCount = value;
-      },
-      get residentAnnotationViewportCoverageComplete() {
-        return collaborators.residentPages.residentAnnotationViewportCoverageComplete;
-      },
-      set residentAnnotationViewportCoverageComplete(value) {
-        collaborators.residentPages.residentAnnotationViewportCoverageComplete = value;
-      },
-      get residentAnnotationViewportProducerCoverageComplete() {
-        return collaborators.residentPages.residentAnnotationViewportProducerCoverageComplete;
-      },
-      set residentAnnotationViewportProducerCoverageComplete(value) {
-        collaborators.residentPages.residentAnnotationViewportProducerCoverageComplete = value;
-      },
-      get graphics() {
-        return collaborators.retained.graphics;
-      },
-      get retainedTranscriptDecorationGraphics() {
-        return collaborators.retained.retainedTranscriptDecorationGraphics;
-      },
-      get annotationSearchFocusGraphics() {
-        return collaborators.searchFocus.annotationSearchFocusGraphics;
-      },
-      get interactionGraphics() {
-        return collaborators.outlines.interactionGraphics;
-      },
-      get labelIndex() {
-        return collaborators.retained.labelIndex;
-      },
-      set labelIndex(value) {
-        collaborators.retained.labelIndex = value;
-      },
-      get curvedLabels() {
-        return collaborators.retained.curvedLabels;
-      },
-      get labelPool() {
-        return collaborators.retained.labelPool;
-      },
-      get hitCache() {
-        return collaborators.hits.hitCache;
-      },
-      get outlineCache() {
-        return collaborators.immediateDraw.outlineCache;
-      },
-      get labelOccupancyCache() {
-        return collaborators.retained.labelOccupancyCache;
-      },
-      set labelOccupancyCache(value) {
-        collaborators.retained.labelOccupancyCache =
-          value as typeof collaborators.retained.labelOccupancyCache;
-      },
-      get overviewBinDrawCount() {
-        return collaborators.retained.overviewBinDrawCount;
-      },
-      set overviewBinDrawCount(value) {
-        collaborators.retained.overviewBinDrawCount = value;
-      },
-      get lastInteractionOutlineCommandCount() {
-        return collaborators.outlines.lastInteractionOutlineCommandCount;
-      },
-      set lastInteractionOutlineCommandCount(value) {
-        collaborators.outlines.lastInteractionOutlineCommandCount = value;
-      },
-      get annotationSearchFocusMaskDrawCount() {
-        return collaborators.searchFocus.annotationSearchFocusMaskDrawCount;
-      },
-      set annotationSearchFocusMaskDrawCount(value) {
-        collaborators.searchFocus.annotationSearchFocusMaskDrawCount = value;
-      },
-      get annotationSearchFocusPrimitiveDrawCount() {
-        return collaborators.searchFocus.annotationSearchFocusPrimitiveDrawCount;
-      },
-      set annotationSearchFocusPrimitiveDrawCount(value) {
-        collaborators.searchFocus.annotationSearchFocusPrimitiveDrawCount = value;
-      },
-      get annotationSearchFocusResolvedTrackId() {
-        return collaborators.searchFocus.annotationSearchFocusResolvedTrackId;
-      },
-      set annotationSearchFocusResolvedTrackId(value) {
-        collaborators.searchFocus.annotationSearchFocusResolvedTrackId = value;
-      },
-      get annotationSearchFocusResolvedCanonicalIdentity() {
-        return collaborators.searchFocus.annotationSearchFocusResolvedCanonicalIdentity;
-      },
-      set annotationSearchFocusResolvedCanonicalIdentity(value) {
-        collaborators.searchFocus.annotationSearchFocusResolvedCanonicalIdentity = value;
-      },
-      get annotationSearchFocusPresentationLane() {
-        return collaborators.searchFocus.annotationSearchFocusPresentationLane;
-      },
-      set annotationSearchFocusPresentationLane(value) {
-        collaborators.searchFocus.annotationSearchFocusPresentationLane = value;
-      },
-      clearCompiledBroadSurfaceRequirement: () => this.clearCompiledBroadSurfaceRequirement(),
-      disposePrepackedAnnotationScene: (reason) =>
-        collaborators.prepacked.disposePrepackedAnnotationScene(reason as never),
-      resetRenderStats: () => collaborators.retained.resetRenderStats(),
-      resetTilePyramid: (opts) => collaborators.tilePyramid.reset(opts),
-      resetRetainedOverviewDebug: (opts) => collaborators.retained.resetRetainedOverviewDebug(opts),
-      clearDecorationCache: () => collaborators.retained.clearDecorationCache(),
-    } as AnnotationLayoutGlue;
+    this.owners = collaborators;
   }
 
   get lastRenderKeyParts() {
-    return this.glue.lastRenderKeyParts;
+    return this.owners.retained.lastRenderKeyParts;
   }
   set lastRenderKeyParts(value) {
-    this.glue.lastRenderKeyParts = value;
+    this.owners.retained.lastRenderKeyParts = value;
   }
   hashRetainedLinearTranscriptFeatureKey(featuresToRender: readonly Feature[]): string {
-    return this.glue.hashRetainedLinearTranscriptFeatureKey(featuresToRender);
+    return this.owners.retained.hashRetainedLinearTranscriptFeatureKey(featuresToRender);
   }
 
   get prepackedAnnotationRuntimePolicy() {
-    return this.glue.prepackedAnnotationRuntimePolicy;
+    return this.owners.prepacked.prepackedAnnotationRuntimePolicy;
   }
   set prepackedAnnotationRuntimePolicy(value) {
-    this.glue.prepackedAnnotationRuntimePolicy = value;
+    this.owners.prepacked.prepackedAnnotationRuntimePolicy = value;
   }
   get prepackedAnnotationSceneOwnerKey() {
-    return this.glue.prepackedAnnotationSceneOwnerKey;
+    return this.owners.prepacked.prepackedAnnotationSceneOwnerKey;
   }
   set prepackedAnnotationSceneOwnerKey(value) {
-    this.glue.prepackedAnnotationSceneOwnerKey = value;
+    this.owners.prepacked.prepackedAnnotationSceneOwnerKey = value;
   }
   get prepackedAnnotationSceneResidents() {
-    return this.glue.prepackedAnnotationSceneResidents;
+    return this.owners.prepacked.prepackedAnnotationSceneResidents;
   }
   annotationTrackStackMaxLane(policy: AnnotationPolicyGpuRuntimeV1): number {
-    return this.glue.annotationTrackStackMaxLane(policy);
+    return this.owners.compiledBroad.annotationTrackStackMaxLane(policy);
   }
   applyPrepackedAnnotationLaneEnvelope(
     policy: AnnotationPolicyGpuRuntimeV1,
@@ -723,322 +413,332 @@ export class AnnotationLayoutState
   }
 
   get prebuiltRasterEligibleForLastFrame() {
-    return this.glue.prebuiltRasterEligibleForLastFrame;
+    return this.owners.retained.prebuiltRasterEligibleForLastFrame;
   }
   set prebuiltRasterEligibleForLastFrame(value) {
-    this.glue.prebuiltRasterEligibleForLastFrame = value;
+    this.owners.retained.prebuiltRasterEligibleForLastFrame = value;
   }
   get prebuiltRasterContractForLastFrame() {
-    return this.glue.prebuiltRasterContractForLastFrame;
+    return this.owners.retained.prebuiltRasterContractForLastFrame;
   }
   set prebuiltRasterContractForLastFrame(value) {
-    this.glue.prebuiltRasterContractForLastFrame = value;
+    this.owners.retained.prebuiltRasterContractForLastFrame = value;
   }
   get compiledBroadSurfaceSourcePlacementAuthority() {
-    return this.glue.compiledBroadSurfaceSourcePlacementAuthority;
+    return this.owners.compiledBroad.compiledBroadSurfaceSourcePlacementAuthority;
   }
   set compiledBroadSurfaceSourcePlacementAuthority(value) {
-    this.glue.compiledBroadSurfaceSourcePlacementAuthority = value;
+    this.owners.compiledBroad.compiledBroadSurfaceSourcePlacementAuthority = value;
   }
   get compiledBroadSurfacePresenter() {
-    return this.glue.compiledBroadSurfacePresenter;
+    return this.owners.compiledBroad.compiledBroadSurfacePresenter;
   }
   set compiledBroadSurfacePresenter(value) {
-    this.glue.compiledBroadSurfacePresenter = value;
+    this.owners.compiledBroad.compiledBroadSurfacePresenter = value;
   }
   get compiledBroadSurfaceCandidatePresenter() {
-    return this.glue.compiledBroadSurfaceCandidatePresenter;
+    return this.owners.compiledBroad.compiledBroadSurfaceCandidatePresenter;
   }
   set compiledBroadSurfaceCandidatePresenter(value) {
-    this.glue.compiledBroadSurfaceCandidatePresenter = value;
+    this.owners.compiledBroad.compiledBroadSurfaceCandidatePresenter = value;
   }
   get compiledBroadSurfaceTrackOwners() {
-    return this.glue.compiledBroadSurfaceTrackOwners;
+    return this.owners.compiledBroad.compiledBroadSurfaceTrackOwners;
   }
   get compiledBroadSurfaceTrackCandidateOwners() {
-    return this.glue.compiledBroadSurfaceTrackCandidateOwners;
+    return this.owners.compiledBroad.compiledBroadSurfaceTrackCandidateOwners;
   }
   get compiledBroadSurfaceRequirement() {
-    return this.glue.compiledBroadSurfaceRequirement;
+    return this.owners.compiledBroad.compiledBroadSurfaceRequirement;
   }
   set compiledBroadSurfaceRequirement(value) {
-    this.glue.compiledBroadSurfaceRequirement = value;
+    const owner = this.owners.compiledBroad;
+    if (!owner.requireCompiledBroadSurface) {
+      owner.compiledBroadSurfaceRequirement = value;
+    } else if (!value) {
+      owner.clearCompiledBroadSurfaceRequirement();
+    } else {
+      owner.requireCompiledBroadSurface({
+        genomeLengthBp: value.genomeLengthBp ?? 0,
+        broadCorridorFinestSpanBp: value.broadCorridorFinestSpanBp ?? 0,
+      });
+    }
   }
   get compiledBroadSurfaceManifest() {
-    return this.glue.compiledBroadSurfaceManifest;
+    return this.owners.compiledBroad.compiledBroadSurfaceManifest;
   }
   set compiledBroadSurfaceManifest(value) {
-    this.glue.compiledBroadSurfaceManifest = value;
+    this.owners.compiledBroad.compiledBroadSurfaceManifest = value;
   }
   get compiledBroadAnnotationInteractionResidents() {
-    return this.glue.compiledBroadAnnotationInteractionResidents;
+    return this.owners.compiledBroad.compiledBroadAnnotationInteractionResidents;
   }
   get compiledBroadAnnotationInteractionResidentGeneration() {
-    return this.glue.compiledBroadAnnotationInteractionResidentGeneration;
+    return this.owners.compiledBroad.compiledBroadAnnotationInteractionResidentGeneration;
   }
   set compiledBroadAnnotationInteractionResidentGeneration(value) {
-    this.glue.compiledBroadAnnotationInteractionResidentGeneration = value;
+    this.owners.compiledBroad.compiledBroadAnnotationInteractionResidentGeneration = value;
   }
   get prepackedAnnotationSceneLayer() {
-    return this.glue.prepackedAnnotationSceneLayer;
+    return this.owners.prepacked.prepackedAnnotationSceneLayer;
   }
   set prepackedAnnotationSceneLayer(value) {
-    this.glue.prepackedAnnotationSceneLayer = value;
+    this.owners.prepacked.prepackedAnnotationSceneLayer = value;
   }
   get prepackedAnnotationSceneStatus() {
-    return this.glue.prepackedAnnotationSceneStatus;
+    return this.owners.prepacked.prepackedAnnotationSceneStatus;
   }
   set prepackedAnnotationSceneStatus(value) {
-    this.glue.prepackedAnnotationSceneStatus = value;
+    this.owners.prepacked.prepackedAnnotationSceneStatus = value;
   }
   get prepackedAnnotationSceneInput() {
-    return this.glue.prepackedAnnotationSceneInput;
+    return this.owners.prepacked.prepackedAnnotationSceneInput;
   }
   set prepackedAnnotationSceneInput(value) {
-    this.glue.prepackedAnnotationSceneInput = value;
+    this.owners.prepacked.prepackedAnnotationSceneInput = value;
   }
   get retainedLinearFullSetMeshResident() {
-    return this.glue.retainedLinearFullSetMeshResident;
+    return this.owners.retained.retainedLinearFullSetMeshResident;
   }
   set retainedLinearFullSetMeshResident(value) {
-    this.glue.retainedLinearFullSetMeshResident = value;
+    this.owners.retained.retainedLinearFullSetMeshResident = value;
   }
   get labelCache() {
-    return this.glue.labelCache;
+    return this.owners.immediateDraw.labelCache;
   }
   get overviewCache() {
-    return this.glue.overviewCache;
+    return this.owners.retained.overviewCache;
   }
   get retainedOverviewHitBins() {
-    return this.glue.retainedOverviewHitBins;
+    return this.owners.retained.retainedOverviewHitBins;
   }
   set retainedOverviewHitBins(value) {
-    this.glue.retainedOverviewHitBins = value;
+    this.owners.retained.retainedOverviewHitBins = value;
   }
   get retainedOverviewPassthroughDrawn() {
-    return this.glue.retainedOverviewPassthroughDrawn;
+    return this.owners.retained.retainedOverviewPassthroughDrawn;
   }
   set retainedOverviewPassthroughDrawn(value) {
-    this.glue.retainedOverviewPassthroughDrawn = value;
+    this.owners.retained.retainedOverviewPassthroughDrawn = value;
   }
   get lastRenderKey() {
-    return this.glue.lastRenderKey;
+    return this.owners.retained.lastRenderKey;
   }
   set lastRenderKey(value) {
-    this.glue.lastRenderKey = value;
+    this.owners.retained.lastRenderKey = value;
   }
   get retainedOverviewLayer() {
-    return this.glue.retainedOverviewLayer;
+    return this.owners.retained.retainedOverviewLayer;
   }
   set retainedOverviewLayer(value) {
-    this.glue.retainedOverviewLayer = value;
+    this.owners.retained.retainedOverviewLayer = value;
   }
   get genomeWideTextureCacheLayer() {
-    return this.glue.genomeWideTextureCacheLayer;
+    return this.owners.retained.genomeWideTextureCacheLayer;
   }
   set genomeWideTextureCacheLayer(value) {
-    this.glue.genomeWideTextureCacheLayer = value;
+    this.owners.retained.genomeWideTextureCacheLayer = value;
   }
   get retainedLinearFeatureLayer() {
-    return this.glue.retainedLinearFeatureLayer;
+    return this.owners.retained.retainedLinearFeatureLayer;
   }
   set retainedLinearFeatureLayer(value) {
-    this.glue.retainedLinearFeatureLayer = value;
+    this.owners.retained.retainedLinearFeatureLayer = value;
   }
   get retainedLinearTranscriptLayer() {
-    return this.glue.retainedLinearTranscriptLayer;
+    return this.owners.retained.retainedLinearTranscriptLayer;
   }
   set retainedLinearTranscriptLayer(value) {
-    this.glue.retainedLinearTranscriptLayer = value;
+    this.owners.retained.retainedLinearTranscriptLayer = value;
   }
   get retainedLinearTranscriptKey() {
-    return this.glue.retainedLinearTranscriptKey;
+    return this.owners.retained.retainedLinearTranscriptKey;
   }
   set retainedLinearTranscriptKey(value) {
-    this.glue.retainedLinearTranscriptKey = value;
+    this.owners.retained.retainedLinearTranscriptKey = value;
   }
   get retainedLinearTranscriptFeatureSet() {
-    return this.glue.retainedLinearTranscriptFeatureSet;
+    return this.owners.retained.retainedLinearTranscriptFeatureSet;
   }
   set retainedLinearTranscriptFeatureSet(value) {
-    this.glue.retainedLinearTranscriptFeatureSet = value;
+    this.owners.retained.retainedLinearTranscriptFeatureSet = value;
   }
   get retainedLinearTranscriptMembershipNeedsRebind() {
-    return this.glue.retainedLinearTranscriptMembershipNeedsRebind;
+    return this.owners.retained.retainedLinearTranscriptMembershipNeedsRebind;
   }
   set retainedLinearTranscriptMembershipNeedsRebind(value) {
-    this.glue.retainedLinearTranscriptMembershipNeedsRebind = value;
+    this.owners.retained.retainedLinearTranscriptMembershipNeedsRebind = value;
   }
   get retainedLinearSourceWindow() {
-    return this.glue.retainedLinearSourceWindow;
+    return this.owners.retained.retainedLinearSourceWindow;
   }
   set retainedLinearSourceWindow(value) {
-    this.glue.retainedLinearSourceWindow = value;
+    this.owners.retained.retainedLinearSourceWindow = value;
   }
   get annotationResidentPageStreams() {
-    return this.glue.annotationResidentPageStreams;
+    return this.owners.residentPages.annotationResidentPageStreams;
   }
   get activeAnnotationResidentPageStreamKey() {
-    return this.glue.activeAnnotationResidentPageStreamKey;
+    return this.owners.residentPages.activeAnnotationResidentPageStreamKey;
   }
   set activeAnnotationResidentPageStreamKey(value) {
-    this.glue.activeAnnotationResidentPageStreamKey = value;
+    this.owners.residentPages.activeAnnotationResidentPageStreamKey = value;
   }
   get annotationResidentPageStore() {
-    return this.glue.annotationResidentPageStore;
+    return this.owners.residentPages.annotationResidentPageStore;
   }
   set annotationResidentPageStore(value) {
-    this.glue.annotationResidentPageStore = value;
+    this.owners.residentPages.annotationResidentPageStore = value;
   }
   get residentAnnotationViewportSelectionCache() {
-    return this.glue.residentAnnotationViewportSelectionCache;
+    return this.owners.residentPages.residentAnnotationViewportSelectionCache;
   }
   set residentAnnotationViewportSelectionCache(value) {
-    this.glue.residentAnnotationViewportSelectionCache = value;
+    this.owners.residentPages.residentAnnotationViewportSelectionCache = value;
   }
   get residentAnnotationViewportSelectionStatus() {
-    return this.glue.residentAnnotationViewportSelectionStatus;
+    return this.owners.residentPages.residentAnnotationViewportSelectionStatus;
   }
   set residentAnnotationViewportSelectionStatus(value) {
-    this.glue.residentAnnotationViewportSelectionStatus = value;
+    this.owners.residentPages.residentAnnotationViewportSelectionStatus = value;
   }
   get residentAnnotationViewportSelectedPageCount() {
-    return this.glue.residentAnnotationViewportSelectedPageCount;
+    return this.owners.residentPages.residentAnnotationViewportSelectedPageCount;
   }
   set residentAnnotationViewportSelectedPageCount(value) {
-    this.glue.residentAnnotationViewportSelectedPageCount = value;
+    this.owners.residentPages.residentAnnotationViewportSelectedPageCount = value;
   }
   get residentAnnotationViewportSelectedFeatureCount() {
-    return this.glue.residentAnnotationViewportSelectedFeatureCount;
+    return this.owners.residentPages.residentAnnotationViewportSelectedFeatureCount;
   }
   set residentAnnotationViewportSelectedFeatureCount(value) {
-    this.glue.residentAnnotationViewportSelectedFeatureCount = value;
+    this.owners.residentPages.residentAnnotationViewportSelectedFeatureCount = value;
   }
   get residentAnnotationViewportExpectedPageCount() {
-    return this.glue.residentAnnotationViewportExpectedPageCount;
+    return this.owners.residentPages.residentAnnotationViewportExpectedPageCount;
   }
   set residentAnnotationViewportExpectedPageCount(value) {
-    this.glue.residentAnnotationViewportExpectedPageCount = value;
+    this.owners.residentPages.residentAnnotationViewportExpectedPageCount = value;
   }
   get residentAnnotationViewportMissingPageCount() {
-    return this.glue.residentAnnotationViewportMissingPageCount;
+    return this.owners.residentPages.residentAnnotationViewportMissingPageCount;
   }
   set residentAnnotationViewportMissingPageCount(value) {
-    this.glue.residentAnnotationViewportMissingPageCount = value;
+    this.owners.residentPages.residentAnnotationViewportMissingPageCount = value;
   }
   get residentAnnotationViewportCoverageComplete() {
-    return this.glue.residentAnnotationViewportCoverageComplete;
+    return this.owners.residentPages.residentAnnotationViewportCoverageComplete;
   }
   set residentAnnotationViewportCoverageComplete(value) {
-    this.glue.residentAnnotationViewportCoverageComplete = value;
+    this.owners.residentPages.residentAnnotationViewportCoverageComplete = value;
   }
   get residentAnnotationViewportProducerCoverageComplete() {
-    return this.glue.residentAnnotationViewportProducerCoverageComplete;
+    return this.owners.residentPages.residentAnnotationViewportProducerCoverageComplete;
   }
   set residentAnnotationViewportProducerCoverageComplete(value) {
-    this.glue.residentAnnotationViewportProducerCoverageComplete = value;
+    this.owners.residentPages.residentAnnotationViewportProducerCoverageComplete = value;
   }
 
   get graphics() {
-    return this.glue.graphics;
+    return this.owners.retained.graphics;
   }
   get retainedTranscriptDecorationGraphics() {
-    return this.glue.retainedTranscriptDecorationGraphics;
+    return this.owners.retained.retainedTranscriptDecorationGraphics;
   }
   get annotationSearchFocusGraphics() {
-    return this.glue.annotationSearchFocusGraphics;
+    return this.owners.searchFocus.annotationSearchFocusGraphics;
   }
   get interactionGraphics() {
-    return this.glue.interactionGraphics;
+    return this.owners.outlines.interactionGraphics;
   }
   get labelIndex() {
-    return this.glue.labelIndex;
+    return this.owners.retained.labelIndex;
   }
   set labelIndex(value) {
-    this.glue.labelIndex = value;
+    this.owners.retained.labelIndex = value;
   }
   get curvedLabels() {
-    return this.glue.curvedLabels;
+    return this.owners.retained.curvedLabels;
   }
   get labelPool() {
-    return this.glue.labelPool;
+    return this.owners.retained.labelPool;
   }
   get hitCache() {
-    return this.glue.hitCache;
+    return this.owners.hits.hitCache;
   }
   get outlineCache() {
-    return this.glue.outlineCache;
+    return this.owners.immediateDraw.outlineCache;
   }
   get labelOccupancyCache() {
-    return this.glue.labelOccupancyCache;
+    return this.owners.retained.labelOccupancyCache;
   }
   set labelOccupancyCache(value) {
-    this.glue.labelOccupancyCache = value;
+    this.owners.retained.labelOccupancyCache = value;
   }
   get overviewBinDrawCount() {
-    return this.glue.overviewBinDrawCount;
+    return this.owners.retained.overviewBinDrawCount;
   }
   set overviewBinDrawCount(value) {
-    this.glue.overviewBinDrawCount = value;
+    this.owners.retained.overviewBinDrawCount = value;
   }
   get lastInteractionOutlineCommandCount() {
-    return this.glue.lastInteractionOutlineCommandCount;
+    return this.owners.outlines.lastInteractionOutlineCommandCount;
   }
   set lastInteractionOutlineCommandCount(value) {
-    this.glue.lastInteractionOutlineCommandCount = value;
+    this.owners.outlines.lastInteractionOutlineCommandCount = value;
   }
   get annotationSearchFocusMaskDrawCount() {
-    return this.glue.annotationSearchFocusMaskDrawCount;
+    return this.owners.searchFocus.annotationSearchFocusMaskDrawCount;
   }
   set annotationSearchFocusMaskDrawCount(value) {
-    this.glue.annotationSearchFocusMaskDrawCount = value;
+    this.owners.searchFocus.annotationSearchFocusMaskDrawCount = value;
   }
   get annotationSearchFocusPrimitiveDrawCount() {
-    return this.glue.annotationSearchFocusPrimitiveDrawCount;
+    return this.owners.searchFocus.annotationSearchFocusPrimitiveDrawCount;
   }
   set annotationSearchFocusPrimitiveDrawCount(value) {
-    this.glue.annotationSearchFocusPrimitiveDrawCount = value;
+    this.owners.searchFocus.annotationSearchFocusPrimitiveDrawCount = value;
   }
   get annotationSearchFocusResolvedTrackId() {
-    return this.glue.annotationSearchFocusResolvedTrackId;
+    return this.owners.searchFocus.annotationSearchFocusResolvedTrackId;
   }
   set annotationSearchFocusResolvedTrackId(value) {
-    this.glue.annotationSearchFocusResolvedTrackId = value;
+    this.owners.searchFocus.annotationSearchFocusResolvedTrackId = value;
   }
   get annotationSearchFocusResolvedCanonicalIdentity() {
-    return this.glue.annotationSearchFocusResolvedCanonicalIdentity;
+    return this.owners.searchFocus.annotationSearchFocusResolvedCanonicalIdentity;
   }
   set annotationSearchFocusResolvedCanonicalIdentity(value) {
-    this.glue.annotationSearchFocusResolvedCanonicalIdentity = value;
+    this.owners.searchFocus.annotationSearchFocusResolvedCanonicalIdentity = value;
   }
   get annotationSearchFocusPresentationLane() {
-    return this.glue.annotationSearchFocusPresentationLane;
+    return this.owners.searchFocus.annotationSearchFocusPresentationLane;
   }
   set annotationSearchFocusPresentationLane(value) {
-    this.glue.annotationSearchFocusPresentationLane = value;
+    this.owners.searchFocus.annotationSearchFocusPresentationLane = value;
   }
 
   clearCompiledBroadSurfaceRequirement(): void {
-    this.clearCompiledBroad();
+    this.owners.compiledBroad.clearCompiledBroadSurfaceRequirement();
     this.currentAnnotationSourceFingerprint =
       this.currentGenomeAnnotationSourcePlacementProvenance?.sourceFingerprint ?? null;
     this.currentAnnotationPlacementFingerprint =
       this.currentGenomeAnnotationSourcePlacementProvenance?.placementFingerprint ?? null;
   }
   disposePrepackedAnnotationScene(reason: string): void {
-    this.glue.disposePrepackedAnnotationScene(reason);
+    this.owners.prepacked.disposePrepackedAnnotationScene(reason);
   }
   resetRenderStats(): void {
-    this.glue.resetRenderStats();
+    this.owners.retained.resetRenderStats();
   }
   resetTilePyramid(opts: { retainRtt?: boolean }): void {
-    this.glue.resetTilePyramid(opts);
+    this.owners.tilePyramid.reset(opts);
   }
   resetRetainedOverviewDebug(opts: { preserveTranscriptMesh?: boolean }): void {
-    this.glue.resetRetainedOverviewDebug(opts);
+    this.owners.retained.resetRetainedOverviewDebug(opts);
   }
   clearDecorationCache(): void {
-    this.glue.clearDecorationCache();
+    this.owners.retained.clearDecorationCache();
   }
   clearDrawState(): void {
     clearDrawStateFn(this);
