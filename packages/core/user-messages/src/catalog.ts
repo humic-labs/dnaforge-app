@@ -486,6 +486,10 @@ export const USER_MESSAGES = {
     'We couldn’t open that dropped source. Try choosing it with the file picker.',
   'reference.openedWithWarnings':
     'The genome view opened, but some tracks could not be restored. Check the tracks before continuing.',
+  'sheetSync.linkedAssembliesConflict':
+    'This oligo is used by assemblies. Make this change in DNAForge, which shows the assemblies first.',
+  'oligo.linkedChangeUnconfirmed':
+    'Assemblies use this oligo. Review the assemblies that use it, then confirm the change.',
   'document.saveRefreshPending':
     'Your changes were saved, but the project refresh is pending. Retry to finish the save.',
   'document.sequenceSaveDeliveryPending':
@@ -2167,6 +2171,10 @@ export const USER_MESSAGES = {
   'dialog.undo-import-action': 'Undo import',
   'dialog.enable-continue': 'Enable & continue',
   'dialog.update-an-attached-primer': 'Update an attached primer?',
+  'dialog.change-a-linked-oligo': 'Change an oligo used by assemblies?',
+  'dialog.remove-a-linked-oligo': 'Remove an oligo used by assemblies?',
+  'dialog.save-anyway': 'Save anyway',
+  'dialog.remove-anyway': 'Remove anyway',
   'dialog.update-sequence': 'Update sequence',
   'dialog.keep-editing': 'Keep editing',
   'dialog.remove-track': 'Remove track?',
@@ -2662,6 +2670,10 @@ export const USER_MESSAGE_TEMPLATES = {
   'tools.progress': '{name}: {phase}',
   'auth.emailWait':
     'Please wait {duration} before requesting another code, or continue with Google or GitHub.',
+  'oligo.linkedChangeConfirm':
+    '“{oligo}” is used by {uses}. Each keeps the oligo revision it linked and will show that this oligo changed in the library.',
+  'oligo.linkedRemoveConfirm':
+    '“{oligo}” is used by {uses}. Each keeps the oligo revision it linked and will show that this oligo is no longer in the library.',
   'primer.updateAttachedConfirm':
     'This primer has {sites} binding sites on {sequences} sequences. Changing its bases or modifications updates the shared primer used at these sites. Review their matches after saving.',
   'primer.updateAttachedConfirmOneSite':

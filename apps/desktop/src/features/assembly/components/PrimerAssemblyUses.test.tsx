@@ -191,7 +191,11 @@ function acceptedUse(overrides: Partial<AcceptedAssemblyOligoUse> = {}): Accepte
 }
 
 function seedAcceptedUses(...uses: AcceptedAssemblyOligoUse[]) {
-  acceptedAssemblies.acceptedAssemblyUsesOfOligo.mockResolvedValue({ uses, unreadable: [] });
+  acceptedAssemblies.acceptedAssemblyUsesOfOligo.mockResolvedValue({
+    uses,
+    unreadable: [],
+    listingFailed: false,
+  });
 }
 
 describe('PrimerAssemblyUses', () => {
@@ -549,15 +553,40 @@ describe('PrimerAssemblyUses', () => {
     );
   });
 
-  it('stays empty when the accepted read path fails', async () => {
+  it('says finalized assemblies could not be checked when the accepted read path fails', async () => {
     const artifact = await artifactFor();
     acceptedAssemblies.acceptedAssemblyUsesOfOligo.mockRejectedValue(new Error('catalog closed'));
 
-    const view = render(<PrimerAssemblyUses artifact={artifact} />);
+    render(<PrimerAssemblyUses artifact={artifact} />);
 
-    await waitFor(() =>
-      expect(acceptedAssemblies.acceptedAssemblyUsesOfOligo).toHaveBeenCalledOnce()
+    expect(await screen.findByTestId('primer-assembly-uses-unchecked')).toHaveTextContent(
+      'Finalized assemblies could not be checked for this oligo.'
     );
-    expect(view.container).toBeEmptyDOMElement();
+  });
+
+  it('lists a design whose link to this oligo has not been checked yet', async () => {
+    const artifact = await artifactFor();
+    acceptedAssemblies.acceptedAssemblyUsesOfOligo.mockResolvedValue({
+      uses: [],
+      unreadable: [{ constructId: 'construct-unreadable', message: 'unreadable' }],
+      listingFailed: false,
+    });
+    seedDesigns(
+      design({
+        savedPrimerLinks: [],
+        unverifiedSavedPrimerLinks: [
+          { primerId: 'p-f', oligoId: artifact.id, via: 'matched-existing' },
+        ],
+      })
+    );
+
+    render(<PrimerAssemblyUses artifact={artifact} />);
+
+    expect(await screen.findByTestId('primer-unverified-assembly-use')).toHaveTextContent(
+      'the link has not been checked against the saved oligo yet'
+    );
+    expect(await screen.findByTestId('primer-assembly-uses-unchecked')).toHaveTextContent(
+      '1 finalized assembly could not be read'
+    );
   });
 });

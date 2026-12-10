@@ -1,3 +1,4 @@
+import type { PrimerArtifactV1 } from '../primers/public/primer-artifact';
 import type { UserMessage } from '@waypoint/user-messages';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
@@ -46,6 +47,7 @@ export interface EntityDetailsRecord extends EntityDetailsValues {
   lifecycleReadOnlyReason?: UserMessage | null;
   properties: Record<string, unknown>;
   preview: LimsRegistryPreview | null;
+  oligoArtifact?: PrimerArtifactV1;
   sequence?: {
     ref?: ManagedSequenceDocumentRef;
     document?: SequencePackageDocument;

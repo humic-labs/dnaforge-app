@@ -77,6 +77,7 @@ const commands = createSavedPrimerOligoCommands({
       artifactPath: read.path,
       workspaceRoot,
       expectedArtifactRevision: read.artifact.artifactRevision,
+      acknowledgedLinkedUses: [],
       ...(read.acceptedRevision ? { acceptedRevision: read.acceptedRevision } : {}),
       name: read.artifact.name,
       sequence: bases,

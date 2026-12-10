@@ -1,3 +1,4 @@
+import type { LinkedOligoContent } from '../../shared/primer-artifacts/linked-oligo-change';
 import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { platform } from '../../platform';
 import { resolveWorkspaceId } from '../../db/workspace-catalog';
@@ -68,6 +69,11 @@ export function sheetSyncEntityRecord(
     fields,
     ...(scope.oligoNotation === undefined || oligoNotation === undefined ? {} : { oligoNotation }),
   };
+}
+
+export function sheetSyncPrimerContent(row: SnapshotRow): LinkedOligoContent {
+  const desired = primerInput(row);
+  return { name: desired.name, bases: desired.sequence, oligo: desired.oligo ?? null };
 }
 
 function primerInput(row: SnapshotRow) {
@@ -326,6 +332,7 @@ export async function updateSheetSyncPrimer(input: {
       artifactPath: path,
       workspaceRoot,
       expectedArtifactRevision: before.artifactRevision,
+      acknowledgedLinkedUses: [],
       mutationToken,
       name: desired.name,
       sequence: desired.sequence,

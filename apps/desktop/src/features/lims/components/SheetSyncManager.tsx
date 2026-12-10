@@ -135,6 +135,8 @@ function conflictDescription(reason: string): string {
       return 'The record type changed in the spreadsheet or Registry.';
     case 'missing-target-version':
       return 'The Registry record has no usable version for a safe update.';
+    case 'linked-assemblies':
+      return userMessage('sheetSync.linkedAssembliesConflict');
     default:
       return 'This row needs review before it can be updated.';
   }

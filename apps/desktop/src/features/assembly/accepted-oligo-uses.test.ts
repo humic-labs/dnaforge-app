@@ -9,7 +9,11 @@ import type {
   AcceptedAssemblyProjectionInput,
   AcceptedAssemblySidecarPayload,
 } from './accepted-types';
-import type { ResolvedAcceptedAssemblyRecord } from './accepted-record-reader';
+import {
+  AcceptedAssemblyOutsideOpenProjectError,
+  NoAcceptedAssemblyRecordError,
+  type ResolvedAcceptedAssemblyRecord,
+} from './accepted-record-reader';
 
 const TAIL = 'AGAGGAGAAATACTA';
 const BINDING = 'ATGAGTTTATGGAAAAAAATCAGCCTCGG';
@@ -294,6 +298,7 @@ describe('accepted assembly uses of a saved oligo', () => {
     await expect(acceptedAssemblyUsesOfOligo({ oligoId: 'oligo-380' }, deps)).resolves.toEqual({
       uses: [],
       unreadable: [],
+      listingFailed: false,
     });
   });
 
@@ -353,27 +358,31 @@ describe('accepted assembly uses of a saved oligo', () => {
     ]);
   });
 
-  it('reports a project that is not open as unreadable instead of throwing', async () => {
+  it('skips a sequence package that holds no accepted assembly', async () => {
     const deps = depsFor(
       new Map<string, ResolvedAcceptedAssemblyRecord | Error>([
-        ['construct-1', new Error('Accepted assembly is outside the active writable project.')],
+        ['plain-sequence', new NoAcceptedAssemblyRecordError()],
       ])
     );
 
     const report = await acceptedAssemblyUsesOfOligo({ oligoId: 'oligo-380' }, deps);
 
-    expect(report).toEqual({
-      uses: [],
-      unreadable: [
-        {
-          constructId: 'construct-1',
-          message: 'Accepted assembly is outside the active writable project.',
-        },
-      ],
-    });
+    expect(report).toEqual({ uses: [], unreadable: [], listingFailed: false });
   });
 
-  it('yields an empty report when the finalized-assembly index cannot be queried', async () => {
+  it('skips a package in a project that is not open', async () => {
+    const deps = depsFor(
+      new Map<string, ResolvedAcceptedAssemblyRecord | Error>([
+        ['construct-1', new AcceptedAssemblyOutsideOpenProjectError()],
+      ])
+    );
+
+    const report = await acceptedAssemblyUsesOfOligo({ oligoId: 'oligo-380' }, deps);
+
+    expect(report).toEqual({ uses: [], unreadable: [], listingFailed: false });
+  });
+
+  it('reports that the finalized-assembly index could not be queried', async () => {
     const report = await acceptedAssemblyUsesOfOligo(
       { oligoId: 'oligo-380' },
       {
@@ -386,7 +395,7 @@ describe('accepted assembly uses of a saved oligo', () => {
       }
     );
 
-    expect(report).toEqual({ uses: [], unreadable: [] });
+    expect(report).toEqual({ uses: [], unreadable: [], listingFailed: true });
   });
 
   it('marks a superseded accepted version and orders the newest acceptance first', async () => {
@@ -544,7 +553,7 @@ describe('accepted assembly uses of a saved oligo', () => {
       }
     );
 
-    expect(report).toEqual({ uses: [], unreadable: [] });
+    expect(report).toEqual({ uses: [], unreadable: [], listingFailed: false });
     expect(listFinalizedConstructIds).not.toHaveBeenCalled();
   });
 });

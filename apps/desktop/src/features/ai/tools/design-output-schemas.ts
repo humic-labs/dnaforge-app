@@ -3761,6 +3761,20 @@ const getPrimerSchema = z
     artifact: getPrimerArtifactSchema,
     bindings: z.array(z.union([z.null(), addPrimerBindingBindingSchema])),
     assemblyUses: z.array(getPrimerAssemblyUsesItemsSchema),
+    linkedUses: z.array(
+      z
+        .object({
+          key: z.string(),
+          kind: z.enum([
+            'assembly-draft',
+            'finalized-assembly',
+            'finalized-assembly-unreadable',
+            'finalized-assemblies-unchecked',
+          ]),
+          label: z.string(),
+        })
+        .strict()
+    ),
     registry: getPrimerRegistrySchema,
     ok: z.literal(true),
   })

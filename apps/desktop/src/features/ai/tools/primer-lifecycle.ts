@@ -1,4 +1,4 @@
-import { resultTool, toolSuccess } from '../../agent-bridge/tool-result';
+import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
 import { designToolFailure, runDesignTool, DesignToolEffects } from './design-tool-result';
 import { z } from 'zod';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
@@ -59,6 +59,13 @@ import {
 } from '../../primers/primer-services';
 import { designResourceUri } from './agent-mutation';
 import { resolveTmModelById } from './configure-primer-tm';
+import { linkedOligoUses } from '../../assembly/public/linked-oligo-uses';
+import type { LinkedOligoUse } from '../../../shared/primer-artifacts/linked-oligo-change';
+import {
+  LINKED_OLIGO_TOOL_NOTE,
+  acknowledgedLinkedUsesSchema,
+  linkedOligoRefusal,
+} from './linked-oligo-tool';
 import { normalizeSequenceDocumentId, resolveWorkspacePath, getUserFolders } from './path-utils';
 import { resolveSequenceDocumentById } from '../../sequence/sequence-document-repository';
 import { DNA_WITH_N_PATTERN, IUPAC_BASES_PATTERN } from '../../../shared/published-schema-patterns';
@@ -263,6 +270,7 @@ const updatePrimerBaseSchema = z
     annealingLength: z.number().int().positive().optional(),
     notes: z.string().max(2000).nullable().optional(),
     confirmBindingImpact: z.literal(true).optional(),
+    acknowledgedLinkedUses: acknowledgedLinkedUsesSchema,
   })
   .strict();
 
@@ -384,6 +392,7 @@ export interface PrimerLifecycleDependencies {
   getLimsEntity: (primerId: string) => Promise<LimsEntity | null>;
   notifyBindingsChanged: (sequenceId: number) => void;
   listDesigns: () => readonly SequenceDesign[];
+  linkedOligoUses: (target: { oligoId: string }) => Promise<readonly LinkedOligoUse[]>;
 }
 
 interface PreparedDesignTemplate {
@@ -639,6 +648,7 @@ const defaultDependencies: PrimerLifecycleDependencies = {
   getLimsEntity: primerServices.persistence.getLimsEntity,
   notifyBindingsChanged: primerServices.persistence.notifyBindingsChanged,
   listDesigns: () => Object.values(useDesignStore.getState().designs),
+  linkedOligoUses: (target) => linkedOligoUses(target),
 };
 
 export function createDesignPrimersTool(
@@ -960,7 +970,7 @@ export function createCreatePrimerTool(
 }
 
 export const UPDATE_PRIMER_DESCRIPTION =
-  'Freely update a saved DNA or RNA primer: name, notes, bases, length, tails and chemical modifications through exact vendor-ready notation. Intentional mismatches are allowed. Attached/shared primers remain the same entity and update all their uses. No additional per-edit confirmation is required. Read its current artifact revision before writing.';
+  `Freely update a saved DNA or RNA primer: name, notes, bases, length, tails and chemical modifications through exact vendor-ready notation. Intentional mismatches are allowed. A primer attached to sequences remains the same entity and updates all its binding sites; assemblies keep the oligo revision they linked. ${LINKED_OLIGO_TOOL_NOTE} Read its current artifact revision before writing.`;
 
 export function createUpdatePrimerTool(
   folders: WorkspaceFolder[],
@@ -986,6 +996,7 @@ export function createUpdatePrimerTool(
           artifactPath: read.path,
           workspaceRoot,
           expectedArtifactRevision: input.expectedArtifactRevision,
+          acknowledgedLinkedUses: input.acknowledgedLinkedUses ?? [],
           ...(read.acceptedRevision ? { acceptedRevision: read.acceptedRevision } : {}),
           name: input.name ?? read.artifact.name,
           sequence: nextSequence,
@@ -997,7 +1008,8 @@ export function createUpdatePrimerTool(
         effects.changed({ kind: 'primer-artifact-saved', path: saved.artifact.file.workspaceRelativePath });
         return toolSuccess(projectPrimerMutation(saved));
       } catch (error) {
-        return mutationFailure(error, effects);
+        const linked = linkedOligoRefusal(error);
+        return linked ? toolFailure(linked) : mutationFailure(error, effects);
       }
       }),
   });
@@ -1051,7 +1063,7 @@ export function createGetPrimerTool(
     getUserFolders(folders).length === 1 ? singleWorkspaceGetPrimerSchema : getPrimerSchema;
   return resultTool({
     description:
-      'Read one file-authoritative primer and its exact artifact, binding, target identity, mismatch evidence, design/Tm provenance, LIMS registry projection, catalog file relation, and compatibility projection. assemblyUses lists each assembly design primer linked to this oligo, with its binding part, 5-prime tail, source site and whether this oligo still has the exact bases and chemistry the link recorded (matches) or was changed after linking (changed). Use the returned artifactRevision for the next mutation.',
+      'Read one file-authoritative primer and its exact artifact, binding, target identity, mismatch evidence, design/Tm provenance, LIMS registry projection, catalog file relation, and compatibility projection. assemblyUses lists each assembly design primer linked to this oligo, with its binding part, 5-prime tail, source site and whether this oligo still has the exact bases and chemistry the link recorded (matches) or was changed after linking (changed). linkedUses lists every assembly design and finalized assembly that uses this oligo, the same list a change to it must acknowledge. Use the returned artifactRevision for the next mutation.',
     inputSchema: inputSchema as z.ZodTypeAny,
     execute: async (input: z.infer<typeof getPrimerSchema>) =>
       runDesignTool('GET_PRIMER_FAILED', async (effects) => {
@@ -1192,9 +1204,10 @@ async function projectPrimerReadback(
   dependencies: PrimerLifecycleDependencies
 ) {
   const read = await dependencies.readPrimerArtifact(primer, workspaceRoot);
-  const [catalogFile, limsEntity] = await Promise.all([
+  const [catalogFile, limsEntity, linkedUses] = await Promise.all([
     dependencies.getCatalogFile(primer.id),
     dependencies.getLimsEntity(read.artifact.registry.entityId),
+    dependencies.linkedOligoUses({ oligoId: read.artifact.id }),
   ]);
   const sequenceIdByBinding = new Map(
     read.resolvedBindings.map((resolved) => [resolved.binding.id, resolved.sequenceId])
@@ -1243,6 +1256,7 @@ async function projectPrimerReadback(
       linkedArtifactRevision: link.artifactRevision,
       sourceAttachment: sourceAttachment.kind,
     })),
+    linkedUses: linkedUses.map((use) => ({ key: use.key, kind: use.kind, label: use.label })),
     registry: {
       limsEntity: limsEntity
         ? {

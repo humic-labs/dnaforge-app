@@ -5,6 +5,7 @@ import { primerServices } from '../../primers/primer-services';
 import { reconcileWorkspaceAfterFilesChanged } from '../../../services/workspace-operations';
 import { workspaceRootForPrimer } from './primer-lifecycle';
 import { PrimerArtifactRevisionError } from '../../primers/primer-artifact-service';
+import { LINKED_OLIGO_TOOL_NOTE, acknowledgedLinkedUsesSchema, linkedOligoRefusal } from './linked-oligo-tool';
 
 const primerRemovalShape = {
   primerId: z.string().min(1),
@@ -12,9 +13,11 @@ const primerRemovalShape = {
   expectedArtifactRevision: z.number().int().positive(),
 };
 export const removePrimerBindingSchema = z.object({ ...primerRemovalShape, bindingId: z.string().min(1) }).strict();
-export const deletePrimerSchema = z.object(primerRemovalShape).strict();
+export const deletePrimerSchema = z.object({ ...primerRemovalShape, acknowledgedLinkedUses: acknowledgedLinkedUsesSchema }).strict();
 
 function failed(error: unknown, attempted: boolean) {
+  const linked = linkedOligoRefusal(error);
+  if (linked) return toolFailure(linked);
   const stale = error instanceof PrimerArtifactRevisionError;
   return toolFailure({ code: stale ? error.code : 'PRIMER_REMOVAL_FAILED', error: error instanceof Error ? error.message : String(error),
     retriable: stale, stateChanged: stale ? false : attempted ? 'unknown' : false, partialEffects: [] });
@@ -45,7 +48,7 @@ export function createRemovePrimerBindingTool(folders: WorkspaceFolder[]) {
 
 export function createDeletePrimerTool(folders: WorkspaceFolder[], actionId: string) {
   return resultTool({
-    description: 'Remove an exact saved primer and all its bindings. Moves its authoritative artifact to Trash, archives its registry record and commits project history. Requires the revision last returned by get_primer; never deletes a target sequence.',
+    description: `Remove an exact saved primer and all its bindings. Moves its authoritative artifact to Trash, archives its registry record and commits project history. Requires the revision last returned by get_primer; never deletes a target sequence. ${LINKED_OLIGO_TOOL_NOTE}`,
     inputSchema: deletePrimerSchema,
     execute: async (input) => {
       let attempted = false;
@@ -55,7 +58,8 @@ export function createDeletePrimerTool(folders: WorkspaceFolder[], actionId: str
         const workspaceRoot = workspaceRootForPrimer(folders, primer, input.workspace);
         attempted = true;
         const deleted = await primerServices.persistence.deleteArtifact({ primer, workspaceRoot,
-          expectedArtifactRevision: input.expectedArtifactRevision, operationId: actionId });
+          expectedArtifactRevision: input.expectedArtifactRevision, operationId: actionId,
+          acknowledgedLinkedUses: input.acknowledgedLinkedUses ?? [] });
         await reconcileWorkspaceAfterFilesChanged({ workspaceRoot, strict: true, notifyGitStatus: true });
         return toolSuccess({ ...deleted, primerId: input.primerId });
       } catch (error) { return failed(error, attempted); }

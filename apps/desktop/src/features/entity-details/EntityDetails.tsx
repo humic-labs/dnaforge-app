@@ -1,3 +1,5 @@
+import { PrimerAssemblyUsesSlot } from '../primers/public/primer-assembly-uses-slot';
+import { confirmLinkedOligoArchive } from '../assembly/public/linked-oligo-uses';
 import {
   userMessageWithValues,
   userEntityLabel,
@@ -45,6 +47,7 @@ import type { EntityDetailsTarget, EntityDetailsRecord } from './types';
 export interface EntityDetailsProps {
   target: EntityDetailsTarget;
   host?: 'metadata' | 'registry';
+  showOligoAssemblyUses?: boolean;
   onClose: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   onClassificationApplied?: () => Promise<void>;
@@ -146,6 +149,7 @@ function FileEntityDetails(props: EntityDetailsProps) {
 function BoundEntityDetails({
   target,
   host = 'metadata',
+  showOligoAssemblyUses = true,
   onClose,
   onDirtyChange,
   onSaved,
@@ -295,6 +299,7 @@ function BoundEntityDetails({
           }
           handleArchiveEntity={(summary) =>
             void action(async () => {
+              if (!(await confirmLinkedOligoArchive(summary))) return;
               await archiveLimsEntity(lifecycle(summary));
               return userMessageWithValues('record.archived', {
                 name: userEntityLabel(summary.name),
@@ -346,6 +351,11 @@ function BoundEntityDetails({
         metadataEditRequestId={metadataRequest}
         metadataEditorTabId={target.managedSequence ? undefined : metadataEditorTabId}
         onNameEditStarted={onNameEditStarted}
+        summary={
+          showOligoAssemblyUses && record?.oligoArtifact ? (
+            <PrimerAssemblyUsesSlot artifact={record.oligoArtifact} />
+          ) : undefined
+        }
         related={
           <>
             {state.definition?.sequenceRegistration ? (

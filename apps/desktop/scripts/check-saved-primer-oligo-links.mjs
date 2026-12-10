@@ -322,25 +322,40 @@ receipt.libraryEdit = {
       const owner = await getWorkspaceRootById(file.workspace_id);
       const read = await primerServices.persistence.readArtifact(primer, owner);
       const { annealing } = read.artifact;
-      const saved = await primerServices.persistence.updateArtifactContent({
-        artifactPath: read.path,
-        workspaceRoot: owner,
-        expectedArtifactRevision: read.artifact.artifactRevision,
-        ...(read.acceptedRevision ? { acceptedRevision: read.acceptedRevision } : {}),
-        name: read.artifact.name,
-        sequence: `G${read.artifact.sequence.bases}`,
-        ...(annealing
-          ? {
-              annealing: {
-                pbsSequence: annealing.pbsSequence,
-                overhangSequence: `G${annealing.overhangSequence}`,
-              },
-            }
-          : {}),
-        actor: 'local-user',
-      });
+      const edit = (acknowledgedLinkedUses) =>
+        primerServices.persistence.updateArtifactContent({
+          artifactPath: read.path,
+          workspaceRoot: owner,
+          expectedArtifactRevision: read.artifact.artifactRevision,
+          ...(read.acceptedRevision ? { acceptedRevision: read.acceptedRevision } : {}),
+          name: read.artifact.name,
+          sequence: `G${read.artifact.sequence.bases}`,
+          ...(annealing
+            ? {
+                annealing: {
+                  pbsSequence: annealing.pbsSequence,
+                  overhangSequence: `G${annealing.overhangSequence}`,
+                },
+              }
+            : {}),
+          acknowledgedLinkedUses,
+          actor: 'local-user',
+        });
+      let refusal = null;
+      let saved;
+      try {
+        saved = await edit([]);
+      } catch (error) {
+        refusal = {
+          name: error?.name ?? null,
+          uses: (error?.uses ?? []).map((use) => ({ key: use.key, label: use.label })),
+        };
+        saved = await edit(refusal.uses.map((use) => use.key));
+      }
       return {
         catalogNumber: read.artifact.catalogNumber,
+        revisionBeforeEdit: read.artifact.artifactRevision,
+        unacknowledgedRefusal: refusal,
         revisionAfterEdit: saved.artifact?.artifactRevision ?? null,
       };
     },
@@ -382,6 +397,95 @@ check(
 check(
   edited.disagreeing.length === 0,
   `No link may disagree with its primer: ${JSON.stringify(edited.disagreeing)}`
+);
+check(
+  receipt.libraryEdit.unacknowledgedRefusal?.name === 'LinkedOligoChangeUnconfirmedError' &&
+    receipt.libraryEdit.unacknowledgedRefusal.uses.some(
+      (use) => use.key === `assembly-draft:${receipt.designId}`
+    ),
+  `Changing a linked oligo without acknowledging its assemblies must be refused before writing: ${JSON.stringify(receipt.libraryEdit)}`
+);
+
+const readOligo = (oligoId) =>
+  page.evaluate(async (id) => {
+    const { primerServices } = await import('/src/features/primers/primer-services.ts');
+    const { getWorkspaceRootById } = await import('/src/db/workspace-catalog.ts');
+    const primer = await primerServices.persistence.getPrimer(id);
+    const file = await primerServices.persistence.getCatalogFile(primer.id);
+    const owner = await getWorkspaceRootById(file.workspace_id);
+    const read = await primerServices.persistence.readArtifact(primer, owner);
+    return { name: read.artifact.name, revision: read.artifact.artifactRevision };
+  }, oligoId);
+const designName = await page.evaluate(
+  (id) => window.__test.getDesignStore().designs[id]?.name ?? null,
+  receipt.designId
+);
+await page.evaluate(
+  async ({ entityId, fallbackSearch }) => {
+    const { requestRegistryOpen } = await import('/src/shared/registry-events.ts');
+    requestRegistryOpen({ entityId, fallbackSearch });
+  },
+  { entityId: keptLink.oligoId, fallbackSearch: receipt.libraryEdit.catalogNumber }
+);
+const preview = page.locator(
+  `[data-testid="lims-registry-preview"][data-entity-id="${keptLink.oligoId}"]`
+);
+await expect(preview).toBeVisible({ timeout: 60_000 });
+const uses = preview.getByTestId('primer-assembly-uses');
+const listed = await uses
+  .locator(`[data-design-id="${receipt.designId}"]`)
+  .first()
+  .waitFor({ timeout: 20_000 })
+  .then(() => true)
+  .catch(() => false);
+await page.screenshot({ path: path.join(out, '05-registry-oligo-linked-assemblies.png') });
+const beforeWarning = await readOligo(keptLink.oligoId);
+const renamed = `${beforeWarning.name} (renamed)`;
+await preview.getByRole('button', { name: 'Edit Name' }).click();
+await preview.getByRole('textbox', { name: 'Name' }).fill(renamed);
+await preview.getByRole('button', { name: 'Update entity' }).click();
+const dialog = page.getByTestId('confirm-dialog');
+const warned = await dialog
+  .waitFor({ timeout: 15_000 })
+  .then(() => true)
+  .catch(() => false);
+receipt.registryWarning = {
+  oligoId: keptLink.oligoId,
+  designName,
+  linkedAssembliesListed: listed,
+  linkedAssembliesText: listed ? (await uses.innerText()).trim() : null,
+  warningShown: warned,
+  warningText: warned ? (await dialog.innerText()).trim() : null,
+  before: beforeWarning,
+};
+await page.screenshot({ path: path.join(out, '06-linked-oligo-edit-warning.png') });
+if (warned) {
+  await page.getByTestId('confirm-dialog-cancel').click();
+  await expect(dialog).toHaveCount(0);
+  receipt.registryWarning.afterCancel = await readOligo(keptLink.oligoId);
+  await page.screenshot({ path: path.join(out, '07-after-cancel.png') });
+  await preview.getByRole('button', { name: 'Update entity' }).click();
+  await dialog.waitFor({ timeout: 15_000 });
+  await page.getByTestId('confirm-dialog-confirm').click();
+}
+await expect
+  .poll(async () => (await readOligo(keptLink.oligoId)).revision, { timeout: 60_000 })
+  .toBeGreaterThan(beforeWarning.revision);
+receipt.registryWarning.afterConfirm = await readOligo(keptLink.oligoId);
+await page.screenshot({ path: path.join(out, '08-after-confirm.png') });
+check(listed, 'The Registry view of a linked oligo must list the assembly that uses it.');
+check(
+  warned && receipt.registryWarning.warningText.includes(designName ?? '\u0000'),
+  `Editing a linked oligo must warn and name its assemblies first: ${JSON.stringify(receipt.registryWarning)}`
+);
+check(
+  receipt.registryWarning.afterCancel?.revision === beforeWarning.revision &&
+    receipt.registryWarning.afterCancel?.name === beforeWarning.name,
+  `Cancelling the warning must leave the oligo unchanged: ${JSON.stringify(receipt.registryWarning)}`
+);
+check(
+  receipt.registryWarning.afterConfirm.name === renamed,
+  `Confirming the warning must save the edit: ${JSON.stringify(receipt.registryWarning)}`
 );
 
 writeFileSync(path.join(out, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);

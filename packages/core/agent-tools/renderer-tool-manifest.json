@@ -11944,7 +11944,7 @@
     },
     {
       "name": "update_primer",
-      "description": "Freely update a saved DNA or RNA primer: name, notes, bases, length, tails and chemical modifications through exact vendor-ready notation. Intentional mismatches are allowed. Attached/shared primers remain the same entity and update all their uses. No additional per-edit confirmation is required. Read its current artifact revision before writing.",
+      "description": "Freely update a saved DNA or RNA primer: name, notes, bases, length, tails and chemical modifications through exact vendor-ready notation. Intentional mismatches are allowed. A primer attached to sequences remains the same entity and updates all its binding sites; assemblies keep the oligo revision they linked. If assemblies use the oligo and the change alters its name, bases or chemistry, or removes it, the call fails with LINKED_OLIGO_UNCONFIRMED and lists those assemblies; show them to the user and repeat the call with acknowledgedLinkedUses only after the user confirms. Read its current artifact revision before writing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11973,7 +11973,13 @@
           },
           "annealingLength": { "type": "integer", "exclusiveMinimum": 0 },
           "notes": { "anyOf": [{ "type": "string", "maxLength": 2000 }, { "type": "null" }] },
-          "confirmBindingImpact": { "type": "boolean", "const": true }
+          "confirmBindingImpact": { "type": "boolean", "const": true },
+          "acknowledgedLinkedUses": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "maxItems": 500,
+            "description": "Keys of the assemblies using this oligo, copied from a LINKED_OLIGO_UNCONFIRMED failure. Send them only after showing those assemblies to the user and the user confirms the change."
+          }
         },
         "required": ["primerId", "expectedArtifactRevision"],
         "additionalProperties": false
@@ -12964,6 +12970,27 @@
                   "additionalProperties": false
                 }
               },
+              "linkedUses": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": { "type": "string" },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "assembly-draft",
+                        "finalized-assembly",
+                        "finalized-assembly-unreadable",
+                        "finalized-assemblies-unchecked"
+                      ]
+                    },
+                    "label": { "type": "string" }
+                  },
+                  "required": ["key", "kind", "label"],
+                  "additionalProperties": false
+                }
+              },
               "registry": {
                 "type": "object",
                 "properties": {
@@ -13059,6 +13086,7 @@
               "artifact",
               "bindings",
               "assemblyUses",
+              "linkedUses",
               "registry",
               "ok"
             ],
@@ -45560,7 +45588,13 @@
                   "kind": { "type": "string", "const": "archive" },
                   "entityId": { "type": "string", "minLength": 1 },
                   "expectedEventSeq": { "type": "integer", "minimum": 0 },
-                  "operationId": { "type": "string", "format": "uuid" }
+                  "operationId": { "type": "string", "format": "uuid" },
+                  "acknowledgedLinkedUses": {
+                    "type": "array",
+                    "items": { "type": "string", "minLength": 1 },
+                    "maxItems": 500,
+                    "description": "Keys of the assemblies using this oligo, copied from a LINKED_OLIGO_UNCONFIRMED failure. Send them only after showing those assemblies to the user and the user confirms the change."
+                  }
                 },
                 "required": ["kind", "entityId", "expectedEventSeq", "operationId"],
                 "additionalProperties": false
@@ -55537,7 +55571,13 @@
         "properties": {
           "primerId": { "type": "string", "minLength": 1 },
           "workspace": { "type": "string", "minLength": 1 },
-          "expectedArtifactRevision": { "type": "integer", "exclusiveMinimum": 0 }
+          "expectedArtifactRevision": { "type": "integer", "exclusiveMinimum": 0 },
+          "acknowledgedLinkedUses": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "maxItems": 500,
+            "description": "Keys of the assemblies using this oligo, copied from a LINKED_OLIGO_UNCONFIRMED failure. Send them only after showing those assemblies to the user and the user confirms the change."
+          }
         },
         "required": ["primerId", "expectedArtifactRevision"],
         "additionalProperties": false

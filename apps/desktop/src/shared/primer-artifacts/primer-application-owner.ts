@@ -273,6 +273,7 @@ export function createPrimerApplicationOwner(dependencies: PrimerApplicationDepe
               artifactPath: loaded.path,
               workspaceRoot,
               expectedArtifactRevision: artifact.artifactRevision,
+              acknowledgedLinkedUses: [],
               acceptedRevision: loaded.acceptedRevision,
               name: input.name ?? artifact.name,
               sequence,
@@ -299,7 +300,10 @@ export function createPrimerApplicationOwner(dependencies: PrimerApplicationDepe
     await withPrimerDocument(
       primer,
       (current, loaded, root, mutationToken) =>
-        trashPrimerArtifact(current, loaded, root, { mutationToken }),
+        trashPrimerArtifact(current, loaded, root, {
+          mutationToken,
+          acknowledgedLinkedUses: [],
+        }),
       options
     );
     return { deleted: true };

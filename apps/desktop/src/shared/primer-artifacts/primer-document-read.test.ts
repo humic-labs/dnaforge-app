@@ -47,6 +47,7 @@ describe('opening an attached primer document', () => {
     resolveSequenceDocumentById: resolveTarget,
     buildFileDnaSequenceRef: buildTarget,
     archiveLimsEntity: unused,
+    guardLinkedOligoChange: unused,
     buildInlineDnaSequenceRef: unused,
     queryLimsEntities: unused,
     registerLimsEntity: unused,

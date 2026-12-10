@@ -56,6 +56,7 @@ import {
 } from '@waypoint/scientific-artifacts/shared/primers/primer-artifact';
 import { scientificIdentityPath } from '@waypoint/scientific-objects';
 import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import type { LinkedOligoChangeGuard, LinkedOligoContent } from './linked-oligo-change';
 import {
   NativeArtifactPublicationPendingError,
   type ScientificArtifactPort,
@@ -173,7 +174,7 @@ export type UpdatePrimerArtifactContentInput = PrimerArtifactContentRevisionInpu
   artifactPath: string;
   workspaceRoot: string;
   expectedArtifactRevision: number;
-
+  acknowledgedLinkedUses: readonly string[];
   status?: Primer['status'];
   acceptedRevision?: ScientificAcceptedDocumentRevision | null;
 };
@@ -316,6 +317,10 @@ export interface PrimerArtifactDependencies {
   primerTmCalculationService: PrimerTmCalculationService;
   resolveSequenceDocumentById: SequenceDocumentResolver;
   withRendererWorkspaceMutation: WorkspaceMutationRunner;
+  guardLinkedOligoChange: LinkedOligoChangeGuard;
+}
+function linkedOligoContent(artifact: PrimerArtifactV1): LinkedOligoContent {
+  return { name: artifact.name, bases: artifact.sequence.bases, oligo: artifact.oligo ?? null };
 }
 export function createPrimerArtifactOwner(dependencies: PrimerArtifactDependencies) {
   const {
@@ -339,6 +344,7 @@ export function createPrimerArtifactOwner(dependencies: PrimerArtifactDependenci
     primerTmCalculationService,
     resolveSequenceDocumentById,
     withRendererWorkspaceMutation,
+    guardLinkedOligoChange,
   } = dependencies;
   const buildInlineDnaSequenceRef = dependencies.buildInlineDnaSequenceRef;
   const archiveLimsEntity = dependencies.archiveLimsEntity;
@@ -1535,7 +1541,7 @@ export function createPrimerArtifactOwner(dependencies: PrimerArtifactDependenci
     primer: Primer,
     loaded: ReadPrimerArtifactResult,
     workspaceRoot: string,
-    options: PrimerMutationOptions = {}
+    options: PrimerMutationOptions & { acknowledgedLinkedUses: readonly string[] }
   ): Promise<void> {
     return withRendererWorkspaceMutation(
       workspaceRoot,
@@ -1548,6 +1554,11 @@ export function createPrimerArtifactOwner(dependencies: PrimerArtifactDependenci
           throw new Error(
             'Registered primers keep their saved project document. Use Archive instead of Trash.'
           );
+        await guardLinkedOligoChange({
+          oligoId: loaded.artifact.id,
+          outcome: { kind: 'removed' },
+          acknowledgedLinkedUses: options.acknowledgedLinkedUses,
+        });
         const dirtyBefore = await currentDirtyLimsPaths(workspaceRoot, mutationToken);
         const shell = platform().shell;
         if (!shell) throw new Error('Native file Trash is unavailable.');
@@ -1681,6 +1692,19 @@ export function createPrimerArtifactOwner(dependencies: PrimerArtifactDependenci
             ? (input.tmCalculation ??
               (await calculateArtifactTm(annealing?.pbsSequence ?? input.sequence)))
             : undefined;
+        await guardLinkedOligoChange({
+          oligoId: loaded.artifact.id,
+          outcome: {
+            kind: 'content',
+            before: linkedOligoContent(loaded.artifact),
+            after: {
+              name: input.name.trim(),
+              bases: input.sequence.trim(),
+              oligo: 'oligo' in input ? (input.oligo ?? null) : (loaded.artifact.oligo ?? null),
+            },
+          },
+          acknowledgedLinkedUses: input.acknowledgedLinkedUses,
+        });
         if (loaded.registeredRevision) {
           if (
             input.entitySchema &&
@@ -2728,6 +2752,11 @@ export function createPrimerArtifactOwner(dependencies: PrimerArtifactDependenci
     return withRendererWorkspaceMutation(input.workspaceRoot, async (mutationToken) => {
       const loaded = await loadArtifactForPrimer(input.primer, input.workspaceRoot);
       assertExpectedArtifactRevision(loaded.artifact, input.expectedArtifactRevision);
+      await guardLinkedOligoChange({
+        oligoId: loaded.artifact.id,
+        outcome: { kind: 'removed' },
+        acknowledgedLinkedUses: input.acknowledgedLinkedUses,
+      });
       const projected = await projectPrimerArtifact(loaded.artifact, input.workspaceRoot, {
         mutationToken,
       });
@@ -2798,4 +2827,5 @@ export interface DeletePrimerArtifactInput {
   workspaceRoot: string;
   expectedArtifactRevision: number;
   operationId: string;
+  acknowledgedLinkedUses: readonly string[];
 }
