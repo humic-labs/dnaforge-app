@@ -1,0 +1,190 @@
+name: Desktop native update
+on:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+      mode: { type: string, required: true }
+      publication: { type: string, required: true }
+      prefix: { type: string, default: '' }
+      expected_signer: { type: string, default: humic }
+permissions: { contents: read, actions: read }
+env:
+  VERSION: ${{ inputs.version }}
+  NATIVE_MODE: ${{ inputs.mode }}
+  DESKTOP_PUBLICATION_MODE: ${{ inputs.publication }}
+  DESKTOP_PUBLICATION_PREFIX: ${{ inputs.prefix }}
+  UPDATE_MIRROR_REPO: ${{ vars.UPDATE_MIRROR_REPO }}
+  UPDATE_MIRROR_PAGES_URL: ${{ vars.UPDATE_MIRROR_PAGES_URL }}
+jobs:
+  activate:
+    concurrency:
+      group: ${{ inputs.publication == 'customer' && 'desktop-publish-manifests' || format('desktop-dry-run-{0}', github.run_id) }}
+      cancel-in-progress: false
+    environment: ${{ inputs.mode != 'production' && 'desktop-production' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - id: tools
+        uses: ./.github/actions/desktop-release-tools
+        with:
+          version: ${{ inputs.version }}
+          artifacts: ${{ inputs.mode != 'restore' }}
+      - id: mirror
+        if: inputs.publication == 'customer' && inputs.mode != 'production'
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          app-id: ${{ vars.UPDATE_MIRROR_APP_ID }}
+          private-key: ${{ secrets.UPDATE_MIRROR_APP_PRIVATE_KEY }}
+          owner: ${{ steps.tools.outputs.mirror-owner }}
+          repositories: ${{ steps.tools.outputs.mirror-name }}
+          permission-contents: write
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MIRROR_TOKEN: ${{ steps.mirror.outputs.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          CANDIDATE_R2_BUCKET_NAME: ${{ secrets.CANDIDATE_R2_BUCKET_NAME }}
+          R2_BUCKET_NAME: ${{ inputs.mode != 'production' && inputs.publication == 'customer' && secrets.R2_BUCKET_NAME || inputs.publication == 'dry-run' && secrets.CANDIDATE_R2_BUCKET_NAME || '' }}
+          AWS_ACCESS_KEY_ID: ${{ inputs.mode != 'production' && inputs.publication == 'customer' && secrets.R2_ACCESS_KEY_ID || inputs.publication == 'dry-run' && secrets.CANDIDATE_R2_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ inputs.mode != 'production' && inputs.publication == 'customer' && secrets.R2_SECRET_ACCESS_KEY || inputs.publication == 'dry-run' && secrets.CANDIDATE_R2_SECRET_ACCESS_KEY || '' }}
+          AWS_DEFAULT_REGION: auto
+          DESKTOP_CANARY_ROLLOUT_KEY: ${{ inputs.mode == 'canary' && inputs.publication == 'customer' && secrets.DESKTOP_CANARY_ROLLOUT_KEY || '' }}
+        run: |
+          set -euo pipefail
+          case "$NATIVE_MODE" in
+            canary) operation=activate ;; production) operation=check-production ;;
+            restore) operation=restore ;; *) exit 1 ;;
+          esac
+          node scripts/release/desktop-native-release.mjs "$operation" "$VERSION" "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/plan/native-plan.json"
+  macos:
+    if: inputs.mode != 'restore' && inputs.publication == 'customer'
+    name: native-${{ inputs.mode }}-macos-${{ matrix.arch }}
+    needs: activate
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ arch: arm64, runner: macos-latest }, { arch: x64, runner: macos-15-intel }]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ inputs.version }}', artifacts: 'false' }
+      - name: Prepare legacy icon lookup on the disposable runner
+        env: { DNAFORGE_ACCEPTANCE_RUNNER_ENVIRONMENT: '${{ runner.environment }}' }
+        run: node scripts/release/prepare-macos-hosted-icon-services.mjs "$RUNNER_TEMP/evidence"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-macos-${{ matrix.arch }}-${{ inputs.version }}
+          path: ${{ runner.temp }}/artifacts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DNAFORGE_ACCEPTANCE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          DNAFORGE_MAC_EXPECTED_SIGNER: ${{ inputs.expected_signer }}
+          DESKTOP_CANARY_ROLLOUT_KEY: ${{ inputs.mode == 'canary' && secrets.DESKTOP_CANARY_ROLLOUT_KEY || '' }}
+          ARCH: ${{ matrix.arch }}
+        run: node scripts/release/desktop-native-lane.mjs "macos-$ARCH" "$NATIVE_MODE" "$RUNNER_TEMP/plan/native-plan.json" "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/evidence"
+      - id: redact
+        if: always() && inputs.mode == 'canary'
+        env:
+          DESKTOP_CANARY_ROLLOUT_KEY: ${{ secrets.DESKTOP_CANARY_ROLLOUT_KEY }}
+        run: node scripts/release/desktop-native-lane.mjs redact "$RUNNER_TEMP/plan/native-plan.json" "$RUNNER_TEMP/evidence"
+      - if: always() && (inputs.mode != 'canary' || steps.redact.outcome == 'success')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-${{ inputs.mode }}-macos-${{ matrix.arch }}-${{ inputs.version }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 90
+  windows:
+    if: inputs.mode != 'restore' && inputs.publication == 'customer'
+    name: native-${{ inputs.mode }}-windows-x64
+    needs: activate
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ inputs.version }}', artifacts: 'false' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-windows-x64-${{ inputs.version }}
+          path: ${{ runner.temp }}/artifacts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DNAFORGE_ACCEPTANCE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          DESKTOP_CANARY_ROLLOUT_KEY: ${{ inputs.mode == 'canary' && secrets.DESKTOP_CANARY_ROLLOUT_KEY || '' }}
+        run: node scripts/release/desktop-native-lane.mjs windows-x64 $env:NATIVE_MODE "$env:RUNNER_TEMP/plan/native-plan.json" "$env:RUNNER_TEMP/artifacts" "$env:RUNNER_TEMP/evidence"
+      - id: redact
+        if: always() && inputs.mode == 'canary'
+        env:
+          DESKTOP_CANARY_ROLLOUT_KEY: ${{ secrets.DESKTOP_CANARY_ROLLOUT_KEY }}
+        run: node scripts/release/desktop-native-lane.mjs redact "$env:RUNNER_TEMP/plan/native-plan.json" "$env:RUNNER_TEMP/evidence"
+      - if: always() && (inputs.mode != 'canary' || steps.redact.outcome == 'success')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-${{ inputs.mode }}-windows-x64-${{ inputs.version }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 90
+  restore:
+    concurrency:
+      group: ${{ inputs.publication == 'customer' && 'desktop-publish-manifests' || format('desktop-dry-run-{0}', github.run_id) }}
+      cancel-in-progress: false
+    name: native-${{ inputs.mode }}-restore
+    if: ${{ always() && inputs.mode == 'canary' && needs.activate.result != 'skipped' }}
+    needs: [activate, macos, windows]
+    environment: desktop-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - id: tools
+        uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ inputs.version }}', artifacts: 'false' }
+      - id: mirror
+        if: inputs.publication == 'customer'
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          app-id: ${{ vars.UPDATE_MIRROR_APP_ID }}
+          private-key: ${{ secrets.UPDATE_MIRROR_APP_PRIVATE_KEY }}
+          owner: ${{ steps.tools.outputs.mirror-owner }}
+          repositories: ${{ steps.tools.outputs.mirror-name }}
+          permission-contents: write
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MIRROR_TOKEN: ${{ steps.mirror.outputs.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          CANDIDATE_R2_BUCKET_NAME: ${{ secrets.CANDIDATE_R2_BUCKET_NAME }}
+          R2_BUCKET_NAME: ${{ inputs.publication == 'customer' && secrets.R2_BUCKET_NAME || inputs.publication == 'dry-run' && secrets.CANDIDATE_R2_BUCKET_NAME || '' }}
+          AWS_ACCESS_KEY_ID: ${{ inputs.publication == 'customer' && secrets.R2_ACCESS_KEY_ID || inputs.publication == 'dry-run' && secrets.CANDIDATE_R2_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ inputs.publication == 'customer' && secrets.R2_SECRET_ACCESS_KEY || inputs.publication == 'dry-run' && secrets.CANDIDATE_R2_SECRET_ACCESS_KEY || '' }}
+          AWS_DEFAULT_REGION: auto
+        run: node scripts/release/desktop-native-release.mjs restore "$VERSION" - "$RUNNER_TEMP/plan/native-plan.json"
+  certify:
+    name: native-${{ inputs.mode }}-certify
+    if: ${{ always() && inputs.mode != 'restore' }}
+    needs: [activate, macos, windows, restore]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ inputs.version }}', artifacts: 'false' }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ACTIVATE_RESULT: ${{ needs.activate.result }}
+        run: |
+          set -euo pipefail
+          [ "$ACTIVATE_RESULT" = success ] || { echo "::error::The native $NATIVE_MODE feed step ended $ACTIVATE_RESULT."; exit 1; }
+          node scripts/release/desktop-native-release.mjs "certify-$NATIVE_MODE" "$VERSION" - "$RUNNER_TEMP/plan/native-plan.json" | tee -a "$GITHUB_STEP_SUMMARY"
