@@ -1,17 +1,15 @@
 // @electron-lane linux
+import { expect } from './electron-fixtures';
+import { FORWARD_LINK, SCOPED_PDB_LINK, thrLTest } from './cross-surface-residue/fixture-base';
 import {
-  FORWARD_LINK,
-  SCOPED_PDB_LINK,
-  expect,
   expectSequenceResidueBpRange,
   openSequenceDocument,
   registerHoverBridge,
   registerSelectionBridge,
-  setStructureHoveredUntilMirrored,
-  thrLTest,
-  waitForResidueStore,
   resetCrossSurfaceTestPage,
-} from './cross-surface-residue';
+  setStructureHoveredUntilMirrored,
+  waitForResidueStore,
+} from './cross-surface-residue/bridge';
 
 thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
   thrLTest.beforeEach(async ({ page }) => {
