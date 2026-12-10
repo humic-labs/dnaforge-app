@@ -1,0 +1,5 @@
+Deterministic-synthetic plaintext fixture.
+
+This file has no language grammar. The code viewer must fall back to a
+plain, fully-editable surface (explicit plaintext fallback, no fake
+highlighting). Not lab-derived; byte-stable.

@@ -8,3 +8,4 @@
 | [Promotion](promotion.md) | An exact development, staging or eligible hotfix source passes broad qualification before a history-preserving staging or production merge. |
 | [Retained results](retained-results.md) | Each merged commit keeps its own completed CI results and original failure evidence. |
 | [Native journeys](native-journeys.md) | The real desktop workflow retains source-bound observations and original captures. |
+| [Electron E2E suite](electron-e2e-suite.md) | Every `dev` merge and the nightly run the Electron end-to-end suite on standard runners and report each failing spec; quarantined specs keep an owner and reason. |
