@@ -582,48 +582,52 @@ export function registerFilesystemHandlers(): void {
     },
   });
 
-  const activeWatchers = new Map<string, FSWatcher>();
-  const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const polledFiles = new Set<string>();
-  const watchConsumers = new FileWatchConsumers();
-  const senderCleanupRegistered = new Set<number>();
-
-  const scheduleFileChanged = (filePath: string) => {
-    const existing = debounceTimers.get(filePath);
-    if (existing) clearTimeout(existing);
-    debounceTimers.set(
-      filePath,
-      setTimeout(() => {
-        debounceTimers.delete(filePath);
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) {
-            sendRendererIpc(win.webContents, 'file-changed', filePath);
-          }
-        }
-      }, 200)
-    );
-  };
-
-  const stopWatching = (filePath: string) => {
-    const watcher = activeWatchers.get(filePath);
-    if (watcher) {
-      watcher.close();
-      activeWatchers.delete(filePath);
-    }
-    if (polledFiles.has(filePath)) {
-      unwatchFile(filePath);
-      polledFiles.delete(filePath);
-    }
-    const timer = debounceTimers.get(filePath);
-    if (timer) {
+  const watchSenders = new WeakSet<Electron.WebContents>();
+  const watchConsumers = new FileWatchConsumers((path) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let watcher: FSWatcher | undefined;
+    let polled = false;
+    const changed = () => {
       clearTimeout(timer);
-      debounceTimers.delete(filePath);
+      timer = setTimeout(() => {
+        timer = undefined;
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) sendRendererIpc(win.webContents, 'file-changed', path);
+        }
+      }, 200);
+    };
+    try {
+      watchFile(path, { interval: 500 }, (curr, prev) => {
+        if (
+          curr.mtimeMs !== prev.mtimeMs ||
+          curr.ctimeMs !== prev.ctimeMs ||
+          curr.ino !== prev.ino ||
+          curr.dev !== prev.dev ||
+          curr.mode !== prev.mode ||
+          curr.size !== prev.size
+        ) {
+          changed();
+        }
+      });
+      polled = true;
+    } catch (err) {
+      console.warn(`[FileWatcher] Cannot stat-poll ${path}:`, (err as Error).message);
     }
-  };
-
-  const releaseWatchConsumer = (filePath: string, senderId: number, count = 1): void => {
-    if (watchConsumers.release(filePath, senderId, count)) stopWatching(filePath);
-  };
+    try {
+      watcher = watch(path, { persistent: false }, changed);
+      watcher.on('error', (err) => {
+        console.warn(`[FileWatcher] Error watching ${path}:`, err.message);
+        watcher = undefined;
+      });
+    } catch (err) {
+      console.warn(`[FileWatcher] Cannot watch ${path}:`, (err as Error).message);
+    }
+    return () => {
+      watcher?.close();
+      if (polled) unwatchFile(path);
+      clearTimeout(timer);
+    };
+  });
   handleGroup(fsContract, {
     appendProjectMemoryEvent: async (event, input) => {
       const generation = mutationRendererLifecycle.register(event.sender);
@@ -1215,58 +1219,20 @@ export function registerFilesystemHandlers(): void {
     },
     watchFile: async (event, filePath: string) => {
       await assertSafePath(filePath);
-      const senderId = event.sender.id;
-      const needsWatcher = watchConsumers.acquire(filePath, senderId);
-      if (!senderCleanupRegistered.has(senderId)) {
-        senderCleanupRegistered.add(senderId);
-        event.sender.once('destroyed', () => {
-          senderCleanupRegistered.delete(senderId);
-          for (const ownedPath of watchConsumers.releaseSender(senderId)) stopWatching(ownedPath);
-        });
+      const { sender } = event;
+      const senderId = sender.id;
+      if (!watchSenders.has(sender)) {
+        watchSenders.add(sender);
+        sender.once('destroyed', () => watchConsumers.releaseSender(senderId));
       }
-      if (!needsWatcher || activeWatchers.has(filePath) || polledFiles.has(filePath)) return;
-
-      try {
-        watchFile(filePath, { interval: 500 }, (curr, prev) => {
-          if (
-            curr.mtimeMs !== prev.mtimeMs ||
-            curr.ctimeMs !== prev.ctimeMs ||
-            curr.ino !== prev.ino ||
-            curr.dev !== prev.dev ||
-            curr.mode !== prev.mode ||
-            curr.size !== prev.size
-          ) {
-            scheduleFileChanged(filePath);
-          }
-        });
-        polledFiles.add(filePath);
-      } catch (err) {
-        console.warn(`[FileWatcher] Cannot stat-poll ${filePath}:`, (err as Error).message);
-      }
-
-      try {
-        const watcher = watch(filePath, { persistent: false }, () => scheduleFileChanged(filePath));
-        watcher.on('error', (err) => {
-          console.warn(`[FileWatcher] Error watching ${filePath}:`, err.message);
-          activeWatchers.delete(filePath);
-        });
-        activeWatchers.set(filePath, watcher);
-      } catch (err) {
-        console.warn(`[FileWatcher] Cannot watch ${filePath}:`, (err as Error).message);
-      }
+      watchConsumers.acquire(filePath, senderId);
     },
     unwatchFile: async (event, filePath: string) => {
-      releaseWatchConsumer(filePath, event.sender.id);
+      watchConsumers.release(filePath, event.sender.id);
     },
   });
 
-  app.on('before-quit', () => {
-    for (const path of [...activeWatchers.keys(), ...polledFiles]) {
-      stopWatching(path);
-    }
-    watchConsumers.clear();
-    senderCleanupRegistered.clear();
-  });
+  app.on('before-quit', () => watchConsumers.clear());
 
   handleGroup(sequenceAlignmentHistoryContract, {
     publishSequenceAlignmentHistory: async (
