@@ -31,17 +31,17 @@ import { readLimsAuditExportRowsFromWorkspace } from '../lims-git-export';
 import { isValidationReportV2, type MigrationRun } from '../../shared/benchling-migration';
 import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
 import { SYNTHETIC_STRAIN_TEXT } from './__fixtures__/native-record-fixtures';
-import { ContentArchive } from './content-archive';
+
 import { nativeFolderPathMap, readCollectionProjection } from './collection-projection-writer';
 import {
   readUnlockedNativeDestinations,
   type LinkedItemRecoveryExecutorDeps,
 } from './linked-item-recovery-executor';
-import { executeLocalBundleMigration, type LocalBundleExecutorDeps } from './local-bundle-executor';
+import { executeLocalBundleMigration } from './local-bundle-executor';
 import {
+  openStoredZipTestWorkspace,
   createStoredZipRun,
   monotonicClock,
-  passingRenderValidator,
   testFinalizationDeps,
 } from './__fixtures__/stored-zip-import';
 import { scientificSourceObjectSha256 } from './recovered-source-object';
@@ -51,7 +51,7 @@ import {
 } from './adopt-workspace-history';
 import { dnaBasesScientificFingerprint } from './native-exact-match';
 import { MigrationStore } from './store';
-import { finalizeUnlockedMigrationRecovery, unlockMigrationWorkspace } from './staging-workspace';
+import { finalizeUnlockedMigrationRecovery } from './staging-workspace';
 import { appendBenchlingExportsToWorkspace } from './workspace-append-executor';
 
 const ORGANIZATION_BASE_URL = 'https://benchling.com/exampleuser';
@@ -68,22 +68,20 @@ const performanceBudgetIt = process.env.BENCHLING_PERF_GATE === '1' ? it : it.sk
 describe('additive Benchling workspace append', () => {
   let root: string;
   let workspacePath: string;
-  let archive: ContentArchive;
-  let storeDb: ReturnType<typeof createTestDb>;
+  let fixture: ReturnType<typeof openStoredZipTestWorkspace>;
   let store: MigrationStore;
   let nextNow: () => string;
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'workspace-append-integration-'));
     workspacePath = join(root, 'workspace');
-    archive = new ContentArchive(join(workspacePath, '.dnaforge', 'migration', 'archive'));
-    storeDb = createTestDb();
-    store = new MigrationStore(storeDb);
     nextNow = monotonicClock('2026-08-20T20:00:00.000Z');
+    fixture = openStoredZipTestWorkspace(workspacePath, join(root, 'selected-exports'), nextNow);
+    store = fixture.store;
   });
 
   afterEach(async () => {
-    storeDb.close();
+    fixture.close();
     await rm(root, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
@@ -98,7 +96,7 @@ describe('additive Benchling workspace append', () => {
     const badPath = 'DNA/Bad sequence (seq_APPENDBAD).gb';
     const goodPath = 'DNA/Good sequence (seq_APPENDGOOD).gb';
     const badBytes = dnaGenBank('seq_APPENDBAD', 'acgtacgt');
-    const zip = await writeNativeZip('best-effort-append.zip', [
+    const zip = await fixture.writeZip('best-effort-append.zip', [
       { path: badPath, bytes: badBytes },
       { path: goodPath, bytes: dnaGenBank('seq_APPENDGOOD', 'ttttaaaa') },
     ]);
@@ -165,10 +163,10 @@ describe('additive Benchling workspace append', () => {
       const workspace = await prepareEmptyNativeWorkspace();
       try {
         const reports = vi.spyOn(validation, 'generateValidationReport');
-        const firstZip = await writeNativeZip('captured-a.zip', [
+        const firstZip = await fixture.writeZip('captured-a.zip', [
           { path: `DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
         ]);
-        const conflictingZip = await writeNativeZip('conflicting-a.zip', [
+        const conflictingZip = await fixture.writeZip('conflicting-a.zip', [
           { path: `DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'ggggcccc') },
         ]);
         await expect(
@@ -187,7 +185,7 @@ describe('additive Benchling workspace append', () => {
         expect(bindingEntityIds(workspace.globalDb, TARGET_A)).toEqual([]);
         expect(await readBenchlingMigrationActionJournal(workspacePath, failed.id)).toBeNull();
 
-        const unrelatedZip = await writeNativeZip('selected-b.zip', [
+        const unrelatedZip = await fixture.writeZip('selected-b.zip', [
           { path: `DNA B (${TARGET_B}).gb`, bytes: dnaGenBank(TARGET_B, 'ttttaaaa') },
         ]);
         const selectedZip =
@@ -280,7 +278,7 @@ describe('additive Benchling workspace append', () => {
     const sequenceCountBefore = countEntities(original.globalDb, 'sequence');
     expect(sequenceCountBefore).toBe(1);
 
-    const notebookZip = await writeNativeZip('append-notebook.zip', [
+    const notebookZip = await fixture.writeZip('append-notebook.zip', [
       { path: `Appended Notebook (${NOTEBOOK_ID}).html`, bytes: notebookHtml() },
     ]);
     const appended = await appendBenchlingExportsToWorkspace(
@@ -300,7 +298,7 @@ describe('additive Benchling workspace append', () => {
     const original = await prepareUnlockedWorkspace([
       { path: `Selected Root/Appended Notebook (${NOTEBOOK_ID}).html`, bytes: notebookHtml() },
     ]);
-    const nestedZip = await writeNativeZip('append-nested-tree.zip', [
+    const nestedZip = await fixture.writeZip('append-nested-tree.zip', [
       {
         path: `Appended Root/Alpha/Appended DNA A (${TARGET_A}).gb`,
         bytes: dnaGenBank(TARGET_A, 'acgtacgt'),
@@ -356,7 +354,7 @@ describe('additive Benchling workspace append', () => {
     expect(store.listWorkspaceAppendHierarchyCaptures(original.run.id)).toHaveLength(1);
     expect(countEntities(original.globalDb, 'sequence')).toBe(2);
 
-    const overlappingTreeZip = await writeNativeZip('append-overlapping-tree.zip', [
+    const overlappingTreeZip = await fixture.writeZip('append-overlapping-tree.zip', [
       {
         path: `Appended Root/Alpha/Unrelated DNA (${UNRELATED}).gb`,
         bytes: dnaGenBank(UNRELATED, 'ggggcccc'),
@@ -430,7 +428,7 @@ describe('additive Benchling workspace append', () => {
           openStore: () => store,
         });
         expect(run.workspaceOrigin?.kind).toBe('migration_created');
-        const incoming = await writeNativeZip(
+        const incoming = await fixture.writeZip(
           'legacy-replacement.zip',
           kind === 'sequence'
             ? [
@@ -528,7 +526,7 @@ describe('additive Benchling workspace append', () => {
     const scientificBefore = scientificSourceObjectSha256(
       store.listSourceObjects(original.run.id).find((object) => object.id === TARGET_A)!
     );
-    const nestedZip = await writeNativeZip('append-existing-nested.zip', [
+    const nestedZip = await fixture.writeZip('append-existing-nested.zip', [
       {
         path: `Another Root/Alpha/Appended DNA A (${TARGET_A}).gb`,
         bytes: dnaGenBank(TARGET_A, 'acgtacgt'),
@@ -576,7 +574,7 @@ describe('additive Benchling workspace append', () => {
           bytes: dnaGenBank(sourceId, index % 2 === 0 ? 'acgtacgt' : 'ttttaaaa'),
         };
       });
-      const scaleZip = await writeNativeZip('append-scale-tree.zip', entries);
+      const scaleZip = await fixture.writeZip('append-scale-tree.zip', entries);
 
       await appendBenchlingExportsToWorkspace(store.getRun()!, [scaleZip], appendDeps(original));
 
@@ -622,7 +620,7 @@ describe('additive Benchling workspace append', () => {
     expect(bindingEntityIds(original.globalDb, TARGET_A)).toHaveLength(0);
     expect(referenceCounts(original.run.id)).toMatchObject({ resolved: 0, pending: 2 });
 
-    const sequenceZip = await writeNativeZip('append-sequence.zip', [
+    const sequenceZip = await fixture.writeZip('append-sequence.zip', [
       { path: `Appended DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
     await appendBenchlingExportsToWorkspace(store.getRun()!, [sequenceZip], appendDeps(original));
@@ -640,7 +638,7 @@ describe('additive Benchling workspace append', () => {
     const original = await prepareUnlockedWorkspace([
       { path: `Selected Root/Appended Notebook (${NOTEBOOK_ID}).html`, bytes: notebookHtml() },
     ]);
-    const sequenceZip = await writeNativeZip('append-twice.zip', [
+    const sequenceZip = await fixture.writeZip('append-twice.zip', [
       { path: `Appended DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
     await appendBenchlingExportsToWorkspace(store.getRun()!, [sequenceZip], appendDeps(original));
@@ -689,7 +687,7 @@ describe('additive Benchling workspace append', () => {
     expect(unresolvedLims.status).toBe('unresolved');
     expect(JSON.parse(unresolvedLims.fields).sequence).toEqual({ mode: 'unresolved' });
 
-    const fullZip = await writeNativeZip('complete-needs-sequence.zip', [
+    const fullZip = await fixture.writeZip('complete-needs-sequence.zip', [
       {
         path: `Sequence awaiting bases (${stableId}).gb`,
         bytes: dnaGenBank(stableId, 'acgtacgt'),
@@ -735,7 +733,7 @@ describe('additive Benchling workspace append', () => {
     const original = await prepareUnlockedWorkspace([
       { path: `Selected Root/Appended Notebook (${NOTEBOOK_ID}).html`, bytes: notebookHtml() },
     ]);
-    const sequenceZip = await writeNativeZip('append-crash.zip', [
+    const sequenceZip = await fixture.writeZip('append-crash.zip', [
       { path: `Appended DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
 
@@ -767,10 +765,10 @@ describe('additive Benchling workspace append', () => {
     const original = await prepareUnlockedWorkspace([
       { path: `Selected Root/Appended Notebook (${NOTEBOOK_ID}).html`, bytes: notebookHtml() },
     ]);
-    const firstZip = await writeNativeZip('corroborating-first.zip', [
+    const firstZip = await fixture.writeZip('corroborating-first.zip', [
       { path: `Appended DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
     ]);
-    const secondZip = await writeNativeZip('corroborating-second.zip', [
+    const secondZip = await fixture.writeZip('corroborating-second.zip', [
       { path: `Appended DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
       { path: `Unrelated DNA (${UNRELATED}).gb`, bytes: dnaGenBank(UNRELATED, 'ttttaaaa') },
     ]);
@@ -793,14 +791,14 @@ describe('additive Benchling workspace append', () => {
     const original = await prepareUnlockedWorkspace([
       { path: `Selected Root/Appended Notebook (${NOTEBOOK_ID}).html`, bytes: notebookHtml() },
     ]);
-    const firstZip = await writeNativeZip('append-conflict-first.zip', [
+    const firstZip = await fixture.writeZip('append-conflict-first.zip', [
       { path: `Appended DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
       { path: `Appended DNA B (${TARGET_B}).gb`, bytes: dnaGenBank(TARGET_B, 'aaaacccc') },
     ]);
     await appendBenchlingExportsToWorkspace(store.getRun()!, [firstZip], appendDeps(original));
     const bytesBefore = await readNativeObjectBytes();
 
-    const overlappingZip = await writeNativeZip('append-conflict-second.zip', [
+    const overlappingZip = await fixture.writeZip('append-conflict-second.zip', [
       { path: `Appended DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'ggggcccc') },
       { path: `Appended DNA B (${TARGET_B}).gb`, bytes: dnaGenBank(TARGET_B, 'ccccaaaa') },
       { path: `Unrelated DNA (${UNRELATED}).gb`, bytes: dnaGenBank(UNRELATED, 'ttttaaaa') },
@@ -866,14 +864,14 @@ describe('additive Benchling workspace append', () => {
     const original = await prepareUnlockedWorkspace([
       { path: `Selected Root/Appended Notebook (${NOTEBOOK_ID}).html`, bytes: notebookHtml() },
     ]);
-    const firstZip = await writeNativeZip('append-incoming-first.zip', [
+    const firstZip = await fixture.writeZip('append-incoming-first.zip', [
       { path: `Appended DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'acgtacgt') },
       { path: `Appended DNA B (${TARGET_B}).gb`, bytes: dnaGenBank(TARGET_B, 'aaaacccc') },
     ]);
     await appendBenchlingExportsToWorkspace(store.getRun()!, [firstZip], appendDeps(original));
     const fingerprintsBefore = sourceFingerprints(original.run.id);
 
-    const overlappingZip = await writeNativeZip('append-incoming-second.zip', [
+    const overlappingZip = await fixture.writeZip('append-incoming-second.zip', [
       { path: `Appended DNA A (${TARGET_A}).gb`, bytes: dnaGenBank(TARGET_A, 'ggggcccc') },
       { path: `Appended DNA B (${TARGET_B}).gb`, bytes: dnaGenBank(TARGET_B, 'ccccaaaa') },
     ]);
@@ -908,7 +906,7 @@ describe('additive Benchling workspace append', () => {
     const relationshipsBefore = relationshipFingerprint(original.run.id);
     const resolutionsBefore = resolutionFingerprint(original.run.id);
 
-    const unrelatedZip = await writeNativeZip('append-unrelated.zip', [
+    const unrelatedZip = await fixture.writeZip('append-unrelated.zip', [
       { path: `Unrelated DNA (${UNRELATED}).gb`, bytes: dnaGenBank(UNRELATED, 'ttttaaaa') },
     ]);
     await appendBenchlingExportsToWorkspace(store.getRun()!, [unrelatedZip], appendDeps(original));
@@ -929,7 +927,7 @@ describe('additive Benchling workspace append', () => {
         name: 'Existing local sequence',
         bases: 'AACCGG',
       });
-      const incomingZip = await writeNativeZip('native-exact-link.zip', [
+      const incomingZip = await fixture.writeZip('native-exact-link.zip', [
         {
           path: 'Designs/Benchling display name (seq_EXACT001).gb',
           bytes: dnaGenBank('seq_EXACT001', 'AACCGG'),
@@ -1024,7 +1022,7 @@ describe('additive Benchling workspace append', () => {
 
   it('validates a native notebook at its package-root catalog binding', async () => {
     const workspace = await prepareEmptyNativeWorkspace();
-    const zip = await writeNativeZip('native-notebook.zip', [
+    const zip = await fixture.writeZip('native-notebook.zip', [
       {
         path: 'Notes/Notebook (etr_PACKAGECHECK).html',
         bytes: Buffer.from(
@@ -1079,7 +1077,7 @@ describe('additive Benchling workspace append', () => {
         name: 'Local DNA',
         bases: 'AACCGG',
       });
-      const zip = await writeNativeZip('catalog-integrity.zip', [
+      const zip = await fixture.writeZip('catalog-integrity.zip', [
         {
           path: 'DNA/Incoming (seq_CATALOGCHECK).gb',
           bytes: dnaGenBank('seq_CATALOGCHECK', 'AACCGG'),
@@ -1216,7 +1214,7 @@ describe('additive Benchling workspace append', () => {
           })
         );
       }
-      const zip = await writeNativeZip('prebound.zip', [
+      const zip = await fixture.writeZip('prebound.zip', [
         {
           path: 'DNA/Incoming name (seq_PREBOUND).gb',
           bytes: dnaGenBank('seq_PREBOUND', comparison === 'equal' ? 'AACCGG' : 'CCGGTT'),
@@ -1260,7 +1258,7 @@ describe('additive Benchling workspace append', () => {
     'creates new catalog records under %s without treating pathless allocations as retained items',
     async (parent) => {
       const workspace = await prepareEmptyNativeWorkspace();
-      const zip = await writeNativeZip('new-catalog-records.zip', [
+      const zip = await fixture.writeZip('new-catalog-records.zip', [
         { path: `${parent}Strain (bfi_STRAINNEW).txt`, bytes: SYNTHETIC_STRAIN_TEXT },
         { path: `${parent}Empty DNA (seq_EMPTYNEW).gb`, bytes: zeroBaseGenBank('seq_EMPTYNEW') },
       ]);
@@ -1293,7 +1291,7 @@ describe('additive Benchling workspace append', () => {
       policy: 'use_incoming',
     }));
     const zipFor = (amount: string, revision: string, required = false) =>
-      writeNativeZip(`registry-${revision}-${amount || 'empty'}.zip`, [
+      fixture.writeZip(`registry-${revision}-${amount || 'empty'}.zip`, [
         {
           path: 'records.schema.json',
           bytes: JSON.stringify({
@@ -1393,9 +1391,9 @@ describe('additive Benchling workspace append', () => {
         },
       });
       expect(workspace.globalDb.pragma('foreign_key_check')).toEqual([]);
-      storeDb.close();
-      storeDb = createTestDb();
-      store = new MigrationStore(storeDb);
+      fixture.close();
+      fixture = openStoredZipTestWorkspace(workspacePath, join(root, 'selected-exports'), nextNow);
+      store = fixture.store;
       const adopted = await adoptWorkspaceHistory({
         binding: {
           workspaceDbId: 1,
@@ -1444,7 +1442,7 @@ describe('additive Benchling workspace append', () => {
     async (mode) => {
       const workspace = await prepareEmptyNativeWorkspace();
       const zipFor = (suffix: string, rows: string) =>
-        writeNativeZip(`registry-links-${suffix}.zip`, [
+        fixture.writeZip(`registry-links-${suffix}.zip`, [
           {
             path: 'records.schema.json',
             bytes: JSON.stringify({
@@ -1694,7 +1692,7 @@ describe('additive Benchling workspace append', () => {
     async ({ boundary, laterEdit }) => {
       const workspace = await prepareEmptyNativeWorkspace();
       const zipFor = (amount: number) =>
-        writeNativeZip(`record-crash-${amount}.zip`, [
+        fixture.writeZip(`record-crash-${amount}.zip`, [
           {
             path: 'records.schema.json',
             bytes: JSON.stringify({
@@ -1844,7 +1842,7 @@ describe('additive Benchling workspace append', () => {
     async (laterEdit) => {
       const workspace = await prepareEmptyNativeWorkspace();
       const zipFor = (target: string) =>
-        writeNativeZip(`record-edges-${target}.zip`, [
+        fixture.writeZip(`record-edges-${target}.zip`, [
           {
             path: 'records.schema.json',
             bytes: JSON.stringify({
@@ -2032,7 +2030,7 @@ describe('additive Benchling workspace append', () => {
       bindingKind: 'reviewed',
       evidence: { source: 'manual' },
     });
-    const zip = await writeNativeZip('receipt-restart.zip', [
+    const zip = await fixture.writeZip('receipt-restart.zip', [
       {
         path: 'Incoming (seq_RECEIPTRESTART).gb',
         bytes: dnaGenBank('seq_RECEIPTRESTART', 'AACCGG'),
@@ -2077,13 +2075,13 @@ describe('additive Benchling workspace append', () => {
 
   it('applies one durable incoming-version choice to native direct files', async () => {
     const workspace = await prepareEmptyNativeWorkspace();
-    const first = await writeNativeZip('native-versions-before.zip', [
+    const first = await fixture.writeZip('native-versions-before.zip', [
       { path: 'DNA/First (seq_VERSION1).gb', bytes: dnaGenBank('seq_VERSION1', 'AACCGG') },
       { path: 'DNA/Second (seq_VERSION2).gb', bytes: dnaGenBank('seq_VERSION2', 'TTTTAAAA') },
     ]);
     await appendBenchlingExportsToWorkspace(workspace.run, [first], appendDeps(workspace));
     const before = store.listProjectionReceipts(workspace.run.id);
-    const second = await writeNativeZip('native-versions-after.zip', [
+    const second = await fixture.writeZip('native-versions-after.zip', [
       { path: 'DNA/First (seq_VERSION1).gb', bytes: dnaGenBank('seq_VERSION1', 'CCGGTT') },
       { path: 'DNA/Second (seq_VERSION2).gb', bytes: dnaGenBank('seq_VERSION2', 'AAAACCCC') },
       { path: 'DNA/Third (seq_VERSION3).gb', bytes: dnaGenBank('seq_VERSION3', 'GATTACA') },
@@ -2130,7 +2128,7 @@ describe('additive Benchling workspace append', () => {
       name: 'Original',
       bases: 'AACCGG',
     });
-    const zip = await writeNativeZip('separate-copy.zip', [
+    const zip = await fixture.writeZip('separate-copy.zip', [
       { path: 'DNA/Separate (seq_SEPARATE1).gb', bytes: dnaGenBank('seq_SEPARATE1', 'AACCGG') },
       { path: 'DNA/Other (seq_SEPARATE2).gb', bytes: dnaGenBank('seq_SEPARATE2', 'GATTACA') },
     ]);
@@ -2172,7 +2170,7 @@ describe('additive Benchling workspace append', () => {
         name: 'Local DNA',
         bases: 'AACCGG',
       });
-      const first = await writeNativeZip('database-before.zip', [
+      const first = await fixture.writeZip('database-before.zip', [
         { path: 'DNA/Incoming (seq_DATABASE1).gb', bytes: dnaGenBank('seq_DATABASE1', 'AACCGG') },
       ]);
       const linkChoice: NonNullable<
@@ -2193,7 +2191,7 @@ describe('additive Benchling workspace append', () => {
         [first],
         appendDeps(workspace, linkChoice)
       );
-      const second = await writeNativeZip('database-after.zip', [
+      const second = await fixture.writeZip('database-after.zip', [
         { path: 'DNA/Incoming (seq_DATABASE1).gb', bytes: dnaGenBank('seq_DATABASE1', 'CCGGTT') },
         { path: 'DNA/Other (seq_DATABASE2).gb', bytes: dnaGenBank('seq_DATABASE2', 'GATTACA') },
       ]);
@@ -2245,7 +2243,7 @@ describe('additive Benchling workspace append', () => {
       const workspace = await prepareEmptyNativeWorkspace();
       await writeFile(join(workspacePath, 'DNA'), 'User file blocks the imported directory.');
       await writeFile(join(workspacePath, 'unrelated.txt'), 'Keep this exact text.');
-      const zip = await writeNativeZip('structural-decision.zip', [
+      const zip = await fixture.writeZip('structural-decision.zip', [
         { path: 'DNA/Incoming (seq_STRUCTURE1).gb', bytes: dnaGenBank('seq_STRUCTURE1', 'AACCGG') },
         { path: 'DNA/Sibling (seq_STRUCTURE3).gb', bytes: dnaGenBank('seq_STRUCTURE3', 'CCGGTT') },
         { path: 'Other (seq_STRUCTURE2).gb', bytes: dnaGenBank('seq_STRUCTURE2', 'GATTACA') },
@@ -2292,7 +2290,7 @@ describe('additive Benchling workspace append', () => {
   it('restores a displaced parent when later validation fails', async () => {
     const workspace = await prepareEmptyNativeWorkspace();
     await writeFile(join(workspacePath, 'DNA'), 'Original parent file.');
-    const zip = await writeNativeZip('rollback-parent.zip', [
+    const zip = await fixture.writeZip('rollback-parent.zip', [
       { path: 'DNA/One (seq_ROLLBACK1).gb', bytes: dnaGenBank('seq_ROLLBACK1', 'AACCGG') },
       { path: 'DNA/Two (seq_ROLLBACK2).gb', bytes: dnaGenBank('seq_ROLLBACK2', 'CCGGTT') },
     ]);
@@ -2325,7 +2323,7 @@ describe('additive Benchling workspace append', () => {
     const workspace = await prepareEmptyNativeWorkspace();
     await mkdir(join(workspacePath, 'DNA'));
     await writeFile(join(workspacePath, 'DNA/Same.gb'), 'Unrelated user file.');
-    const zip = await writeNativeZip('same-name.zip', [
+    const zip = await fixture.writeZip('same-name.zip', [
       { path: 'DNA/Same (seq_SAMENAME1).gb', bytes: dnaGenBank('seq_SAMENAME1', 'AACCGG') },
     ]);
     const choice = vi.fn(async () => {
@@ -2353,7 +2351,7 @@ describe('additive Benchling workspace append', () => {
       name: 'Two',
       bases: 'AACCGG',
     });
-    const zip = await writeNativeZip('ambiguous-match.zip', [
+    const zip = await fixture.writeZip('ambiguous-match.zip', [
       { path: 'DNA/Incoming (seq_AMBIGUOUS1).gb', bytes: dnaGenBank('seq_AMBIGUOUS1', 'AACCGG') },
     ]);
     await expect(
@@ -2371,7 +2369,7 @@ describe('additive Benchling workspace append', () => {
       name: 'Before restart',
       bases: 'AACCGG',
     });
-    const zip = await writeNativeZip('restart-exact.zip', [
+    const zip = await fixture.writeZip('restart-exact.zip', [
       { path: 'Incoming (seq_RESTART1).gb', bytes: dnaGenBank('seq_RESTART1', 'AACCGG') },
     ]);
     let releaseOldProcess: (error: Error) => void = () => undefined;
@@ -2436,7 +2434,7 @@ describe('additive Benchling workspace append', () => {
   async function prepareUnlockedWorkspace(
     entries: Parameters<typeof buildSyntheticNativeExportZip>[0]
   ): Promise<UnlockedWorkspace> {
-    const sourcePath = await writeNativeZip('original-export.zip', entries);
+    const sourcePath = await fixture.writeZip('original-export.zip', entries);
     const run = await createStoredZipRun({
       name: 'workspace-append',
       displayName: 'Additive Benchling append',
@@ -2447,13 +2445,7 @@ describe('additive Benchling workspace append', () => {
     store.saveRun(run);
     let result: Awaited<ReturnType<typeof executeLocalBundleMigration>>;
     try {
-      result = await executeLocalBundleMigration(run, {
-        store,
-        archive,
-        now: nextNow,
-        renderValidator: passingRenderValidator,
-        persistPassedReport: async () => undefined,
-      } satisfies LocalBundleExecutorDeps);
+      result = await executeLocalBundleMigration(run, fixture.dependencies());
     } catch (error) {
       throw new Error(
         `${String(error)}\n${JSON.stringify(store.getValidationReport(run.id)?.issues, null, 2)}`
@@ -2467,18 +2459,12 @@ describe('additive Benchling workspace append', () => {
     }
 
     const globalDb = createSchemaTestDb();
-    await unlockMigrationWorkspace({
-      workspacePath,
-      globalDb,
-      now: nextNow,
-      openStore: () => store,
-      finalizationDeps: testFinalizationDeps(globalDb),
-    });
+    await fixture.unlock(globalDb);
     const unlocked = store.getRun();
     if (unlocked?.state !== 'unlocked') {
       throw new Error(`Workspace did not unlock: ${unlocked?.state}`);
     }
-    return { run: unlocked, globalDb, trackedFiles: await snapshotBenchlingImportFiles() };
+    return { run: unlocked, globalDb, trackedFiles: await fixture.importedFiles() };
   }
 
   async function prepareEmptyNativeWorkspace(): Promise<UnlockedWorkspace> {
@@ -2511,13 +2497,9 @@ describe('additive Benchling workspace append', () => {
     resolveImportDecision?: LinkedItemRecoveryExecutorDeps['resolveImportDecision']
   ): LinkedItemRecoveryExecutorDeps {
     return {
-      store,
-      archive,
-      now: nextNow,
-      renderValidator: passingRenderValidator,
-      persistPassedReport: async () => undefined,
+      ...fixture.dependencies(),
       listFilesAtHead: async () =>
-        workspace.run.workspaceOrigin ? workspace.trackedFiles : snapshotBenchlingImportFiles(),
+        workspace.run.workspaceOrigin ? workspace.trackedFiles : fixture.importedFiles(),
       destinationDb: workspace.globalDb,
       assertMutationLeaseHeld: () => undefined,
       finalizeUnlockedRecovery: (run, report, sourceObjects, receipts, resolutions, actionId) =>
@@ -2691,34 +2673,9 @@ describe('additive Benchling workspace append', () => {
     });
   }
 
-  async function writeNativeZip(
-    filename: string,
-    entries: Parameters<typeof buildSyntheticNativeExportZip>[0]
-  ): Promise<string> {
-    const fixture = buildSyntheticNativeExportZip(entries);
-    const path = join(root, 'selected-exports', filename);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, Buffer.from(fixture.bytes));
-    return path;
-  }
-
-  async function snapshotBenchlingImportFiles(): Promise<string[]> {
-    const files: string[] = [];
-    const walk = async (absoluteDirectory: string, relativeDirectory: string): Promise<void> => {
-      for (const entry of await readdir(absoluteDirectory, { withFileTypes: true })) {
-        const absolutePath = join(absoluteDirectory, entry.name);
-        const relativePath = `${relativeDirectory}/${entry.name}`;
-        if (entry.isDirectory()) await walk(absolutePath, relativePath);
-        else if (entry.isFile()) files.push(relativePath);
-      }
-    };
-    await walk(join(workspacePath, 'Benchling Imports'), 'Benchling Imports');
-    return files.sort();
-  }
-
   async function readAllBenchlingImportBytes(): Promise<Record<string, string>> {
     const entries: Record<string, string> = {};
-    for (const relativePath of await snapshotBenchlingImportFiles()) {
+    for (const relativePath of await fixture.importedFiles()) {
       entries[relativePath] = (await readFile(join(workspacePath, relativePath))).toString(
         'base64'
       );
