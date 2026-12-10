@@ -6,6 +6,9 @@
   macOS x64 and Windows x64 on standard GitHub-hosted runners, with no secrets.
 - A night whose `dev` head equals the commit of the last successful nightly
   builds nothing.
+- Pull requests that change the workflow or its scripts build on all three
+  platforms, except Dependabot pull requests: an action update is built by the
+  next nightly after it merges.
 - Each package is verified, and its installer is installed even when the
   verification fails, so one night reports both kinds of failure. Installing
   means: the macOS disk image is mounted and the app copied out of it, and the
