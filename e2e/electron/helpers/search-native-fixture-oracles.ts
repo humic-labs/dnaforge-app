@@ -1,5 +1,5 @@
 import type { ElectronApplication } from '@playwright/test';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, relative } from 'node:path';
 
 type FixtureApplication = Pick<ElectronApplication, 'evaluate'>;
 
@@ -225,5 +225,80 @@ export async function setMetadataFixtureProjectAccess(
       }
     },
     { root: fixtureRoot(workspaceRoot), access, archived }
+  );
+}
+
+export async function seedLegacyMg1655PrimerBindings(
+  electronApp: FixtureApplication,
+  workspaceRoot: string,
+  sequenceId: number,
+  sourcePath?: string
+): Promise<void> {
+  if (!Number.isSafeInteger(sequenceId) || sequenceId < 1)
+    throw new Error('The MG1655 fixture requires its actual indexed sequence identity.');
+  const root = fixtureRoot(workspaceRoot);
+  if (sourcePath !== undefined) {
+    const child = relative(root, sourcePath);
+    if (!isAbsolute(sourcePath) || !child || child.startsWith('..') || isAbsolute(child))
+      throw new Error('The MG1655 fixture source must be inside its project.');
+  }
+  await electronApp.evaluate(
+    async ({ app }, input) => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const runtime = process as typeof process & { getBuiltinModule(id: string): unknown };
+      const { createRequire } = runtime.getBuiltinModule('module') as typeof import('node:module');
+      const { join } = runtime.getBuiltinModule('path') as typeof import('node:path');
+      const Database = createRequire(join(app.getAppPath(), 'package.json'))(
+        'better-sqlite3'
+      ) as typeof import('better-sqlite3');
+      const db = new Database(join(app.getPath('userData'), 'dnaforge.db'), {
+        fileMustExist: true,
+      });
+      try {
+        db.pragma('busy_timeout = 5000');
+        db.pragma('foreign_keys = ON');
+        db.transaction(() => {
+          const rows = db
+            .prepare(
+              `SELECT s.id,s.length FROM sequences s JOIN indexed_files f ON f.id=s.file_id
+           JOIN workspaces w ON w.id=f.workspace_id WHERE s.id=? AND w.path=? AND f.path=?`
+            )
+            .all(
+              input.sequenceId,
+              input.root,
+              input.sourcePath ?? join(input.root, 'ecoli-mg1655-complete.gb')
+            ) as Array<{ id: number; length: number }>;
+          if (rows.length !== 1 || rows[0].length < 10_024 + 119 * 30_000)
+            throw new Error('The primer stress fixture has no exact complete MG1655 source owner.');
+          const primer = db.prepare(
+            'INSERT INTO primers(id,name,sequence,length,created_at,updated_at) VALUES(?,?,?,?,?,?)'
+          );
+          const binding = db.prepare(
+            `INSERT INTO primer_bindings
+           (id,primer_id,sequence_id,binding_start,binding_end,strand,source,created_at,updated_at)
+           VALUES(?,?,?,?,?,?,?,?,?)`
+          );
+          const now = Date.now();
+          for (let index = 0; index < 120; index++) {
+            const id = `mg1655-primer-${index}`;
+            primer.run(id, `MG1655 primer ${index}`, 'A'.repeat(24), 24, now, now);
+            binding.run(
+              `mg1655-binding-${index}`,
+              id,
+              input.sequenceId,
+              10_000 + index * 30_000,
+              10_024 + index * 30_000,
+              index % 2 === 0 ? 1 : -1,
+              'manual',
+              now,
+              now
+            );
+          }
+        }).immediate();
+      } finally {
+        db.close();
+      }
+    },
+    { root, sequenceId, sourcePath }
   );
 }
