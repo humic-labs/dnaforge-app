@@ -232,8 +232,9 @@ test('a closed retained notebook draft is listed and survives a renderer reload 
         destinationProject: workspace.dir,
       },
     });
-    const pageId = notebook.pageId,
-      original = readPackage(notebook.path).content;
+    const pageId = notebook.pageId;
+    const original = readPackage(notebook.path).content;
+    await expect(page.getByTestId(`tab-content-container-${pageId}`)).toHaveCount(0);
     notebook = await call({ pageId, operation: { kind: 'inspect' } });
     notebook = await call({
       pageId,
@@ -308,6 +309,24 @@ test('a closed retained notebook draft is listed and survives a renderer reload 
     await page.reload();
     await expect(page.getByTestId('files-button')).toBeVisible();
     notebook = await call({ pageId, operation: { kind: 'inspect' } });
+    expect(notebook.dirty).toBe(true);
+    expect(notebook.blocks?.[0].block.content?.[0].text).toBe('Newer retained draft');
+    await page.reload();
+    const inspected = await client.callTool({
+      name: 'notebook_document',
+      arguments: { pageId, operation: { kind: 'inspect' } },
+    });
+    await expect(page.getByTestId('files-button')).toBeVisible();
+    await test.info().attach('post-reload-inspect', {
+      body: Buffer.from(JSON.stringify(inspected)),
+      contentType: 'application/json',
+    });
+    await test.info().attach('closed-draft-after-reload', {
+      body: await page.screenshot(),
+      contentType: 'image/png',
+    });
+    expect(inspected.isError, JSON.stringify(inspected)).not.toBe(true);
+    notebook = (inspected.structuredContent as { result: Result }).result;
     expect(notebook.dirty).toBe(true);
     expect(notebook.blocks?.[0].block.content?.[0].text).toBe('Newer retained draft');
     notebook = await call({
