@@ -7,35 +7,6 @@ export interface DemoStore {
 
 export const DEMO_SESSIONS_DIRECTORY = 'sessions';
 
-export function createMemoryDemoStore(): DemoStore & { files: Map<string, Uint8Array> } {
-  const files = new Map<string, Uint8Array>();
-  const key = (path: readonly string[]) => path.join('/');
-  return {
-    files,
-    async read(path) {
-      const bytes = files.get(key(path));
-      return bytes ? bytes.slice() : null;
-    },
-    async write(path, bytes) {
-      files.set(key(path), bytes.slice());
-    },
-    async list(path) {
-      const prefix = path.length > 0 ? `${key(path)}/` : '';
-      const names = new Set<string>();
-      for (const name of files.keys()) {
-        if (name.startsWith(prefix)) names.add(name.slice(prefix.length).split('/')[0]);
-      }
-      return [...names].sort();
-    },
-    async remove(path) {
-      const exact = key(path);
-      for (const name of [...files.keys()]) {
-        if (name === exact || name.startsWith(`${exact}/`)) files.delete(name);
-      }
-    },
-  };
-}
-
 type WriteReply = { id: number; ok: true } | { id: number; ok: false; message: string };
 
 export function createOpfsDemoStore(): DemoStore {
