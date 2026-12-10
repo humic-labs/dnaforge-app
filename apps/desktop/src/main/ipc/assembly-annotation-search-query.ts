@@ -19,7 +19,9 @@ import {
 
 export interface AssemblyAnnotationSearchQueryFileStat extends AssemblyAnnotationSearchPayloadFileStatV2 {}
 
-export type AssemblyAnnotationSearchQueryFile = SearchIndexFile;
+export interface AssemblyAnnotationSearchQueryFile extends SearchIndexFile {
+  stat(): Promise<AssemblyAnnotationSearchQueryFileStat>;
+}
 
 interface AssemblyAnnotationSearchQueryDeps {
   openFile?: (path: string) => Promise<AssemblyAnnotationSearchQueryFile>;
