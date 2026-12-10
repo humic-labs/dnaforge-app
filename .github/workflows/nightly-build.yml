@@ -100,6 +100,30 @@ jobs:
           update: true
           install: base-devel diffutils tar gzip curl make mingw-w64-x86_64-binutils mingw-w64-x86_64-gcc
       - run: pnpm install --frozen-lockfile
+      - id: electron
+        name: Read the Electron version
+        shell: bash
+        run: echo "version=$(node -p "require('electron/package.json').version")" >> "$GITHUB_OUTPUT"
+      - id: electron-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/electron-download-cache
+          key: desktop-release-electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
+      - name: Download Electron, retrying transient failures
+        shell: bash
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-download-cache
+        run: |
+          for delay in 15 30 45 60 75 0; do
+            node node_modules/electron/install.js && exit 0
+            sleep "$delay"
+          done
+          exit 1
+      - if: steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/electron-download-cache
+          key: desktop-release-electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
       - name: Build the unsigned installer
         id: package
         run: node apps/desktop/scripts/package-unsigned.mjs --installer --skip-verify
