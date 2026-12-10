@@ -123,6 +123,8 @@ test('install qualification uses this run\'s artifacts with no environment, secr
   );
   for (const id of ['beta', 'stable', 'finalize'])
     assert.ok(JSON.stringify(jobs[id].steps).includes('require-release-telemetry-proof.mjs'), id);
+  for (const [id, offline] of [['macos', '"${sync[@]}" --offline ||'], ['windows', 'uv @sync --offline']])
+    assert.ok(jobs[id].steps.some((step) => step.run?.includes(offline)), `${id} re-syncs the sidecar environment from the build cache first`);
 });
 
 test('native acceptance keeps independent Mac architectures, Windows and unconditional rollback', () => {
