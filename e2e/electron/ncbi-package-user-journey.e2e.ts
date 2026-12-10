@@ -1,4 +1,4 @@
-// @electron-lane manual: needs samtools and the genome sidecar profile; set WAYPOINT_NCBI_REFERENCE_JOURNEY_E2E=1
+// @electron-lane linux
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';

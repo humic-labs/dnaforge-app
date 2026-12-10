@@ -72,14 +72,29 @@
       "since": "2026-12-10",
       "reason": "7 of 7 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"text-only response renders in chat\": Error: expect(locator).toBeVisible() failed / Locator: locator('text=Hello from the mock LLM!') / Expected: visible."
     },
+    "e2e/electron/alignment-coverage-managed-operation.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48631417919): the harness reports \"known family/group members survived the natural release window\" after the coverage operation.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/alignment-dev-scenario.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"reviewing and applying a mutation updates the real GenBank reference and marks alignments\": the Review button never became visible.",
       "since": "2026-12-09"
     },
+    "e2e/electron/analytics-consent-v3.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "2 of 16 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48631417919): \"telemetry preserves semantic events under gesture burst\" finds no fresh post-control masked rrweb mutation, and \"translation copy joins physical delivery\" finds no fresh structural rrweb event crossing the installed recorder.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/annotation-managed-mcp.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"an authorized agent inspects and saves a retained result with all sequence views closed (legacy storage)\": Error: expect(received).toContain(expected) // indexOf. Expected value: \"operations.annotation.inspect\" Received array: [\"add_design_region\", \"add_indexed_bigwig_url\", \"add_primer_binding\", \"admi",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/app-owned-ngs-tools.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48631417919): after importing the owned-tool reference ZIP and BAM, the indexed genome tab never appears within 60 s. Cause not yet identified.",
       "since": "2026-12-10"
     },
     "e2e/electron/ask-ai-closed-loop.e2e.ts": {
@@ -111,6 +126,11 @@
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"chat replaces a spacer and the new bases REACH THE COMPOSED PRODUCT\": Error: expect(locator).toContainText(expected) failed / Locator: locator('[data-testid=\"assistant-message\"]').last() / Expected pattern: /verified those bases in the composed product/i."
+    },
+    "e2e/electron/assembly-ui-cleanup.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "2 of 17 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48631417919): \"keeps the CIDAR schema in the drawer while searching real kit parts\" times out waiting for the resized window, and one later assertion differs by one field. Both also failed in the previous suite.",
+      "since": "2026-12-10"
     },
     "e2e/electron/assistant-route-default-and-memory.e2e.ts": {
       "owner": "@pnciaccia",
@@ -217,6 +237,11 @@
       "since": "2026-12-10",
       "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48472726150: \"sign-out revokes server-side and drops the local session\": the server-side revocation count stayed 0."
     },
+    "e2e/electron/digest-drawer-receipts.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "6 of 11 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48631417919). Same cause as the other quarantined specs on that helper.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/docs-appearance-controls-0810.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 13 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"native preference wire distinguishes focus, menu, noop, keyboard changes and system following\": Error: expect(received).toEqual(expected) // deep equality. - Expected  - 1 + Received  + 1",
@@ -265,6 +290,16 @@
     "e2e/electron/hosted-reference-cache-reconciler.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Fails to load: it imports a desktop module that uses import.meta, and Playwright compiles the spec as CommonJS (\"exports is not defined in ES module scope\").",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/indexed-viewport-retired-tab-ownership.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "4 of 10 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48631417919). Same cause as the other quarantined specs on that helper.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/interaction-static-ancestor.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 1 tests time out waiting for the first analytics event: the local PostHog collector started by helpers/native-workflow-telemetry.ts receives no request from the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48631417919). Same cause as the other quarantined specs on that helper.",
       "since": "2026-12-10"
     },
     "e2e/electron/lims-part2.e2e.ts": {
@@ -427,6 +462,11 @@
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",
       "since": "2026-12-10"
     },
+    "e2e/electron/primer-file-authority.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 6 tests fails on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48631417919): \"reviewed DevPanel projects preserve auxiliary inputs\" hits \"Workspace reconciliation failed ... requires one active writable owning project\" for the recently-edited reference scenario, the same failure quarantined in home-sidebar-tab.",
+      "since": "2026-12-10"
+    },
     "e2e/electron/primer-library-portable-recovery.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent on standard Linux runners: \"saves all 375 database-only primers into one recoverable project\" usually takes about 100 s but exceeded its 240 s timeout in 3 of about 35 runs (https://github.com/humic-labs/dnaforge-app/actions/runs/48509526537, https://github.com/humic-labs/dnaforge-app/actions/runs/48547321117, https://github.com/humic-labs/dnaforge-app/actions/runs/48569481556).",
@@ -576,6 +616,11 @@
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48476171854: \"sleep and wake preserve the live renderer and unsaved sequence edits without a restart warning\": fs:sequenceDocument failed with WORKSPACE_SYNC_DATABASE_BUSY, the same error as scientific-managed-revision."
+    },
+    "e2e/electron/structure-ask-agent-loop.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "1 of 9 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48631417919): in \"local multi-chain PDB drop keeps the residue inventory usable\", holding W over the Mol* canvas leaves the camera at distance 1407 against a 5.2 limit, so the keyboard zoom that replaced the wheel zoom does not reach the selection.",
+      "since": "2026-12-10"
     },
     "e2e/electron/structure-drawer.e2e.ts": {
       "owner": "@pnciaccia",

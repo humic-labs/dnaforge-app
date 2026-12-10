@@ -1,4 +1,4 @@
-// @electron-lane manual: needs samtools and the genome sidecar profile; set WAYPOINT_CUSTOM_REFERENCE_PILEUP_E2E=1
+// @electron-lane linux
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,

@@ -132,3 +132,108 @@ export async function scrollWrapToPosition(page: Page, biologicalPosition: numbe
   }, biologicalPosition);
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 }
+
+type WrapAnnotation = { name: string; type: string; start: number; end: number };
+
+export async function wrapAnnotationTarget(
+  page: Page,
+  wanted?: WrapAnnotation
+): Promise<{ clientX: number; clientY: number; annotation: WrapAnnotation }> {
+  let target: { clientX: number; clientY: number; annotation: WrapAnnotation } | null = null;
+  let previousFingerprint: string | null = null;
+  await expect
+    .poll(async () => {
+      await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      );
+      const candidateTarget = await page.evaluate((annotation) => {
+        const canvas = document.querySelector<HTMLCanvasElement>(
+          '[data-testid="sequence-canvas-interactive"]'
+        );
+        const diagnostics = (window as unknown as DesktopTestWindow).__sequenceViewerDiagnostics;
+        if (!canvas || typeof diagnostics?.hitTargetAt !== 'function') return null;
+        const rect = canvas.getBoundingClientRect();
+        const anchor = diagnostics.viewportAnchor();
+        const drawn = (window as unknown as DesktopTestWindow).__canvasLastDrawnRows;
+        const rowOracle = (window as unknown as DesktopTestWindow).__canvasRowOracle;
+        if (
+          !drawn ||
+          typeof rowOracle !== 'function' ||
+          Math.abs(drawn.scrollTop - anchor.scrollTop) > 0.5 ||
+          Math.abs(drawn.height - anchor.height) > 0.5
+        ) {
+          return null;
+        }
+        const currentRows = rowOracle(drawn.rows.map((row: any) => row.lineIndex));
+        if (
+          drawn.rows.some((row: any) => {
+            const current = currentRows.find((value: any) => value.lineIndex === row.lineIndex);
+            return (
+              !current ||
+              current.startPos !== row.startPos ||
+              current.endPos !== row.endPos ||
+              current.absoluteYStart !== row.absoluteYStart ||
+              current.absoluteYEnd !== row.absoluteYEnd ||
+              current.annotationHash !== row.annotationHash
+            );
+          })
+        ) {
+          return null;
+        }
+        const ys: number[] = [];
+        for (let y = 4; y < rect.height - 4; y += 4) ys.push(y);
+        ys.sort((a, b) => Math.abs(a - rect.height / 2) - Math.abs(b - rect.height / 2));
+        for (const y of ys) {
+          for (let x = 4; x < rect.width - 4; x += 3) {
+            const clientX = rect.left + x;
+            const clientY = rect.top + y;
+            if (document.elementFromPoint(clientX, clientY) !== canvas) continue;
+            const hit = diagnostics.hitTargetAt(clientX, clientY);
+            if (hit?.type !== 'annotation') continue;
+            const candidate = hit.annotation;
+            if (
+              candidate.start > candidate.end ||
+              ['source', 'CDS', 'primer_bind', 'protein_bind'].includes(candidate.type)
+            ) {
+              continue;
+            }
+            if (
+              annotation &&
+              (candidate.start !== annotation.start ||
+                candidate.end !== annotation.end ||
+                candidate.name !== annotation.name ||
+                candidate.type !== annotation.type)
+            ) {
+              continue;
+            }
+            return {
+              clientX,
+              clientY,
+              annotation: {
+                name: candidate.name,
+                type: candidate.type,
+                start: candidate.start,
+                end: candidate.end,
+              },
+              viewport: {
+                scrollTop: anchor.scrollTop,
+                height: anchor.height,
+                layoutVersion: anchor.layoutVersion,
+                left: rect.left,
+                top: rect.top,
+                width: rect.width,
+                canvasHeight: rect.height,
+              },
+            };
+          }
+        }
+        return null;
+      }, wanted ?? null);
+      const fingerprint = candidateTarget ? JSON.stringify(candidateTarget) : null;
+      target = fingerprint && fingerprint === previousFingerprint ? candidateTarget : null;
+      previousFingerprint = fingerprint;
+      return target;
+    })
+    .not.toBeNull();
+  return target!;
+}
