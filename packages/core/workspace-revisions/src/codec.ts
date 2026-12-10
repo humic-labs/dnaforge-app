@@ -46,6 +46,7 @@ import {
   type WorkspaceVersionId,
 } from './identity';
 import type { RevisionGraph } from './types';
+import { withEntries } from './persistent-index';
 import { emptyRevisionHistoryIndexes } from './graph-history';
 import type { ResourceStateRecord } from './resource-state';
 import {
@@ -274,9 +275,9 @@ export function validateDecodedClosure(
   const empty = emptyRevisionHistoryIndexes();
   const materializationData: RevisionGraphData = {
     ...empty,
-    resourceStates: empty.resourceStates.withEntries(resourceStates),
-    resourceRevisions: empty.resourceRevisions.withEntries(resourceRevisions),
-    workspaceVersions: empty.workspaceVersions.withEntries(workspaceVersions),
+    resourceStates: withEntries(empty.resourceStates, resourceStates),
+    resourceRevisions: withEntries(empty.resourceRevisions, resourceRevisions),
+    workspaceVersions: withEntries(empty.workspaceVersions, workspaceVersions),
     workspaceId: workspaceId.value,
     refs: new Map(),
   };
@@ -354,8 +355,8 @@ export function validateDecodedClosure(
     value: {
       data: {
         ...materializationData,
-        operationReceipts: empty.operationReceipts.withEntries(operationReceipts),
-        recoveryCandidates: empty.recoveryCandidates.withEntries(recoveryCandidates),
+        operationReceipts: withEntries(empty.operationReceipts, operationReceipts),
+        recoveryCandidates: withEntries(empty.recoveryCandidates, recoveryCandidates),
         refs,
       },
     },
