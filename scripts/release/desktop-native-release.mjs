@@ -151,6 +151,16 @@ export class PublicMirror {
   }
 }
 
+export async function currentStable(reader, platform, version) {
+  const key = PLATFORMS[platform];
+  assert.ok(key, `Unknown desktop platform: ${platform}`);
+  const primary = await reader.readPublic(key);
+  const fresh = await reader.readPublic(key, { fresh: true });
+  assert.ok(primary, `The public stable feed is missing: ${key}`);
+  assert.equal(primary, fresh, 'Primary stable feed is stale');
+  return assertAuthorityParity(primary, fresh, version);
+}
+
 export async function loadPublishedTransaction(plan, { attempts = 30, delayMs = 10_000 } = {}) {
   const mirror = new PublicMirror(plan.mirror);
   let failure;
@@ -189,13 +199,8 @@ export async function prepareNativeRelease({ version, dir, output, env = process
   const payloads = await payloadIdentity(dir, version);
   const reader = new PublicMirror(config);
   const previous = {};
-  for (const [platform, key] of Object.entries(PLATFORMS)) {
-    const primary = await reader.readPublic(key);
-    const fresh = await reader.readPublic(key, { fresh: true });
-    assert.ok(primary, `The public stable feed is missing: ${key}`);
-    assert.equal(primary, fresh, 'Primary stable feed is stale');
-    previous[platform] = assertAuthorityParity(primary, fresh, version);
-  }
+  for (const platform of Object.keys(PLATFORMS))
+    previous[platform] = await currentStable(reader, platform, version);
   const productionMirror = channelManifests(
     'stable',
     dir,

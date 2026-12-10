@@ -23,24 +23,32 @@ export function artifactLayout(version) {
   };
 }
 
+export async function verifyPlatformArtifact(dir, platform, version) {
+  const layout = artifactLayout(version)[platform];
+  assert.ok(layout, `Unknown desktop platform: ${platform}`);
+  const { sums, files } = layout;
+  assert.ok(existsSync(join(dir, sums)), `${platform} artifact has no ${sums}`);
+  const listed = readSums(dir, [sums]);
+  const present = readdirSync(dir).filter((name) => name !== sums);
+  for (const name of present) {
+    assert.ok(lstatSync(join(dir, name)).isFile(), `${platform} artifact contains a non-file: ${name}`);
+    assert.ok(listed.has(name), `${platform} artifact file is not in ${sums}: ${name}`);
+  }
+  for (const [name, sha256] of listed) {
+    assert.ok(present.includes(name), `${platform} artifact lacks ${name}`);
+    assert.equal(await sha256File(join(dir, name)), sha256, `${platform} ${name} does not match ${sums}`);
+  }
+  for (const name of files) assert.ok(listed.has(name), `${platform} artifact lacks ${name}`);
+  return { sums, files, listed };
+}
+
 export async function collectArtifacts(downloadRoot, outputDir, version) {
   mkdirSync(outputDir, { recursive: true });
   const collected = [];
-  for (const [platform, { sums, files }] of Object.entries(artifactLayout(version))) {
+  for (const platform of Object.keys(artifactLayout(version))) {
     const dir = join(downloadRoot, `desktop-${platform}-${version}`);
-    assert.ok(existsSync(join(dir, sums)), `${platform} artifact has no ${sums}`);
-    const listed = readSums(dir, [sums]);
-    const present = readdirSync(dir).filter((name) => name !== sums);
-    for (const name of present) {
-      assert.ok(lstatSync(join(dir, name)).isFile(), `${platform} artifact contains a non-file: ${name}`);
-      assert.ok(listed.has(name), `${platform} artifact file is not in ${sums}: ${name}`);
-    }
-    for (const [name, sha256] of listed) {
-      assert.ok(present.includes(name), `${platform} artifact lacks ${name}`);
-      assert.equal(await sha256File(join(dir, name)), sha256, `${platform} ${name} does not match ${sums}`);
-    }
+    const { sums, files } = await verifyPlatformArtifact(dir, platform, version);
     for (const name of [...files, sums]) {
-      assert.ok(name === sums || listed.has(name), `${platform} artifact lacks ${name}`);
       assert.ok(!existsSync(join(outputDir, name)), `artifact file name collides: ${name}`);
       copyFileSync(join(dir, name), join(outputDir, name));
       collected.push(name);

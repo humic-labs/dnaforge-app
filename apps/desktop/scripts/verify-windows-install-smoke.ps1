@@ -497,7 +497,7 @@ try {
   } while ((Get-Date) -lt $mockDeadline)
   Write-SmokeLog "Packaged telemetry isolation ready at $mockDiagnosticsBase."
 
-  $fenceJson = node (Join-Path $repoRoot 'scripts\telemetry-suppression-fence.mjs') `
+  $fenceJson = node (Join-Path $repoRoot 'scripts\release\telemetry-suppression-fence.mjs') `
     create `
     --user-data-dir $UserDataDir `
     --reason packaged_validation_test `
@@ -681,7 +681,7 @@ try {
       } while ((Get-Date) -lt $deadline)
       Write-SmokeLog "Installed app survived ${StartupSeconds}s startup (acceptance gate skipped)."
     } else {
-      $acceptanceScript = Join-Path $repoRoot 'scripts\verify-packaged-app-windows.ps1'
+      $acceptanceScript = Join-Path $repoRoot 'scripts\release\verify-packaged-app-windows.ps1'
       if (!(Test-Path -LiteralPath $acceptanceScript)) {
         throw "Missing acceptance gate script: $acceptanceScript"
       }
@@ -710,7 +710,7 @@ try {
   }
 
   if ($telemetryFenceLeaseId) {
-    node (Join-Path $repoRoot 'scripts\telemetry-suppression-fence.mjs') `
+    node (Join-Path $repoRoot 'scripts\release\telemetry-suppression-fence.mjs') `
       clear `
       --user-data-dir $UserDataDir `
       --lease-id $telemetryFenceLeaseId | Out-Null

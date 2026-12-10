@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { parse } from 'yaml';
 import {
+  QUALIFICATION_JOBS,
   bindState,
   nativePhaseMarker,
   validateNativeReleaseWorkflow,
@@ -60,6 +61,58 @@ test('release jobs run only after every predecessor succeeded and the verdict se
   const optional = structuredClone(workflow);
   optional.jobs.finalize.if = "${{ needs.native_production.result == 'success' }}";
   assert.throws(() => validateReleaseCompletionWorkflow(optional), /optional ancestor/);
+  for (const name of QUALIFICATION_JOBS) {
+    const unqualified = structuredClone(workflow);
+    unqualified.jobs.stage.needs = unqualified.jobs.stage.needs.filter((need) => need !== name);
+    assert.throws(() => validateReleaseCompletionWorkflow(unqualified), /install qualification/);
+    const ignored = structuredClone(workflow);
+    ignored.jobs.stage.if = ignored.jobs.stage.if.replace(`&& needs.${name}.result == 'success' `, '');
+    assert.throws(() => validateReleaseCompletionWorkflow(ignored), /does not require successful/);
+  }
+});
+
+test('install qualification uses this run\'s artifacts with no environment, secret or write scope', () => {
+  const { jobs } = release();
+  const artifact = /^desktop-(macos-\$\{\{ matrix\.arch \}\}|macos-arm64|windows-x64)-\$\{\{ needs\.select\.outputs\.version \}\}$/;
+  for (const id of QUALIFICATION_JOBS) {
+    const job = jobs[id];
+    assert.equal(job.environment, undefined, `${id} waits for an environment approval`);
+    assert.deepEqual(job.permissions, { contents: 'read' }, id);
+    assert.ok(!/secrets\./.test(JSON.stringify(job)), `${id} references a secret`);
+    assert.match(job.if, /^\$\{\{ !cancelled\(\) && needs\.select\.outputs\.publication != 'none' /, id);
+    for (const need of job.needs) assert.ok(job.if.includes(`needs.${need}.result == 'success'`), `${id} ignores ${need}`);
+    const downloads = job.steps.filter((step) => step.uses?.startsWith('actions/download-artifact@'));
+    assert.equal(downloads.length, 1, id);
+    assert.match(downloads[0].with.name, artifact, id);
+    assert.deepEqual(Object.keys(downloads[0].with).sort(), ['name', 'path'], `${id} downloads from another run`);
+    assert.ok(job.steps.some((step) => /desktop-qualify\.mjs prepare-(macos|telemetry|windows) /.test(step.run ?? '')), id);
+    const upload = job.steps.find((step) => step.uses?.startsWith('actions/upload-artifact@'));
+    assert.equal(upload?.if, 'always()', id);
+    assert.equal(upload.with['retention-days'], 90, id);
+  }
+  assert.deepEqual(
+    jobs.qualify_macos.strategy.matrix.include.map((lane) => [lane.arch, lane.runner]),
+    [
+      ['arm64', 'macos-latest'],
+      ['x64', 'macos-15-intel'],
+    ]
+  );
+  assert.equal(jobs.qualify_telemetry['runs-on'], 'macos-latest');
+  assert.equal(jobs.qualify_windows['runs-on'], 'windows-latest');
+  const steps = (id) => JSON.stringify(jobs[id].steps);
+  for (const script of [
+    'verify-macos-direct-download-install.sh',
+    'verify-macos-signed-artifact.mjs dmg',
+    'verify-macos-signed-artifact.mjs app',
+    'verify-packaged-app.sh',
+    'playwright.packaged-sequence-recovery.config.ts',
+  ])
+    assert.ok(steps('qualify_macos').includes(script), script);
+  assert.ok(steps('qualify_telemetry').includes('telemetry-ingestion-canary.e2e.ts'));
+  assert.ok(steps('qualify_windows').includes("-notlike '*Humic Labs Inc.*'"));
+  assert.ok(steps('qualify_windows').includes('verify-windows-install-smoke.ps1'));
+  for (const id of ['beta', 'stable', 'finalize'])
+    assert.ok(JSON.stringify(jobs[id].steps).includes('require-release-telemetry-proof.mjs'), id);
 });
 
 test('native acceptance keeps independent Mac architectures, Windows and unconditional rollback', () => {
