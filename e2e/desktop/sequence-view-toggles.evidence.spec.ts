@@ -44,9 +44,6 @@ async function surfaceMapPlacement(page: Page): Promise<string | null> {
 
 async function readTabViewState(page: Page): Promise<Record<string, unknown> | null> {
   return page.evaluate((documentId) => {
-    type CanvasTab = { type?: string; entityId?: string; viewState?: Record<string, unknown> };
-    type CanvasPanel = { tabs?: CanvasTab[] };
-    type CanvasStore = { panels?: Record<string, CanvasPanel> };
     const bridge = (window as unknown as RendererTestWindow).__test;
     const store = bridge?.getCanvasStore?.();
     for (const panel of Object.values(store?.panels ?? {})) {

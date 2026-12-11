@@ -122,26 +122,6 @@ test.describe('indexed current view over real MCP', () => {
     };
     const tabId = await page.evaluate(
       ({ fixtureRoot, manifest, chromLength }) => {
-        type CanvasStore = {
-          openTab(
-            panelId: string,
-            tab: {
-              type: 'sequence';
-              entityId: string;
-              label: string;
-              loadStatus: 'indexed-pending';
-              indexedGenome: {
-                sourcePath: string;
-                workspaceRoot: string;
-                sourceExt: string;
-                chrom: string;
-                manifest: typeof manifest;
-                metadata: { length: number; circular: false };
-                scope: { kind: 'chromosome'; chrom: string };
-              };
-            }
-          ): string;
-        };
         const bridge = (
           window as unknown as {
             __test?: Partial<Pick<RendererTestApi, 'getCanvasStore'>>;
@@ -688,7 +668,6 @@ async function latestClipboardWrite(page: Page): Promise<string | null> {
 
 async function readIndexedUserAnnotations(page: Page, tabId: string): Promise<unknown[]> {
   return page.evaluate((expectedTabId) => {
-    type AnnotationTab = { id: string; indexedGenome?: { userAnnotations?: unknown[] } };
     const bridge = (
       window as unknown as {
         __test?: Partial<Pick<RendererTestApi, 'getCanvasStore'>>;

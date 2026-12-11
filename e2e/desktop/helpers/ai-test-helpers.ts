@@ -122,22 +122,6 @@ export async function ensureApiKeyConfigured(
 
 export async function ensureLiveAnthropicModelConfigured(page: Page): Promise<string> {
   return await page.evaluate(async () => {
-    type AISettingsStore = {
-      getState: () => {
-        model: string;
-        providerModels: {
-          anthropic?: { fetchStatus: string; fetchError: string | null; models: string[] };
-        };
-        refreshProviderStatuses: () => Promise<void>;
-        setProvider: (provider: 'anthropic') => Promise<void>;
-        retryFetchModels: (provider: 'anthropic') => Promise<void>;
-        setAssistantRoute: (route: {
-          kind: 'provider';
-          provider: 'anthropic';
-          model: string;
-        }) => Promise<void>;
-      };
-    };
 
     const store = (window as unknown as AppDevTestWindow).__aiSettingsStore;
     if (!store) throw new Error('window.__aiSettingsStore is not available');
@@ -499,9 +483,6 @@ export async function setupMockLLM(page: Page): Promise<MockLLM> {
         expect(inFlightCount).toBe(0);
         expect(responseQueue.length).toBe(0);
         const chatIdle = await page.evaluate(() => {
-          type ChatStore = {
-            getState: () => { isLoading: boolean; isStreaming: boolean };
-          };
           const store = (window as unknown as AppDevTestWindow).__chatStore;
           if (!store) throw new Error('window.__chatStore is not available');
           const state = store.getState();
