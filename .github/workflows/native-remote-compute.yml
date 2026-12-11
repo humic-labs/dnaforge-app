@@ -1,0 +1,103 @@
+name: Native remote compute
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [dev, staging, prod]
+    paths:
+      - .github/workflows/native-remote-compute.yml
+      - scripts/ci/native-remote-fixture.sh
+      - apps/api/scripts/build_hpc_tile_server.py
+      - apps/api/src/remote_tile_server.py
+      - apps/desktop/src/main/remote-host-runtime*
+      - tools/dna-coverage/**
+permissions:
+  contents: read
+jobs:
+  compute:
+    name: Linux headless service and native coverage helper
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: cargo build --locked --release --bin dna-coverage
+      - name: Package and verify the headless service
+        run: |
+          python3 apps/api/scripts/build_hpc_tile_server.py --coverage-helper target/release/dna-coverage --output native-ssh-compute/dnaforge-hpc.pyz
+          cp apps/api/hpc-tile-server-requirements.txt native-ssh-compute/
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import pathlib
+          import zipfile
+          with zipfile.ZipFile('native-ssh-compute/dnaforge-hpc.pyz') as bundle:
+              helper = bundle.read('dna-coverage')
+              expected = pathlib.Path('target/release/dna-coverage').read_bytes()
+              assert helper == expected
+              assert hashlib.sha256(helper).hexdigest() == json.loads(bundle.read('hpc-bundle.json'))['coverageHelper']['sha256']
+              for name, digest in json.loads(bundle.read('source-manifest.json')).items():
+                  assert hashlib.sha256(bundle.read(name)).hexdigest() == digest
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-ssh-linux-compute-${{ github.sha }}
+          path: native-ssh-compute/
+          if-no-files-found: error
+          retention-days: 30
+  transport:
+    name: Native OpenSSH file transport (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Set up the native Linux endpoint
+        if: runner.os == 'Linux'
+        run: |
+          sudo -n apt-get update -qq
+          sudo -n apt-get install -y -qq openssh-server
+          config=$(DNAFORGE_EPHEMERAL_HOSTED_RUNNER=1 bash scripts/ci/native-remote-fixture.sh)
+          echo "DNAFORGE_NATIVE_REMOTE_SSH_CONFIG=$config" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        uses: Ubuntu/WSL/.github/actions/wsl-install@3b7a6b2a43af18aa541eeee1669ac27656630097
+        with:
+          distro: Ubuntu-24.04
+      - name: Set up the WSL endpoint
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          wsl.exe --distribution Ubuntu-24.04 --user root --exec apt-get update -qq
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          wsl.exe --distribution Ubuntu-24.04 --user root --exec apt-get install -y -qq openssh-server sudo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $repo = (wsl.exe --distribution Ubuntu-24.04 --exec wslpath -a $env:GITHUB_WORKSPACE).Trim()
+          $config = (wsl.exe --distribution Ubuntu-24.04 --exec env DNAFORGE_EPHEMERAL_HOSTED_RUNNER=1 bash "$repo/scripts/ci/native-remote-fixture.sh").Trim()
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "DNAFORGE_NATIVE_REMOTE_SSH_CONFIG=$config" >> $env:GITHUB_ENV
+      - name: Verify the application transport
+        working-directory: apps/desktop
+        env:
+          DNAFORGE_NATIVE_REMOTE_PROOF: '1'
+        run: pnpm exec vitest run src/main/remote-host-runtime.runner.test.ts --reporter=verbose
+      - name: Stop the Linux fixture
+        if: always() && runner.os == 'Linux' && env.DNAFORGE_NATIVE_REMOTE_SSH_CONFIG != ''
+        run: DNAFORGE_EPHEMERAL_HOSTED_RUNNER=1 bash scripts/ci/native-remote-fixture.sh --stop "$DNAFORGE_NATIVE_REMOTE_SSH_CONFIG"
+      - name: Stop the WSL fixture
+        if: always() && runner.os == 'Windows' && env.DNAFORGE_NATIVE_REMOTE_SSH_CONFIG != ''
+        shell: pwsh
+        run: |
+          $repo = (wsl.exe --distribution Ubuntu-24.04 --exec wslpath -a $env:GITHUB_WORKSPACE).Trim()
+          wsl.exe --distribution Ubuntu-24.04 --exec env DNAFORGE_EPHEMERAL_HOSTED_RUNNER=1 bash "$repo/scripts/ci/native-remote-fixture.sh" --stop "$env:DNAFORGE_NATIVE_REMOTE_SSH_CONFIG"
+          exit $LASTEXITCODE
