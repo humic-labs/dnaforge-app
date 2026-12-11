@@ -30,6 +30,7 @@ import type {
 } from '../shared/sequence-edit-lineage';
 import type { NativeDirtyDocument } from '../shared/native-document-drafts';
 import { observeSequenceSaveVerificationForTest } from './sequence-save-verification-test-seam';
+import { waitForWorkspaceSyncDatabase } from '../db/workspace-sync-retry';
 
 export interface NativeSequenceSaveScope {
   managed?: boolean;
@@ -136,9 +137,11 @@ const refusal = (message: string) => {
     false
   );
 };
+// These checks run before any effect, so a check refused while another task holds the
+// workspace database can wait and run again.
 const beforeEffects = async <T>(operation: () => Promise<T> | T): Promise<T> => {
   try {
-    return await operation();
+    return await waitForWorkspaceSyncDatabase(async () => operation());
   } catch (error) {
     if (error instanceof NativeDocumentCommandError) throw error;
     throw refusal(error instanceof Error ? error.message : String(error));

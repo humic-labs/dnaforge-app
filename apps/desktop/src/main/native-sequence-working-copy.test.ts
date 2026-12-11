@@ -27,6 +27,7 @@ import type {
   SequenceDocumentSnapshot,
 } from '../shared/sequence-document';
 import type { SequenceDocumentSaveResult } from '../shared/sequence-edit-lineage';
+import { WORKSPACE_SYNC_DATABASE_BUSY_MESSAGE } from '../shared/workspace-sync-errors';
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -951,6 +952,30 @@ describe('native sequence working copy without a view', () => {
     expect(restored.dirty).toBe(true);
     expect(restored.canUndo).toBe(true);
   });
+  it('applies an edit that arrives while another task briefly holds the workspace database', async () => {
+    let busyChecks = 0;
+    const f = await fixture(undefined, false, {
+      captureWorkspace: () => () => {
+        if (busyChecks > 0) {
+          busyChecks--;
+          throw new Error(WORKSPACE_SYNC_DATABASE_BUSY_MESSAGE);
+        }
+      },
+    });
+    const original = await f.inspect();
+    busyChecks = 2;
+    const edit = await f.command(original, {
+      kind: 'replace-bases',
+      start: 0,
+      end: 1,
+      bases: 'T',
+      expectedBases: 'A',
+    });
+    expect(busyChecks).toBe(0);
+    expect(edit).toMatchObject({ dirty: true });
+    expect((await f.inspect()).bases?.text).toBe('TAAACCCCGGGG');
+  });
+
   it('refuses a changed source while preserving the exact native draft', async () => {
     const f = await fixture(),
       changed = await f.command(await f.inspect(), {

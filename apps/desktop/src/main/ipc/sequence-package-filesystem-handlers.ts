@@ -66,6 +66,7 @@ import type { fsContract } from '../../shared/ipc/fs.contract';
 import {
   withSequencePackageOwner,
   assertWorkspaceContentPublicationWritable,
+  waitForWorkspaceContentPublicationWritable,
 } from './workspace-content-publication';
 export const sequencePackageFilesystemHandlers: Pick<
   MainHandlersOf<typeof fsContract>,
@@ -180,7 +181,7 @@ export const sequencePackageFilesystemHandlers: Pick<
     assertWorkspaceWriteAllowed(db, [input.document.packageRoot]);
     const root = findKnownWorkspaceRoot(db, input.document.packageRoot);
     if (!root) throw new Error('The sequence package is outside an active workspace.');
-    assertWorkspaceContentPublicationWritable(db, event, root);
+    await waitForWorkspaceContentPublicationWritable(db, event, root);
     const resolveDocument = createNativeSequenceDocumentResolver({
       db: getDb,
       workspaceRoots: () => [root],
@@ -243,7 +244,7 @@ export const sequencePackageFilesystemHandlers: Pick<
     if (!root || root !== findKnownWorkspaceRoot(db, input.workspaceRoot)) {
       throw new Error('The accepted assembly package is outside its declared workspace.');
     }
-    assertWorkspaceContentPublicationWritable(db, event, root);
+    await waitForWorkspaceContentPublicationWritable(db, event, root);
     return withDeclaredRendererWorkspaceMutation({
       fileWrite: true,
       db,
@@ -282,7 +283,7 @@ export const sequencePackageFilesystemHandlers: Pick<
     if (!root || root !== findKnownWorkspaceRoot(db, input.workspaceRoot)) {
       throw new Error('The user attachment package is outside its declared workspace.');
     }
-    assertWorkspaceContentPublicationWritable(db, event, root);
+    await waitForWorkspaceContentPublicationWritable(db, event, root);
     const resolveDocument = createNativeSequenceDocumentResolver({
       db: getDb,
       workspaceRoots: () => [root],
@@ -351,7 +352,7 @@ export const sequencePackageFilesystemHandlers: Pick<
     if (!root || root !== findKnownWorkspaceRoot(db, input.workspaceRoot)) {
       throw new Error('Restore package is outside its declared workspace.');
     }
-    assertWorkspaceContentPublicationWritable(db, event, root);
+    await waitForWorkspaceContentPublicationWritable(db, event, root);
     return withDeclaredRendererWorkspaceMutation({
       fileWrite: true,
       db,
@@ -385,7 +386,7 @@ export const sequencePackageFilesystemHandlers: Pick<
     if (!root || root !== findKnownWorkspaceRoot(db, input.workspaceRoot)) {
       throw new Error('Evidence package is outside its declared workspace.');
     }
-    assertWorkspaceContentPublicationWritable(db, event, root);
+    await waitForWorkspaceContentPublicationWritable(db, event, root);
     if (!Array.isArray(input.queries)) throw new Error('Evidence queries are malformed.');
     const queryPaths = await Promise.all(
       input.queries.map(async (query) => {
@@ -472,7 +473,7 @@ export const sequencePackageFilesystemHandlers: Pick<
     if (!root || root !== findKnownWorkspaceRoot(db, input.workspaceRoot)) {
       throw new Error('Evidence package is outside its declared workspace.');
     }
-    assertWorkspaceContentPublicationWritable(db, event, root);
+    await waitForWorkspaceContentPublicationWritable(db, event, root);
     await withDeclaredRendererWorkspaceMutation({
       fileWrite: true,
       db,
@@ -502,7 +503,7 @@ export const sequencePackageFilesystemHandlers: Pick<
     if (!root || root !== findKnownWorkspaceRoot(db, input.workspaceRoot)) {
       throw new Error('Evidence package is outside its declared workspace.');
     }
-    assertWorkspaceContentPublicationWritable(db, event, root);
+    await waitForWorkspaceContentPublicationWritable(db, event, root);
     return withDeclaredRendererWorkspaceMutation({
       fileWrite: true,
       db,
@@ -529,7 +530,7 @@ export const sequencePackageFilesystemHandlers: Pick<
     if (!root || root !== findKnownWorkspaceRoot(db, input.workspaceRoot)) {
       throw new Error('Evidence package is outside its declared workspace.');
     }
-    assertWorkspaceContentPublicationWritable(db, event, root);
+    await waitForWorkspaceContentPublicationWritable(db, event, root);
     await withDeclaredRendererWorkspaceMutation({
       fileWrite: true,
       db,
