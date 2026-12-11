@@ -486,9 +486,7 @@ test.describe('LIMS registry layout + infinite-scroll invariants', () => {
     );
   });
 
-  test('every data row has a separate Open action and the same height', async ({
-    page,
-  }) => {
+  test('every data row has a separate Open action and the same height', async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.waitForFunction(
       () =>
@@ -504,7 +502,7 @@ test.describe('LIMS registry layout + infinite-scroll invariants', () => {
     await page.locator('[data-testid="lims-panel"]').waitFor({ state: 'visible', timeout: 15000 });
     await page.locator('[data-testid="lims-dev-scenario-picker"]').selectOption('demo');
     await page
-      .locator('[data-testid="lims-registry-compact-row-demo-e2e509-plasmid-puc19"]')
+      .locator('[data-testid="lims-registry-compact-row-demo-dna509-plasmid-puc19"]')
       .waitFor({ state: 'visible', timeout: 15000 });
     await page.locator('[data-testid="lims-registry-expand"]').click();
     await page
