@@ -263,5 +263,8 @@ export function publishWorkspaceSyncRestoreTelemetry(db: Database.Database): voi
   } catch {}
 }
 export function purgeWorkspaceSyncRestoreTelemetry(db: Database.Database): void {
-  receipts.purgeReceiptKeys(db, WORKSPACE_SYNC_RESTORE_RECEIPT_PREFIX);
+  db.prepare('DELETE FROM settings WHERE substr(key,1,?)=?').run(
+    WORKSPACE_SYNC_RESTORE_RECEIPT_PREFIX.length,
+    WORKSPACE_SYNC_RESTORE_RECEIPT_PREFIX
+  );
 }
