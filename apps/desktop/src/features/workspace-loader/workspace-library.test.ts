@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearMockData } from '../../test/platform-mocks';
 import { initPlatform, platform } from '../../platform';
+import { setNativeFileDocumentReadiness } from '../workspace/file-document-client';
 import {
   archiveWorkspace,
   archiveWorkspaceByPath,
@@ -25,6 +26,10 @@ describe('workspace library', () => {
   beforeEach(async () => {
     clearMockData();
     await initPlatform();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setNativeFileDocumentReadiness(Promise.resolve());
   });
 
   it('lists registered writable projects newest-opened first regardless of Git tracking', async () => {
@@ -191,6 +196,35 @@ describe('workspace library', () => {
     expect(lib.active).toHaveLength(0);
     expect(lib.archived.map((w) => w.repoUuid)).toEqual(['uuid-a']);
     expect(lib.archived[0].archivedAt).toBeTypeOf('number');
+  });
+
+  it('archives a project enrolled moments earlier once its enrollment settles', async () => {
+    await seedManagedWorkspace('uuid-a', 'lab-a', 100);
+    let enrolled = false;
+    setNativeFileDocumentReadiness(
+      Promise.resolve().then(() => {
+        enrolled = true;
+      })
+    );
+    const transition = platform().workspace.transitionLifecycle;
+    vi.spyOn(platform().workspace, 'transitionLifecycle').mockImplementation((request) => {
+      if (!enrolled)
+        return Promise.reject(
+          new Error(
+            'LEGACY_NOTEBOOK_DRAFT_MIGRATION_REQUIRED: Earlier notebook recovery records must be transferred before project lifecycle changes.'
+          )
+        );
+      return transition(request);
+    });
+
+    expect(await archiveWorkspaceByPath('/managed/uuid-a/repo')).toBe(1);
+    expect((await listWorkspaceLibrary()).archived.map((w) => w.repoUuid)).toEqual(['uuid-a']);
+  });
+
+  it('still asks to archive when the project enrollment failed', async () => {
+    await seedManagedWorkspace('uuid-a', 'lab-a', 100);
+    setNativeFileDocumentReadiness(Promise.reject(new Error('enrollment refused')));
+    expect(await archiveWorkspaceByPath('/managed/uuid-a/repo')).toBe(1);
   });
 
   it('archiveWorkspaceByPath archives a registered local workspace without deleting it', async () => {
