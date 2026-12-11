@@ -84,6 +84,15 @@ describe(' export failure contract', () => {
     expect(JSON.stringify(mocks.trackError.mock.calls)).not.toContain('/Users/private');
   });
 
+  it('logs the underlying error of a failed Finalize', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.error = new Error('MANAGED_GIT_HEAD_CHANGED: HEAD moved before owned commit preparation.');
+    const hook = await exportDesign(readyDesign());
+    expect(hook.result.current.status).toMatchObject({ state: 'error' });
+    expect(warn).toHaveBeenCalledWith('[useFinalizeAcceptedAssembly] Finalize failed:', mocks.error);
+    warn.mockRestore();
+  });
+
   it('does not classify an untyped precondition refusal as a filesystem error', async () => {
     mocks.error = new Error('Finalization output must be inside an open writable project.');
     await exportDesign(readyDesign());

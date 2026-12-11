@@ -278,6 +278,9 @@ export function useFinalizeAcceptedAssembly(design: SequenceDesign, projectRoot?
         usableResult: true,
       });
     } catch (error) {
+      // The panel shows a generic message, so keep the cause for diagnosis.
+      if (!(error instanceof FinalizationPreconditionError))
+        console.warn('[useFinalizeAcceptedAssembly] Finalize failed:', error);
       let reasonCode: ToolErrorReasonCode =
         failureClass === 'validation' ? 'precondition_failed' : 'export_failed';
       let recovery: 'draft' | 'destination' | undefined;
