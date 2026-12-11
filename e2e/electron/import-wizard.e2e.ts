@@ -1,6 +1,5 @@
 // @electron-lane linux
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
-import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { test, expect, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
 import {
@@ -107,7 +106,6 @@ test.describe('import wizard (L3)', () => {
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
     const zippedProject = join(userDataDir, 'agent-project.zip');
     writeFileSync(zippedProject, 'deterministic ZIP picker fixture');
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
     const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-create-dna-src-'));
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     mkdirSync(join(sourceDir, 'sequences'));
@@ -116,7 +114,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchStandaloneElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
       const boot = await bootWithWorkspace(app, sourceDir, 'in-place');
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -193,7 +191,6 @@ test.describe('import wizard (L3)', () => {
     } finally {
       if (app) await restoreOpenDialog(app).catch(() => undefined);
       if (app) await app.close();
-      if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
       rmSync(userDataDir, { recursive: true, force: true });
       rmSync(sourceDir, { recursive: true, force: true });
       if (realUserData && existsSync(realUserData))
@@ -205,7 +202,6 @@ test.describe('import wizard (L3)', () => {
     mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
     const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-create-dna-'));
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
     const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-create-dna-src-'));
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     mkdirSync(join(sourceDir, 'sequences'));
@@ -214,7 +210,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchStandaloneElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
       const boot = await bootWithWorkspace(app, sourceDir, 'in-place');
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -342,7 +338,6 @@ test.describe('import wizard (L3)', () => {
     } finally {
       if (app) await restoreOpenDialog(app).catch(() => undefined);
       if (app) await app.close();
-      if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
       rmSync(userDataDir, { recursive: true, force: true });
       rmSync(sourceDir, { recursive: true, force: true });
       if (realUserData && existsSync(realUserData))
@@ -354,7 +349,6 @@ test.describe('import wizard (L3)', () => {
     mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
     const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-'));
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
     const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-src-'));
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-loose-'));
@@ -364,7 +358,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchStandaloneElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -416,7 +410,6 @@ test.describe('import wizard (L3)', () => {
       ).toContainText('two-exon', { timeout: 15_000 });
     } finally {
       if (app) await app.close();
-      if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
       rmSync(userDataDir, { recursive: true, force: true });
       rmSync(sourceDir, { recursive: true, force: true });
       rmSync(looseDir, { recursive: true, force: true });
@@ -429,7 +422,6 @@ test.describe('import wizard (L3)', () => {
     mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
     const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-multi-gb-'));
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
     const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-multi-gb-src-'));
     writeFileSync(join(sourceDir, 'seed.gb'), GB);
     const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-multi-gb-loose-'));
@@ -440,7 +432,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchStandaloneElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -498,7 +490,6 @@ test.describe('import wizard (L3)', () => {
       expect(readFileSync(loosePath, 'utf8')).toBe(multiGenBank);
     } finally {
       if (app) await app.close();
-      if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
       rmSync(userDataDir, { recursive: true, force: true });
       rmSync(sourceDir, { recursive: true, force: true });
       rmSync(looseDir, { recursive: true, force: true });
@@ -511,7 +502,6 @@ test.describe('import wizard (L3)', () => {
     mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
     const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ok-'));
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
     const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ok-src-'));
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ok-loose-'));
@@ -521,7 +511,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchStandaloneElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -543,7 +533,6 @@ test.describe('import wizard (L3)', () => {
       expect(readFileSync(join(sourceDir, 'pUC19.gb'), 'utf8')).toBe(PUC19);
     } finally {
       if (app) await app.close();
-      if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
       rmSync(userDataDir, { recursive: true, force: true });
       rmSync(sourceDir, { recursive: true, force: true });
       rmSync(looseDir, { recursive: true, force: true });
@@ -556,7 +545,6 @@ test.describe('import wizard (L3)', () => {
     mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
     const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ambiguous-fasta-'));
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
     const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ambiguous-fasta-src-'));
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ambiguous-fasta-loose-'));
@@ -567,7 +555,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchStandaloneElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -602,7 +590,6 @@ test.describe('import wizard (L3)', () => {
       expect(existsSync(join(repoPath, 'ambiguous.fasta'))).toBe(false);
     } finally {
       if (app) await app.close();
-      if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
       rmSync(userDataDir, { recursive: true, force: true });
       rmSync(sourceDir, { recursive: true, force: true });
       rmSync(looseDir, { recursive: true, force: true });
@@ -615,7 +602,6 @@ test.describe('import wizard (L3)', () => {
     mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
     const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-cancel-'));
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
     const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-cancel-src-'));
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-cancel-loose-'));
@@ -625,7 +611,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchStandaloneElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -646,7 +632,6 @@ test.describe('import wizard (L3)', () => {
       expect(existsSync(join(repoPath, 'two-exon.gb'))).toBe(false);
     } finally {
       if (app) await app.close();
-      if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
       rmSync(userDataDir, { recursive: true, force: true });
       rmSync(sourceDir, { recursive: true, force: true });
       rmSync(looseDir, { recursive: true, force: true });
@@ -659,7 +644,6 @@ test.describe('import wizard (L3)', () => {
     mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
     const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-agent-'));
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
     const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-agent-src-'));
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-agent-loose-'));
@@ -669,7 +653,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchStandaloneElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -702,7 +686,6 @@ test.describe('import wizard (L3)', () => {
       expect(reference?.locator).toMatch(/two-exon\/two-exon\.gb$/);
     } finally {
       if (app) await app.close();
-      if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
       rmSync(userDataDir, { recursive: true, force: true });
       rmSync(sourceDir, { recursive: true, force: true });
       rmSync(looseDir, { recursive: true, force: true });

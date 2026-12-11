@@ -1,7 +1,6 @@
 // @electron-lane linux
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { launchStandaloneElectron } from './helpers/standalone-electron';
-import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { test, expect, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
 import {
@@ -42,7 +41,6 @@ test('persisted oversized tab is deferred on startup', async () => {
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'oversize-startup-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const fixturePath = join(FIXTURE_ROOT, `oversize-${process.pid}-${Date.now()}.gb`);
   createSparseFile(fixturePath, FIXTURE_SIZE);
@@ -50,7 +48,7 @@ test('persisted oversized tab is deferred on startup', async () => {
   let phase1: ElectronApplication | null = null;
   let phase2: ElectronApplication | null = null;
   try {
-    phase1 = await launchStandaloneElectron(userDataDir);
+    phase1 = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
     const phase1Page = await phase1.firstWindow();
     await phase1Page.waitForLoadState('domcontentloaded');
     await phase1Page.waitForSelector('body', { timeout: 20_000 });
@@ -85,7 +83,7 @@ test('persisted oversized tab is deferred on startup', async () => {
     await phase1.close();
     phase1 = null;
 
-    phase2 = await launchStandaloneElectron(userDataDir);
+    phase2 = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
     const phase2Page = await phase2.firstWindow();
     await phase2Page.waitForLoadState('domcontentloaded');
 
@@ -121,7 +119,6 @@ test('persisted oversized tab is deferred on startup', async () => {
   } finally {
     if (phase2) await phase2.close().catch(() => undefined);
     if (phase1) await phase1.close().catch(() => undefined);
-    if (existsSync(BUILD_ENV_LOCAL)) unlinkSync(BUILD_ENV_LOCAL);
     rmSync(userDataDir, { recursive: true, force: true });
     if (existsSync(fixturePath)) {
       try {

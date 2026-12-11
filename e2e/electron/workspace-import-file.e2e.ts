@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { fileTreeItemByPath } from './helpers/project-files';
 import { waitForFilesWindow } from './helpers/standalone-electron';
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
+import { ELECTRON_MAIN } from './helpers/electron-application-paths';
 import { test, expect, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
 import {
@@ -41,6 +41,7 @@ async function launchElectron(userDataDir: string): Promise<ElectronApplication>
       ELECTRON_MAIN,
       `--user-data-dir=${userDataDir}`,
       '--e2e',
+      `--e2e-owned-sidecar-port=${TEST_API_PORT}`,
       ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
     cwd: process.cwd(),
@@ -88,7 +89,6 @@ test('single-file import copies a loose file into the managed repo, commits it, 
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-file-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-file-src-'));
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
@@ -185,7 +185,6 @@ test('single-file import copies a loose file into the managed repo, commits it, 
     );
   } finally {
     if (app) await closeAndVerifyExited(app);
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     rmSync(looseDir, { recursive: true, force: true });
@@ -201,7 +200,6 @@ test('single-file import turns a .pdb into a molecular view package', async () =
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-pdb-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-pdb-src-'));
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
@@ -254,7 +252,6 @@ test('single-file import turns a .pdb into a molecular view package', async () =
     expect(Object.values(view.coordinateAssets)).toEqual([coordinates]);
   } finally {
     if (app) await closeAndVerifyExited(app);
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     rmSync(looseDir, { recursive: true, force: true });
@@ -271,7 +268,6 @@ test('cloud backup preview keeps a .gbff plasmid product with its hidden build r
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-gbff-backup-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-gbff-backup-src-'));
   const packageRoot = join(sourceDir, 'Chromosome IV');
@@ -359,7 +355,6 @@ test('cloud backup preview keeps a .gbff plasmid product with its hidden build r
     );
   } finally {
     if (app) await closeAndVerifyExited(app);
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     if (realUserData && existsSync(realUserData))
@@ -371,7 +366,6 @@ test('the full renderer import flow (root resolution → gate → reconcile → 
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-file-flow-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-file-flow-src-'));
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
@@ -434,7 +428,6 @@ test('the full renderer import flow (root resolution → gate → reconcile → 
     );
   } finally {
     if (app) await closeAndVerifyExited(app);
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     rmSync(looseDir, { recursive: true, force: true });
@@ -451,7 +444,6 @@ test('folder import keeps BOM-prefixed FASTA descriptions attached to the correc
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-fasta-bom-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-fasta-bom-src-'));
   const fasta =
@@ -508,7 +500,6 @@ test('folder import keeps BOM-prefixed FASTA descriptions attached to the correc
     expect(head.files.map((file) => file.relPath)).not.toContain('many.fasta');
   } finally {
     if (app) await closeAndVerifyExited(app);
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     if (realUserData && existsSync(realUserData))

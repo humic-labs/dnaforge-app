@@ -1,6 +1,5 @@
 // @electron-lane linux
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
-import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { test, expect, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'fs';
@@ -29,7 +28,6 @@ test('folder import emits determinate progress over IPC and cleans up the ghost 
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-progress-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-progress-src-'));
   for (let i = 0; i < FILE_COUNT; i += 1) {
@@ -39,7 +37,7 @@ test('folder import emits determinate progress over IPC and cleans up the ghost 
   let app: ElectronApplication | null = null;
   let realUserData = '';
   try {
-    app = await launchStandaloneElectron(userDataDir);
+    app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
     const page = await waitForFilesWindow(app);
     await page.waitForFunction(
       () => Boolean((window as unknown as ProgressBridge).__test?.importFolderWithProgress),
@@ -81,7 +79,6 @@ test('folder import emits determinate progress over IPC and cleans up the ghost 
     realUserData = (await app.evaluate(({ app }) => app.getPath('userData'))) as string;
   } finally {
     if (app) await app.close();
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     if (realUserData && existsSync(realUserData))
