@@ -40,7 +40,7 @@ test.describe('History Sidebar', () => {
   }) => {
     await expandAIPanel(desktopPage);
     const fixture = await desktopPage.evaluate(async () => {
-      const seed = window.__mockUtils!.seedSavedReferenceMessage;
+      const seed = window.__mockUtils!.seedSavedChatMessage;
       const olderId = await seed('Older reply', [], { title: 'Older conversation', timestamp: 10 });
       const newerId = await seed('Newer reply', [], { title: 'Newer conversation', timestamp: 20 });
       await (window as unknown as AppDevStores).__chatStore.getState().loadConversations();
@@ -155,7 +155,7 @@ test.describe('History Sidebar', () => {
       const state = app.__chatStore.getState();
       const workspacePath =
         app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
-      const seed = window.__mockUtils!.seedSavedReferenceMessage;
+      const seed = window.__mockUtils!.seedSavedChatMessage;
       const conversationA = await seed('HISTORY-TRANSCRIPT-A', [], {
         title: 'History A',
         workspacePath,

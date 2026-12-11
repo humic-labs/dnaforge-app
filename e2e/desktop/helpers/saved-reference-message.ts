@@ -18,7 +18,7 @@ export async function openSavedReferenceMessage(
   for (const reference of references) await seedReference(page, reference);
   const id = await page.evaluate(
     ({ content, referenceIds }) =>
-      window.__mockUtils!.seedSavedReferenceMessage(content, referenceIds),
+      window.__mockUtils!.seedSavedChatMessage(content, referenceIds),
     { content, referenceIds }
   );
   await openSavedConversation(page, id);

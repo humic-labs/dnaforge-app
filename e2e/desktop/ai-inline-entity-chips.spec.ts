@@ -406,7 +406,7 @@ test.describe('inline entity chips', () => {
     });
     const id = await desktopPage.evaluate(
       ({ name, path }) =>
-        window.__mockUtils!.seedSavedReferenceMessage(
+        window.__mockUtils!.seedSavedChatMessage(
           `[pUC19](dnaforge-chat://workspace/${encodeURIComponent(name)}/pUC19)`,
           [],
           { workspacePath: path }

@@ -1,45 +1,47 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
-import {
-  createEmptyConversationState,
-  type ConversationState,
-  type ConversationSummary,
-} from '../../apps/desktop/src/features/ai/orchestration/chat-store-types';
-import type { ChatMessage } from '../../apps/desktop/src/features/ai/orchestration/chat-types';
 
-function historyConversation(
-  id: string,
-  title: string,
-  timestamp: number,
-  message?: Pick<ChatMessage, 'id' | 'role' | 'content'>
-) {
-  const summary: ConversationSummary = {
-    id,
-    title,
-    workspacePath: null,
-    pinned: false,
-    provider: null,
-    model: null,
-    createdAt: timestamp,
-    updatedAt: timestamp,
-  };
-  const state = createEmptyConversationState();
-  if (message) state.messages.push({ ...message, createdAt: 1 });
-  return { summary, state };
+interface HistoryRow {
+  title: string;
+  message?: string;
+  role?: 'user' | 'assistant';
+  unresolved?: boolean;
 }
 
-function historyState(first: ReturnType<typeof historyConversation>, ...others: (typeof first)[]) {
-  const entries = [first, ...others];
-  const active = createEmptyConversationState();
-  if (first.state.messages.length) {
-    active.messages = first.state.messages;
-    active.turns = first.state.turns;
-  }
-  return {
-    active: { ...active, currentConversationId: first.summary.id },
-    conversations: entries.map(({ summary }) => summary),
-    states: entries.map(({ summary, state }): [string, ConversationState] => [summary.id, state]),
-  };
+async function openChatPanes(
+  page: Page,
+  rows: HistoryRow[] = [{ title: 'Left chat' }, { title: 'Right chat' }],
+  visible = [0, 1]
+) {
+  await page.waitForFunction(() => typeof window.__scenarios?.applyScenarioDev === 'function');
+  return page.evaluate(
+    async ({ rows, visible }) => {
+      const chat = (window as unknown as AppDevStores).__chatStore.getState();
+      const ids: string[] = [];
+      for (const row of rows) {
+        if (row.unresolved) ids.push(crypto.randomUUID());
+        else if (row.message)
+          ids.push(await window.__mockUtils!.seedSavedChatMessage(row.message, [], row));
+        else ids.push(await chat.newConversation(null, { force: true }));
+      }
+      await chat.loadConversations();
+      await window.__scenarios!.applyScenarioDev({
+        canvas: {
+          tabs: visible.map((index) => ({
+            type: 'chat',
+            entityId: ids[index],
+            label: rows[index].title,
+          })),
+          activeTabIndex: 0,
+          ...(visible.length === 2 ? { layout: 'split-vertical' } : {}),
+        },
+      });
+      await chat.switchConversation(ids[visible[0]]);
+      return ids;
+    },
+    { rows, visible }
+  );
 }
 
 test.describe('History Sidebar — split panes', () => {
@@ -47,41 +49,14 @@ test.describe('History Sidebar — split panes', () => {
     desktopPage,
   }) => {
     await desktopPage.setViewportSize({ width: 1200, height: 720 });
-    await desktopPage.waitForFunction(
-      () => typeof window.__scenarios?.applyScenarioDev === 'function'
-    );
-    await desktopPage.evaluate(
-      async ({ active, conversations, states }) => {
-        await window.__scenarios!.applyScenarioDev({
-          canvas: {
-            tabs: [{ type: 'chat', entityId: 'edge-source-chat', label: 'Edge source' }],
-            activeTabIndex: 0,
-          },
-        });
-        const chatStore = (window as unknown as AppDevStores).__chatStore;
-        chatStore.setState({
-          ...active,
-          conversations,
-          _convStates: new Map(states),
-        });
-      },
-      historyState(
-        historyConversation('edge-source-chat', 'Edge source', 1, {
-          id: 'edge-source-message',
-          role: 'assistant',
-          content: 'EDGE-SOURCE-TRANSCRIPT',
-        }),
-        historyConversation('edge-upper-chat', 'Edge upper', 2, {
-          id: 'edge-upper-message',
-          role: 'assistant',
-          content: 'EDGE-UPPER-TRANSCRIPT',
-        }),
-        historyConversation('edge-lower-chat', 'Edge lower', 3, {
-          id: 'edge-lower-message',
-          role: 'assistant',
-          content: 'EDGE-LOWER-TRANSCRIPT',
-        })
-      )
+    const [, upperId, lowerId] = await openChatPanes(
+      desktopPage,
+      [
+        { title: 'Edge source', message: 'EDGE-SOURCE-TRANSCRIPT' },
+        { title: 'Edge upper', message: 'EDGE-UPPER-TRANSCRIPT' },
+        { title: 'Edge lower', message: 'EDGE-LOWER-TRANSCRIPT' },
+      ],
+      [0]
     );
 
     const clickPaintedRowEdge = async (
@@ -105,7 +80,7 @@ test.describe('History Sidebar — split panes', () => {
       'data-history-mode',
       'pinned'
     );
-    await clickPaintedRowEdge('edge-upper-chat', 'top');
+    await clickPaintedRowEdge(upperId, 'top');
     await expect(desktopPage.getByTestId('assistant-message')).toContainText(
       'EDGE-UPPER-TRANSCRIPT'
     );
@@ -117,7 +92,7 @@ test.describe('History Sidebar — split panes', () => {
       'data-history-mode',
       'floating'
     );
-    await clickPaintedRowEdge('edge-lower-chat', 'bottom');
+    await clickPaintedRowEdge(lowerId, 'bottom');
     await expect(desktopPage.getByTestId('assistant-message')).toContainText(
       'EDGE-LOWER-TRANSCRIPT'
     );
@@ -125,21 +100,7 @@ test.describe('History Sidebar — split panes', () => {
 
   test('only the focused chat pane owns the global history surface', async ({ desktopPage }) => {
     await desktopPage.setViewportSize({ width: 1600, height: 720 });
-    await desktopPage.waitForFunction(
-      () => typeof window.__scenarios?.applyScenarioDev === 'function'
-    );
-    await desktopPage.evaluate(async () => {
-      await window.__scenarios!.applyScenarioDev({
-        canvas: {
-          tabs: [
-            { type: 'chat', entityId: 'left-chat', label: 'Left chat' },
-            { type: 'chat', entityId: 'right-chat', label: 'Right chat' },
-          ],
-          activeTabIndex: 0,
-          layout: 'split-vertical',
-        },
-      });
-    });
+    await openChatPanes(desktopPage);
 
     const launcher = desktopPage.getByTestId('ai-history-launcher');
     await expect(launcher).toHaveCount(1);
@@ -180,56 +141,18 @@ test.describe('History Sidebar — split panes', () => {
     desktopPage,
   }) => {
     await desktopPage.setViewportSize({ width: 1600, height: 720 });
-    await desktopPage.waitForFunction(
-      () => typeof window.__scenarios?.applyScenarioDev === 'function'
+    const [, targetId] = await openChatPanes(
+      desktopPage,
+      [
+        { title: 'History source', message: 'SOURCE-TRANSCRIPT' },
+        { title: 'History target', message: 'TARGET-TRANSCRIPT' },
+        { title: 'Other pane', message: 'OTHER-PANE-TRANSCRIPT' },
+      ],
+      [0, 2]
     );
-    await desktopPage.evaluate(
-      async ({ active, conversations, states }) => {
-        await window.__scenarios!.applyScenarioDev({
-          canvas: {
-            tabs: [
-              { type: 'chat', entityId: 'history-source-chat', label: 'History source' },
-              { type: 'chat', entityId: 'other-pane-chat', label: 'Other pane' },
-            ],
-            activeTabIndex: 0,
-            layout: 'split-vertical',
-          },
-        });
-        const chatStore = (window as unknown as AppDevStores).__chatStore;
-        const originalSwitch = chatStore.getState().switchConversation;
-        let releaseTarget!: () => void;
-        const targetGate = new Promise<void>((resolve) => {
-          releaseTarget = resolve;
-        });
-        (window as unknown as { __releaseHistoryTarget?: () => void }).__releaseHistoryTarget =
-          releaseTarget;
-        chatStore.setState({
-          ...active,
-          conversations,
-          _convStates: new Map(states),
-          switchConversation: (id: string, options?: Parameters<typeof originalSwitch>[1]) => {
-            if (id !== 'history-target-chat') return originalSwitch(id, options);
-            return targetGate.then(() => 'available' as const);
-          },
-        });
-      },
-      historyState(
-        historyConversation('history-source-chat', 'History source', 1, {
-          id: 'history-source-message',
-          role: 'assistant',
-          content: 'SOURCE-TRANSCRIPT',
-        }),
-        historyConversation('history-target-chat', 'History target', 2, {
-          id: 'history-target-message',
-          role: 'assistant',
-          content: 'TARGET-TRANSCRIPT',
-        }),
-        historyConversation('other-pane-chat', 'Other pane', 3, {
-          id: 'other-pane-message',
-          role: 'assistant',
-          content: 'OTHER-PANE-TRANSCRIPT',
-        })
-      )
+    const read = await desktopPage.evaluateHandle(
+      (id) => window.__mockUtils!.holdSavedMessageRead(id),
+      targetId
     );
 
     const leftPane = desktopPage.locator('[data-testid="panel-left"][data-panel-focused]');
@@ -240,13 +163,10 @@ test.describe('History Sidebar — split panes', () => {
       .getByRole('button', { name: 'Open conversation: History target', exact: true })
       .click();
 
+    await read.evaluate((held) => held.started);
     await rightPane.getByTestId('ai-input').click();
     await expect(rightPane).toHaveAttribute('data-panel-focused', 'true');
-    await desktopPage.evaluate(() => {
-      const testWindow = window as unknown as { __releaseHistoryTarget?: () => void };
-      testWindow.__releaseHistoryTarget?.();
-      delete testWindow.__releaseHistoryTarget;
-    });
+    await read.evaluate((held) => held.release());
 
     await expect(leftPane.getByTestId('assistant-message')).toContainText('TARGET-TRANSCRIPT');
     await expect(leftPane.getByTestId('assistant-message')).not.toContainText('SOURCE-TRANSCRIPT');
@@ -254,152 +174,109 @@ test.describe('History Sidebar — split panes', () => {
     await expect(rightPane).toHaveAttribute('data-panel-focused', 'true');
     await expect
       .poll(() =>
-        desktopPage.evaluate(() => {
-          const canvas = (
-            window as unknown as {
-              __canvasStore: { getState: () => { panels: Record<string, { tabs: unknown[] }> } };
-            }
-          ).__canvasStore.getState();
-          return Object.values(canvas.panels)
-            .flatMap((panel) => panel.tabs)
-            .filter(
-              (tab): tab is { type: string; entityId: string } =>
-                typeof tab === 'object' && tab !== null && 'type' in tab && 'entityId' in tab
-            )
-            .some((tab) => tab.type === 'chat' && tab.entityId === 'history-target-chat');
-        })
+        desktopPage.evaluate(
+          (id) =>
+            Object.values((window as unknown as AppDevStores).__canvasStore.getState().panels).some(
+              (panel) => panel.tabs.some((tab) => tab.type === 'chat' && tab.entityId === id)
+            ),
+          targetId
+        )
       )
       .toBe(true);
   });
 
-  test('right-pane history stays inside an 800px viewport and leases only the missing width', async ({
-    desktopPage,
-  }) => {
-    const expectClose = (actual: number, expected: number): void => {
-      expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1);
-    };
-    await desktopPage.setViewportSize({ width: 800, height: 720 });
-    await desktopPage.waitForFunction(
-      () => typeof window.__scenarios?.applyScenarioDev === 'function'
-    );
-    await desktopPage.evaluate(async () => {
-      await window.__scenarios!.applyScenarioDev({
-        canvas: {
-          tabs: [
-            { type: 'chat', entityId: 'left-chat', label: 'Left chat' },
-            { type: 'chat', entityId: 'right-chat', label: 'Right chat' },
-          ],
-          activeTabIndex: 0,
-          layout: 'split-vertical',
-        },
-      });
+  for (const viewportWidth of [800, 1200]) {
+    test(`right-pane history stays inside a ${viewportWidth}px viewport and leases only the missing width`, async ({
+      desktopPage,
+    }) => {
+      const expectClose = (actual: number, expected: number): void => {
+        expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1);
+      };
+      await desktopPage.setViewportSize({ width: viewportWidth, height: 720 });
+      await openChatPanes(desktopPage);
+
+      const leftPane = desktopPage.locator('[data-testid="panel-left"][data-panel-focused]');
+      const rightPane = desktopPage.locator('[data-testid="panel-right"][data-panel-focused]');
+      const rightRoot = rightPane.locator('[data-chat-drop-zone]');
+      await rightRoot.getByTestId('ai-input').click();
+      await expect(rightPane).toHaveAttribute('data-panel-focused', 'true');
+      const naturalLeftPane = await leftPane.boundingBox();
+      const naturalRightPane = await rightPane.boundingBox();
+      const naturalRoot = await rightRoot.boundingBox();
+      const naturalComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
+      expect(naturalLeftPane).not.toBeNull();
+      expect(naturalRightPane).not.toBeNull();
+      expect(naturalRoot).not.toBeNull();
+      expect(naturalComposer).not.toBeNull();
+      expect(naturalRoot!.width).toBeLessThan(583);
+
+      const launcher = desktopPage.getByTestId('ai-history-launcher');
+      const launcherBox = await launcher.boundingBox();
+      expect(launcherBox).not.toBeNull();
+      await desktopPage.mouse.move(launcherBox!.x + 16, launcherBox!.y + 16);
+      const history = desktopPage.getByTestId('ai-history-panel');
+      await expect(history).toHaveAttribute('data-history-mode', 'floating');
+      const floatingHistory = await history.boundingBox();
+      const hoveredComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
+      expect(floatingHistory).not.toBeNull();
+      expect(hoveredComposer).not.toBeNull();
+      expectClose(floatingHistory!.width, Math.min(320, viewportWidth - 16 - floatingHistory!.x));
+      expect(floatingHistory!.x).toBeGreaterThanOrEqual(16);
+      expect(floatingHistory!.x + floatingHistory!.width).toBeLessThanOrEqual(viewportWidth - 16);
+      expectClose(hoveredComposer!.x, naturalComposer!.x);
+      expectClose(hoveredComposer!.width, naturalComposer!.width);
+
+      await desktopPage.mouse.click(launcherBox!.x + 16, launcherBox!.y + 16);
+      await expect(history).toHaveAttribute('data-history-mode', 'pinned');
+      await expect
+        .poll(async () => (await rightRoot.boundingBox())?.width)
+        .toBeGreaterThanOrEqual(583);
+      const pinnedHistory = await history.boundingBox();
+      const pinnedComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
+      const pinnedRoot = await rightRoot.boundingBox();
+      expect(pinnedHistory).not.toBeNull();
+      expect(pinnedComposer).not.toBeNull();
+      expect(pinnedRoot).not.toBeNull();
+      expectClose(pinnedHistory!.width, 320);
+      expectClose(pinnedComposer!.x - (pinnedHistory!.x + pinnedHistory!.width), 16);
+      expect(pinnedComposer!.width).toBeGreaterThanOrEqual(224);
+      expectClose(pinnedRoot!.width, 583);
+      expect(
+        await desktopPage.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        )
+      ).toBeLessThanOrEqual(1);
+
+      await desktopPage.getByTestId('ai-history-button').click();
+      await desktopPage.mouse.move(16, 700);
+      await expect
+        .poll(async () => (await rightRoot.boundingBox())?.width)
+        .toBeCloseTo(naturalRoot!.width, 0);
+      const restoredLeftPane = await leftPane.boundingBox();
+      const restoredRightPane = await rightPane.boundingBox();
+      const restoredComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
+      expectClose(restoredLeftPane!.width, naturalLeftPane!.width);
+      expectClose(restoredRightPane!.width, naturalRightPane!.width);
+      expectClose(
+        restoredComposer!.x - restoredRightPane!.x,
+        naturalComposer!.x - naturalRightPane!.x
+      );
+      expectClose(
+        restoredComposer!.x,
+        Math.min(naturalComposer!.x, viewportWidth - 16 - naturalComposer!.width)
+      );
+      expectClose(restoredComposer!.width, naturalComposer!.width);
     });
-
-    const leftPane = desktopPage.locator('[data-testid="panel-left"][data-panel-focused]');
-    const rightPane = desktopPage.locator('[data-testid="panel-right"][data-panel-focused]');
-    const rightRoot = rightPane.locator('[data-chat-drop-zone]');
-    await rightRoot.getByTestId('ai-input').click();
-    await expect(rightPane).toHaveAttribute('data-panel-focused', 'true');
-    const naturalLeftPane = await leftPane.boundingBox();
-    const naturalRightPane = await rightPane.boundingBox();
-    const naturalRoot = await rightRoot.boundingBox();
-    const naturalComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
-    expect(naturalLeftPane).not.toBeNull();
-    expect(naturalRightPane).not.toBeNull();
-    expect(naturalRoot).not.toBeNull();
-    expect(naturalComposer).not.toBeNull();
-    expect(naturalRoot!.width).toBeLessThan(487);
-
-    const launcher = desktopPage.getByTestId('ai-history-launcher');
-    const launcherBox = await launcher.boundingBox();
-    expect(launcherBox).not.toBeNull();
-    await desktopPage.mouse.move(launcherBox!.x + 16, launcherBox!.y + 16);
-    const history = desktopPage.getByTestId('ai-history-panel');
-    await expect(history).toHaveAttribute('data-history-mode', 'floating');
-    const floatingHistory = await history.boundingBox();
-    const hoveredComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
-    expect(floatingHistory).not.toBeNull();
-    expect(hoveredComposer).not.toBeNull();
-    expectClose(floatingHistory!.width, 320);
-    expect(floatingHistory!.x).toBeGreaterThanOrEqual(16);
-    expect(floatingHistory!.x + floatingHistory!.width).toBeLessThanOrEqual(784);
-    expectClose(hoveredComposer!.x, naturalComposer!.x);
-    expectClose(hoveredComposer!.width, naturalComposer!.width);
-
-    await desktopPage.mouse.click(launcherBox!.x + 16, launcherBox!.y + 16);
-    await expect(history).toHaveAttribute('data-history-mode', 'pinned');
-    await expect
-      .poll(async () => (await rightRoot.boundingBox())?.width)
-      .toBeGreaterThanOrEqual(487);
-    const pinnedHistory = await history.boundingBox();
-    const pinnedComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
-    const pinnedRoot = await rightRoot.boundingBox();
-    expect(pinnedHistory).not.toBeNull();
-    expect(pinnedComposer).not.toBeNull();
-    expect(pinnedRoot).not.toBeNull();
-    expectClose(pinnedHistory!.width, 320);
-    expectClose(pinnedComposer!.x - (pinnedHistory!.x + pinnedHistory!.width), 16);
-    expect(pinnedComposer!.width).toBeGreaterThanOrEqual(128);
-    expectClose(pinnedRoot!.width, 487);
-    expect(
-      await desktopPage.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-      )
-    ).toBeLessThanOrEqual(1);
-
-    await desktopPage.getByTestId('ai-history-button').click();
-    await desktopPage.mouse.move(16, 700);
-    await expect
-      .poll(async () => (await rightRoot.boundingBox())?.width)
-      .toBeCloseTo(naturalRoot!.width, 0);
-    const restoredLeftPane = await leftPane.boundingBox();
-    const restoredRightPane = await rightPane.boundingBox();
-    const restoredComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
-    expectClose(restoredLeftPane!.width, naturalLeftPane!.width);
-    expectClose(restoredRightPane!.width, naturalRightPane!.width);
-    expectClose(restoredComposer!.x, naturalComposer!.x);
-    expectClose(restoredComposer!.width, naturalComposer!.width);
-  });
+  }
 
   test('two visible chat panes keep distinct transcripts and drafts while focus transfers', async ({
     desktopPage,
   }) => {
     await desktopPage.setViewportSize({ width: 1600, height: 720 });
-    await desktopPage.waitForFunction(
-      () => typeof window.__scenarios?.applyScenarioDev === 'function'
-    );
-    await desktopPage.evaluate(
-      async ({ active, conversations, states }) => {
-        await window.__scenarios!.applyScenarioDev({
-          canvas: {
-            tabs: [
-              { type: 'chat', entityId: 'left-chat', label: 'Left chat' },
-              { type: 'chat', entityId: 'right-chat', label: 'Right chat' },
-            ],
-            activeTabIndex: 0,
-            layout: 'split-vertical',
-          },
-        });
-        const chatStore = (window as unknown as AppDevStores).__chatStore;
-        chatStore.setState({
-          ...active,
-          conversations,
-          _convStates: new Map(states),
-        });
-      },
-      historyState(
-        historyConversation('left-chat', 'Left chat', 1, {
-          id: 'left-user',
-          role: 'user',
-          content: 'Transcript owned by left',
-        }),
-        historyConversation('right-chat', 'Right chat', 1, {
-          id: 'right-user',
-          role: 'user',
-          content: 'Transcript owned by right',
-        })
-      )
-    );
+    await openChatPanes(desktopPage, [
+      { title: 'Left chat', role: 'user', message: 'Transcript owned by left' },
+      { title: 'Right chat', role: 'user', message: 'Transcript owned by right' },
+    ]);
 
     const leftPane = desktopPage.locator('[data-testid="panel-left"][data-panel-focused]');
     const rightPane = desktopPage.locator('[data-testid="panel-right"][data-panel-focused]');
@@ -427,31 +304,10 @@ test.describe('History Sidebar — split panes', () => {
     desktopPage,
   }) => {
     await desktopPage.setViewportSize({ width: 1600, height: 720 });
-    await desktopPage.waitForFunction(
-      () => typeof window.__scenarios?.applyScenarioDev === 'function'
-    );
-    await desktopPage.evaluate(
-      async ({ active, conversations, states }) => {
-        await window.__scenarios!.applyScenarioDev({
-          canvas: {
-            tabs: [
-              { type: 'chat', entityId: 'known-chat', label: 'Known chat' },
-              { type: 'chat', entityId: 'fresh-unresolved-chat', label: 'Fresh chat' },
-            ],
-            activeTabIndex: 0,
-            layout: 'split-vertical',
-          },
-        });
-        const chatStore = (window as unknown as AppDevStores).__chatStore;
-        chatStore.setState({
-          ...active,
-          conversations,
-          _convStates: new Map(states),
-          composerDrafts: new Map(),
-        });
-      },
-      historyState(historyConversation('known-chat', 'Known chat', 1))
-    );
+    await openChatPanes(desktopPage, [
+      { title: 'Known chat' },
+      { title: 'Fresh chat', unresolved: true },
+    ]);
 
     const knownPane = desktopPage.locator('[data-testid="panel-left"][data-panel-focused]');
     const freshPane = desktopPage.locator('[data-testid="panel-right"][data-panel-focused]');
