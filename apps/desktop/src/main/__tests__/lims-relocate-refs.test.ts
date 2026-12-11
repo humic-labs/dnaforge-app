@@ -1,3 +1,4 @@
+import { relocationFileReference } from './workspace-relocation-rows';
 import { seedOriginalProjectFixture } from './original-project-fixture';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,16 +18,6 @@ import {
 } from '../lims-projection-rebuild';
 
 const HASH = (c: string) => `sha256:${c.repeat(64)}`;
-const fileSeq = (relPath: string, workspaceId?: number) => ({
-  mode: 'file' as const,
-  relPath,
-  ...(workspaceId != null ? { workspaceId } : {}),
-  topology: 'circular' as const,
-  length: 10,
-  contentHash: HASH('a'),
-  sourceFormat: 'gb' as const,
-});
-
 describe('relocateLimsEntityFileRefsInDb', () => {
   let db: Database.Database;
   beforeEach(() => {
@@ -55,7 +46,7 @@ describe('relocateLimsEntityFileRefsInDb', () => {
     const p = registerLimsEntityInDb(db, {
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq('/w/seqs/old.gb') },
+      fields: { sequence: relocationFileReference('/w/seqs/old.gb') },
     });
     const r1 = relocate('/w/seqs/old.gb', '/w/seqs/new.gb');
     expect(relPathOf(p.id)).toBe('/w/seqs/new.gb');
@@ -69,7 +60,7 @@ describe('relocateLimsEntityFileRefsInDb', () => {
     const p = registerLimsEntityInDb(db, {
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq('seqs/old.gb', 1) },
+      fields: { sequence: relocationFileReference('seqs/old.gb', 1) },
     });
     relocate('/w/seqs', '/w/moved');
     expect(relPathOf(p.id)).toBe('moved/old.gb');
@@ -157,7 +148,7 @@ describe('relocateLimsEntityFileRefsInDb', () => {
     const p = registerLimsEntityInDb(db, {
       kind: 'plasmid',
       name: 'a',
-      fields: { sequence: fileSeq('/w/seqs/a.gb') },
+      fields: { sequence: relocationFileReference('/w/seqs/a.gb') },
     });
     archiveLimsEntityInDb(db, { id: p.id });
     relocate('/w/seqs', '/w/moved');
@@ -175,12 +166,12 @@ describe('relocateLimsEntityFileRefsInDb', () => {
     const a = registerLimsEntityInDb(db, {
       kind: 'plasmid',
       name: 'a',
-      fields: { sequence: fileSeq('/w/old.gb') },
+      fields: { sequence: relocationFileReference('/w/old.gb') },
     });
     registerLimsEntityInDb(db, {
       kind: 'plasmid',
       name: 'b',
-      fields: { sequence: fileSeq('/w/new.gb') },
+      fields: { sequence: relocationFileReference('/w/new.gb') },
     });
     expect(() => relocate('/w/old.gb', '/w/new.gb')).toThrow(/already owned/i);
     expect(relPathOf(a.id)).toBe('/w/old.gb');
@@ -190,7 +181,7 @@ describe('relocateLimsEntityFileRefsInDb', () => {
     registerLimsEntityInDb(db, {
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq('/w/old.gb') },
+      fields: { sequence: relocationFileReference('/w/old.gb') },
     });
     relocate('/w/old.gb', '/w/new.gb');
     expect(() => assertLimsProjectionReplayParityInDb(db)).not.toThrow();
@@ -201,7 +192,7 @@ describe('relocateLimsEntityFileRefsInDb', () => {
     const p = registerLimsEntityInDb(db, {
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq('/w/old.gb') },
+      fields: { sequence: relocationFileReference('/w/old.gb') },
     });
     const f = fields(p.id);
     f.sequence.relPath = '/w/new.gb';

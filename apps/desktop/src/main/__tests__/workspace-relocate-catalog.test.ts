@@ -1,5 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -69,6 +69,8 @@ const entityRow = (db: Database.Database, id: string) =>
     name: string;
     locator: string;
   };
+
+const makeWorkspaceDirectory = temporaryDirectoryFixtureSync();
 
 describe('rebaseCatalogFileRefsInTx (via relocateWorkspaceFileRefsInDb)', () => {
   let db: Database.Database;
@@ -267,7 +269,7 @@ describe('rebaseCatalogFileRefsInTx (via relocateWorkspaceFileRefsInDb)', () => 
   });
 
   it('(g) statSync refreshes size on a move; status + missing_since are PRESERVED (currency is reconcile’s job)', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'reloc-cat-'));
+    const dir = makeWorkspaceDirectory('reloc-cat-');
     writeFileSync(join(dir, 'new.gb'), 'LOCUS  hello');
     const e = addEntity(db, { locator: `file://${join(dir, 'old.gb')}` });
     const f = addFile(db, e, join(dir, 'old.gb'));
@@ -300,7 +302,7 @@ describe('rebaseCatalogFileRefsInTx (via relocateWorkspaceFileRefsInDb)', () => 
   });
 
   it('(k) a directory move over an entity current + a STILL-ON-DISK superseded sibling stays single-current', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'reloc-cat-k-'));
+    const dir = makeWorkspaceDirectory('reloc-cat-k-');
     mkdirSync(join(dir, 'moved'), { recursive: true });
     writeFileSync(join(dir, 'moved', 'new.gb'), 'NEW');
     writeFileSync(join(dir, 'moved', 'old.gb'), 'OLD');

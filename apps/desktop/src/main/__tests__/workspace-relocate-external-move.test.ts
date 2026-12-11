@@ -1,5 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import {
+  relocationFileReference,
+  seedCatalogFile,
+  seedIndexedFile,
+  catalogFilePath,
+  entityFileReferencePath,
+} from './workspace-relocation-rows';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -46,47 +53,8 @@ import { createWorkspaceRelocationTestOwner } from './workspace-relocate-fixture
 let relinkMovedEntityFile: ReturnType<
   typeof createWorkspaceRelocationTestOwner
 >['relinkMovedEntityFile'];
-const HASH = (c: string) => `sha256:${c.repeat(64)}`;
-const fileSeq = (relPath: string) => ({
-  mode: 'file' as const,
-  relPath,
-  topology: 'circular' as const,
-  length: 10,
-  contentHash: HASH('a'),
-  sourceFormat: 'gb' as const,
-});
-const seedCatalogFile = (db: Database.Database, path: string): void => {
-  db.prepare(
-    `INSERT INTO catalog_entities (id, type, name, locator, storage_type, status, created_at, updated_at)
-     VALUES (?, 'file', ?, ?, 'file', 'active', 0, 0)`
-  ).run(`ce-${path}`, path.split('/').pop(), `file://${path}`);
-  db.prepare(
-    `INSERT INTO catalog_entity_files (id, entity_id, workspace_id, path, file_kind, status, created_at, updated_at)
-     VALUES (?, ?, 1, ?, 'genbank', 'current', 0, 0)`
-  ).run(`cf-${path}`, `ce-${path}`, path);
-};
-const seedIndexed = (db: Database.Database, path: string): number => {
-  const fi = db
-    .prepare(
-      `INSERT INTO indexed_files (workspace_id, path, name, extension, indexed_at) VALUES (1, ?, ?, 'gb', 0)`
-    )
-    .run(path, path.split('/').pop());
-  return Number(fi.lastInsertRowid);
-};
-const catalogPath = (db: Database.Database, seedKey: string) =>
-  (
-    db.prepare(`SELECT path FROM catalog_entity_files WHERE id=?`).get(`cf-${seedKey}`) as {
-      path: string;
-    }
-  ).path;
-const limsRelPath = (db: Database.Database, id: string) =>
-  JSON.parse(
-    (
-      db.prepare(`SELECT fields FROM lims_entity WHERE id=?`).get(id) as {
-        fields: string;
-      }
-    ).fields
-  ).sequence.relPath as string;
+const makeWorkspaceDirectory = temporaryDirectoryFixtureSync();
+
 describe('relinkMovedEntityFile — external (Finder / git mv / agent) move convergence', () => {
   let ws: string;
   let oldPath: string;
@@ -97,7 +65,7 @@ describe('relinkMovedEntityFile — external (Finder / git mv / agent) move conv
     testDb = createTestDb();
     testDb.pragma('foreign_keys = ON');
     ensureSchema(testDb, ':memory:');
-    ws = mkdtempSync(join(tmpdir(), 'reloc-ext-'));
+    ws = makeWorkspaceDirectory('reloc-ext-');
     insertWorkspaceRow(testDb, 'W', ws, 0, { id: 1 });
     ({ relinkMovedEntityFile } = createWorkspaceRelocationTestOwner(testDb, ws));
     oldPath = join(ws, 'old.gb');
@@ -117,10 +85,10 @@ describe('relinkMovedEntityFile — external (Finder / git mv / agent) move conv
       workspaceId: 1,
       kind: 'plasmid',
       name: 'pUC19',
-      fields: { sequence: fileSeq(oldProduct) },
+      fields: { sequence: relocationFileReference(oldProduct) },
     });
     seedCatalogFile(testDb, oldProduct);
-    seedIndexed(testDb, oldProduct);
+    seedIndexedFile(testDb, oldProduct);
     mkdirSync(join(newPkg, '.forge'), { recursive: true });
     writeFileSync(newProduct, 'LOCUS pUC19\n//\n');
     writeFileSync(
@@ -141,18 +109,18 @@ describe('relinkMovedEntityFile — external (Finder / git mv / agent) move conv
     expect(result.newPath).toBe(newProduct);
 
     expect(result.counts.lims.rebasedEntityIds).toEqual([entity.id]);
-    expect(limsRelPath(testDb, entity.id)).toBe(newProduct);
-    expect(catalogPath(testDb, oldProduct)).toBe(newProduct);
+    expect(entityFileReferencePath(testDb, entity.id)).toBe(newProduct);
+    expect(catalogFilePath(testDb, oldProduct)).toBe(newProduct);
   });
   it('rebases catalog + indexed + LIMS onto the new path WITHOUT moving the file (same entity id)', async () => {
     const p = registerLimsEntityInDb(testDb, {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     seedCatalogFile(testDb, oldPath);
-    const fileId = seedIndexed(testDb, oldPath);
+    const fileId = seedIndexedFile(testDb, oldPath);
     materializeSpy.mockClear();
     const result = await relinkMovedEntityFile({ workspaceRoot: ws, oldPath, newPath });
     expect(result.newPath).toBe(newPath);
@@ -161,8 +129,8 @@ describe('relinkMovedEntityFile — external (Finder / git mv / agent) move conv
     expect(existsSync(newPath)).toBe(true);
     expect(existsSync(oldPath)).toBe(false);
 
-    expect(catalogPath(testDb, oldPath)).toBe(newPath);
-    expect(limsRelPath(testDb, p.id)).toBe(newPath);
+    expect(catalogFilePath(testDb, oldPath)).toBe(newPath);
+    expect(entityFileReferencePath(testDb, p.id)).toBe(newPath);
     expect(
       (
         testDb.prepare(`SELECT path FROM indexed_files WHERE id=?`).get(fileId) as {
@@ -197,47 +165,47 @@ describe('relinkMovedEntityFile — external (Finder / git mv / agent) move conv
       workspaceId: 1,
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     const gonePath = join(ws, 'not-there.gb');
     await expect(
       relinkMovedEntityFile({ workspaceRoot: ws, oldPath, newPath: gonePath })
     ).rejects.toThrow(/RELINK_TARGET_MISSING/);
-    expect(limsRelPath(testDb, p.id)).toBe(oldPath);
+    expect(entityFileReferencePath(testDb, p.id)).toBe(oldPath);
   });
   it('refuses a COPY (oldPath still on disk) — RELINK_SOURCE_PRESENT, never a mis-link', async () => {
     const p = registerLimsEntityInDb(testDb, {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     writeFileSync(oldPath, 'LOCUS still-here\n//\n');
     await expect(relinkMovedEntityFile({ workspaceRoot: ws, oldPath, newPath })).rejects.toThrow(
       /RELINK_SOURCE_PRESENT/
     );
-    expect(limsRelPath(testDb, p.id)).toBe(oldPath);
+    expect(entityFileReferencePath(testDb, p.id)).toBe(oldPath);
   });
   it('rejects when a genuinely DIFFERENT entity already occupies the destination (catalog conflict)', async () => {
     const p = registerLimsEntityInDb(testDb, {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'a',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     seedCatalogFile(testDb, oldPath);
     seedCatalogFile(testDb, newPath);
     await expect(relinkMovedEntityFile({ workspaceRoot: ws, oldPath, newPath })).rejects.toThrow(
       /RELOCATE_CATALOG_CONFLICT/
     );
-    expect(limsRelPath(testDb, p.id)).toBe(oldPath);
+    expect(entityFileReferencePath(testDb, p.id)).toBe(oldPath);
   });
   it('on a post-preflight rebase failure it does NOT move the user’s file back (no reverse move)', async () => {
     registerLimsEntityInDb(testDb, {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     seedCatalogFile(testDb, oldPath);
     hoisted.forceThrow = new Error('boom in the rebase txn');
@@ -248,6 +216,6 @@ describe('relinkMovedEntityFile — external (Finder / git mv / agent) move conv
     expect(existsSync(newPath)).toBe(true);
     expect(existsSync(oldPath)).toBe(false);
 
-    expect(catalogPath(testDb, oldPath)).toBe(oldPath);
+    expect(catalogFilePath(testDb, oldPath)).toBe(oldPath);
   });
 });
