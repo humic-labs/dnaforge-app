@@ -34,6 +34,8 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
     'real MG1655 atpD command-click preserves 6OQR beta-chain register across D/E/F protomers',
     async ({ page }) => {
       test.skip(shouldSkipMolstarLiveWebglOnThisRunner(), MOLSTAR_LIVE_WEBGL_LINUX_CI_SKIP_REASON);
+      // Passes in about 59 s on the standard macOS runner, too close to the 60 s default.
+      test.setTimeout(120_000);
 
       const atpDWorkspace = createTestWorkspace({
         name: 'e2e-atpd-6oqr-register-mismatch',

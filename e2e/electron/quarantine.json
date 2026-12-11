@@ -2,16 +2,6 @@
   "version": 1,
   "meaning": "Specs the CI suite skips. Each entry names an owner, the reason and the date it was added. Fix the cause and delete the entry; do not delete the spec.",
   "specs": {
-    "e2e/electron/atpd-command-multimer-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Intermittent on the macOS runner. After the RCSB structure fixtures were restored it passed once in PR CI, then \"real MG1655 atpD command-click preserves 6OQR beta-chain register across D/E/F protomers\" hit the 60 s test timeout in https://github.com/humic-labs/dnaforge-app/actions/runs/48819799682 (macOS group 1), next to atpe-multimer-cross-surface, which uses the same cross-surface codon helper. Likely the same cause as atpe: the runner's 1024 x 677 window leaves a very small sequence viewport.",
-      "since": "2026-12-11"
-    },
-    "e2e/electron/atpe-multimer-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Third intermittent failure of \"real MG1655 atpE sequence residue selection selects every linked 6OQR c-ring protomer\" on the macOS runner: https://github.com/humic-labs/dnaforge-app/actions/runs/48764310706, https://github.com/humic-labs/dnaforge-app/actions/runs/48804070226 and https://github.com/humic-labs/dnaforge-app/actions/runs/48808350880 (the codon target never became visible). In the last run the window was 1024 x 677 and the sequence viewport only 292 x 165 px, so the target codon's lane was clipped. The macOS runner's screen is smaller than the 1200 x 800 window the app asks for.",
-      "since": "2026-12-11"
-    },
     "e2e/electron/plasmid-draft-maturation.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",

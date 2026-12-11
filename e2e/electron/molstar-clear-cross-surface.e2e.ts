@@ -43,6 +43,8 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
     'real MG1655 atpG blank MolStar canvas click and explicit clear clear every synced surface',
     async ({ page }) => {
       test.skip(shouldSkipMolstarLiveWebglOnThisRunner(), MOLSTAR_LIVE_WEBGL_LINUX_CI_SKIP_REASON);
+      // Passes in about 52 s on the standard macOS runner, too close to the 60 s default.
+      test.setTimeout(120_000);
 
       const atpWorkspace = createTestWorkspace({
         name: 'e2e-atpg-sequence-selection-to-molstar',
