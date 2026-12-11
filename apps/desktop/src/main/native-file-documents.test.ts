@@ -1,18 +1,17 @@
 // @vitest-environment node
 import { defaultFileInspectOperation } from '../shared/file-document-inspect';
 
-import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   app: { getPath: () => '/tmp', getVersion: () => 'test' },
 }));
 
-import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { withSchemaTestWorkspace } from './__tests__/schema-test-workspace';
 import { insertWorkspaceRow } from './__tests__/test-db';
 import { createNativeFileDocuments } from './native-file-documents';
 import { relinkWorkspaceRoot } from './workspace-root-recovery';
@@ -24,7 +23,6 @@ import { legacyFileDraftFingerprint } from '../shared/file-document-legacy-recov
 import { fileDocumentAgentRequestSchema } from '../shared/file-document';
 
 let db: Database.Database;
-let directory: string;
 let root: string;
 let profile: string;
 let writable: string[];
@@ -37,18 +35,14 @@ const createOwner = () =>
   });
 const inspectOperation = defaultFileInspectOperation();
 
-beforeEach(async () => {
-  directory = await realpath(await mkdtemp(join(tmpdir(), 'native-file-documents-')));
+withSchemaTestWorkspace('native-file-documents-', async ({ db: database, root: temporaryRoot }) => {
+  db = database;
+  const directory = await realpath(temporaryRoot);
   root = join(directory, 'project');
   profile = join(directory, 'profile');
   await mkdir(root);
-  db = createSchemaTestDb();
   insertWorkspaceRow(db, 'File project', root, 1, { id: 7 });
   writable = [root];
-});
-afterEach(async () => {
-  db?.close();
-  await rm(directory, { recursive: true, force: true });
 });
 
 describe('profile-owned files independent of views', () => {
@@ -402,150 +396,90 @@ describe('profile-owned files independent of views', () => {
 });
 
 describe('workspace root recovery native identities', () => {
-  it('retains a catalog-bound ordinary document ID before path reopen and after restart', async () => {
-    const oldRoot = root,
-      movedRoot = `${root}-moved`,
-      path = join(root, 'bound.txt');
-    const contents = 'Retained original contents.\n';
-    const uuid = '11111111-2222-4333-8444-555555555555';
-    await mkdir(join(root, '.git'));
-    await writeFile(
-      join(root, MANAGED_WORKSPACE_MARKER),
-      JSON.stringify({ schema: 1, workspaceUuid: uuid })
-    );
-    await writeFile(path, contents);
-    db.prepare('UPDATE workspaces SET repo_uuid=? WHERE id=7').run(uuid);
-    const entity = registerCatalogEntityInDb(db, {
-      type: 'file',
-      name: 'Bound',
-      locator: `file://${path}`,
-      storageType: 'file',
-      workspaceRoot: root,
-    });
-    bindCatalogEntityFileInDb(db, {
-      entityId: entity.id,
-      path,
-      fileKind: 'text',
-      workspaceRoot: root,
-    });
-    const owner = createOwner(),
-      dispatcher = new NativeDocumentDispatcher({ ordinary: owner, db: () => db, adapters: [] });
-    await owner.completeLegacyMigration([]);
-    const initial = await dispatcher.execute({
-      target: { path },
-      projection: 'document',
-      operation: inspectOperation,
-    });
-    expect(initial.documentId).toBe(entity.id);
-    await expect(dispatcher.rootRelinkBlocker(root)).resolves.toBeNull();
-    await rename(root, movedRoot);
-    await dispatcher.withCleanPaths([root, movedRoot], async () => {
-      expect(await dispatcher.rootRelinkBlocker(root)).toBeNull();
+  for (const bound of [true, false]) {
+    const name = bound
+      ? 'retains a catalog-bound ordinary document ID before path reopen and after restart'
+      : 'binds a newly opened managed ordinary file before root recovery and retains its ID after restart';
+    it(name, async () => {
+      const movedRoot = `${root}-moved`;
+      const path = join(root, 'bound.txt');
+      const contents = 'Retained original contents.\n';
+      const uuid = '11111111-2222-4333-8444-555555555555';
+      await mkdir(join(root, '.git'));
+      await writeFile(
+        join(root, MANAGED_WORKSPACE_MARKER),
+        JSON.stringify({ schema: 1, workspaceUuid: uuid })
+      );
+      await writeFile(path, contents);
+      db.prepare('UPDATE workspaces SET repo_uuid=? WHERE id=7').run(uuid);
+      let boundId: string | undefined;
+      if (bound) {
+        const entity = registerCatalogEntityInDb(db, {
+          type: 'file',
+          name: 'Bound',
+          locator: `file://${path}`,
+          storageType: 'file',
+          workspaceRoot: root,
+        });
+        bindCatalogEntityFileInDb(db, {
+          entityId: entity.id,
+          path,
+          fileKind: 'text',
+          workspaceRoot: root,
+        });
+        boundId = entity.id;
+      }
+      const owner = createOwner(),
+        dispatcher = new NativeDocumentDispatcher({ ordinary: owner, db: () => db, adapters: [] });
+      await owner.completeLegacyMigration([]);
+      const initial = await dispatcher.execute({
+        target: { path },
+        projection: 'document',
+        operation: inspectOperation,
+      });
+      if (bound) expect(initial.documentId).toBe(boundId);
+      else expect(initial.documentId).not.toMatch(/^file-document:/);
+      await expect(dispatcher.rootRelinkBlocker(root)).resolves.toBeNull();
+      await rename(root, movedRoot);
+      await dispatcher.withCleanPaths([root, movedRoot], async () => {
+        expect(await dispatcher.rootRelinkBlocker(root)).toBeNull();
+        expect(
+          relinkWorkspaceRoot(
+            db,
+            { repoPath: root, selectedPath: movedRoot },
+            join(profile, 'managed-workspaces')
+          )
+        ).toEqual({
+          status: 'relinked',
+          workspaceId: 7,
+          repoPath: movedRoot,
+        });
+      });
+      root = movedRoot;
+      writable = [root];
+      const target = { documentId: initial.documentId };
+      const expected = { ...target, path: join(root, 'bound.txt'), content: contents };
       expect(
-        relinkWorkspaceRoot(
-          db,
-          { repoPath: root, selectedPath: movedRoot },
-          join(profile, 'managed-workspaces')
-        )
-      ).toEqual({
-        status: 'relinked',
-        workspaceId: 7,
-        repoPath: movedRoot,
-      });
+        await dispatcher.execute({ target, projection: 'document', operation: inspectOperation })
+      ).toMatchObject(expected);
+      await owner.close();
+      const reopenedOwner = createOwner(),
+        reopened = new NativeDocumentDispatcher({
+          ordinary: reopenedOwner,
+          db: () => db,
+          adapters: [],
+        });
+      try {
+        expect(
+          await reopened.execute({ target, projection: 'document', operation: inspectOperation })
+        ).toMatchObject(expected);
+        expect(await readFile(join(root, 'bound.txt'), 'utf8')).toBe(contents);
+        expect(db.prepare('SELECT path FROM workspaces WHERE id=7').get()).toEqual({ path: root });
+      } finally {
+        await reopenedOwner.close();
+      }
     });
-    root = movedRoot;
-    writable = [root];
-    const target = { documentId: initial.documentId };
-    expect(
-      await dispatcher.execute({ target, projection: 'document', operation: inspectOperation })
-    ).toMatchObject({ documentId: entity.id, path: join(root, 'bound.txt'), content: contents });
-    await owner.close();
-    const reopenedOwner = createOwner(),
-      reopened = new NativeDocumentDispatcher({
-        ordinary: reopenedOwner,
-        db: () => db,
-        adapters: [],
-      });
-    try {
-      expect(
-        await reopened.execute({ target, projection: 'document', operation: inspectOperation })
-      ).toMatchObject({ documentId: entity.id, path: join(root, 'bound.txt'), content: contents });
-      expect(await readFile(join(root, 'bound.txt'), 'utf8')).toBe(contents);
-      expect(db.prepare('SELECT path FROM workspaces WHERE id=7').get()).toEqual({ path: root });
-    } finally {
-      await reopenedOwner.close();
-    }
-  });
-
-  it('binds a newly opened managed ordinary file before root recovery and retains its ID after restart', async () => {
-    const oldRoot = root,
-      movedRoot = `${root}-moved`,
-      path = join(root, 'bound.txt');
-    const contents = 'Retained original contents.\n';
-    const uuid = '11111111-2222-4333-8444-555555555555';
-    await mkdir(join(root, '.git'));
-    await writeFile(
-      join(root, MANAGED_WORKSPACE_MARKER),
-      JSON.stringify({ schema: 1, workspaceUuid: uuid })
-    );
-    await writeFile(path, contents);
-    db.prepare('UPDATE workspaces SET repo_uuid=? WHERE id=7').run(uuid);
-    const owner = createOwner(),
-      dispatcher = new NativeDocumentDispatcher({ ordinary: owner, db: () => db, adapters: [] });
-    await owner.completeLegacyMigration([]);
-    const initial = await dispatcher.execute({
-      target: { path },
-      projection: 'document',
-      operation: inspectOperation,
-    });
-    expect(initial.documentId).not.toMatch(/^file-document:/);
-    await expect(dispatcher.rootRelinkBlocker(root)).resolves.toBeNull();
-    await rename(root, movedRoot);
-    await dispatcher.withCleanPaths([root, movedRoot], async () => {
-      expect(await dispatcher.rootRelinkBlocker(root)).toBeNull();
-      expect(
-        relinkWorkspaceRoot(
-          db,
-          { repoPath: root, selectedPath: movedRoot },
-          join(profile, 'managed-workspaces')
-        )
-      ).toEqual({
-        status: 'relinked',
-        workspaceId: 7,
-        repoPath: movedRoot,
-      });
-    });
-    root = movedRoot;
-    writable = [root];
-    const target = { documentId: initial.documentId };
-    expect(
-      await dispatcher.execute({ target, projection: 'document', operation: inspectOperation })
-    ).toMatchObject({
-      documentId: initial.documentId,
-      path: join(root, 'bound.txt'),
-      content: contents,
-    });
-    await owner.close();
-    const reopenedOwner = createOwner(),
-      reopened = new NativeDocumentDispatcher({
-        ordinary: reopenedOwner,
-        db: () => db,
-        adapters: [],
-      });
-    try {
-      expect(
-        await reopened.execute({ target, projection: 'document', operation: inspectOperation })
-      ).toMatchObject({
-        documentId: initial.documentId,
-        path: join(root, 'bound.txt'),
-        content: contents,
-      });
-      expect(await readFile(join(root, 'bound.txt'), 'utf8')).toBe(contents);
-      expect(db.prepare('SELECT path FROM workspaces WHERE id=7').get()).toEqual({ path: root });
-    } finally {
-      await reopenedOwner.close();
-    }
-  });
+  }
 
   it('refuses unbound retained file identities, including after their owner restarts', async () => {
     const path = join(root, 'unbound.txt');
