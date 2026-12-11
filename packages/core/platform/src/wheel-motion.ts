@@ -1,3 +1,5 @@
+import { sameNativeWheelInstant } from './native-wheel-timestamp';
+
 export class WheelMotion {
   constructor(private readonly snapDistance = 1) {}
   private target: number | null = null;
@@ -172,11 +174,6 @@ function wallClockAtEvent(event: Event, clock: Performance): number {
   return Date.now() - (clock.now() - event.timeStamp);
 }
 
-export function sameNativeInstant(packet: NativeWheelMetadata, wallClock: number): boolean {
-  const packetLead = packet.timestamp - wallClock;
-  return packetLead >= -0.5 && packetLead <= 1.5;
-}
-
 export function installNativeWheelMetadataSource(
   document: Document,
   subscribe: (listener: (packet: NativeWheelMetadata) => void) => () => void,
@@ -200,7 +197,7 @@ export function installNativeWheelMetadataSource(
     packets.push(packet);
     if (packets.length > 512) packets.splice(0, packets.length - 512);
     for (const entry of unresolved.filter(({ wallClock }) =>
-      sameNativeInstant(packet, wallClock)
+      sameNativeWheelInstant(packet.timestamp, wallClock)
     )) {
       nativePrecision.set(entry.event, packet.precise);
       settle(entry);
@@ -210,7 +207,9 @@ export function installNativeWheelMetadataSource(
     const clock = document.defaultView?.performance;
     if (!clock) return;
     const wallClock = wallClockAtEvent(event, clock);
-    const candidates = packets.filter((packet) => sameNativeInstant(packet, wallClock));
+    const candidates = packets.filter((packet) =>
+      sameNativeWheelInstant(packet.timestamp, wallClock)
+    );
     const packet = candidates.at(-1);
     if (packet && candidates.every((candidate) => candidate.precise === packet.precise)) {
       nativePrecision.set(event, packet.precise);

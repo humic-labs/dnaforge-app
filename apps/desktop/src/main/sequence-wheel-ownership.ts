@@ -1,5 +1,5 @@
 import { BrowserWindow, type WebContents } from 'electron';
-import { sameNativeInstant } from '@waypoint/platform/wheel-motion';
+import { sameNativeWheelInstant } from '@waypoint/platform/native-wheel-timestamp';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { sequenceWheelContract } from '../shared/ipc/sequence-wheel.contract';
@@ -35,7 +35,7 @@ export function installSequenceWheelMetadata(window: BrowserWindow): void {
       lookupPrecision: ({ sender }, wallClock) => {
         const packets = windowInputs
           .get(sender)
-          ?.filter((packet) => sameNativeInstant(packet, wallClock));
+          ?.filter((packet) => sameNativeWheelInstant(packet.timestamp, wallClock));
         const first = packets?.[0];
         return first && packets?.every((packet) => packet.precise === first.precise)
           ? first.precise
