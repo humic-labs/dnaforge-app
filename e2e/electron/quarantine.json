@@ -17,11 +17,6 @@
       "reason": "2 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"pBR322 Forward primer keeps the selected nucleotide at its screen Y\": Error: Nucleotide 327 is not visible in Wrap",
       "since": "2026-12-10"
     },
-    "e2e/electron/notebook-markdown-authority.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Two causes. (1) Fixed: in three suite runs (https://github.com/humic-labs/dnaforge-app/actions/runs/48693659286, https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409, https://github.com/humic-labs/dnaforge-app/actions/runs/48697049426) \"Keep my edits\" was refused with NOTEBOOK_EXTERNAL_CONFLICT (\"changed again\") because an older outside-change check finished last and replaced the newer conflict fingerprint, so the \"Notebook changes\" dialog stayed open. (2) Open: in 1 of 7 local runs, \"notebook close keeps a refused Save recoverable through Cancel and discard\" saw no conflict after an outside edit to a dirty notebook; the watcher reloaded instead and the reload failed with \"Package members changed while retaining the saved source\"."
-    },
     "e2e/electron/plasmid-draft-maturation.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",
