@@ -11,13 +11,13 @@ if ($env:DNAFORGE_WINDOWS_PROOF_SCOPE -eq 'titlebar') {
     compiledMainSha256 = (Get-FileHash apps/desktop/out/main/index.js -Algorithm SHA256).Hash.ToLowerInvariant()
   }
   $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $directory 'results.json'
-  pnpm exec playwright test --config e2e/electron/playwright.config.ts e2e/electron/windows-titlebar.e2e.ts --grep 'Windows consolidated titlebar' --workers=1 --reporter=line,json --output=test-results/titlebar-windows
+  pnpm exec playwright test --config e2e/electron/playwright.terminal-windows.config.ts e2e/electron/windows-titlebar.e2e.ts --grep 'Windows consolidated titlebar' --workers=1 --reporter=line,json --output=test-results/titlebar-windows
   $nativeExit = $LASTEXITCODE
   New-Item -ItemType Directory -Force $directory | Out-Null
   $receipt | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $directory 'source-receipt.json')
   exit $nativeExit
 } elseif ($env:DNAFORGE_WINDOWS_PROOF_SCOPE -eq 'terminal') {
-  pnpm exec playwright test --config e2e/electron/playwright.terminal-windows.config.ts
+  pnpm exec playwright test --config e2e/electron/playwright.terminal-windows.config.ts integrated-terminal-windows.e2e.ts
   exit $LASTEXITCODE
 } elseif ($env:DNAFORGE_WINDOWS_PROOF_SCOPE -in @('updater-recovery', 'updater-dirty-work', 'updater-denied-write', 'updater-install-intent-lineage', 'translation-clipboard')) {
   $proofScope = $env:DNAFORGE_WINDOWS_PROOF_SCOPE
@@ -52,7 +52,7 @@ if ($env:DNAFORGE_WINDOWS_PROOF_SCOPE -eq 'titlebar') {
   } elseif ($proofScope -eq 'translation-clipboard') {
     $testArgs = @('e2e/electron/translation-native-clipboard.e2e.ts')
   }
-  pnpm exec playwright test --config e2e/electron/playwright.config.ts @testArgs --workers=1 --retries=0 --reporter=line,json "--output=$output/attachments"
+  pnpm exec playwright test --config e2e/electron/playwright.terminal-windows.config.ts @testArgs --workers=1 --retries=0 --reporter=line,json "--output=$output/attachments"
   $nativeExit = $LASTEXITCODE
   $receipt | ConvertTo-Json -Depth 3 | Set-Content -Encoding utf8 (Join-Path $directory 'source-receipt.json')
   exit $nativeExit
