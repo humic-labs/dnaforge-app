@@ -7,7 +7,6 @@ import {
   FOCUS_COMMAND_SCOPES,
   type CommandBinding,
   type CommandDefinition,
-  type CommandDispatchResult,
   type CommandHandlerRegistration,
   type CommandId,
   type CommandScope,
@@ -85,68 +84,54 @@ export function matchesCommandBinding(
   );
 }
 
-function isRegistrationEnabled(registration: CommandHandlerRegistration): boolean {
-  return registration.enabled ? registration.enabled() : true;
-}
-
-export function getHighestActiveFocusScope(
-  activeScopes: ReadonlySet<CommandScope>
+function highestActiveScope(
+  activeScopes: ReadonlySet<CommandScope>,
+  eligible: ReadonlySet<CommandScope>,
+  bypass?: ReadonlySet<CommandScope>
 ): CommandScope | null {
   let winner: CommandScope | null = null;
   for (const scope of activeScopes) {
-    if (!FOCUS_COMMAND_SCOPES.has(scope)) continue;
-    if (!winner || COMMAND_SCOPE_PRIORITY[scope] > COMMAND_SCOPE_PRIORITY[winner]) {
-      winner = scope;
-    }
+    if (!eligible.has(scope) || bypass?.has(scope)) continue;
+    if (!winner || COMMAND_SCOPE_PRIORITY[scope] > COMMAND_SCOPE_PRIORITY[winner]) winner = scope;
   }
   return winner;
 }
 
-function isRegistrationShadowedByFocusedSurface(
-  registration: CommandHandlerRegistration,
-  activeScopes: ReadonlySet<CommandScope>
-): boolean {
-  const activeFocusScope = getHighestActiveFocusScope(activeScopes);
-  if (!activeFocusScope || activeFocusScope === registration.scope) return false;
-  return COMMAND_SCOPE_PRIORITY[activeFocusScope] > COMMAND_SCOPE_PRIORITY[registration.scope];
-}
-
-function isRegistrationActive(
-  registration: CommandHandlerRegistration,
-  activeScopes: ReadonlySet<CommandScope>
-): boolean {
-  if (registration.scope === COMMAND_SCOPES.appGlobal) return true;
-  if (isRegistrationShadowedByFocusedSurface(registration, activeScopes)) return false;
-  return activeScopes.has(registration.scope);
+export function getHighestActiveFocusScope(activeScopes: ReadonlySet<CommandScope>) {
+  return highestActiveScope(activeScopes, FOCUS_COMMAND_SCOPES);
 }
 
 export function getHighestActiveBlockingScope(
   activeScopes: ReadonlySet<CommandScope>,
-  bypassScopes: ReadonlySet<CommandScope> = new Set()
-): CommandScope | null {
-  let winner: CommandScope | null = null;
-  for (const scope of activeScopes) {
-    if (bypassScopes.has(scope)) continue;
-    if (!BLOCKING_COMMAND_SCOPES.has(scope)) continue;
-    if (!winner || COMMAND_SCOPE_PRIORITY[scope] > COMMAND_SCOPE_PRIORITY[winner]) {
-      winner = scope;
-    }
-  }
-  return winner;
+  bypassScopes?: ReadonlySet<CommandScope>
+) {
+  return highestActiveScope(activeScopes, BLOCKING_COMMAND_SCOPES, bypassScopes);
 }
 
 export function resolveCommandHandler(
   command: CommandId,
   registrations: readonly CommandHandlerRegistration[],
-  activeScopes: ReadonlySet<CommandScope>
+  activeScopes: ReadonlySet<CommandScope>,
+  allowsSurface?: (id: string) => boolean
 ): CommandHandlerRegistration | null {
   const candidates = registrations
-    .filter((registration) => registration.command === command)
-    .filter(isRegistrationEnabled)
-    .filter((registration) => isRegistrationActive(registration, activeScopes))
-    .sort((a, b) => COMMAND_SCOPE_PRIORITY[b.scope] - COMMAND_SCOPE_PRIORITY[a.scope]);
-
-  return candidates[0] ?? null;
+    .filter(
+      (entry) =>
+        entry.command === command && (!allowsSurface || allowsSurface(entry.surfaceId ?? 'window'))
+    )
+    .filter((entry) => !entry.enabled || entry.enabled());
+  const focus = getHighestActiveFocusScope(activeScopes);
+  let winner: CommandHandlerRegistration | null = null;
+  for (const entry of candidates) {
+    const priority = COMMAND_SCOPE_PRIORITY[entry.scope];
+    if (
+      entry.scope !== COMMAND_SCOPES.appGlobal &&
+      (!activeScopes.has(entry.scope) || (focus && priority < COMMAND_SCOPE_PRIORITY[focus]))
+    )
+      continue;
+    if (!winner || priority > COMMAND_SCOPE_PRIORITY[winner.scope]) winner = entry;
+  }
+  return winner;
 }
 
 export function isCommandBlockedByScope(
@@ -158,18 +143,4 @@ export function isCommandBlockedByScope(
   if (!blockingScope) return false;
   if (!handler) return true;
   return COMMAND_SCOPE_PRIORITY[blockingScope] > COMMAND_SCOPE_PRIORITY[handler.scope];
-}
-
-export function createCommandResult(
-  command: CommandId,
-  handler: CommandHandlerRegistration | null,
-  handled: boolean,
-  blocked: boolean
-): CommandDispatchResult {
-  return {
-    command,
-    handled,
-    blocked,
-    scope: handler?.scope ?? null,
-  };
 }
