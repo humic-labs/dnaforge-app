@@ -3,6 +3,7 @@ import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/re
 import { test as base } from './electron-fixtures';
 import { expect, type Page } from '@playwright/test';
 import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
+import { notebookPackageMentions } from './helpers/notebook-package-content';
 import { sequenceFixtureCatalogPath } from './helpers/workspace-file-tree-readiness';
 import {
   cpSync,
@@ -14,10 +15,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import {
-  notebookPayloadPathsFromMarkdown,
-  parseNotebookMarkdown,
-} from '../../apps/desktop/src/db/notebook-markdown-codec';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import {
   parseSequencePackageDocument,
@@ -44,29 +41,8 @@ interface MentionAttrs {
   objectUuid?: string | null;
 }
 
-function mentionsOfDoc(notebookJson: string): MentionAttrs[] {
-  const out: MentionAttrs[] = [];
-  const walk = (node: unknown): void => {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (!node || typeof node !== 'object') return;
-    const n = node as { type?: string; attrs?: MentionAttrs; content?: unknown[] };
-    if (n.type === 'mention' && n.attrs) out.push(n.attrs);
-    if (n.content) walk(n.content);
-  };
-  walk((JSON.parse(notebookJson) as { content?: unknown }).content);
-  return out;
-}
-
 function mentionsOfCanonicalNotebook(packageRoot: string): MentionAttrs[] {
-  const markdownPath = notebookPackagePaths(packageRoot).markdownPath;
-  const markdown = readFileSync(markdownPath, 'utf8');
-  const payloads = new Map(
-    notebookPayloadPathsFromMarkdown(markdown).map((relativePath) => [
-      relativePath,
-      readFileSync(join(packageRoot, relativePath), 'utf8'),
-    ])
-  );
-  return mentionsOfDoc(JSON.stringify(parseNotebookMarkdown({ markdown, payloads }).content));
+  return notebookPackageMentions<MentionAttrs>(packageRoot);
 }
 
 function targetOf(attrs: MentionAttrs): string | null {
@@ -79,8 +55,7 @@ function targetOf(attrs: MentionAttrs): string | null {
 function corpusTargets(): string[] {
   const targets = new Set<string>();
   for (const entry of corpusEntries()) {
-    const json = readFileSync(join(CORPUS_DIR, entry, '.forge', 'notebook.json'), 'utf8');
-    for (const attrs of mentionsOfDoc(json)) {
+    for (const attrs of mentionsOfCanonicalNotebook(join(CORPUS_DIR, entry))) {
       const t = targetOf(attrs);
       if (t) targets.add(t);
     }
@@ -120,6 +95,9 @@ const test = base.extend<{ decoy: { dir: string } }>({
     ws.commit('notebook corpus + referenced parts');
   }),
 });
+// The staged corpus and every sequence it cites make the app's first index take
+// longer than the default test timeout, which also covers fixture setup.
+test.describe.configure({ timeout: 240_000 });
 
 test.describe('shipped notebook corpus', () => {
   test('every corpus entry references only files that EXIST in the samples', async () => {
@@ -128,8 +106,7 @@ test.describe('shipped notebook corpus', () => {
 
     const missing: string[] = [];
     for (const entry of entries) {
-      const json = readFileSync(join(CORPUS_DIR, entry, '.forge', 'notebook.json'), 'utf8');
-      for (const attrs of mentionsOfDoc(json)) {
+      for (const attrs of mentionsOfCanonicalNotebook(join(CORPUS_DIR, entry))) {
         const target = targetOf(attrs);
         if (target && !existsSync(join(SAMPLES, target))) missing.push(`${entry} -> ${target}`);
       }
@@ -143,7 +120,7 @@ test.describe('shipped notebook corpus', () => {
     for (const entry of corpusEntries()) {
       const raw = readFileSync(join(CORPUS_DIR, entry, '.forge', 'notebook.json'), 'utf8');
       ids.add((JSON.parse(raw) as { id: string }).id);
-      for (const attrs of mentionsOfDoc(raw)) {
+      for (const attrs of mentionsOfCanonicalNotebook(join(CORPUS_DIR, entry))) {
         if (attrs.entityType === 'page' && attrs.entityId) pageRefs.push(attrs.entityId);
       }
     }
@@ -214,9 +191,9 @@ test.describe('shipped notebook corpus', () => {
     test.setTimeout(240_000);
     const sourceEntry = '02 — Part inventory and incoming QC';
     const title = 'Legacy corpus reference';
-    const shipped = mentionsOfDoc(
-      readFileSync(join(CORPUS_DIR, sourceEntry, '.forge', 'notebook.json'), 'utf8')
-    ).find((attrs) => attrs.entityType === 'sequence' && attrs.label === 'E1010m (mRFP)');
+    const shipped = mentionsOfCanonicalNotebook(join(CORPUS_DIR, sourceEntry)).find(
+      (attrs) => attrs.entityType === 'sequence' && attrs.label === 'E1010m (mRFP)'
+    );
     expect(shipped?.path, 'the corpus entry must cite its E1010m package').toEqual(
       expect.any(String)
     );
