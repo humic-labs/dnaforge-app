@@ -3,6 +3,7 @@ import { basename } from 'path';
 import { expect, test, fileTreeItemByName } from './electron-fixtures';
 import type { Page } from '@playwright/test';
 import { createTextSSE } from './helpers/ai-chat-mock';
+import { createDiscoverToolsSSE, DISCOVER_TOOLS_WIRE_NAME } from './helpers/ai-tool-call-mock';
 import { rightClickInsideSelection } from './helpers/ask-ai-gesture';
 import { relayMainProviderRequestsToRenderer } from './helpers/main-provider-relay';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
@@ -82,7 +83,14 @@ async function sequenceTabEntityId(page: Page): Promise<string> {
 
 async function setupCapturingProvider(page: Page): Promise<void> {
   await relayMainProviderRequestsToRenderer(page);
-  await page.evaluate((sse) => {
+  // Direct API turns offer app tools only after discovery, so the model looks up
+  // the selection tools before it answers.
+  const scripted = {
+    discoverName: DISCOVER_TOOLS_WIRE_NAME,
+    discover: createDiscoverToolsSSE(['selection_translate', 'get_selection_bases']),
+    answer: createTextSSE('Here is the analysis of your selected region.'),
+  };
+  await page.evaluate(({ discoverName, discover, answer }) => {
     /* eslint-disable @typescript-eslint/no-explicit-any */
     const aiSettingsStore = (window as unknown as DesktopTestWindow).__aiSettingsStore;
     aiSettingsStore?.setState({
@@ -111,6 +119,7 @@ async function setupCapturingProvider(page: Page): Promise<void> {
         );
       }
       if (url.includes('api.anthropic.com/v1/messages')) {
+        let offered: string[] = [];
         try {
           const bodyStr =
             typeof init?.body === 'string'
@@ -119,7 +128,14 @@ async function setupCapturingProvider(page: Page): Promise<void> {
                 ? await input.clone().text()
                 : '';
           (window as unknown as DesktopTestWindow).__capturedMessagesRequest = bodyStr;
+          const tools: unknown = JSON.parse(bodyStr).tools;
+          if (Array.isArray(tools))
+            offered = tools.map((tool: { name?: string }) => String(tool?.name));
         } catch {}
+        const sse =
+          offered.includes(discoverName) && !offered.includes('selection_translate')
+            ? discover
+            : answer;
         return new Response(sse, {
           status: 200,
           headers: { 'Content-Type': 'text/event-stream' },
@@ -128,7 +144,7 @@ async function setupCapturingProvider(page: Page): Promise<void> {
       return originalFetch(input, init);
     };
     /* eslint-enable @typescript-eslint/no-explicit-any */
-  }, createTextSSE('Here is the analysis of your selected region.'));
+  }, scripted);
   await expect(page.locator('[data-testid="ai-input"]')).toBeEditable({ timeout: 30_000 });
 }
 

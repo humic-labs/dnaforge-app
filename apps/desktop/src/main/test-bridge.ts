@@ -61,7 +61,22 @@ export interface MainTestBridgeDeps {
   > | null;
 }
 
+type UpdateTestGlobals = typeof globalThis & {
+  __quitAndInstallCalled?: boolean;
+  __origQuitAndInstall?: () => void;
+};
+
+export type InstalledMainTestGlobals = typeof globalThis & {
+  __waypointTest: ReturnType<typeof createMainTestMethods>;
+};
+
 export function installMainTestBridge(deps: MainTestBridgeDeps): void {
+  const target = globalThis as Partial<InstalledMainTestGlobals>;
+  target.__waypointTest = createMainTestMethods(deps);
+}
+
+function createMainTestMethods(deps: MainTestBridgeDeps) {
+  const testGlobals = globalThis as UpdateTestGlobals;
   const bundleRequire = createRequire(import.meta.url);
   let hostedApprovals: HostedCodexApprovalObservation[] | null = null;
   let hostedApprovalsTruncated = false;
@@ -122,13 +137,7 @@ export function installMainTestBridge(deps: MainTestBridgeDeps): void {
     return unlockMigration(runId);
   };
 
-  type MainTestGlobals = typeof globalThis & {
-    __waypointTest?: unknown;
-    __quitAndInstallCalled?: boolean;
-    __origQuitAndInstall?: () => void;
-  };
-  const testGlobals = globalThis as MainTestGlobals;
-  testGlobals.__waypointTest = {
+  return {
     beginHostedApprovalObservation: () => {
       if (hostedApprovals !== null) throw new Error('Hosted approval observation is active.');
       hostedApprovals = [];

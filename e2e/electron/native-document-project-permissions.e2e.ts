@@ -6,7 +6,12 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, relative, sep } from 'node:path';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  test,
+  expect,
+  fileTreeItemByName,
+} from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 import { setWorkspaceIdentityFixture } from './helpers/workspace-identity-fixture';
@@ -50,9 +55,7 @@ test('native annotation owner keeps viewer inspection readable and honors curren
     .poll(
       () =>
         electronApp.evaluate(() => {
-          const bridge = globalThis as typeof globalThis & {
-            __waypointTest: { getSidecarSessionState(): { state: string } };
-          };
+          const bridge = globalThis as InstalledMainTestGlobals;
           return bridge.__waypointTest.getSidecarSessionState().state;
         }),
       { timeout: 45_000 }

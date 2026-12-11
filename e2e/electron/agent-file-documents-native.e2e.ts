@@ -5,6 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  type InstalledMainTestGlobals,
   collectPageErrors,
   expect,
   finishElectronBrowserTrace,
@@ -47,13 +48,7 @@ test('Save and Close includes a closed agent draft without opening a hidden edit
   }
   async function dirty() {
     return electronApp.evaluate(() => {
-      const bridge = (
-        globalThis as unknown as {
-          __waypointTest?: {
-            getDirtyState(): { hasDirtyWork: boolean; dirtyFilePaths?: string[] };
-          };
-        }
-      ).__waypointTest;
+      const bridge = (globalThis as unknown as Partial<InstalledMainTestGlobals>).__waypointTest;
       if (!bridge) throw new Error('The main dirty-state bridge is unavailable.');
       return bridge.getDirtyState();
     });

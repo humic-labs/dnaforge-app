@@ -97,6 +97,7 @@ declare global {
 }
 
 export { ELECTRON_E2E_API_PORT } from './helpers/e2e-api-port';
+export type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 function electronScaleArgs(deviceScaleFactor: number | undefined): string[] {
   return deviceScaleFactor === undefined

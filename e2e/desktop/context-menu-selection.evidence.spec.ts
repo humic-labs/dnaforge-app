@@ -27,15 +27,11 @@ async function openFixture(page: Page): Promise<void> {
   await ensureWorkspaceSelected(page);
   await page.evaluate(
     ({ path, content }) => {
-      const mockUtils = (window as unknown as DesktopTestWindow).__mockUtils as
-        | { setMockFileContent: (path: string, content: string) => void }
-        | undefined;
+      const mockUtils = (window as unknown as DesktopTestWindow).__mockUtils;
       if (!mockUtils?.setMockFileContent) throw new Error('mockUtils not available');
       mockUtils.setMockFileContent(path, content);
 
-      const testBridge = (window as unknown as DesktopTestWindow).__test as
-        | { openFile: (path: string) => string }
-        | undefined;
+      const testBridge = (window as unknown as DesktopTestWindow).__test;
       if (!testBridge?.openFile) throw new Error('window.__test.openFile not available');
       testBridge.openFile(path);
     },

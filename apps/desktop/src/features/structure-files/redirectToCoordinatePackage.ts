@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { platform } from '../../platform';
 import { useCanvasStore } from '../canvas/store';
 import { coordinateFileStem } from '../../shared/default-molecular-view';
@@ -23,9 +24,7 @@ export async function redirectTabToCoordinatePackage(
   )
     return false;
   const state = useCanvasStore.getState();
-  const panel = Object.values(state.panels).find((candidate) =>
-    candidate.tabs.some((tab) => tab.id === tabId)
-  );
+  const panel = findCanvasTab(state.panels, tabId)?.panel;
   if (!panel) return false;
   state.retargetTab(
     panel.id,

@@ -2,6 +2,7 @@
 import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
+  type InstalledMainTestGlobals,
   collectPageErrors,
   assertFixtureLaunchCustody,
   closeAndVerifyExited,
@@ -150,11 +151,7 @@ test('Remote hosts can be managed without a project, genome or file picker', asy
             try {
               return (
                 await (
-                  globalThis as unknown as {
-                    __waypointTest: {
-                      sidecarRequest(path: string): Promise<{ status: number }>;
-                    };
-                  }
+                  globalThis as unknown as InstalledMainTestGlobals
                 ).__waypointTest.sidecarRequest('/mcp/caller')
               ).status;
             } catch {
@@ -165,11 +162,7 @@ test('Remote hosts can be managed without a project, genome or file picker', asy
       )
       .toBe(200);
     const savedByAgent = await app.evaluate(async () => {
-      const bridge = (
-        globalThis as unknown as {
-          __waypointTest: { callRendererToolForTest(request: object): Promise<unknown> };
-        }
-      ).__waypointTest;
+      const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
       return bridge.callRendererToolForTest({
         actionId: 'remote-host-native-save',
         turnId: 'remote-host-native-turn',
@@ -184,11 +177,7 @@ test('Remote hosts can be managed without a project, genome or file picker', asy
     expect(savedByAgent, JSON.stringify(savedByAgent)).toMatchObject({ ok: true });
     await expect(page.getByText('Agent saved host', { exact: true })).toBeVisible();
     const checkedByAgent = await app.evaluate(async () =>
-      (
-        globalThis as unknown as {
-          __waypointTest: { callRendererToolForTest(request: object): Promise<unknown> };
-        }
-      ).__waypointTest.callRendererToolForTest({
+      (globalThis as unknown as InstalledMainTestGlobals).__waypointTest.callRendererToolForTest({
         actionId: 'remote-host-native-check',
         turnId: 'remote-host-native-turn',
         toolName: 'get_remote_hosts',
@@ -203,11 +192,7 @@ test('Remote hosts can be managed without a project, genome or file picker', asy
     expect(profiles[0].access.connection).toBe('none');
     const renamedByAgent = await app.evaluate(
       async (_electron, endpointId) =>
-        (
-          globalThis as unknown as {
-            __waypointTest: { callRendererToolForTest(request: object): Promise<unknown> };
-          }
-        ).__waypointTest.callRendererToolForTest({
+        (globalThis as unknown as InstalledMainTestGlobals).__waypointTest.callRendererToolForTest({
           actionId: 'remote-host-native-rename',
           turnId: 'remote-host-native-turn',
           toolName: 'manage_remote_host',

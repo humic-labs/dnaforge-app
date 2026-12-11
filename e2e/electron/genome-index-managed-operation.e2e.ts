@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { expect, testWithWorkspace } from './electron-fixtures';
+import { type InstalledMainTestGlobals, expect, testWithWorkspace } from './electron-fixtures';
 
 const repoRoot = resolve(__dirname, '../..');
 const originalIndexerPath = process.env.DNA_INDEXER_PATH;
@@ -133,9 +133,7 @@ test('closing and reopening an indexing tab rejoins one durable Jobs operation',
         electronApp.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         ),
       { timeout: 45_000 }

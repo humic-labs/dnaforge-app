@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../public/tab-location';
 import { toUserMessage } from '@waypoint/user-messages';
 import { panelContentPropsEqual } from './panel-content-props';
 import { StructureTabContent } from './StructureTabContent';
@@ -131,9 +132,7 @@ function SequenceDocumentTabContent({ tab }: { tab: Tab }) {
   const labelHintRef = useRef(tab.label);
   labelHintRef.current = tab.label;
   const handleSourceUnavailable = useCallback(() => {
-    const panel = Object.values(useCanvasStore.getState().panels).find((candidate) =>
-      candidate.tabs.some((candidateTab) => candidateTab.id === tab.id)
-    );
+    const panel = findCanvasTab(useCanvasStore.getState().panels, tab.id)?.panel;
     if (panel) useCanvasStore.getState().closeTab(panel.id, tab.id);
   }, [tab.id]);
   const [hostedRevisionId, setHostedRevisionId] = useState('');

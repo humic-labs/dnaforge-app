@@ -25,91 +25,50 @@ import { renderAnnotationChangeDecorations } from './indexed-annotation-change-d
 
 import type { OverlayPresenterCollaborators } from './indexed-annotation-overlay-collaborators';
 
-export type AnnotationInteractionOutlineGlue = {
-  prepackedAnnotationRuntimePolicy: AnnotationPolicyGpuRuntimeV1 | null;
-  maxAnnotationLane: number;
-  prepackedAnnotationLastHitOwnerKey: string | null;
-  prepackedAnnotationSceneResidents: InteractionOutlineHost['prepackedAnnotationSceneResidents'];
-  compiledBroadAnnotationInteractionResidents: InteractionOutlineHost['compiledBroadAnnotationInteractionResidents'];
-  outlineCache: Map<number, OutlineCommand[]>;
-  genomeLength: number;
-  featureById: Map<number, Feature>;
-  retainedOverviewMode: string;
-  retainedLinearTranscriptFeatureSet: ReadonlySet<Feature> | null;
-  renderAnnotationSearchFocus(path: PathMapper, state: RenderState): void;
-  annotationLayerTypesForPresentation(): string[];
-  compiledBroadSurfaceInteractionResidentForTrack(
-    trackType: string
-  ): InteractionOutlinePrepackedResident | null;
-  compiledBroadSurfaceOwnerForTrack(
-    trackType: string
-  ): ReturnType<InteractionOutlineHost['compiledBroadSurfaceOwnerForTrack']>;
-  compiledBroadAnnotationInteractionResidentForTrack(
-    trackType: string
-  ): InteractionOutlineCompactResident | null;
-  compiledBroadSurfaceLaneStart(
-    trackType: string,
-    requestedLayerTypes: readonly string[],
-    policy: AnnotationPolicyGpuRuntimeV1
-  ): number;
-  strokePrepackedInteractionFeature(
-    graphics: Graphics,
-    path: PathMapper,
-    state: RenderState,
-    resident: InteractionOutlinePrepackedResident,
-    rendererId: number,
-    forceSelected: boolean,
-    laneOffsetPx: number
-  ): number;
-  prepackedResidentTrackOffsetPx(
-    resident: InteractionOutlinePrepackedResident,
-    requestedLayerTypes: readonly string[],
-    policy: AnnotationPolicyGpuRuntimeV1
-  ): number;
-  prepackedRendererIdForCanonicalIdentity(
-    canonicalIdentity: string
-  ): { ownerKey: string; rendererId: number } | null;
-  prepackedAnnotationCenterScreenY(path: PathMapper, offsetPx: number): number | null;
-  featureOffset(feature: Feature): number;
-  scaledBarHeight(): number;
-  cdsDetailProgress(): number;
-  standardFeatureDrawPoints(
-    feature: Feature,
-    endBp: number,
-    pixelWidth: number,
-    path: PathMapper,
-    hitPts: number[]
-  ): number[];
-  transcriptGlyphOutlineCommands(feature: Feature, path: PathMapper): OutlineCommand[];
-};
-
-function idleAnnotationInteractionOutlineGlue(): AnnotationInteractionOutlineGlue {
+function idleOutlineSources() {
   return {
-    prepackedAnnotationRuntimePolicy: null,
-    maxAnnotationLane: 0,
-    prepackedAnnotationLastHitOwnerKey: null,
-    prepackedAnnotationSceneResidents: new Map(),
-    compiledBroadAnnotationInteractionResidents: new Map(),
-    outlineCache: new Map(),
-    genomeLength: 0,
-    featureById: new Map(),
-    retainedOverviewMode: 'inactive',
-    retainedLinearTranscriptFeatureSet: null,
-    renderAnnotationSearchFocus() {},
-    annotationLayerTypesForPresentation: () => [],
-    compiledBroadSurfaceInteractionResidentForTrack: () => null,
-    compiledBroadSurfaceOwnerForTrack: () => null,
-    compiledBroadAnnotationInteractionResidentForTrack: () => null,
-    compiledBroadSurfaceLaneStart: () => 0,
-    strokePrepackedInteractionFeature: () => 0,
-    prepackedResidentTrackOffsetPx: () => 0,
-    prepackedRendererIdForCanonicalIdentity: () => null,
-    prepackedAnnotationCenterScreenY: () => null,
-    featureOffset: () => 0,
-    scaledBarHeight: () => 0,
-    cdsDetailProgress: () => 0,
-    standardFeatureDrawPoints: () => [],
-    transcriptGlyphOutlineCommands: () => [],
+    prepacked: {
+      prepackedAnnotationRuntimePolicy: null,
+      prepackedAnnotationSceneResidents: new Map<string, InteractionOutlinePrepackedResident>(),
+      strokePrepackedInteractionFeature: () => 0,
+      prepackedResidentTrackOffsetPx: () => 0,
+      prepackedRendererIdForCanonicalIdentity: () => null,
+    },
+    layout: {
+      maxAnnotationLane: 0,
+      genomeLength: 0,
+      featureById: new Map<number, Feature>(),
+      annotationLayerTypesForPresentation: () => [],
+      prepackedAnnotationCenterScreenY: () => null,
+      featureOffset: () => 0,
+      scaledBarHeight: () => 0,
+    },
+    hits: {
+      prepackedAnnotationLastHitOwnerKey: null,
+    },
+    compiledBroad: {
+      compiledBroadAnnotationInteractionResidents: new Map<
+        string,
+        InteractionOutlineCompactResident
+      >(),
+      compiledBroadSurfaceInteractionResidentForTrack: () => null,
+      compiledBroadSurfaceOwnerForTrack: () => null,
+      compiledBroadAnnotationInteractionResidentForTrack: () => null,
+      compiledBroadSurfaceLaneStart: () => 0,
+    },
+    immediateDraw: {
+      outlineCache: new Map<number, OutlineCommand[]>(),
+      cdsDetailProgress: () => 0,
+      standardFeatureDrawPoints: () => [],
+      transcriptGlyphOutlineCommands: () => [],
+    },
+    retained: {
+      retainedOverviewMode: 'inactive',
+      retainedLinearTranscriptFeatureSet: null,
+    },
+    searchFocus: {
+      renderAnnotationSearchFocus() {},
+    },
   };
 }
 
@@ -122,171 +81,80 @@ export class AnnotationInteractionOutlineController
   lastChangeDecorationCommandCount = 0;
   lastChangeDecorationFeatureIds: number[] = [];
 
-  private glue: AnnotationInteractionOutlineGlue = idleAnnotationInteractionOutlineGlue();
+  private sources: OverlayPresenterCollaborators | ReturnType<typeof idleOutlineSources> =
+    idleOutlineSources();
 
-  constructor() {}
   attach(collaborators: OverlayPresenterCollaborators): void {
-    this.glue = {
-      get prepackedAnnotationRuntimePolicy() {
-        return collaborators.prepacked.prepackedAnnotationRuntimePolicy;
-      },
-      get maxAnnotationLane() {
-        return collaborators.layout.maxAnnotationLane;
-      },
-      get prepackedAnnotationLastHitOwnerKey() {
-        return collaborators.hits.prepackedAnnotationLastHitOwnerKey;
-      },
-      get prepackedAnnotationSceneResidents() {
-        return collaborators.prepacked
-          .prepackedAnnotationSceneResidents as AnnotationInteractionOutlineGlue['prepackedAnnotationSceneResidents'];
-      },
-      get compiledBroadAnnotationInteractionResidents() {
-        return collaborators.compiledBroad
-          .compiledBroadAnnotationInteractionResidents as AnnotationInteractionOutlineGlue['compiledBroadAnnotationInteractionResidents'];
-      },
-      get outlineCache() {
-        return collaborators.immediateDraw.outlineCache;
-      },
-      get genomeLength() {
-        return collaborators.layout.genomeLength;
-      },
-      get featureById() {
-        return collaborators.layout.featureById;
-      },
-      get retainedOverviewMode() {
-        return collaborators.retained.retainedOverviewMode;
-      },
-      get retainedLinearTranscriptFeatureSet() {
-        return collaborators.retained.retainedLinearTranscriptFeatureSet;
-      },
-      renderAnnotationSearchFocus: (path, state) =>
-        collaborators.searchFocus.renderAnnotationSearchFocus(path, state),
-      annotationLayerTypesForPresentation: () =>
-        collaborators.layout.annotationLayerTypesForPresentation(),
-      compiledBroadSurfaceInteractionResidentForTrack: (trackType) =>
-        collaborators.compiledBroad.compiledBroadSurfaceInteractionResidentForTrack(
-          trackType
-        ) as ReturnType<
-          AnnotationInteractionOutlineGlue['compiledBroadSurfaceInteractionResidentForTrack']
-        >,
-      compiledBroadSurfaceOwnerForTrack: (trackType) =>
-        collaborators.compiledBroad.compiledBroadSurfaceOwnerForTrack(trackType) as ReturnType<
-          AnnotationInteractionOutlineGlue['compiledBroadSurfaceOwnerForTrack']
-        >,
-      compiledBroadAnnotationInteractionResidentForTrack: (trackType) =>
-        collaborators.compiledBroad.compiledBroadAnnotationInteractionResidentForTrack(
-          trackType
-        ) as ReturnType<
-          AnnotationInteractionOutlineGlue['compiledBroadAnnotationInteractionResidentForTrack']
-        >,
-      compiledBroadSurfaceLaneStart: (trackType, requestedLayerTypes, policy) =>
-        collaborators.compiledBroad.compiledBroadSurfaceLaneStart(
-          trackType,
-          requestedLayerTypes,
-          policy
-        ),
-      strokePrepackedInteractionFeature: (
-        graphics,
-        path,
-        state,
-        resident,
-        rendererId,
-        forceSelected,
-        laneOffsetPx
-      ) =>
-        collaborators.prepacked.strokePrepackedInteractionFeature(
-          graphics,
-          path,
-          state,
-          resident as never,
-          rendererId,
-          forceSelected,
-          laneOffsetPx
-        ),
-      prepackedResidentTrackOffsetPx: (resident, requestedLayerTypes, policy) =>
-        collaborators.prepacked.prepackedResidentTrackOffsetPx(
-          resident as never,
-          requestedLayerTypes,
-          policy
-        ),
-      prepackedRendererIdForCanonicalIdentity: (canonicalIdentity) =>
-        collaborators.prepacked.prepackedRendererIdForCanonicalIdentity(canonicalIdentity),
-      prepackedAnnotationCenterScreenY: (path, offsetPx) =>
-        collaborators.layout.prepackedAnnotationCenterScreenY(path, offsetPx),
-      featureOffset: (feature) => collaborators.layout.featureOffset(feature),
-      scaledBarHeight: () => collaborators.layout.scaledBarHeight(),
-      cdsDetailProgress: () => collaborators.immediateDraw.cdsDetailProgress(),
-      standardFeatureDrawPoints: (feature, endBp, pixelWidth, path, hitPts) =>
-        collaborators.immediateDraw.standardFeatureDrawPoints(
-          feature,
-          endBp,
-          pixelWidth,
-          path,
-          hitPts
-        ),
-      transcriptGlyphOutlineCommands: (feature, path) =>
-        collaborators.immediateDraw.transcriptGlyphOutlineCommands(feature, path),
-    } as AnnotationInteractionOutlineGlue;
+    this.sources = collaborators;
   }
 
   get prepackedAnnotationRuntimePolicy() {
-    return this.glue.prepackedAnnotationRuntimePolicy;
+    return this.sources.prepacked.prepackedAnnotationRuntimePolicy;
   }
   get maxAnnotationLane() {
-    return this.glue.maxAnnotationLane;
+    return this.sources.layout.maxAnnotationLane;
   }
   get prepackedAnnotationLastHitOwnerKey() {
-    return this.glue.prepackedAnnotationLastHitOwnerKey;
+    return this.sources.hits.prepackedAnnotationLastHitOwnerKey;
   }
-  get prepackedAnnotationSceneResidents() {
-    return this.glue.prepackedAnnotationSceneResidents;
+  get prepackedAnnotationSceneResidents(): InteractionOutlineHost['prepackedAnnotationSceneResidents'] {
+    return this.sources.prepacked.prepackedAnnotationSceneResidents;
   }
-  get compiledBroadAnnotationInteractionResidents() {
-    return this.glue.compiledBroadAnnotationInteractionResidents;
+  get compiledBroadAnnotationInteractionResidents(): InteractionOutlineHost['compiledBroadAnnotationInteractionResidents'] {
+    return this.sources.compiledBroad
+      .compiledBroadAnnotationInteractionResidents as InteractionOutlineHost['compiledBroadAnnotationInteractionResidents'];
   }
   get outlineCache() {
-    return this.glue.outlineCache;
+    return this.sources.immediateDraw.outlineCache;
   }
   get genomeLength() {
-    return this.glue.genomeLength;
+    return this.sources.layout.genomeLength;
   }
   get featureById() {
-    return this.glue.featureById;
+    return this.sources.layout.featureById;
   }
-  get retainedOverviewMode() {
-    return this.glue.retainedOverviewMode;
+  get retainedOverviewMode(): string {
+    return this.sources.retained.retainedOverviewMode;
   }
-  get retainedLinearTranscriptFeatureSet() {
-    return this.glue.retainedLinearTranscriptFeatureSet;
+  get retainedLinearTranscriptFeatureSet(): ReadonlySet<Feature> | null {
+    return this.sources.retained.retainedLinearTranscriptFeatureSet;
   }
 
   renderAnnotationSearchFocus(path: PathMapper, state: RenderState): void {
-    this.glue.renderAnnotationSearchFocus(path, state);
+    this.sources.searchFocus.renderAnnotationSearchFocus(path, state);
   }
   annotationLayerTypesForPresentation(): string[] {
-    return this.glue.annotationLayerTypesForPresentation();
+    return this.sources.layout.annotationLayerTypesForPresentation();
   }
   compiledBroadSurfaceInteractionResidentForTrack(
     trackType: string
   ): InteractionOutlinePrepackedResident | null {
-    return this.glue.compiledBroadSurfaceInteractionResidentForTrack(trackType);
+    return this.sources.compiledBroad.compiledBroadSurfaceInteractionResidentForTrack(
+      trackType
+    ) as InteractionOutlinePrepackedResident | null;
   }
   compiledBroadSurfaceOwnerForTrack(
     trackType: string
   ): ReturnType<InteractionOutlineHost['compiledBroadSurfaceOwnerForTrack']> {
-    return this.glue.compiledBroadSurfaceOwnerForTrack(trackType);
+    return this.sources.compiledBroad.compiledBroadSurfaceOwnerForTrack(trackType);
   }
   compiledBroadAnnotationInteractionResidentForTrack(
     trackType: string
   ): InteractionOutlineCompactResident | null {
-    return this.glue.compiledBroadAnnotationInteractionResidentForTrack(trackType);
+    return this.sources.compiledBroad.compiledBroadAnnotationInteractionResidentForTrack(
+      trackType
+    ) as InteractionOutlineCompactResident | null;
   }
   compiledBroadSurfaceLaneStart(
     trackType: string,
     requestedLayerTypes: readonly string[],
     policy: AnnotationPolicyGpuRuntimeV1
   ): number {
-    return this.glue.compiledBroadSurfaceLaneStart(trackType, requestedLayerTypes, policy);
+    return this.sources.compiledBroad.compiledBroadSurfaceLaneStart(
+      trackType,
+      requestedLayerTypes,
+      policy
+    );
   }
   strokePrepackedInteractionFeature(
     graphics: Graphics,
@@ -297,11 +165,13 @@ export class AnnotationInteractionOutlineController
     forceSelected: boolean,
     laneOffsetPx: number
   ): number {
-    return this.glue.strokePrepackedInteractionFeature(
+    return this.sources.prepacked.strokePrepackedInteractionFeature(
       graphics,
       path,
       state,
-      resident,
+      resident as Parameters<
+        OverlayPresenterCollaborators['prepacked']['strokePrepackedInteractionFeature']
+      >[3],
       rendererId,
       forceSelected,
       laneOffsetPx
@@ -312,24 +182,28 @@ export class AnnotationInteractionOutlineController
     requestedLayerTypes: readonly string[],
     policy: AnnotationPolicyGpuRuntimeV1
   ): number {
-    return this.glue.prepackedResidentTrackOffsetPx(resident, requestedLayerTypes, policy);
+    return this.sources.prepacked.prepackedResidentTrackOffsetPx(
+      resident,
+      requestedLayerTypes,
+      policy
+    );
   }
   prepackedRendererIdForCanonicalIdentity(
     canonicalIdentity: string
   ): { ownerKey: string; rendererId: number } | null {
-    return this.glue.prepackedRendererIdForCanonicalIdentity(canonicalIdentity);
+    return this.sources.prepacked.prepackedRendererIdForCanonicalIdentity(canonicalIdentity);
   }
   prepackedAnnotationCenterScreenY(path: PathMapper, offsetPx: number): number | null {
-    return this.glue.prepackedAnnotationCenterScreenY(path, offsetPx);
+    return this.sources.layout.prepackedAnnotationCenterScreenY(path, offsetPx);
   }
   featureOffset(feature: Feature): number {
-    return this.glue.featureOffset(feature);
+    return this.sources.layout.featureOffset(feature);
   }
   scaledBarHeight(): number {
-    return this.glue.scaledBarHeight();
+    return this.sources.layout.scaledBarHeight();
   }
   cdsDetailProgress(): number {
-    return this.glue.cdsDetailProgress();
+    return this.sources.immediateDraw.cdsDetailProgress();
   }
   standardFeatureDrawPoints(
     feature: Feature,
@@ -338,10 +212,16 @@ export class AnnotationInteractionOutlineController
     path: PathMapper,
     hitPts: number[]
   ): number[] {
-    return this.glue.standardFeatureDrawPoints(feature, endBp, pixelWidth, path, hitPts);
+    return this.sources.immediateDraw.standardFeatureDrawPoints(
+      feature,
+      endBp,
+      pixelWidth,
+      path,
+      hitPts
+    );
   }
   transcriptGlyphOutlineCommands(feature: Feature, path: PathMapper): OutlineCommand[] {
-    return this.glue.transcriptGlyphOutlineCommands(feature, path);
+    return this.sources.immediateDraw.transcriptGlyphOutlineCommands(feature, path);
   }
 
   setFeatureOutline(featureId: number, commands: OutlineCommand[]): void {
