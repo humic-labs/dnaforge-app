@@ -1443,13 +1443,12 @@ describe('workspace sync runtime', () => {
     db.prepare(
       `UPDATE workspace_sync_bindings SET last_acked_local_head_sha = 'head-a' WHERE workspace_id = 1`
     ).run();
-    let releaseApply: (() => void) | undefined;
-    const applyRemoteLatest = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          releaseApply = resolve;
-        })
-    );
+    const started = Promise.withResolvers<void>();
+    const applying = Promise.withResolvers<void>();
+    const applyRemoteLatest = vi.fn(() => {
+      started.resolve();
+      return applying.promise;
+    });
     const runtime = makeRuntime({
       replicaClient: {
         listWorkspaces: async () => [newerRemoteSummary()],
@@ -1458,7 +1457,8 @@ describe('workspace sync runtime', () => {
       applyRemoteLatest,
     });
     const pulling = runtime.pullNewerRemotes();
-    await vi.waitFor(() => expect(applyRemoteLatest).toHaveBeenCalledOnce());
+    await Promise.race([started.promise, pulling]);
+    expect(applyRemoteLatest).toHaveBeenCalledOnce();
 
     let stopped = false;
     const stopping = runtime.stop().then(() => {
@@ -1476,7 +1476,7 @@ describe('workspace sync runtime', () => {
       skipped: 0,
     });
 
-    releaseApply?.();
+    applying.resolve();
     await Promise.all([pulling, stopping]);
     expect(stopped).toBe(true);
   });
