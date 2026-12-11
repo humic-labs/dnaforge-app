@@ -5,7 +5,7 @@ import {
 } from '../../../packages/core/hosted-ai-contract/src/index';
 import { userToolLabel } from '../../../packages/core/user-messages/src/index';
 import { expect } from '../electron-fixtures';
-import { relayMainProviderRequestsToRenderer } from './main-provider-relay';
+import { applyProviderConfig } from './ai-chat-mock';
 import { createTextSSE, mockMessageStream } from './mock-message-stream';
 
 import { recordToolRequestBody } from '../../helpers/tool-failure-records';
@@ -46,32 +46,7 @@ export function createDiscoverToolsSSE(toolNames: string[]): string {
   );
 }
 
-export async function applyProviderConfig(page: Page): Promise<void> {
-  await relayMainProviderRequestsToRenderer(page);
-  await page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const aiSettingsStore = (window as unknown as DesktopTestWindow).__aiSettingsStore;
-    aiSettingsStore?.setState({
-      assistantRoute: {
-        kind: 'provider',
-        provider: 'anthropic',
-        model: 'claude-sonnet-4-20250514',
-      },
-      provider: 'anthropic',
-      model: 'claude-sonnet-4-20250514',
-      agentTransport: null,
-      isConfigured: true,
-      providerStatuses: {
-        anthropic: { isConfigured: true, keySource: 'keyring' },
-        openai: { isConfigured: false, keySource: 'none' },
-        google: { isConfigured: false, keySource: 'none' },
-        xai: { isConfigured: false, keySource: 'none' },
-        deepseek: { isConfigured: false, keySource: 'none' },
-      },
-      getApiKey: async () => 'sk-ant-test-key',
-    });
-  });
-}
+export { applyProviderConfig };
 
 export async function setupCapturingToolLLM(
   page: Page,
