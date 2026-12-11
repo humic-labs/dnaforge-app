@@ -97,11 +97,6 @@
       "since": "2026-12-10",
       "reason": "Intermittent: passed 8 of 9 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48486863189: \"Cancel owns a pending email verification and a fresh sign-in still succeeds\": auth-email-submit stayed disabled, so its click timed out."
     },
-    "e2e/electron/benchling-native-workspace-layout.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs writeNativeLayoutExport from e2e/electron/fixtures/benchling-native-layout.ts, which a later cleanup removed while no public spec used it (31 of 32 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
-      "since": "2026-12-10"
-    },
     "e2e/electron/create-primer-viewport-stability.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "2 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"pBR322 Forward primer keeps the selected nucleotide at its screen Y\": Error: Nucleotide 327 is not visible in Wrap",
@@ -144,8 +139,8 @@
     },
     "e2e/electron/lims-part2.e2e.ts": {
       "owner": "@pnciaccia",
-      "reason": "Needs loadDevScenario from e2e/electron/lims-shared.ts, which a later cleanup removed while no public spec used it (3 of 22 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
-      "since": "2026-12-10"
+      "since": "2026-12-10",
+      "reason": "With its helpers restored, 2 of 22 tests still fail locally: \"imports a strain CSV with resolved genome evidence links and persists after reload\" waits for the demo registry row demo-e2e509-strain-argf, which never appears, and \"a per-tab column-mapping edit SURVIVES switching tabs\" finds the Notes column mapping reset after a tab switch."
     },
     "e2e/electron/lims-registry-layout.e2e.ts": {
       "owner": "@pnciaccia",
@@ -154,8 +149,8 @@
     },
     "e2e/electron/lims.e2e.ts": {
       "owner": "@pnciaccia",
-      "reason": "7 of 23 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"startup clears a deleted-project safety candidate and repairs an exact package-backed Registry row\": TypeError: The \"path\" argument must be of type string or an instance of Buffer or URL. Received undefined.",
-      "since": "2026-12-10"
+      "since": "2026-12-10",
+      "reason": "With its helpers restored, 3 of 23 tests still fail locally: \"persists E2E-509 demo registry evidence across a full Electron restart\", \"opens the pUC19 registry entity into a real sequence tab\" and \"loads demo dataset, shows the WGS gap, and persists after renderer reload\" wait for the demo registry row demo-e2e509-strain-argf, which never appears after the dev scenario loads."
     },
     "e2e/electron/mcp-accepted-assembly-lifecycle.e2e.ts": {
       "owner": "@pnciaccia",
@@ -212,11 +207,6 @@
       "since": "2026-12-10",
       "reason": "Intermittent on the official build: passed 2 of 3 runs. In https://github.com/humic-labs/dnaforge-app/actions/runs/48535937390, \"a late canvas completion leaves the current PDF zoom generation intact\" found PDF page 1 without the expected zoom-generation attribute. The other 8 tests in the file pass."
     },
-    "e2e/electron/perf/structure-ribosome-preview-regression.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Needs uninstallPerfObserver from e2e/electron/perf/helpers/perf-observer.ts, which a later cleanup removed while no public spec used it (1 of 3 tests fails in https://github.com/humic-labs/dnaforge-app/actions/runs/48514901998)."
-    },
     "e2e/electron/plasmid-draft-maturation.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",
@@ -232,26 +222,6 @@
       "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"existing project records and writes recover after the Not Responding reload\": TimeoutError: page.waitForEvent: Timeout 30000ms exceeded while waiting for event \"crash\" / =========================== logs =========================== / waiting for event \"crash\" / =================",
       "since": "2026-12-10"
     },
-    "e2e/electron/protein-creation-review.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Fails to load: apps/desktop/src/shared/registry-file-types no longer exists in the desktop app.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/registry-entity-activation.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs seedHistoricalUnassignedRegistryPrimer from e2e/electron/helpers/lims-audit-oracle.ts, which a later cleanup removed while no public spec used it (2 of 8 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/registry-review-regressions.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs setLimsEntityArtifactSchema from e2e/electron/helpers/lims-audit-oracle.ts, which a later cleanup removed while no public spec used it (1 of 4 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/save-primer-ownership.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs seedLegacySequencePrimerBinding from e2e/electron/helpers/search-native-fixture-oracles.ts, which a later cleanup removed while no public spec used it (1 of 4 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
-      "since": "2026-12-10"
-    },
     "e2e/electron/scientific-loose-revision.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"ordinary sequence Save accepts the version and edit history together and reopens exact earlier bytes\": Error: expect(locator).toBeVisible() failed. Locator: locator('[data-testid=\"sequence-viewer-container\"] canvas').first() Expected: visible",
@@ -261,16 +231,6 @@
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"accepted package attachments, retained evidence and item Restore use their native owners\": fs:prepareSequenceEvidenceRun failed with WORKSPACE_SYNC_DATABASE_BUSY.",
       "since": "2026-12-09"
-    },
-    "e2e/electron/scientific-primer-save.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Fails to load: apps/desktop/src/features/primers/public/oligo-modifications no longer exists in the desktop app.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/scientific-strain-edit.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Fails to load: apps/desktop/src/features/lims/public/entity-artifact no longer exists in the desktop app.",
-      "since": "2026-12-10"
     },
     "e2e/electron/sequence-feature-parity-audit.e2e.ts": {
       "owner": "@pnciaccia",
@@ -292,11 +252,6 @@
       "since": "2026-12-10",
       "reason": "3 of 3 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"@tripwire all Settings pickers share their caret and field styles in light\": TimeoutError: locator.click: Timeout 30000ms exceeded. / Call log: / - waiting for getByTestId('settings-panel').getByRole('tab', { name: /Grok Build/ })."
     },
-    "e2e/electron/sidebar-workspace-entity-search.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs removeLegacyPuc19SearchProjection from e2e/electron/helpers/search-native-fixture-oracles.ts, which a later cleanup removed while no public spec used it (1 of 1 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
-      "since": "2026-12-10"
-    },
     "e2e/electron/sleep-wake-recovery.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
@@ -315,21 +270,6 @@
     "e2e/electron/structure-prediction-confidence.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"standalone coordinate file retains prediction confidence through AI conversion and native reopen\": Error: expect(locator).toBeVisible() failed. Locator: getByTestId('ask-ai-picker') Expected: visible",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/structure-workspace-visibility.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs withPlatformCommandKey from e2e/electron/cross-surface-residue/bridge.ts, which a later cleanup removed while no public spec used it (1 of 6 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/vps8-alphafold-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs vps8ForwardCodonForResidueIndex from e2e/electron/cross-surface-residue/fixture-base.ts, which a later cleanup removed while no public spec used it (2 of 2 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/vps8-rcsb-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs vps8ForwardCodonForResidueIndex from e2e/electron/cross-surface-residue/fixture-base.ts, which a later cleanup removed while no public spec used it (1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
       "since": "2026-12-10"
     },
     "e2e/electron/webgl-interaction.e2e.ts": {
