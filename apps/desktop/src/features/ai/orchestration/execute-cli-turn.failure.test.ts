@@ -5,7 +5,6 @@ import type { CliTranscriptAccumulator } from '../transports/cli';
 
 const {
   platform,
-  setConversationState,
   materializeCliToolBlocks,
   blocksToMessages,
   createInlineReferenceSession,
@@ -69,7 +68,6 @@ const {
   };
   return {
     platform: vi.fn(() => platformBridge),
-    setConversationState: vi.fn(),
     materializeCliToolBlocks: vi.fn(async () => []),
     blocksToMessages: vi.fn(() => []),
     createInlineReferenceSession: vi.fn(() => inlineReferenceSession),
@@ -99,7 +97,6 @@ vi.mock('./chat-projections', () => ({
   createdAtAfter: vi.fn(() => 1),
   hasMaterializedAssistantText: vi.fn(() => false),
 }));
-vi.mock('./chat-runtime', () => ({ setConversationState, chatProviderPhase: vi.fn() }));
 vi.mock('../references/inline/session', () => ({ createInlineReferenceSession }));
 
 import { executeCliTurn } from './execute-cli-turn';

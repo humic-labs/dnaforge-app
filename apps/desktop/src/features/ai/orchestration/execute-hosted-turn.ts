@@ -18,6 +18,7 @@ import {
 import { blocksToMessages, createdAtAfter } from './chat-projections';
 import {
   chatProviderPhase,
+  settleChatTranscript,
   setConversationState,
   type ChatStoreGet,
   type ChatStoreSet,
@@ -39,7 +40,7 @@ import type {
 import { createInlineReferenceSession } from '../references/inline/session';
 import { ASSISTANT_ROUTE_CAPABILITIES } from '../assistant-route-capabilities';
 import { createStreamProjectionCoalescer } from './stream-projection-coalescer';
-import { referenceCompletionFallback } from './reference-completion';
+import { appendReferenceCompletion } from './reference-completion';
 
 const MAX_TOOL_STEPS = 16;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -396,11 +397,7 @@ export async function executeHostedTurn({
       const blocks = get()._convStates.get(conversationId)?.streamingBlocks ?? [];
       const messages = blocksToMessages(await finalizeInlineBlocks(blocks, true), turnId);
       if (messages.length > 0) {
-        chatProviderPhase(set, conversationId, controller, 'settling');
-        setConversationState(set, conversationId, (previous) => ({
-          messages: [...previous.messages, ...messages],
-          streamingBlocks: [],
-        }));
+        settleChatTranscript(set, conversationId, controller, messages);
         messages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
       }
       throw streamError;
@@ -412,11 +409,7 @@ export async function executeHostedTurn({
       await onStopped?.();
     } catch (error) {
       if (messages.length > 0) {
-        chatProviderPhase(set, conversationId, controller, 'settling');
-        setConversationState(set, conversationId, (previous) => ({
-          messages: [...previous.messages, ...messages],
-          streamingBlocks: [],
-        }));
+        settleChatTranscript(set, conversationId, controller, messages);
         messages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
       }
       throw new HostedStopTerminalError(error);
@@ -433,11 +426,7 @@ export async function executeHostedTurn({
         createdAt: createdAtAfter(messages),
       });
     }
-    chatProviderPhase(set, conversationId, controller, 'settling');
-    setConversationState(set, conversationId, (previous) => ({
-      messages: [...previous.messages, ...messages],
-      streamingBlocks: [],
-    }));
+    settleChatTranscript(set, conversationId, controller, messages);
     messages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
     await finishTurn('stopped', chatInterruptionReason(controller.signal));
     return 'stopped';
@@ -445,32 +434,8 @@ export async function executeHostedTurn({
 
   const state = get()._convStates.get(conversationId) ?? EMPTY_CONV_STATE;
   const messages = blocksToMessages(await finalizeInlineBlocks(state.streamingBlocks), turnId);
-  let lastReferenceIndex = -1;
-  messages.forEach((message, index) => {
-    if (message.role === 'tool' && isReferenceCreationTool(message.toolName))
-      lastReferenceIndex = index;
-  });
-  const finalAssistantText = messages
-    .slice(lastReferenceIndex + 1)
-    .filter((message) => message.role === 'assistant')
-    .map((message) => message.content.trim())
-    .filter(Boolean)
-    .join('\n');
-  const completionFallback = referenceCompletionFallback(messages, finalAssistantText);
-  if (completionFallback && completionFallback !== finalAssistantText) {
-    messages.push({
-      id: `${turnId}:hosted-fallback`,
-      turnId,
-      role: 'assistant',
-      content: completionFallback,
-      createdAt: createdAtAfter(messages),
-    });
-  }
-  chatProviderPhase(set, conversationId, controller, 'settling');
-  setConversationState(set, conversationId, (previous) => ({
-    messages: [...previous.messages, ...messages],
-    streamingBlocks: [],
-  }));
+  appendReferenceCompletion(messages, turnId, `${turnId}:hosted-fallback`);
+  settleChatTranscript(set, conversationId, controller, messages);
   messages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
   await finishTurn('completed', 'completed');
   return 'completed';

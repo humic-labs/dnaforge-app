@@ -17,13 +17,14 @@ import { blocksToMessages, createdAtAfter } from './chat-projections';
 import {
   chatInterruptionReason,
   chatProviderPhase,
+  settleChatTranscript,
   setConversationState,
   type ChatStoreGet,
   type ChatStoreSet,
 } from './chat-runtime';
 import { EMPTY_CONV_STATE } from './chat-store-types';
 import type { ChatMessage } from './chat-types';
-import { referenceCompletionFallback } from './reference-completion';
+import { appendReferenceCompletion } from './reference-completion';
 import {
   createIsolatedTurnEventQueue,
   type QueueMaterializedEntityReference,
@@ -202,11 +203,7 @@ export async function runDesktopChatExchange<
   const keepPartialMessages = async (): Promise<void> => {
     const messages = await finalizeMessages(true);
     if (messages.length === 0) return;
-    chatProviderPhase(set, conversationId, controller, 'settling');
-    setConversationState(set, conversationId, (previous) => ({
-      messages: [...previous.messages, ...messages],
-      streamingBlocks: [],
-    }));
+    settleChatTranscript(set, conversationId, controller, messages);
     messages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
   };
 
@@ -233,34 +230,9 @@ export async function runDesktopChatExchange<
         });
       }
     } else {
-      const lastReferenceIndex = messages.reduce(
-        (latest, message, index) =>
-          message.role === 'tool' && isReferenceCreationTool(message.toolName) ? index : latest,
-        -1
-      );
-      const finalAssistantText = messages
-        .slice(lastReferenceIndex + 1)
-        .filter((message) => message.role === 'assistant')
-        .map((message) => message.content.trim())
-        .filter(Boolean)
-        .join('\n');
-      const fallback = referenceCompletionFallback(messages, finalAssistantText);
-      if (fallback && fallback !== finalAssistantText) {
-        messages.push({
-          id: `${turnId}:${route}-fallback`,
-          turnId,
-          role: 'assistant',
-          content: fallback,
-          createdAt: createdAtAfter(messages),
-        });
-      }
+      appendReferenceCompletion(messages, turnId, `${turnId}:${route}-fallback`);
     }
-    chatProviderPhase(set, conversationId, controller, 'settling');
-    setConversationState(set, conversationId, (previous) => ({
-      messages: [...previous.messages, ...messages],
-      streamingBlocks: [],
-      error: null,
-    }));
+    settleChatTranscript(set, conversationId, controller, messages, { error: null });
     messages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
     await finishTurn(
       stopped ? 'stopped' : 'completed',

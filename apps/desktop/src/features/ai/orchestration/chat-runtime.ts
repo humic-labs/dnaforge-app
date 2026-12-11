@@ -1,3 +1,4 @@
+import type { ChatMessage } from './chat-types';
 import { EMPTY_CONV_STATE, type ChatState, type ConversationState } from './chat-store-types';
 import {
   conversationExecution,
@@ -81,6 +82,21 @@ export function chatProviderPhase(
     const owner = conversationExecution(conversationId);
     return owner.providerPhase(controller, phase) ? owner.projection() : {};
   });
+}
+
+export function settleChatTranscript(
+  set: ChatStoreSet,
+  conversationId: string,
+  controller: AbortController,
+  messages: readonly ChatMessage[],
+  errorState: { error?: null } = {}
+): void {
+  chatProviderPhase(set, conversationId, controller, 'settling');
+  setConversationState(set, conversationId, (previous) => ({
+    messages: [...previous.messages, ...messages],
+    streamingBlocks: [],
+    ...errorState,
+  }));
 }
 
 export function recoverOrphanedChatExecution(set: ChatStoreSet, conversationId: string): void {

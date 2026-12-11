@@ -1,4 +1,5 @@
 import { isReferenceCreationTool } from '../references/constants';
+import { createdAtAfter } from './chat-projections';
 import type { ChatMessage } from './chat-types';
 
 const MIN_SUBSTANTIVE_FINAL_ANSWER_LENGTH = 20;
@@ -43,4 +44,22 @@ export function referenceCompletionFallback(
   if (completedReferenceIds.size === 1) return 'Created the requested clickable reference.';
   if (completedReferenceIds.size > 1) return 'Created the requested clickable references.';
   return normalizedText ? null : EMPTY_RESPONSE_FALLBACK;
+}
+
+export function appendReferenceCompletion(messages: ChatMessage[], turnId: string, id: string): void {
+  const lastReferenceIndex = messages.reduce(
+    (latest, message, index) =>
+      message.role === 'tool' && isReferenceCreationTool(message.toolName) ? index : latest,
+    -1
+  );
+  const assistantText = messages
+    .slice(lastReferenceIndex + 1)
+    .filter((message) => message.role === 'assistant')
+    .map((message) => message.content.trim())
+    .filter(Boolean)
+    .join('\n');
+  const content = referenceCompletionFallback(messages, assistantText);
+  if (content && content !== assistantText) {
+    messages.push({ id, turnId, role: 'assistant', content, createdAt: createdAtAfter(messages) });
+  }
 }
