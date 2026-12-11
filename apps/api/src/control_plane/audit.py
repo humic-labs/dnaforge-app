@@ -1,11 +1,24 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 from typing import Any
 
 from ..agent.action_completion import ActionCompletionOwner
 from .base import DomainRepository, serialize_store_methods
 from .schema import new_uuid7, row_to_dict, utc_now
+
+
+def _list_agent_resources(
+    conn: sqlite3.Connection, select: str, limit: int, agent_identity_id: str | None
+) -> list[dict[str, Any]]:
+    parameters: list[str | int] = []
+    if agent_identity_id is not None:
+        select += " WHERE agent_identity_id = ?"
+        parameters.append(agent_identity_id)
+    parameters.append(max(1, min(limit, 500)))
+    rows = conn.execute(select + " ORDER BY created_at DESC LIMIT ?", parameters).fetchall()
+    return [row_to_dict(row) for row in rows if row is not None]
 
 
 @serialize_store_methods
@@ -562,27 +575,9 @@ class AgentActionAuditStore(DomainRepository):
         *,
         agent_identity_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        safe_limit = max(1, min(limit, 500))
-        if agent_identity_id is None:
-            rows = self._conn.execute(
-                """
-                SELECT * FROM agent_artifact
-                ORDER BY created_at DESC
-                LIMIT ?
-                """,
-                (safe_limit,),
-            ).fetchall()
-        else:
-            rows = self._conn.execute(
-                """
-                SELECT * FROM agent_artifact
-                WHERE agent_identity_id = ?
-                ORDER BY created_at DESC
-                LIMIT ?
-                """,
-                (agent_identity_id, safe_limit),
-            ).fetchall()
-        return [row_to_dict(row) for row in rows if row is not None]
+        return _list_agent_resources(
+            self._conn, "SELECT * FROM agent_artifact", limit, agent_identity_id
+        )
 
     def list_agent_analysis_runs(
         self,
@@ -590,27 +585,9 @@ class AgentActionAuditStore(DomainRepository):
         *,
         agent_identity_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        safe_limit = max(1, min(limit, 500))
-        if agent_identity_id is None:
-            rows = self._conn.execute(
-                """
-                SELECT * FROM agent_analysis_run
-                ORDER BY created_at DESC
-                LIMIT ?
-                """,
-                (safe_limit,),
-            ).fetchall()
-        else:
-            rows = self._conn.execute(
-                """
-                SELECT * FROM agent_analysis_run
-                WHERE agent_identity_id = ?
-                ORDER BY created_at DESC
-                LIMIT ?
-                """,
-                (agent_identity_id, safe_limit),
-            ).fetchall()
-        return [row_to_dict(row) for row in rows if row is not None]
+        return _list_agent_resources(
+            self._conn, "SELECT * FROM agent_analysis_run", limit, agent_identity_id
+        )
 
     def list_agent_resource_links(
         self,
@@ -618,27 +595,9 @@ class AgentActionAuditStore(DomainRepository):
         *,
         agent_identity_id: str | None = None,
     ) -> list[dict[str, Any]]:
-        safe_limit = max(1, min(limit, 500))
-        if agent_identity_id is None:
-            rows = self._conn.execute(
-                """
-                SELECT * FROM agent_resource_link
-                ORDER BY created_at DESC
-                LIMIT ?
-                """,
-                (safe_limit,),
-            ).fetchall()
-        else:
-            rows = self._conn.execute(
-                """
-                SELECT * FROM agent_resource_link
-                WHERE agent_identity_id = ?
-                ORDER BY created_at DESC
-                LIMIT ?
-                """,
-                (agent_identity_id, safe_limit),
-            ).fetchall()
-        return [row_to_dict(row) for row in rows if row is not None]
+        return _list_agent_resources(
+            self._conn, "SELECT * FROM agent_resource_link", limit, agent_identity_id
+        )
 
     def get_audit_records_for_action(self, action_id: str) -> list[dict[str, Any]]:
         rows = self._conn.execute(
