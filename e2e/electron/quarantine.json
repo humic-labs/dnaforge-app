@@ -37,11 +37,6 @@
       "since": "2026-12-10",
       "reason": "Reopening the accepted assembly fails with REOPEN_REJECTED: moving its file to the Trash is refused with SAVED_ENTITY_CONTENT (\"This item contains a saved entity. Its contents must be retained.\") (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723; the same error locally on the official build)."
     },
-    "e2e/electron/native-document-startup-recovery.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Intermittent: passed in 2 of 3 official-build runs. In https://github.com/humic-labs/dnaforge-app/actions/runs/48500748007 \"restarting the same profile observes a saved native action after writer death\" timed out double-clicking the pUC19 file-tree item, which stayed in the DOM but never became visible after the restart.",
-      "since": "2026-12-10"
-    },
     "e2e/electron/notebook-markdown-authority.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
