@@ -984,7 +984,7 @@ describe('HostedNativeToolBroker', () => {
   });
 
   it('enforces :read-only supervision (askBeforeWrites and shellSupervision=always) and avoids double prompting when preapproved by workflow', async () => {
-    const readOnlyPermissions = { codex: ':read-only' };
+    const readOnlyPermissions = { ...BUILT_IN_AGENT_PERMISSIONS, codex: ':read-only' };
     await broker.execute(7, {
       ...request(
         'Write',

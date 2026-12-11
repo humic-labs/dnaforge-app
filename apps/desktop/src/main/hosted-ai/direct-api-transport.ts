@@ -493,14 +493,13 @@ export function createDirectApiTransport(options: DirectApiTransportOptions): Mo
 
         for await (const part of result.fullStream) {
           if (signal?.aborted) return;
-          const record = part as unknown as Record<string, unknown>;
           switch (part.type) {
             case 'text-delta': {
               const delta =
-                typeof record.text === 'string'
-                  ? record.text
-                  : typeof record.delta === 'string'
-                    ? record.delta
+                'text' in part && typeof part.text === 'string'
+                  ? part.text
+                  : 'delta' in part && typeof part.delta === 'string'
+                    ? part.delta
                     : '';
               if (delta.length > 0) {
                 yield { event: 'text_delta', seq: nextSeq(), delta };

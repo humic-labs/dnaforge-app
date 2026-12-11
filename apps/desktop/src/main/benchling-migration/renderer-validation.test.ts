@@ -124,7 +124,7 @@ describe('renderer migration validation request builder', () => {
         name: 'pTest',
         sequence: 'ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG',
         length: 39,
-        isCircular: true,
+        circular: true,
         annotations: [],
       };
       await writeFile(join(workspaceRoot, 'sequence.gb'), serializeGenBank(sequence), 'utf8');

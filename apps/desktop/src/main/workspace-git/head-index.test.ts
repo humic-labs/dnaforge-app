@@ -485,7 +485,7 @@ describe('managed project indexing turns loose coordinate files into packages ',
 
     const first = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
     expect(first.migrationIssues).toHaveLength(1);
-    expect(first.migrationIssues[0]).toMatchObject({ path: oligosPath, kind: 'refused' });
+    expect(first.migrationIssues?.[0]).toMatchObject({ path: oligosPath, kind: 'refused' });
 
     const second = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
     expect(second.migrationIssues).toEqual([]);
@@ -504,7 +504,7 @@ describe('managed project indexing turns loose coordinate files into packages ',
     writeFileSync(oligosPath, '>p1\nACGT`ACGT\n');
     const afterEdit = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
     expect(afterEdit.migrationIssues).toHaveLength(1);
-    expect(afterEdit.migrationIssues[0].reason).not.toBe(first.migrationIssues[0].reason);
+    expect(afterEdit.migrationIssues?.[0].reason).not.toBe(first.migrationIssues?.[0].reason);
 
     const afterEditAgain = await collectManagedCatalogHeadIndex(dir, [], { refusalStorePath });
     expect(afterEditAgain.migrationIssues).toEqual([]);
@@ -526,7 +526,7 @@ describe('managed project indexing turns loose coordinate files into packages ',
       refusalStorePath,
       removeCoordinateSource: refuseTrash,
     });
-    expect(first.migrationIssues.map((issue) => issue.path).sort()).toEqual(
+    expect(first.migrationIssues?.map((issue) => issue.path).sort()).toEqual(
       [goodPdb, badPdb].sort()
     );
 

@@ -9,12 +9,12 @@ import type {
   ResolvedAnnotation,
 } from '@waypoint/genome-data';
 import type { GenomeTileRequest, GenomeTileCacheState } from '../../shared/indexed-genome';
-import { TRANSCRIPT_RESOLUTION_CONTRACT_TOKEN } from '../../features/sequence/components/spliced-feature-resolver';
+import { TRANSCRIPT_RESOLUTION_CONTRACT_TOKEN } from '../../shared/spliced-feature-resolver';
 import {
   ANNOTATION_LAYER_IDENTITY_CONTRACT_TOKEN,
   annotationLayerLabel,
   uniqueAnnotationLayerTypes,
-} from '../../features/sequence/annotation-layer-identity';
+} from '../../shared/annotation-layer-identity';
 import {
   fingerprintManifestFiles,
   sourceBuildFingerprint,

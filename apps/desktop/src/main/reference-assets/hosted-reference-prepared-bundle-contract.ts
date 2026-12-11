@@ -1,4 +1,4 @@
-import type { ANNOTATION_LAYER_IDENTITY_LEGACY_RAW_QUALIFIER_CONTRACT_TOKEN } from '../../features/sequence/annotation-layer-identity';
+import type { ANNOTATION_LAYER_IDENTITY_LEGACY_RAW_QUALIFIER_CONTRACT_TOKEN } from '../../shared/annotation-layer-identity';
 
 export interface HostedReferenceSourceAssetV1 {
   readonly relativePath: string;

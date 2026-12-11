@@ -66,7 +66,7 @@ import { annotationRoleSidecarDescriptorMatchesSceneV1 } from '../ipc/assembly-a
 import {
   ANNOTATION_LAYER_IDENTITY_LEGACY_RAW_QUALIFIER_CONTRACT_TOKEN,
   TRANSCRIPT_GLYPH_INTERNAL_LAYER_TYPES,
-} from '../../features/sequence/annotation-layer-identity';
+} from '../../shared/annotation-layer-identity';
 import type { HostedReferenceCatalogDefinitionV1 } from './hosted-reference-catalog';
 import type {
   PortablePreparedReferenceHydrationResult,

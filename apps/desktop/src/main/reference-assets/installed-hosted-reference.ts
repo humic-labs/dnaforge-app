@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { ReferenceVersionIdentity } from '../../shared/reference-content-identity';
-import { ANNOTATION_LAYER_IDENTITY_LEGACY_RAW_QUALIFIER_CONTRACT_TOKEN } from '../../features/sequence/annotation-layer-identity';
+import { ANNOTATION_LAYER_IDENTITY_LEGACY_RAW_QUALIFIER_CONTRACT_TOKEN } from '../../shared/annotation-layer-identity';
 import type { HostedReferenceCatalogDefinitionV1 } from './hosted-reference-catalog';
 import type { PortablePreparedReferenceHydrator } from './portable-prepared-reference-hydrator';
 import { portablePreparedReferenceContentObjectKeyV1 } from './portable-prepared-reference-bundle';

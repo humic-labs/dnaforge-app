@@ -7,7 +7,7 @@ import {
 } from '@waypoint/genome-data';
 import { LocalIndexedGenomeDataSource } from '@waypoint/genome-data/node';
 
-import { resolveTranscripts } from '../../features/sequence/components/spliced-feature-resolver';
+import { resolveTranscripts } from '../../shared/spliced-feature-resolver';
 import type { AssemblyAnnotationSceneReadRequest } from '../../shared/indexed-genome';
 import { assemblyAnnotationSearchPlacement } from './assembly-annotation-search-cache';
 import {

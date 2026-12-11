@@ -175,7 +175,7 @@ describe('native notebook target admission', () => {
       fingerprint: 'initial',
       metadataRaw: '{}',
       preservedPreamble: '',
-      preservedTitleProjection: { kind: 'missing-heading', source: '' },
+      preservedTitleProjection: { kind: 'missing-heading', source: '', lineEnding: '\n' },
       sourceShape: 'v2-package',
     };
     let record: NativeNotebookRecord | undefined;

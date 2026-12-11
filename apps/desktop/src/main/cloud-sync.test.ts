@@ -439,16 +439,17 @@ describe('cloud sync snapshot producer', () => {
   );
 
   it('rejects distinct roots whose serialized names collide case-insensitively', async () => {
-    tempRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-root-collision-a-'));
+    const firstRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-root-collision-a-'));
+    tempRoot = firstRoot;
     return runInTemporaryDirectory('dnaforge-cloud-sync-root-collision-b-', async (secondRoot) => {
-      await writeNotebookSyncPackage(tempRoot, 'Lab notes', 'page-a');
+      await writeNotebookSyncPackage(firstRoot, 'Lab notes', 'page-a');
       await writeNotebookSyncPackage(secondRoot, 'Lab notes', 'page-b');
 
       await expect(
         buildShareBundle({
           workspaceName: 'Combined',
           roots: [
-            { path: tempRoot, name: 'Project' },
+            { path: firstRoot, name: 'Project' },
             { path: secondRoot, name: 'project' },
           ],
         })

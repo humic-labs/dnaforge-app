@@ -123,6 +123,7 @@ describe('native Track View commands without a reference tab', () => {
   it('creates a durable view with assembly-relative coordinates and inspectable identity', async () => {
     const { commands, save } = fixture();
     const result = await commands.run(request);
+    if (result.operation !== 'create') throw new Error('Expected a created track view.');
     expect(result).toMatchObject({ ok: true, referenceId: reference.id, name: request.name });
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -140,7 +141,7 @@ describe('native Track View commands without a reference tab', () => {
     const inspected = await commands.run({
       operation: 'inspect',
       project: '/project',
-      path: result.path!,
+      path: result.path,
     });
     expect(inspected).toMatchObject({ documentId: result.documentId, revision: result.revision });
   });

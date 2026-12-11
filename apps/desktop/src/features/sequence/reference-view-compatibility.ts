@@ -1,36 +1,7 @@
-import type {
-  ReferenceContentIdentity,
-  ReferenceVersionIdentity,
-} from '../../shared/reference-content-identity';
+import type { ReferenceContentIdentity } from '../../shared/reference-content-identity';
 import { defaultVisibleAnnotationTypes } from './components/indexed-genome-viewer-controls';
 
-export function savedReferenceContentIdentity(
-  saved: Readonly<{
-    sequenceIdentity?: string;
-    annotationIdentity?: string;
-    bundleFingerprint?: string | null;
-    sourceFingerprint?: string | null;
-    inventoryFingerprint?: string | null;
-  }>,
-  history: readonly ReferenceVersionIdentity[] = []
-): ReferenceContentIdentity | null {
-  if (saved.sequenceIdentity && saved.annotationIdentity)
-    return {
-      sequenceIdentity: saved.sequenceIdentity,
-      annotationIdentity: saved.annotationIdentity,
-    };
-  return (
-    history.find(
-      (version) =>
-        version.bundleFingerprint === saved.bundleFingerprint &&
-        version.assetGenerations.some(
-          (generation) =>
-            generation.sourceFingerprint === saved.sourceFingerprint &&
-            generation.inventoryFingerprint === saved.inventoryFingerprint
-        )
-    ) ?? null
-  );
-}
+export { savedReferenceContentIdentity } from '../../shared/reference-content-identity';
 
 export function restoredReferenceAnnotationVisibility(
   overrides: Readonly<Record<string, boolean>>,

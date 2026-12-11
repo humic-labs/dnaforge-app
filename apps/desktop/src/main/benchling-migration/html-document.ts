@@ -73,6 +73,10 @@ export function decodeHtmlEntities(value: string): string {
   return decodeHTML(value);
 }
 
+function parseDocument(source: string): LinkedomDocument {
+  return new DOMParser().parseFromString(source, 'text/html') as unknown as LinkedomDocument;
+}
+
 export function parseLinkedomHtmlDocument(
   source: string,
   maximumHtmlBytes: number = DEFAULT_HTML_PARSE_LIMITS.maximumHtmlBytes
@@ -81,7 +85,7 @@ export function parseLinkedomHtmlDocument(
   if (htmlBytes > maximumHtmlBytes) {
     throw new Error('HTML document exceeds the bounded input limit.');
   }
-  return new DOMParser().parseFromString(source, 'text/html') as unknown as LinkedomDocument;
+  return parseDocument(source);
 }
 
 export function parseBoundedHtml(
@@ -99,10 +103,7 @@ export function parseBoundedHtml(
     throw new Error('Notebook HTML exceeds the bounded input limit.');
   }
 
-  const document = new DOMParser().parseFromString(
-    source,
-    'text/html'
-  ) as unknown as LinkedomDocument;
+  const document = parseDocument(source);
   const svgSources =
     options.captureSvgSources && /<svg(?=[\s/>]|$)/iu.test(source)
       ? extractTopLevelSvgSources(source)

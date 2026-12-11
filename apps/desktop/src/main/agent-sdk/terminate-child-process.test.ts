@@ -1,4 +1,4 @@
-import { EventEmitter } from 'node:events';
+import { ChildProcess } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { terminateChildProcess } from './terminate-child-process';
 
@@ -10,7 +10,7 @@ describe('terminateChildProcess', () => {
   it('escalates from SIGTERM to SIGKILL if the subprocess ignores SIGTERM', () => {
     vi.useFakeTimers();
     const signals: string[] = [];
-    const child = Object.assign(new EventEmitter(), {
+    const child = Object.assign(new ChildProcess(), {
       exitCode: null as number | null,
       signalCode: null as NodeJS.Signals | null,
       kill: vi.fn((signal?: NodeJS.Signals | number) => {
@@ -31,7 +31,7 @@ describe('terminateChildProcess', () => {
   it('does not send SIGKILL when the subprocess exits within the grace window', () => {
     vi.useFakeTimers();
     const signals: string[] = [];
-    const child = Object.assign(new EventEmitter(), {
+    const child = Object.assign(new ChildProcess(), {
       exitCode: null as number | null,
       signalCode: null as NodeJS.Signals | null,
       kill: vi.fn((signal?: NodeJS.Signals | number) => {

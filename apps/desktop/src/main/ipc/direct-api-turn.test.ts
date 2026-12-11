@@ -147,7 +147,7 @@ describe('registerDirectApiTurnHandlers', () => {
     state.requestAgentUserInputWithRenderer.mockReset();
     workspaceDir = realpathSync(mkdtempSync(join(tmpdir(), 'direct-api-ipc-workspace-')));
     state.db = createTestDb();
-    ensureSchema(state.db);
+    ensureSchema(state.db, state.db.name);
     insertWorkspaceRow(state.db, 'Test Workspace', workspaceDir, 1);
     registerAdmittedProjectRoot(workspaceDir);
   });

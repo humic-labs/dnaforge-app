@@ -132,7 +132,9 @@ describe('migration recovery authority', () => {
     });
     file.db.close();
     const reopened = openFileTestDb(file.dbPath);
-    cleanup.push(() => reopened.close());
+    cleanup.push(() => {
+      reopened.close();
+    });
     expect(new MigrationStore(reopened).getRun()).toEqual(resumed);
   });
 
@@ -164,7 +166,9 @@ describe('migration recovery authority', () => {
         kind === 'retry' ? failedRun() : transitionMigrationRun(ready, 'unlocked', NOW);
       const { store, file } = fileStore(expected);
       const otherDb = openFileTestDb(file.dbPath);
-      cleanup.push(() => otherDb.close());
+      cleanup.push(() => {
+        otherDb.close();
+      });
       const otherStore = new MigrationStore(otherDb);
       const newer = { ...expected, displayName: 'Updated by another connection' };
       otherStore.saveRun(newer);
@@ -184,7 +188,9 @@ describe('migration recovery authority', () => {
     expect(() => rollback(store, unlocked, ready)).toThrow('compare-and-set');
     file.db.close();
     const reopened = openFileTestDb(file.dbPath);
-    cleanup.push(() => reopened.close());
+    cleanup.push(() => {
+      reopened.close();
+    });
     const recoveredStore = new MigrationStore(reopened);
     expect(recoveredStore.getRun()).toEqual(ready);
     recoveredStore.saveRun(unlocked);
@@ -296,6 +302,9 @@ describe('migration recovery authority', () => {
       globalDb,
       managedRootDir: root,
       openStore,
+      discardWorkspace: async () => {
+        throw new Error('Unexpected discard during recovery');
+      },
       renderValidator: async ({ selectedSourceObjectIds }) =>
         selectedSourceObjectIds.map((sourceObjectId) => ({ sourceObjectId, passed: true })),
       now: () => NOW,
@@ -305,7 +314,9 @@ describe('migration recovery authority', () => {
         runs: Map<string, { operations: { running: Promise<MigrationRun> | null } }>;
       };
       await Promise.all(
-        [...runs.values()].flatMap((state) => (state.operations.running ? [state.operations.running] : []))
+        [...runs.values()].flatMap((state) =>
+          state.operations.running ? [state.operations.running] : []
+        )
       );
     });
     await coordinator.resume(failed.id);

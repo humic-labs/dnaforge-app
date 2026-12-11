@@ -43,7 +43,7 @@ import {
   buildGenomeAssembly,
   joinProjectPath,
   referenceAssemblyCacheRoot,
-} from '../../features/sequence/reference-catalog';
+} from '../../shared/genome/reference-catalog';
 import { resolveCurrentReferenceAssetPublicationV1 } from '../../features/sequence/reference-asset-publication';
 import {
   parsePreparedReferenceDefinition,

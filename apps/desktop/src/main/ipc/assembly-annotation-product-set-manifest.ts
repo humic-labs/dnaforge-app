@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 
-import { joinPath } from '../../features/sequence/indexed-genome-paths';
+import { joinPath } from '../../shared/indexed-genome-paths';
 import type { AssemblyAnnotationProductSetCommitInputV1 } from './assembly-annotation-product-index-coordinator';
 import type { AssemblyAnnotationSceneReadRequest } from '../../shared/indexed-genome';
 

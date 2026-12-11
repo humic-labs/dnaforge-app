@@ -51,7 +51,7 @@ export function createFileTestDb(name = 'test', initialDatabase?: Buffer) {
   const dir = mkdtempSync(path.join(tmpdir(), `waypoint-test-${name}-`));
   const dbPath = path.join(dir, 'dnaforge.db');
   if (initialDatabase) writeFileSync(dbPath, initialDatabase);
-  const db = new Database(dbPath, { nativeBinding: NATIVE_BINDING });
+  const db = openFileTestDb(dbPath);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   function cleanup() {

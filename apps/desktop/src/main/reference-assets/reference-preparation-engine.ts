@@ -24,7 +24,7 @@ import {
   referenceAssemblyViewsForAssetCacheKey,
   type ReferenceAssemblyEntry,
   type ReferenceAssemblyMember,
-} from '../../features/sequence/reference-catalog';
+} from '../../shared/genome/reference-catalog';
 import {
   createReferenceAssetProductLayoutV1,
   parseReferenceAssetPublicationV1,
@@ -53,8 +53,8 @@ import {
 import { preparedAnnotationIndexSuffix } from './reference-preparation-validation';
 import { parsePortablePreparedReferenceSourceReceiptV2 } from './portable-prepared-reference-source-receipt';
 import { verifyPortableSourceQuartet } from './portable-source-quartet-verification';
-import { assemblyAnnotationSourceRequest } from '../../features/sequence/assembly-annotation-source-request';
-import { deriveAssemblyPrepackedAnnotationSceneDescriptor } from '../../features/sequence/assembly-annotation-product-descriptor';
+import { assemblyAnnotationSourceRequest } from '../../shared/genome/assembly-annotation-source-request';
+import { deriveAssemblyPrepackedAnnotationSceneDescriptor } from '../../shared/genome/assembly-annotation-product-descriptor';
 import {
   assemblyAnnotationSceneScopeForRequest,
   type AssemblyAnnotationSceneReadRequest,

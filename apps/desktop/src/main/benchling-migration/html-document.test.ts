@@ -5,6 +5,7 @@ import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-
 import { buildNotebookHtmlProjection } from './notebook-html-projection';
 import {
   decodeBenchlingNativeExport,
+  decodeSyntheticReplayBytes,
   relationshipsFromStandaloneBenchlingHtml,
 } from './native-export-decoder';
 
@@ -47,33 +48,33 @@ function projectNotebook(html: string) {
 
 async function decodeZipEntries(
   entries: Array<{ path: string; bytes: string }>,
-  controlMetadata: { source: 'none' } | { source: 'archive'; trust: 'synthetic_replay_fixture' } = {
-    source: 'none',
-  }
+  replayRegistrySchema = false
 ) {
   const fixture = buildSyntheticNativeExportZip(entries);
-  return decodeBenchlingNativeExport({
+  const input = {
     source: {
-      kind: 'bytes',
+      kind: 'bytes' as const,
       logicalFilename: 'parser-test.zip',
       bytes: fixture.bytes,
       expectedSha256: fixture.sha256,
       expectedSizeBytes: fixture.sizeBytes,
-      duplicateSupportEntryPolicy: 'identical_root_benchling_css',
+      duplicateSupportEntryPolicy: 'identical_root_benchling_css' as const,
     },
-    controlMetadata,
     context: {
       snapshotId: 'html-parser-test',
       capturedAt: '2026-08-30T00:00:00.000Z',
       archivePartId: 'local-export:html-parser-test',
       sourceUrlPrefix: null,
       localBundleAuthority: {
-        schema: 'dnaforge.benchling.local-native-export-authority.v1',
+        schema: 'dnaforge.benchling.local-native-export-authority.v1' as const,
         logicalFilename: 'parser-test.zip',
         sha256: fixture.sha256,
       },
     },
-  });
+  };
+  return replayRegistrySchema
+    ? decodeSyntheticReplayBytes(input)
+    : decodeBenchlingNativeExport({ ...input, controlMetadata: { source: 'none' } });
 }
 
 describe('Benchling HTML, CSV, and FASTA parsing', () => {
@@ -90,7 +91,9 @@ describe('Benchling HTML, CSV, and FASTA parsing', () => {
 
     const projected = projectNotebook(html);
     const serialized = JSON.stringify(projected.document.content);
-    expect(serialized).toContain('Incubate 10μL at 37°C ± 0.5°C with α/β primer (2× buffer – user’s mix).');
+    expect(serialized).toContain(
+      'Incubate 10μL at 37°C ± 0.5°C with α/β primer (2× buffer – user’s mix).'
+    );
     expect(serialized).not.toContain('&mu;');
     expect(serialized).not.toContain('&deg;');
     expect(serialized).not.toContain('&plusmn;');
@@ -207,7 +210,7 @@ describe('Benchling HTML, CSV, and FASTA parsing', () => {
         { path: 'Registry/reagents.schema.json', bytes: schemaJson },
         { path: 'Registry/Reagents.csv', bytes: csv },
       ],
-      { source: 'archive', trust: 'synthetic_replay_fixture' }
+      true
     );
     const record = decoded.sourceObjects.find((object) => object.stableId === 'bfi_ROW001');
     expect(record?.sourceType).toBe('registry_record');

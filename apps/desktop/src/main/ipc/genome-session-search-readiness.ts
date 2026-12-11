@@ -13,7 +13,7 @@ import {
   assemblyAnnotationSceneScopeForRequest,
   isAssemblyReferenceAssetGenerationV1,
 } from '../../shared/indexed-genome';
-import { deriveAssemblyPrepackedAnnotationSceneDescriptor } from '../../features/sequence/assembly-annotation-product-descriptor';
+import { deriveAssemblyPrepackedAnnotationSceneDescriptor } from '../../shared/genome/assembly-annotation-product-descriptor';
 import { isPreparedReferenceAssetPath } from '../reference-assets/reference-asset-runtime-boundary';
 import { isBoundedAssemblyAnnotationSearchSource } from './genome-data-request-guards';
 
