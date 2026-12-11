@@ -7,7 +7,7 @@ import { decodeAgentActivityMessage } from '../agent-activity-message';
 import { projectTraceItems } from '../trace-view-projection';
 import type { ChatMessage } from './chat-types';
 
-const { platform, bridge, listeners, disposeTrace, inlineReferences, setConversationState } =
+const { platform, bridge, listeners, disposeTrace, inlineReferences } =
   vi.hoisted(() => {
     const listeners = new Set<(event: unknown) => void>();
     const disposeTrace = vi.fn();
@@ -31,7 +31,6 @@ const { platform, bridge, listeners, disposeTrace, inlineReferences, setConversa
       listeners,
       disposeTrace,
       inlineReferences,
-      setConversationState: vi.fn(),
     };
   });
 
@@ -46,9 +45,8 @@ vi.mock('../prompts/cli-prompt', () => ({
   buildAgentSdkPrompt: vi.fn(() => 'prompt'),
   buildAgentSdkContinuationPrompt: vi.fn(() => 'continuation'),
 }));
-vi.mock('./chat-runtime', () => ({
-  setConversationState,
-  chatProviderPhase: vi.fn(),
+vi.mock('./chat-runtime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./chat-runtime')>()),
   chatInterruptionReason: vi.fn(() => 'Stop requested.'),
 }));
 vi.mock('../references/inline/session', () => ({
