@@ -1,5 +1,11 @@
 import { sha256BufferHex } from '../shared/sha256';
-import { evaluateSelect, parseSqlStatement, type SqlRow, type SqlValue } from '../hosted/memory-sql';
+import {
+  evaluateRowMutation,
+  evaluateSelect,
+  parseSqlStatement,
+  type SqlRow,
+  type SqlValue,
+} from '../hosted/memory-sql';
 import type { ChatEntityReferenceIpcRow } from '../shared/chat-turn-ipc';
 import {
   assertEntityReferenceMolecularTarget,
@@ -81,6 +87,10 @@ mockStorage.set('lims_schema_revision', []);
 mockStorage.set('lims_entity', []);
 mockStorage.set('lims_link', []);
 mockStorage.set('lims_audit', []);
+
+const queryStore = {
+  getRows: (table: string) => (mockStorage.get(table.toLowerCase()) ?? []) as SqlRow[],
+};
 
 function assertMockCanHonourPredicates(sql: string): void {
   const whereIndex = sql.toLowerCase().indexOf('where');
@@ -805,6 +815,22 @@ export const browserMemoryDatabase = {
         `[MockDB] refusing transactional SQL. Browser fixtures do not implement SQLite transactions. SQL: ${trimmed.slice(0, 120)}`
       );
     }
+    if (/^(update|delete)\b/i.test(trimmed)) {
+      const stmt = parseSqlStatement(sql);
+      if (stmt.kind !== 'update' && stmt.kind !== 'delete')
+        throw new Error('[MockDB] Expected an UPDATE or DELETE statement');
+      const key = stmt.table.toLowerCase();
+      const result = evaluateRowMutation(
+        stmt,
+        key,
+        queryStore.getRows(key),
+        queryStore,
+        (params ?? []) as SqlValue[]
+      );
+      if (result.changes) mockStorage.set(key, result.rows);
+      return { changes: result.changes, lastInsertRowid: 0 };
+    }
+
     if (/\binsert\s+or\s+ignore\b/i.test(trimmed)) {
       throw new Error(
         `[MockDB] refusing INSERT OR IGNORE. Browser fixtures do not implement SQLite conflict handling.`
@@ -862,79 +888,6 @@ export const browserMemoryDatabase = {
       return { changes: 1, lastInsertRowid: insertedRowid };
     }
 
-    const updateMatch = sql.match(/update\s+(\w+)\s+set/i);
-    if (updateMatch) {
-      const table = updateMatch[1].toLowerCase();
-      const rows = (mockStorage.get(table) || []) as Array<Record<string, unknown>>;
-      let changes = 0;
-
-      const setSection = sql.match(/set\s+([\s\S]+?)(?:\s+where\s+|$)/i);
-      const whereMatch = sql.match(/where\s+(\w+)\s*=\s*\?/i);
-      const isNotNullMatch = sql.match(/\b(\w+)\s+is\s+not\s+null/i);
-      const notNullCol = isNotNullMatch ? isNotNullMatch[1].toLowerCase() : null;
-      const isNullMatch = sql.match(/\b(\w+)\s+is\s+null\b/i);
-      const nullCol = isNullMatch ? isNullMatch[1].toLowerCase() : null;
-
-      if (setSection && whereMatch && params) {
-        const setCols = setSection[1]
-          .split(',')
-          .map((s) => s.trim().match(/^(\w+)\s*=\s*\?/i))
-          .filter(Boolean);
-        const setColNames = setCols.map((m) => m![1].toLowerCase());
-        const whereCol = whereMatch[1].toLowerCase();
-        const whereVal = params[setColNames.length];
-
-        for (const row of rows) {
-          const matchesWhere = row[whereCol] === whereVal;
-          const matchesNotNull = notNullCol ? row[notNullCol] != null : true;
-          const matchesNull = nullCol ? row[nullCol] == null : true;
-          if (matchesWhere && matchesNotNull && matchesNull) {
-            for (let i = 0; i < setColNames.length; i++) {
-              row[setColNames[i]] = params[i];
-            }
-            changes++;
-          }
-        }
-      }
-
-      console.log(`[MockDB] UPDATE ${table} (changes=${changes})`);
-      return { changes, lastInsertRowid: 0 };
-    }
-
-    const deleteMatch = sql.match(/delete\s+from\s+(\w+)/i);
-    if (deleteMatch) {
-      const table = deleteMatch[1].toLowerCase();
-      const rows = mockStorage.get(table) || [];
-
-      if (params && params.length > 0) {
-        const inMatch = sql.match(/where\s+(\w+)\s+in\s*\(/i);
-        if (inMatch) {
-          const column = inMatch[1].toLowerCase();
-          const filtered = (rows as Array<Record<string, unknown>>).filter(
-            (r) => !params.includes(r[column])
-          );
-          mockStorage.set(table, filtered);
-          return { changes: rows.length - filtered.length, lastInsertRowid: 0 };
-        }
-
-        const whereMatch = sql.match(/where\s+(\w+)\s*=\s*\?/i);
-        if (whereMatch) {
-          const column = whereMatch[1].toLowerCase();
-          const filtered = (rows as Array<Record<string, unknown>>).filter(
-            (r) => r[column] !== params[0]
-          );
-          mockStorage.set(table, filtered);
-          return { changes: rows.length - filtered.length, lastInsertRowid: 0 };
-        }
-
-        const id = params[0];
-        const filtered = (rows as Array<{ id: string }>).filter((r) => r.id !== id);
-        mockStorage.set(table, filtered);
-        return { changes: rows.length - filtered.length, lastInsertRowid: 0 };
-      }
-      return { changes: 0, lastInsertRowid: 0 };
-    }
-
     return { changes: 0, lastInsertRowid: 0 };
   },
 
@@ -950,11 +903,7 @@ export const browserMemoryDatabase = {
 
     const statement = parseSqlStatement(sql);
     if (statement.kind !== 'select') throw new Error('[MockDB] Expected a SELECT statement');
-    return evaluateSelect(
-      statement,
-      { getRows: (table) => (mockStorage.get(table.toLowerCase()) ?? []) as SqlRow[] },
-      (params ?? []) as SqlValue[]
-    ) as T;
+    return evaluateSelect(statement, queryStore, (params ?? []) as SqlValue[]) as T;
   },
 };
 
