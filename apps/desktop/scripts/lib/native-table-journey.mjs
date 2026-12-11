@@ -51,7 +51,7 @@ export async function createSavedInlineTable(
   await editor.focus();
   await page.keyboard.type('/table');
   await tableExpect(
-    page.locator('[data-tippy-root]').getByRole('button', { name: /Table$/ })
+    page.locator('[data-tippy-root]').getByRole('option', { name: 'Table', exact: true })
   ).toBeVisible();
   await page.keyboard.press('Enter');
   await tableExpect(notebook.getByLabel('rows', { exact: true })).toBeFocused();
@@ -61,7 +61,9 @@ export async function createSavedInlineTable(
   await page.keyboard.type('3');
   await page.keyboard.press('Enter');
   const sourceGrid = notebook.getByTestId('table-grid');
-  await tableExpect(sourceGrid.getByLabel('Table keyboard navigation', { exact: true })).toBeFocused();
+  await tableExpect(
+    sourceGrid.getByLabel('Table keyboard navigation', { exact: true })
+  ).toBeFocused();
   await page.keyboard.type('baseline-retained');
   await page.keyboard.press('Enter');
   const initialSaveStartedAt = recordSaveTiming ? Date.now() : undefined;
