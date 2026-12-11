@@ -17,11 +17,6 @@
       "since": "2026-12-10",
       "reason": "2 of 4 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"authenticates CLI hosts through Settings and refreshes detection\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('assistant-host-tab-grok-acp') / Expected substring: \"Grok Build\"."
     },
-    "e2e/electron/agent-control-parity.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Loads apps/desktop/scripts/lib/agent-control-scorer.cjs, which this repository does not have.",
-      "since": "2026-12-10"
-    },
     "e2e/electron/agent-model-recovery.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 3 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"Stop retains partial text and joins one content-free terminal to the exact persisted turn\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('full-chat-view') / Expected substring: \"Stop was requested. The assistant did not confirm it.\"",
