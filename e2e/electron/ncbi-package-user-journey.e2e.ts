@@ -28,7 +28,6 @@ import {
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
 import {
-  frameAssemblyLocus,
   isPositiveCoverageAndExactReads,
   readImportedBamLane,
   readPileupTruth,
@@ -428,23 +427,21 @@ test.describe('NCBI package reference journeys', () => {
       const pileupTruth = await readPileupTruth(journey.page, lane.trackId);
       expect(pileupTruth.coverageSignalMaxDepth).toBeGreaterThan(0);
       expect(pileupTruth.rowsMeshRecordCount).toBe(READ_COUNT);
-      // Overview coverage is prepared only when a visible overview tile is missing from the
-      // cache. This small BAM's overview is served directly, so neither adding it nor viewing
-      // the whole assembly starts a background preparation.
-      await frameAssemblyLocus(journey.page, { start: 0, end: reference.totalLengthBp });
       await expect
-        .poll(
-          async () =>
-            (await readPileupTruth(journey.page, lane.trackId)).coverageSignalMaxDepth > 0,
-          {
-            timeout: 30_000,
-            intervals: [250, 500, 1_000],
-            message: 'waiting for overview coverage across the whole assembly',
-          }
-        )
-        .toBe(true);
-      expect(runtimeErrors.coverageOperationRequests).toEqual([]);
-      await frameAssemblyLocusThroughVisibleControls(journey.page, globalReadStart - 150);
+        .poll(() => runtimeErrors.coverageOperationResponses, {
+          timeout: 30_000,
+          message: 'waiting for managed coverage operation admission',
+        })
+        .toEqual(expect.arrayContaining([expect.stringMatching(/^202 /)]));
+
+      await journey.page.getByTestId('jobs-button').click();
+      const jobs = journey.page.getByTestId('jobs-sidebar');
+      await expect(jobs).toBeVisible();
+      const coverageRows = jobs
+        .locator('[data-testid^="job-row-"]')
+        .filter({ hasText: 'Prepare alignment coverage' });
+      await expect(coverageRows).toHaveCount(1);
+      await expect(coverageRows.first()).toContainText('Completed', { timeout: 90_000 });
 
       expect(snapshotDirectory(reference.directory)).toEqual(reference.initialDirectorySnapshot);
       expect(snapshotDirectory(bam.directory)).toEqual(bam.initialDirectorySnapshot);
@@ -475,6 +472,14 @@ test.describe('NCBI package reference journeys', () => {
         ),
         'the real pileup produced no durable coverage-cache files'
       ).toBeGreaterThan(0);
+      expect(
+        coverageCachesBeforeRestart.reduce(
+          (count, snapshot) =>
+            count + Object.keys(snapshot.files).filter((path) => path.endsWith('.npy')).length,
+          0
+        ),
+        'background preparation did not publish one durable coverage pyramid per BAM contig'
+      ).toBe(reference.contigs.length);
       const savedCamera = { start0: globalReadStart - 150, end0: globalReadStart + 350 };
       expect(savedCamera.start0).toBeGreaterThan(secondContigOffset);
       expect(savedCamera.end0).toBeLessThan(reference.totalLengthBp);
@@ -1556,9 +1561,8 @@ function collectRuntimeErrors(page: Page): RuntimeErrors {
 }
 
 async function waitForBamImportSuccess(notice: Locator, runtime: RuntimeErrors): Promise<void> {
-  // Adding an unindexed BAM indexes it and attaches the track; overview coverage is
-  // prepared later, when the visible view asks for a missing coverage tile.
-  const acceptedSuccess = 'Indexed 1 BAM file. Added 1 aligned-read track.';
+  const acceptedSuccess =
+    'Coverage preparation started for chromosome-beta-reads.bam. Follow it in Jobs.';
   let lastText = '';
   let terminalFailure: Error | null = null;
   try {
