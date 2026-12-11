@@ -153,7 +153,10 @@ interface ReadRuntime {
           {
             sessions: Array<{
               id: string;
-              tracks: Array<{ queryPath: string; alignment: { alignedQuery: string } }>;
+              tracks: Array<{
+                queryPath: string;
+                alignment: { alignedQuery: string; alignedReference: string };
+              }>;
             }>;
           }
         >;
@@ -420,6 +423,7 @@ for (const document of ['standalone Sanger read', 'pairwise alignment document']
         (window as unknown as ReadRuntime).__webglExposeForTests = true;
       });
       const kind = document === 'standalone Sanger read' ? 'sanger' : 'alignment';
+      let alignedReference: string | undefined;
       if (kind === 'sanger') {
         await fileTreeItemByName(page, PUBLIC_SANGER_TRACE).dblclick();
       } else {
@@ -439,12 +443,14 @@ for (const document of ['standalone Sanger read', 'pairwise alignment document']
                 referencePath: state.referenceSourcePaths[id],
                 queryPath: session.tracks[0].queryPath,
                 alignedLength: session.tracks[0].alignment.alignedQuery.length,
+                alignedReference: session.tracks[0].alignment.alignedReference,
               };
           }
           throw new Error('The viewer has not opened the saved public pairwise alignment');
         }, PAIRWISE_SESSION);
+        alignedReference = loaded.alignedReference;
         const paths = {
-          ...loaded,
+          alignedLength: loaded.alignedLength,
           referencePath: resolveMigratedFixtureSequence(workspace.dir, loaded.referencePath),
           queryPath: resolveMigratedFixtureSequence(
             workspace.dir,
@@ -465,6 +471,13 @@ for (const document of ['standalone Sanger read', 'pairwise alignment document']
         expect(files.query).toContain('LOCUS');
         expect(files.alignedLength).toBeGreaterThan(2000);
       }
+      const referenceIndexAtColumn = (column: number) => {
+        if (alignedReference === undefined) return column;
+        if (!alignedReference[column] || alignedReference[column] === '-') {
+          throw new Error(`Expected a reference base at alignment column ${column}`);
+        }
+        return alignedReference.slice(0, column).replace(/-/g, '').length;
+      };
       const viewer = page.locator(VIEWER);
       await expect(viewer).toBeVisible();
       const canvas = page.locator(CANVAS);
@@ -550,11 +563,14 @@ for (const document of ['standalone Sanger read', 'pairwise alignment document']
       const letterZoomPercent = Math.ceil((7 / maximumPixelsPerBp) * 100);
       await page.getByRole('slider', { name: 'Zoom', exact: true }).fill(String(letterZoomPercent));
       await expect.poll(async () => (await readPose(page, laneId)).pixelsPerBp).toBeLessThan(7.3);
-      await page.evaluate(() => {
-        const bridge = (window as unknown as ReadRuntime).__test?.workspaceViewer;
-        if (!bridge) throw new Error('Missing product sequence navigation bridge');
-        bridge.scrollToBp(501);
-      });
+      await page.evaluate(
+        (referencePosition) => {
+          const bridge = (window as unknown as ReadRuntime).__test?.workspaceViewer;
+          if (!bridge) throw new Error('Missing product sequence navigation bridge');
+          bridge.scrollToBp(referencePosition);
+        },
+        referenceIndexAtColumn(500) + 1
+      );
       await expect
         .poll(async () => {
           const pose = await readPose(page, laneId);
@@ -730,8 +746,9 @@ for (const document of ['standalone Sanger read', 'pairwise alignment document']
       expect(hit.pose.start).toBeLessThan(
         selectionTrace.start.start + coarsePan.end.start - coarsePan.start.start - 1e-7
       );
-      await expect(viewer).toHaveAttribute('data-selection-start', String(hit.expectedColumn));
-      await expect(viewer).toHaveAttribute('data-selection-end', String(hit.expectedColumn));
+      const expectedReferenceIndex = referenceIndexAtColumn(hit.expectedColumn);
+      await expect(viewer).toHaveAttribute('data-selection-start', String(expectedReferenceIndex));
+      await expect(viewer).toHaveAttribute('data-selection-end', String(expectedReferenceIndex));
       expect(selectionTrace.end.start).toBeCloseTo(hit.pose.start, 7);
       if (!selectionObservation) throw new Error('Missing read selection observation window');
       for (const frame of selectionObservation.frames) {
