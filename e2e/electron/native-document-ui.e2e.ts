@@ -3,7 +3,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, relative, sep } from 'node:path';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  test,
+  expect,
+  fileTreeItemByName,
+} from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 
@@ -22,9 +27,7 @@ for (const lostReceipt of [null, 'before-send', 'after-response'] as const) {
           electronApp.evaluate(
             () =>
               (
-                globalThis as unknown as {
-                  __waypointTest: { getSidecarSessionState(): { state: string } };
-                }
+                globalThis as unknown as InstalledMainTestGlobals
               ).__waypointTest.getSidecarSessionState().state
           ),
         { timeout: 45_000 }
@@ -83,11 +86,7 @@ for (const lostReceipt of [null, 'before-send', 'after-response'] as const) {
         await electronApp.evaluate(
           (_electron, mode) =>
             (
-              globalThis as unknown as {
-                __waypointTest: {
-                  failNativeDocumentSettlementForTest(mode: 'before-send' | 'after-response'): void;
-                };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.failNativeDocumentSettlementForTest(mode),
           lostReceipt
         );
@@ -118,9 +117,7 @@ for (const lostReceipt of [null, 'before-send', 'after-response'] as const) {
       expect(
         await electronApp.evaluate(() =>
           (
-            globalThis as unknown as {
-              __waypointTest: { getNativeDocumentSettlementAttemptsForTest(): number };
-            }
+            globalThis as unknown as InstalledMainTestGlobals
           ).__waypointTest.getNativeDocumentSettlementAttemptsForTest()
         )
       ).toBe(lostReceipt ? 2 : 1);

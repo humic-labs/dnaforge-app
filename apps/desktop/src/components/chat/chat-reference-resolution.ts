@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../features/canvas/public/tab-location';
 import { platform } from '../../platform';
 import type {
   ResolveInlineReferenceTargetRequest,
@@ -280,9 +281,7 @@ async function openSavedEntityBesideChat(
   if (!openedTabId || signal.aborted) return null;
 
   const current = useCanvasStore.getState();
-  const openedPanelId = Object.values(current.panels).find((panel) =>
-    panel.tabs.some((tab) => tab.id === openedTabId)
-  )?.id;
+  const openedPanelId = findCanvasTab(current.panels, openedTabId)?.panel?.id;
   const currentChatPanel = sourceConversationId
     ? current.findTab('chat', sourceConversationId)
     : null;

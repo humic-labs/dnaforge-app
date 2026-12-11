@@ -1,3 +1,4 @@
+import { sha256Hex } from '../shared/sha256';
 import type { SavedSelectionStructureRevision } from '@waypoint/workspace-editor';
 import { platform } from '../platform';
 import {
@@ -166,7 +167,6 @@ function sanitizeFilePart(value: string, fallback: string): string {
   return cleaned || fallback;
 }
 
-export async function digestStructureCoordinateData(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+export function digestStructureCoordinateData(value: string): Promise<string> {
+  return sha256Hex(value);
 }

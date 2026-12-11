@@ -1,4 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
+import {
+  HOSTED_TOOL_DISCOVERY_NAME,
+  hostedResponsesFunctionWireName,
+} from '../../../packages/core/hosted-ai-contract/src/index';
 import { userToolLabel } from '../../../packages/core/user-messages/src/index';
 import { expect } from '../electron-fixtures';
 import { relayMainProviderRequestsToRenderer } from './main-provider-relay';
@@ -26,6 +30,19 @@ export function createToolCallSSE(
     textResponse || undefined,
     toolCalls,
     (index) => `toolu_${msgId}_${index}`
+  );
+}
+
+/** The name direct API turns give the discovery tool in each provider request. */
+export const DISCOVER_TOOLS_WIRE_NAME = hostedResponsesFunctionWireName(HOSTED_TOOL_DISCOVERY_NAME);
+
+/**
+ * Direct API turns offer app tools only after the model discovers them. This
+ * response looks each named tool up, so the next request offers it.
+ */
+export function createDiscoverToolsSSE(toolNames: string[]): string {
+  return createToolCallSSE(
+    toolNames.map((query) => ({ name: DISCOVER_TOOLS_WIRE_NAME, input: { query } }))
   );
 }
 

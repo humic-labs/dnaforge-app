@@ -71,6 +71,9 @@ import {
 import { retainedOverviewHitCandidates } from './retained-overview-hit-index';
 import {
   linearWrappedFeatureSegments,
+  transcriptViewportBounds,
+  transcriptIntronGapRanges,
+  transcriptIntronLineOutlineCommands,
   cdsLabelStripOutlineCommand as annotationCdsLabelStripOutlineCommand,
   lanePillOutlineCommand as annotationLanePillOutlineCommand,
   lerp as annotationLerp,
@@ -317,10 +320,9 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     strokeOutlineCommands,
     strokeLanePill: (g, path, startBp, widthPx, offset, halfHeight, color, alpha) =>
       this.strokeLanePill(g, path, startBp, widthPx, offset, halfHeight, color, alpha),
-    transcriptViewportBounds: (path) => this.transcriptViewportBounds(path),
-    transcriptIntronGapRanges: (feature, path) => this.transcriptIntronGapRanges(feature, path),
-    transcriptIntronLineOutlineCommands: (feature, path, offset) =>
-      this.transcriptIntronLineOutlineCommands(feature, path, offset),
+    transcriptViewportBounds,
+    transcriptIntronGapRanges,
+    transcriptIntronLineOutlineCommands,
     renderCurvedLabel: (
       labelText,
       centerBp,
@@ -2811,71 +2813,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     if (drewConnector) g.fill({ color: intronColor, alpha: alpha * 0.7 });
   }
 
-  private transcriptViewportBounds(path: PathMapper): { visLo: number; visHi: number } {
-    const visStart = path.viewStartBp;
-    const visEnd = path.viewEndBp;
-    const visMargin = Math.max(1, visEnd - visStart);
-    return {
-      visLo: visStart - visMargin,
-      visHi: visEnd + visMargin,
-    };
-  }
-
-  private transcriptIntronGapRanges(
-    feature: Feature,
-    path: PathMapper
-  ): Array<{ startBp: number; endBp: number }> {
-    const exons = feature.exons ?? [];
-    if (exons.length <= 1) return [];
-
-    const { visLo, visHi } = this.transcriptViewportBounds(path);
-    const ranges: Array<{ startBp: number; endBp: number }> = [];
-    for (let i = 0; i < exons.length - 1; i++) {
-      const intronStart = exons[i].end;
-      const intronEnd = exons[i + 1].start - 1;
-      const startBp = Math.max(intronStart, visLo);
-      const endBp = Math.min(intronEnd, visHi);
-      if (endBp <= startBp) continue;
-      ranges.push({ startBp, endBp });
-    }
-    return ranges;
-  }
-
-  private laneCenterlinePoints(
-    path: PathMapper,
-    startBp: number,
-    endBp: number,
-    offset: number
-  ): number[] {
-    if (!path.isArcMode) {
-      const y = path.featureLabelPosAt(startBp, offset).y;
-      return [path.bpLeftX(startBp), y, path.bpLeftX(endBp), y];
-    }
-
-    const pixelWidth = Math.abs(endBp - startBp) * Math.max(path.pixelsPerBp, 1e-6);
-    const steps = Math.max(1, Math.min(96, Math.ceil(pixelWidth / 10)));
-    const pts: number[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const bp = startBp + ((endBp - startBp) * i) / steps;
-      const p = path.featureLabelPosAt(bp, offset);
-      pts.push(p.x, p.y);
-    }
-    return pts;
-  }
-
-  private transcriptIntronLineOutlineCommands(
-    feature: Feature,
-    path: PathMapper,
-    offset: number
-  ): OutlineCommand[] {
-    return this.transcriptIntronGapRanges(feature, path)
-      .map(({ startBp, endBp }) => ({
-        kind: 'polyline' as const,
-        pts: this.laneCenterlinePoints(path, startBp, endBp, offset),
-      }))
-      .filter((command) => command.pts.length >= 4);
-  }
-
   private renderCurvedLabel(
     labelText: string,
     centerBp: number,
@@ -3174,7 +3111,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
         x2: path.bpLeftX(exon.end),
       }));
       const intronGaps: { x1: number; x2: number }[] = [];
-      for (const { startBp, endBp } of this.transcriptIntronGapRanges(feature, path)) {
+      for (const { startBp, endBp } of transcriptIntronGapRanges(feature, path)) {
         intronGaps.push({ x1: path.bpLeftX(startBp), x2: path.bpLeftX(endBp) });
       }
       if (transcriptHitTest(screenX, screenY, { cy, halfHeight, exons, intronGaps })) {

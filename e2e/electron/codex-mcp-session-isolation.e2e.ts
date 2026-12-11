@@ -1,7 +1,7 @@
 // @electron-lane macos-gpu
 import { writeFileSync } from 'node:fs';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
-import { expect, test } from './electron-fixtures';
+import { type InstalledMainTestGlobals, expect, test } from './electron-fixtures';
 
 const marker = 'E2E3215_TOOL_SESSION';
 const answer = 'A nucleotide is a building block of DNA or RNA.';
@@ -41,9 +41,7 @@ test.describe('Codex app tool-session isolation', () => {
           electronApp.evaluate(
             () =>
               (
-                globalThis as unknown as {
-                  __waypointTest: { getSidecarSessionState(): { state: string } };
-                }
+                globalThis as unknown as InstalledMainTestGlobals
               ).__waypointTest.getSidecarSessionState().state
           ),
         { timeout: 45_000, message: 'The native compute session must be ready before chat.' }

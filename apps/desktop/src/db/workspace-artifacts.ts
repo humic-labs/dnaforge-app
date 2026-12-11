@@ -1,3 +1,4 @@
+import { sha256Hex } from '../shared/sha256';
 import { emitDesktopEvent } from '../shared/desktop-event-bus';
 import { platform } from '../platform';
 import type { JSONContent } from '@tiptap/core';
@@ -116,7 +117,7 @@ export async function workspaceArtifactSourcesMatch(
       sources.map(async (source) => {
         try {
           return (
-            `sha256:${await sha256Text(await platform().fs.readTextFile(source.path))}` ===
+            `sha256:${await sha256Hex(await platform().fs.readTextFile(source.path))}` ===
             source.fingerprint
           );
         } catch {
@@ -398,11 +399,6 @@ function byteLength(value: string): number {
   return new TextEncoder().encode(value).length;
 }
 
-async function sha256Text(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
 function isDesignSnapshot(value: unknown): value is SequenceDesign {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
@@ -419,7 +415,7 @@ async function claimLegacyNotebookAuthority(input: {
       path: input.path,
       content: input.raw,
       mode: 'replace',
-      expectedContentHash: await sha256Text(input.raw),
+      expectedContentHash: await sha256Hex(input.raw),
       artifactNoun: 'legacy notebook',
       mutationToken: input.mutationToken,
     });
@@ -1193,10 +1189,10 @@ async function readResolvedWorkspaceArtifact(
         authorityPath: notebookPackagePaths(resolvedPath.packageRoot).markdownPath,
         authorityFingerprint: contentFingerprint(markdown),
         sourceFingerprints: [
-          { path: resolvedPath.readPath, fingerprint: `sha256:${await sha256Text(content)}` },
+          { path: resolvedPath.readPath, fingerprint: `sha256:${await sha256Hex(content)}` },
           {
             path: notebookPackagePaths(resolvedPath.packageRoot).markdownPath,
-            fingerprint: `sha256:${await sha256Text(markdown)}`,
+            fingerprint: `sha256:${await sha256Hex(markdown)}`,
           },
         ],
       };
@@ -1210,7 +1206,7 @@ async function readResolvedWorkspaceArtifact(
     authorityPath: resolvedPath.readPath,
     authorityFingerprint: contentFingerprint(content),
     sourceFingerprints: [
-      { path: resolvedPath.readPath, fingerprint: `sha256:${await sha256Text(content)}` },
+      { path: resolvedPath.readPath, fingerprint: `sha256:${await sha256Hex(content)}` },
     ],
   };
 }
@@ -1765,7 +1761,7 @@ export async function writeDesignArtifactSnapshot(input: {
           path: binding.path,
           content: serialized,
           mode: 'replace',
-          expectedContentHash: await sha256Text(existingRaw),
+          expectedContentHash: await sha256Hex(existingRaw),
           artifactNoun: 'assembly design',
           mutationToken,
         });

@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { ElectronApplication } from '@playwright/test';
 import { computeChecksum } from '@waypoint/sequence-utils';
 import { test, expect } from './electron-fixtures';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import {
   collectLimsRuntimeFailures,
@@ -649,9 +650,7 @@ test('Registry project filtering retains identity through Details and Open for s
   page.on('console', (message) => {
     if (message.type() === 'error' && /primer/i.test(message.text())) failures.push(message.text());
   });
-  await page.waitForFunction(
-    () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   const root = await page.evaluate(async () => {
     await window.__scenarios.applyDevScenarioPreset('sequence-package-metadata');
     const owners = window.__workspaceStore

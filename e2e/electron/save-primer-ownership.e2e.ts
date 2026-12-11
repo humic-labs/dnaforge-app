@@ -6,6 +6,7 @@ import { parseGenBankFull, type Annotation } from '@waypoint/sequence-utils';
 import { derivePublicPuc19ScenarioFrame } from '../../apps/desktop/src/test/scenarios/public-puc19-scenario-frame';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
 import { test, expect, openSequenceDocument } from './electron-fixtures';
+import { isScenarioPresetAndTestBridgeReady } from '../helpers/desktop-test-window';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { preserveTerminalClipboard } from './helpers/terminal-clipboard-snapshot';
 import { seedLegacySequencePrimerBinding } from './helpers/search-native-fixture-oracles';
@@ -537,9 +538,7 @@ test('select-all follows the reopened active document without clipboard mutation
 test('select-all follows an assembly and sequence tab handoff without clipboard mutation', async ({
   noWorkspacePage: page,
 }, testInfo) => {
-  await page.waitForFunction(
-    () => typeof window.__scenarios?.applyDevScenarioPreset === 'function' && Boolean(window.__test)
-  );
+  await page.waitForFunction(isScenarioPresetAndTestBridgeReady);
   await page.evaluate(async () => {
     await window.__scenarios?.applyDevScenarioPreset('assembly-ui-cleanup-showcase');
   });

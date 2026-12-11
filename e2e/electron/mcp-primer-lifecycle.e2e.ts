@@ -3,7 +3,13 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { basename, join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { test, expect, fileTreeItemByName, resolveSequenceDocumentId } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  test,
+  expect,
+  fileTreeItemByName,
+  resolveSequenceDocumentId,
+} from './electron-fixtures';
 import { createMcpTestClient, useStdioClient } from './helpers/mcp-client-lifecycle';
 import {
   createDevMcpStdioTransport,
@@ -881,11 +887,7 @@ async function sidecarConnection(
 ): Promise<{ apiUrl: string; sessionToken: string }> {
   const apiUrl = await page.evaluate(() => window.electronAPI?.config?.getApiUrl?.());
   const sessionToken = await electronApp.evaluate(() => {
-    const bridge = (
-      globalThis as typeof globalThis & {
-        __waypointTest?: { getSidecarSessionState(): { token: string } };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
     return bridge?.getSidecarSessionState().token ?? null;
   });
   if (!apiUrl || !sessionToken) throw new Error('E2E-2049 sidecar connection is unavailable.');

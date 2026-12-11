@@ -11,7 +11,12 @@ import type {
   WebGLSnapshot,
 } from '../../packages/core/genome-renderer/src/webgl-registry';
 import { expect, mergeTests } from '@playwright/test';
-import { collectPageErrors, test as base, fileTreeItemByName } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  test as base,
+  fileTreeItemByName,
+} from './electron-fixtures';
 import { createNcbiDatasetsReferenceFixture } from './custom-reference-import/fixtures';
 import {
   installIndexedViewportRetirementCapture,
@@ -124,9 +129,7 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
     .poll(
       () =>
         electronApp.evaluate(() => {
-          const probe = globalThis as typeof globalThis & {
-            __waypointTest?: { getSidecarSessionState(): { state: string } };
-          };
+          const probe = globalThis as Partial<InstalledMainTestGlobals>;
           return probe.__waypointTest?.getSidecarSessionState().state ?? 'unavailable';
         }),
       { timeout: 45_000 }
@@ -151,13 +154,7 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
             : null;
           const text = await viewer.innerText();
           const operations = await electronApp.evaluate(async () => {
-            const bridge = (
-              globalThis as typeof globalThis & {
-                __waypointTest?: {
-                  sidecarRequest(path: string): Promise<{ status: number; body: string }>;
-                };
-              }
-            ).__waypointTest;
+            const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
             if (!bridge) throw new Error('The owned sidecar request bridge is unavailable');
             const listed = await bridge.sidecarRequest('/operations?limit=50');
             if (listed.status !== 200) return { status: listed.status, body: listed.body };
@@ -514,9 +511,7 @@ test('reopening a repaired indexed source replaces the failed operation with one
     .poll(
       () =>
         electronApp.evaluate(() => {
-          const runtime = globalThis as typeof globalThis & {
-            __waypointTest?: { getSidecarSessionState(): { state: string } };
-          };
+          const runtime = globalThis as Partial<InstalledMainTestGlobals>;
           return runtime.__waypointTest?.getSidecarSessionState().state ?? 'unavailable';
         }),
       { timeout: 45_000 }
@@ -604,9 +599,7 @@ viewportTelemetry.test(
       .poll(
         () =>
           electronApp.evaluate(() => {
-            const runtime = globalThis as typeof globalThis & {
-              __waypointTest?: { getSidecarSessionState(): { state: string } };
-            };
+            const runtime = globalThis as Partial<InstalledMainTestGlobals>;
             return runtime.__waypointTest?.getSidecarSessionState().state ?? 'unavailable';
           }),
         { timeout: 45_000 }
@@ -1248,9 +1241,7 @@ test('an indexed open shows the real session failure when its event is missed', 
     .poll(
       () =>
         electronApp.evaluate(() => {
-          const runtime = globalThis as typeof globalThis & {
-            __waypointTest?: { getSidecarSessionState(): { state: string } };
-          };
+          const runtime = globalThis as Partial<InstalledMainTestGlobals>;
           return runtime.__waypointTest?.getSidecarSessionState().state ?? 'unavailable';
         }),
       { timeout: 45_000 }
@@ -1409,9 +1400,7 @@ test('an indexed view restores the same source and saved viewport after a cold r
     .poll(
       () =>
         electronApp.evaluate(() => {
-          const runtime = globalThis as typeof globalThis & {
-            __waypointTest?: { getSidecarSessionState(): { state: string } };
-          };
+          const runtime = globalThis as Partial<InstalledMainTestGlobals>;
           return runtime.__waypointTest?.getSidecarSessionState().state ?? 'unavailable';
         }),
       { timeout: 45_000 }
@@ -2320,9 +2309,7 @@ test('indexed coordinates remain usable after a native annotation tile failure',
     .poll(
       () =>
         electronApp.evaluate(() => {
-          const runtime = globalThis as typeof globalThis & {
-            __waypointTest?: { getSidecarSessionState(): { state: string } };
-          };
+          const runtime = globalThis as Partial<InstalledMainTestGlobals>;
           return runtime.__waypointTest?.getSidecarSessionState().state ?? 'unavailable';
         }),
       { timeout: 45_000 }

@@ -8,7 +8,12 @@ import type {
   workspaceOperationFailureState,
 } from '../../apps/desktop/src/services/workspace-operation-test-injection';
 import type { WorkspaceSyncRuntime } from '../../apps/desktop/src/main/workspace-sync-runtime';
-import { collectPageErrors, test, expect } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  test,
+  expect,
+} from './electron-fixtures';
 import { injectReadyAssembly } from './helpers/ready-assembly';
 import { runNativeFixtureStatements } from './helpers/native-fixture-sql';
 import { openLimsRegistry, registryRow } from './lims-shared';
@@ -169,11 +174,7 @@ async function replayPendingDelivery(
   return electronApp.evaluate(
     (_electron, id) =>
       (
-        globalThis as unknown as {
-          __waypointTest: {
-            replayPendingRendererRefreshForTest(workspaceId: number): Promise<ReplayResult>;
-          };
-        }
+        globalThis as unknown as InstalledMainTestGlobals
       ).__waypointTest.replayPendingRendererRefreshForTest(id),
     workspaceId
   );

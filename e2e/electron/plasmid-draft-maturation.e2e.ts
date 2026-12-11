@@ -18,7 +18,7 @@ import {
   SEQUENCE_PACKAGE_SCHEMA,
 } from '../../apps/desktop/src/db/sequence-package-contract';
 import type { SequenceDesign } from '../../apps/desktop/src/features/design/types';
-import { expect, test } from './electron-fixtures';
+import { type InstalledMainTestGlobals, expect, test } from './electron-fixtures';
 
 type InjectedDraft = {
   id: string;
@@ -159,11 +159,7 @@ async function awaitFinalizeSettled(
   } catch (stuck) {
     const held = await electronApp
       .evaluate((_electron, root) => {
-        const bridge = (
-          globalThis as typeof globalThis & {
-            __waypointTest?: { workspaceMutationWaiterCountForTest?: (r: string) => number };
-          }
-        ).__waypointTest;
+        const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
 
         const handles: Record<string, number> = {};
         for (const kind of process.getActiveResourcesInfo()) {

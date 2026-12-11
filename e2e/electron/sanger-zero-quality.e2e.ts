@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { readSangerTrackPaint } from './helpers/sanger-track-paint';
 import { properties, sangerRows, closedWire } from './helpers/sanger-workflow-events';
 import { syntheticAb1 } from '../../apps/desktop/src/test/fixtures/synthetic-ab1';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -22,7 +23,7 @@ const test = base.extend<{ workspace: TestWorkspace }>({
     const workspace = createTestWorkspace({ name: 'sanger-c1-closed-egress' });
     try {
       const readPath = join(workspace.dir, READ_NAME);
-      writeFileSync(readPath, syntheticAb1WithZeroQuality(syntheticAb1()));
+      writeFileSync(readPath, syntheticAb1({ qualityScore: 0 }));
       workspace.commit('Record synthetic Sanger zero qualities');
       registerNativeWorkflowPrivacyValues(workflowCollector, [
         workspace.dir,
@@ -37,38 +38,13 @@ const test = base.extend<{ workspace: TestWorkspace }>({
   },
 });
 
-function syntheticAb1WithZeroQuality(source: Uint8Array): Uint8Array {
-  const original = syntheticAb1();
-  if (
-    !(source instanceof Uint8Array) ||
-    source.length !== original.length ||
-    source.some((value, index) => value !== original[index])
-  ) {
-    throw new Error('SANGER_Q0_ORIGINAL_SYNTHETIC_AB1_REQUIRED');
-  }
-
-  const bytes = new Uint8Array(source);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const count = view.getInt32(18, false);
-  const directoryOffset = view.getInt32(26, false);
-  for (let index = 0; index < count; index += 1) {
-    const entry = directoryOffset + index * 28;
-    const tag = String.fromCharCode(...bytes.subarray(entry, entry + 4));
-    if (tag !== 'PCON' || view.getInt32(entry + 4, false) !== 2) continue;
-    const qualityOffset = view.getInt32(entry + 20, false);
-    bytes.fill(0, qualityOffset, qualityOffset + 6);
-    return bytes;
-  }
-  throw new Error('SANGER_Q0_PCON2_PAYLOAD_REQUIRED');
-}
-
 test('a genuine AB1 preserves supplied zero qualities while native channels and called bases paint', async ({
   page,
   workspace,
   workflowCollector,
 }, info) => {
   const readPath = join(workspace.dir, READ_NAME);
-  const zeroQuality = syntheticAb1WithZeroQuality(syntheticAb1());
+  const zeroQuality = syntheticAb1({ qualityScore: 0 });
   const referenceBefore = readFileSync(workspace.gbFile);
   const errors = collectPageErrors(page);
   registerNativeWorkflowPrivacyValues(workflowCollector, [workspace.gbFile]);
@@ -127,34 +103,9 @@ test('a genuine AB1 preserves supplied zero qualities while native channels and 
   expect(owner.version).toBe(owner.savedVersion);
   const laneId = `sanger-direct-${owner.sequenceId}`;
   await expect(viewer).toHaveAttribute('data-read-lane-ids', laneId);
-  const readPaint = () =>
-    page.evaluate((id) => {
-      const registry: unknown = Reflect.get(window, '__webglRendererByProduct');
-      if (!registry || typeof registry !== 'object') return null;
-      const renderer: unknown = Reflect.get(registry, 'indexed');
-      if (!renderer || typeof renderer !== 'object') return null;
-      const inspect: unknown = Reflect.get(renderer, 'getTrackDiagnostics');
-      if (typeof inspect !== 'function') return null;
-      const diagnostics: unknown = Reflect.apply(inspect, renderer, [id]);
-      if (!diagnostics || typeof diagnostics !== 'object') return null;
-      const kind: unknown = Reflect.get(diagnostics, 'kind');
-      const paintCount: unknown = Reflect.get(diagnostics, 'paintCount');
-      const channelStrokes: unknown = Reflect.get(diagnostics, 'channelStrokes');
-      const qualityBars: unknown = Reflect.get(diagnostics, 'qualityBars');
-      const baseGlyphs: unknown = Reflect.get(diagnostics, 'baseGlyphs');
-      if (
-        typeof kind !== 'string' ||
-        typeof paintCount !== 'number' ||
-        typeof channelStrokes !== 'number' ||
-        typeof qualityBars !== 'number' ||
-        typeof baseGlyphs !== 'number'
-      )
-        return null;
-      return { kind, paintCount, channelStrokes, qualityBars, baseGlyphs };
-    }, laneId);
   await expect
     .poll(async () => {
-      const current = await readPaint();
+      const current = await readSangerTrackPaint(page, laneId);
       return Boolean(
         current &&
         current.kind === 'sanger' &&
@@ -165,7 +116,7 @@ test('a genuine AB1 preserves supplied zero qualities while native channels and 
       );
     })
     .toBe(true);
-  const painted = await readPaint();
+  const painted = await readSangerTrackPaint(page, laneId);
   expect(painted).toMatchObject({ kind: 'sanger', channelStrokes: 4, qualityBars: 0 });
   expect(painted?.paintCount).toBeGreaterThan(0);
   expect(painted?.baseGlyphs).toBeGreaterThan(0);

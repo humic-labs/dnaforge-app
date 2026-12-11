@@ -12,11 +12,6 @@
       "since": "2026-12-10",
       "reason": "2 of 4 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"authenticates CLI hosts through Settings and refreshes detection\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('assistant-host-tab-grok-acp') / Expected substring: \"Grok Build\"."
     },
-    "e2e/electron/agent-control-parity.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Loads apps/desktop/scripts/lib/agent-control-scorer.cjs, which this repository does not have.",
-      "since": "2026-12-10"
-    },
     "e2e/electron/agent-model-recovery.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 3 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"Stop retains partial text and joins one content-free terminal to the exact persisted turn\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('full-chat-view') / Expected substring: \"Stop was requested. The assistant did not confirm it.\"",
@@ -37,11 +32,6 @@
       "reason": "1 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"one notebook insertion path preserves human text, native entities, files and tables after reopen\": Error: a tool call returned an error result. Expected: not true",
       "since": "2026-12-10"
     },
-    "e2e/electron/ai-security-denials.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Direct API turns offer app tools only through tool discovery (dnaforge_discover_tools); a discovered tool is offered from the next request on. Five tests wait for the requested tool to be offered before scripting a response and fail with \"The app must offer the requested tool before a scripted response\" (https://github.com/humic-labs/dnaforge-app/actions/runs/48693659286); the admitted-read test also rejects the native Read result format."
-    },
     "e2e/electron/alignment-coverage-managed-operation.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-11",
@@ -56,11 +46,6 @@
       "owner": "@pnciaccia",
       "since": "2026-12-11",
       "reason": "Fails only after earlier specs in the same job. In the full suite's macOS group 1, where it runs after the agent capability, jobs and provider-continuation specs, choosing the reference in Add reference closes the dialog but the genome tab never opens and no error is logged (https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214). The same spec passes alone on CI (https://github.com/humic-labs/dnaforge-app/actions/runs/48680457855) and passes locally after that same sequence of specs."
-    },
-    "e2e/electron/ask-ai-selection-descriptor-fence.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Direct API turns offer app tools only through tool discovery (dnaforge_discover_tools); a discovered tool is offered from the next request on. The spec expects selection_translate and get_selection_bases in the first request's tools (https://github.com/humic-labs/dnaforge-app/actions/runs/48693659286); its scripted model needs a discovery step."
     },
     "e2e/electron/assembly-primer-saved-oligos.e2e.ts": {
       "owner": "@pnciaccia",
@@ -116,11 +101,6 @@
       "owner": "@pnciaccia",
       "reason": "Needs writeNativeLayoutExport from e2e/electron/fixtures/benchling-native-layout.ts, which a later cleanup removed while no public spec used it (31 of 32 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
       "since": "2026-12-10"
-    },
-    "e2e/electron/chat-import-recovery.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Direct API turns offer app tools only through tool discovery (dnaforge_discover_tools); a discovered tool is offered from the next request on. The scripted model calls import_sequence only when it is offered directly, so the turn ends with the conversation title text (https://github.com/humic-labs/dnaforge-app/actions/runs/48693659286)."
     },
     "e2e/electron/create-primer-viewport-stability.e2e.ts": {
       "owner": "@pnciaccia",
@@ -224,23 +204,8 @@
     },
     "e2e/electron/notebook-at-registry-search.e2e.ts": {
       "owner": "@pnciaccia",
-      "reason": "1 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"notebook @ search finds Registry records and project files, and their links open\": TimeoutError: locator.waitFor: Timeout 15000ms exceeded. - waiting for locator('.ProseMirror').first() to be visible",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/notebook-corpus-references.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "4 of 6 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"a reference resolves in its OWN workspace, not a same-named decoy\": Error: the owning workspace must have the real part / expect(received).toBe(expected) // Object.is equality."
-    },
-    "e2e/electron/notebook-mention-open.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"notebook @-mention click opens the sequence and the design\": TypeError: Cannot read properties of undefined (reading 'content').",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/notebook-reference-chips.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "7 of 8 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"the flagship notebook renders reference chips as inline node views\": Error: expect(locator).toHaveAttribute(expected) failed. Locator: locator('[data-testid=\"file-tree-item\"]').filter({ hasText: 'MoClo Golden Gate' }).first() Expected pattern: /^(ready|needs-index)",
-      "since": "2026-12-10"
+      "since": "2026-12-11",
+      "reason": "With the notebook package fixture fixed, 1 of 2 tests still fails on the official build: typing @ and a registered strain's note text (\"registry search acceptance\") lists no Registry row for that strain, so the expected row \"Atlas BL21 test strain\" with its Registry ID never appears."
     },
     "e2e/electron/pdf-viewer.e2e.ts": {
       "owner": "@pnciaccia",
@@ -275,11 +240,6 @@
     "e2e/electron/registry-entity-activation.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Needs seedHistoricalUnassignedRegistryPrimer from e2e/electron/helpers/lims-audit-oracle.ts, which a later cleanup removed while no public spec used it (2 of 8 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/registry-import-source.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"configured developer source preview stays outside Registry; intentional project import enters automatically\": Error: expect(locator).toBeVisible() failed. Locator: getByText('2,686 bp', { exact: true }) Expected: visible",
       "since": "2026-12-10"
     },
     "e2e/electron/registry-review-regressions.e2e.ts": {

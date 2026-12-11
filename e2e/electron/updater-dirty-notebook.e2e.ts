@@ -7,6 +7,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import {
+  type InstalledMainTestGlobals,
   expect,
   fileTreeItemByName,
   finishElectronBrowserTrace,
@@ -117,11 +118,7 @@ async function stageUpdate(electronApp: ElectronApplication, page: Page) {
   const handoffPath = test.info().outputPath('installer-handoff.txt');
   await electronApp.evaluate(({ app }, path) => {
     const fs = process.getBuiltinModule('node:fs');
-    const bridge = (
-      globalThis as unknown as {
-        __waypointTest: { stubQuitAndInstall(onInstall: () => void): void };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
     process.env.WAYPOINT_TEST = '0';
     bridge.stubQuitAndInstall(() => {
       fs.appendFileSync(path, 'installer handoff\n');

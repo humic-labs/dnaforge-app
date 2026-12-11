@@ -1,6 +1,6 @@
 // @electron-lane linux
 import type { ElectronApplication, Page } from '@playwright/test';
-import { test, expect } from './electron-fixtures';
+import { type InstalledMainTestGlobals, test, expect } from './electron-fixtures';
 
 type SequenceTestBridge = {
   openSequenceTab(filePath: string): Promise<string | null>;
@@ -44,11 +44,7 @@ async function sequenceDirty(page: Page, documentId: string): Promise<boolean | 
 
 async function mainDirtyState(electronApp: ElectronApplication): Promise<MainDirtyState | null> {
   return electronApp.evaluate(() => {
-    const testBridge = (
-      globalThis as unknown as {
-        __waypointTest?: { getDirtyState: () => MainDirtyState };
-      }
-    ).__waypointTest;
+    const testBridge = (globalThis as unknown as Partial<InstalledMainTestGlobals>).__waypointTest;
     return testBridge?.getDirtyState() ?? null;
   });
 }

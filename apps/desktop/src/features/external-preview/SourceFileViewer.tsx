@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { useCallback, useRef, useState, type ComponentType } from 'react';
 import { toUserMessage } from '@waypoint/user-messages';
 import { Button } from '../../components/ui';
@@ -63,7 +64,7 @@ export function SourceFileViewer({ view, tabId }: { view: SourceViewerTab; tabId
   }, [receipt, projectPackageId, path, workspaceRoot, expectedSourceSha256]);
   function selectRecord(index: number) {
     const state = useCanvasStore.getState();
-    const panel = Object.values(state.panels).find((p) => p.tabs.some((tab) => tab.id === tabId));
+    const panel = findCanvasTab(state.panels, tabId)?.panel;
     if (panel)
       state.updateTab(panel.id, tabId, { sourceFileView: { ...view, selectedRecord: index } });
   }

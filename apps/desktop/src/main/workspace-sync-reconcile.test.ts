@@ -530,6 +530,27 @@ describe('reconcileWithChoices', () => {
     });
   });
 
+  it.each([PKG, 'plasmids/moved'])(
+    'resolves a deleted package whose remote path %s is occupied by a local file',
+    (target) => {
+      const remote = pkg({ 'notes.md': 'remote edit' }, target);
+      const local = { [target]: 'local file' };
+      const input = {
+        workspaceId: 'workspace-a',
+        base: bundle(pkg()),
+        local: bundle(local),
+        remote: bundle(remote),
+        localAuthorLabel: 'Bob',
+      };
+      const key = 'seq:seq-1';
+      expect(contents(reconcileWithChoices(input, { [key]: 'mine' }))).toEqual(local);
+      expect(contents(reconcileWithChoices(input, { [key]: 'theirs' }))).toEqual({
+        ...remote,
+        [`${target} (Bob's version)`]: 'local file',
+      });
+    }
+  );
+
   describe('path disputes between two different resources', () => {
     const RENAMED = 'plasmids/renamed';
     const other = (root: string): Record<string, string> => ({

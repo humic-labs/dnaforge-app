@@ -1,3 +1,4 @@
+import { sha256BufferHex } from '../shared/sha256';
 import { INTERACTION_CLASS } from '@waypoint/ui-components';
 import { useFileEditorSession } from './use-file-editor-session';
 import { useDocumentLifecycle } from '../hooks/use-document-lifecycle';
@@ -256,10 +257,7 @@ export function TextViewerTab({
           preservedRawSourcePath,
           MAX_PRESERVED_RAW_SOURCE_VERIFICATION_BYTES
         );
-        const digest = await crypto.subtle.digest('SHA-256', bytes);
-        const sha256 = Array.from(new Uint8Array(digest), (byte) =>
-          byte.toString(16).padStart(2, '0')
-        ).join('');
+        const sha256 = await sha256BufferHex(bytes);
         if (sha256 !== preservedRawSource.sha256) {
           throw new Error('Preserved source failed SHA-256 verification.');
         }

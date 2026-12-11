@@ -4,7 +4,12 @@ import { createMcpTestClient } from './helpers/mcp-client-lifecycle';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collectPageErrors, expect, test } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  expect,
+  test,
+} from './electron-fixtures';
 import { createDevMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { listAllTools } from './helpers/mcp-tool-list';
 
@@ -37,9 +42,7 @@ test('MCP opens the first terminal, independent app tabs, subtabs and splits wit
         app.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         ),
       { timeout: 45_000 }
@@ -48,11 +51,8 @@ test('MCP opens the first terminal, independent app tabs, subtabs and splits wit
   const apiUrl = await page.evaluate(() => window.electronAPI.config.getApiUrl());
   const sessionToken = await app.evaluate(
     () =>
-      (
-        globalThis as typeof globalThis & {
-          __waypointTest?: { getSidecarSessionState(): { token: string } };
-        }
-      ).__waypointTest?.getSidecarSessionState().token
+      (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest?.getSidecarSessionState()
+        .token
   );
   if (!apiUrl || !sessionToken) throw new Error('The disposable MCP connection is unavailable.');
   const client = createMcpTestClient({ name: 'e2e3347-terminal-opening', version: '1' });

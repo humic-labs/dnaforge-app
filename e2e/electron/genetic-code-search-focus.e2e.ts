@@ -2,6 +2,7 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import { expect, test } from './electron-fixtures';
 import { pngAttachment } from '../helpers/test-attachments';
 
@@ -18,9 +19,7 @@ test.beforeAll(() => {
 test('opening Genetic code focuses its search and Tab moves to Edit Description', async ({
   page,
 }) => {
-  await page.waitForFunction(
-    () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   await page.evaluate(() => window.__scenarios.applyDevScenarioPreset('sequence-package-metadata'));
   const drawer = page.getByTestId('sequence-metadata-drawer');
   await expect(drawer).toBeVisible();

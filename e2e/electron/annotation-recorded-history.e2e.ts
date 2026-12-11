@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { test, expect } from './electron-fixtures';
+import { type InstalledMainTestGlobals, test, expect } from './electron-fixtures';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createJobTelemetry, enableJobTelemetry } from './helpers/job-telemetry';
@@ -68,9 +68,7 @@ test('a receipt adds reported Jobs history without analysis or document edits', 
         electronApp.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         ),
       { timeout: 45_000 }

@@ -4,12 +4,9 @@ import { testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import {
-  notebookPayloadPathsFromMarkdown,
-  parseNotebookMarkdown,
-} from '../../apps/desktop/src/db/notebook-markdown-codec';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
+import { notebookPackageMentions } from './helpers/notebook-package-content';
 
 const BUNDLE = join(
   __dirname,
@@ -17,14 +14,12 @@ const BUNDLE = join(
 );
 
 const NB_DIR = 'notebooks/MoClo Golden Gate — red fluorescent transcription unit';
-const NOTEBOOK_JSON = `${NB_DIR}/.forge/notebook.json`;
 const NOTEBOOK_MD = `${NB_DIR}/MoClo Golden Gate — red fluorescent transcription unit.md`;
 const E1010M = 'sequences/kits/moclo-cidar/E1010m_CD/E1010m_CD.gb';
 const E1010M_META = 'sequences/kits/moclo-cidar/E1010m_CD/.forge/plasmid.json';
 
 const CONTENT = [
-  NOTEBOOK_JSON,
-  NOTEBOOK_MD,
+  NB_DIR,
   E1010M,
   E1010M_META,
   'sequences/kits/moclo-cidar/J23106_AB/J23106_AB.gb',
@@ -37,7 +32,7 @@ const test = testWithWorkspace({ name: 'notebook-reference-chips' }, (ws) => {
   for (const rel of CONTENT) {
     const dest = join(ws.dir, rel);
     mkdirSync(dirname(dest), { recursive: true });
-    cpSync(join(BUNDLE, rel), dest);
+    cpSync(join(BUNDLE, rel), dest, { recursive: true });
   }
   ws.commit('flagship notebook + CIDAR parts');
 });
@@ -52,51 +47,6 @@ async function openFlagshipNotebook(page: import('@playwright/test').Page) {
   await openVerifiedFileTreeDocument(item);
   await page.waitForSelector('.ProseMirror', { timeout: 15_000 });
   return item;
-}
-
-function mentionsOfCanonicalNotebook(packageRoot: string): Record<string, unknown>[] {
-  const found: Record<string, unknown>[] = [];
-  const walk = (node: unknown): void => {
-    if (!node || typeof node !== 'object') return;
-    const current = node as {
-      type?: string;
-      attrs?: Record<string, unknown>;
-      content?: unknown[];
-    };
-    if (current.type === 'mention' && current.attrs) found.push(current.attrs);
-    (current.content ?? []).forEach(walk);
-  };
-
-  const { markdownPath } = notebookPackagePaths(packageRoot);
-  const markdown = readFileSync(markdownPath, 'utf8');
-  const payloads = new Map(
-    notebookPayloadPathsFromMarkdown(markdown).map((relativePath) => [
-      relativePath,
-      readFileSync(join(packageRoot, relativePath), 'utf8'),
-    ])
-  );
-  walk(parseNotebookMarkdown({ markdown, payloads }).content);
-  return found;
-}
-
-function mentionsOfV1Notebook(packageRoot: string): Record<string, unknown>[] {
-  const found: Record<string, unknown>[] = [];
-  const walk = (node: unknown): void => {
-    if (!node || typeof node !== 'object') return;
-    const current = node as {
-      type?: string;
-      attrs?: Record<string, unknown>;
-      content?: unknown[];
-    };
-    if (current.type === 'mention' && current.attrs) found.push(current.attrs);
-    (current.content ?? []).forEach(walk);
-  };
-
-  const raw = JSON.parse(readFileSync(join(packageRoot, '.forge/notebook.json'), 'utf8')) as {
-    content?: unknown;
-  };
-  walk(raw.content);
-  return found;
 }
 
 test('the flagship notebook renders reference chips as inline node views', async ({ page }) => {
@@ -267,7 +217,7 @@ test('opening and EDITING an existing notebook does not alter its stored referen
 }) => {
   const packageRoot = join(workspace.dir, NB_DIR);
   const markdownPath = notebookPackagePaths(packageRoot).markdownPath;
-  const before = mentionsOfV1Notebook(join(BUNDLE, NB_DIR));
+  const before = notebookPackageMentions(join(BUNDLE, NB_DIR));
   expect(before.length, 'fixture should carry real mentions').toBeGreaterThan(0);
 
   await openFlagshipNotebook(page);
@@ -279,7 +229,7 @@ test('opening and EDITING an existing notebook does not alter its stored referen
     .poll(() => readFileSync(markdownPath, 'utf8'), { timeout: 20_000 })
     .toContain('Edited.');
 
-  const after = mentionsOfCanonicalNotebook(packageRoot);
+  const after = notebookPackageMentions(packageRoot);
 
   expect(after.length, 'no reference may be lost on save').toBe(before.length);
 
@@ -336,7 +286,7 @@ test('a SECOND open changes nothing — the repair is idempotent in the real app
     .poll(() => readFileSync(markdownPath, 'utf8'), { timeout: 20_000 })
     .toContain('First.');
 
-  const afterFirst = mentionsOfCanonicalNotebook(packageRoot);
+  const afterFirst = notebookPackageMentions(packageRoot);
   expect(
     afterFirst.filter((m) => m.objectUuid || m.path || m.contentHash).length,
     'the first open must have produced durable references, or this test proves nothing'
@@ -372,7 +322,7 @@ test('a SECOND open changes nothing — the repair is idempotent in the real app
     .poll(() => readFileSync(markdownPath, 'utf8'), { timeout: 20_000 })
     .toContain('Second.');
 
-  const afterSecond = mentionsOfCanonicalNotebook(packageRoot);
+  const afterSecond = notebookPackageMentions(packageRoot);
 
   expect(afterSecond.length, 'no reference may be lost on the second pass').toBe(afterFirst.length);
   afterSecond.forEach((attrs, index) => {

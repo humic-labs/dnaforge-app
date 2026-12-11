@@ -1,3 +1,4 @@
+import { sha256BufferHex } from './sha256';
 import { MAX_WORKSPACE_BINARY_WRITE_BYTES } from './workspace-file-atomic';
 import {
   SEQUENCE_PACKAGE_PAYLOAD_DIR,
@@ -163,9 +164,5 @@ function assertAttachmentFileName(value: string): void {
 }
 
 async function sha256Bytes(content: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', content);
-  const hex = [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
-  return `sha256:${hex}`;
+  return `sha256:${await sha256BufferHex(content)}`;
 }

@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { openDocument } from '../document-opening/open-document';
 import { useCanvasStore } from '../canvas/store';
 
@@ -43,9 +44,7 @@ export async function openTerminalFile(
   onOpened();
   if (!query.line) return;
   const canvas = useCanvasStore.getState();
-  const panel = Object.values(canvas.panels).find((candidate) =>
-    candidate.tabs.some((tab) => tab.id === result.tabId)
-  );
+  const panel = findCanvasTab(canvas.panels, result.tabId)?.panel;
   if (panel)
     canvas.setTabViewState(panel.id, result.tabId, {
       textCursor: { line: query.line, column: query.column ?? 1, requestId: crypto.randomUUID() },
