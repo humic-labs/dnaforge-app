@@ -1,11 +1,9 @@
+import { openNativeSaveDocument } from './helpers/native-save-document';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseGenBankFull, serializeSequenceForInPlaceSave } from '@waypoint/sequence-utils';
-import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
-import { openSequenceDocument, type Page } from './electron-fixtures';
-import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
+import type { Page } from './electron-fixtures';
 import { withSequenceSaveReviewFault } from './helpers/sequence-save-review-fault';
 import {
   test,
@@ -39,64 +37,15 @@ export function registerSequenceSaveWirePrivacyTests(
 
   test.use({ workflowInteractionCapture: true });
 
-  async function openManagedDocument(page: Page) {
-    const root = '/mock/test/workspace/native-save-acceptance';
-    const scenario: AppScenario = {
-      dev: { scenarioId: `native-save-${randomUUID()}`, initializeGit: true },
-      workspace: {
-        folders: [{ path: root, name: projectName }],
-        selectedPath: `${root}/source.gb`,
-      },
-      files: { [`${root}/source.gb`]: content },
-      sequences: { 'fixture:source': { ...sequence, id: 'fixture:source' } },
-      sequenceSources: { 'fixture:source': { sourcePath: `${root}/source.gb`, name: privateName } },
-      canvas: {
-        tabs: [
-          {
-            type: 'sequence',
-            entityId: 'fixture:source',
-            label: privateName,
-            sequenceDocument: { kind: 'catalog-sequence', entityId: 'fixture:source' },
-          },
-        ],
-        activeTabIndex: 0,
-        layout: 'single',
-      },
-    };
-    await page.waitForFunction(
-      () => typeof window.__scenarios?.applyScenarioDev === 'function' && Boolean(window.__test)
-    );
-    await page.evaluate(async (input) => {
-      await window.__scenarios?.applyScenarioDev(input);
-    }, scenario);
-    const managedRoot = (await mountedScenarioFolder(page, projectName)).path;
-    expect(managedRoot).toContain('/managed-workspaces/');
-    const productFiles = (folder: string): string[] =>
-      readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
-        if (entry.name.startsWith('.')) return [];
-        const path = join(folder, entry.name);
-        return entry.isDirectory()
-          ? productFiles(path)
-          : entry.isFile() && entry.name.endsWith('.gb')
-            ? [path]
-            : [];
-      });
-    const products = productFiles(managedRoot).filter(
-      (path) => parseGenBankFull(readFileSync(path, 'utf8')).sequence === sequence.sequence
-    );
-    expect(products).toHaveLength(1);
-    const path = products[0];
-    if (!path) throw new Error('Managed native Save product missing');
-    const document = await openSequenceDocument(page, path);
-    const originalBytes = readFileSync(path, 'utf8');
-    const commits = () =>
-      Number(
-        execFileSync('git', ['rev-list', '--count', 'HEAD'], {
-          cwd: managedRoot,
-          encoding: 'utf8',
-        }).trim()
-      );
-    return { ...document, path, managedRoot, originalBytes, commits, originalCommits: commits() };
+  function openManagedDocument(page: Page) {
+    return openNativeSaveDocument(page, {
+      root: '/mock/test/workspace/native-save-acceptance',
+      projectName,
+      scenarioPrefix: 'native-save',
+      label: privateName,
+      content,
+      sequence,
+    });
   }
 
   register(
@@ -344,7 +293,7 @@ export function registerSequenceSaveWirePrivacyTests(
     async ({ noWorkspacePage: page, workflowCollector: collector }, testInfo) => {
       await workflowConsent(page);
       const document = await openManagedDocument(page);
-      const lockPath = join(document.managedRoot, '.git', 'index.lock');
+      const lockPath = join(document.root, '.git', 'index.lock');
       const ownedLock = `SAVE_PRIVATE_GIT_LOCK_${randomUUID()}`;
       const expectedBases = `AT${privateBases}`;
       const values = [
@@ -354,7 +303,7 @@ export function registerSequenceSaveWirePrivacyTests(
         expectedBases,
         projectName,
         document.path,
-        document.managedRoot,
+        document.root,
         lockPath,
         ownedLock,
       ];
