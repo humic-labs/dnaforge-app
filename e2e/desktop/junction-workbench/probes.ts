@@ -1,3 +1,4 @@
+import type { RendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import type { Locator, Page } from '../base-fixtures';
 import { expect } from '../scenario-fixtures';
 
@@ -639,17 +640,7 @@ export async function readGoldenGateProductOverhangRegisterProof(
 
 export async function recreateActiveAssemblyDraft(desktopPage: Page) {
   await desktopPage.evaluate(() => {
-    const bridge = (
-      window as unknown as {
-        __test?: {
-          getDesignStore?: () => {
-            activeDesignId: string | null;
-            clearDraftAssembly: (designId: string) => void;
-            draftAssembly: (designId: string) => void;
-          };
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as RendererTestWindow).__test;
     const store = bridge?.getDesignStore?.();
     const designId = store?.activeDesignId;
     if (!store || !designId) throw new Error('Missing active design store.');
@@ -657,23 +648,7 @@ export async function recreateActiveAssemblyDraft(desktopPage: Page) {
     store.draftAssembly(designId);
   });
   await desktopPage.waitForFunction(() => {
-    const bridge = (
-      window as unknown as {
-        __test?: {
-          getDesignStore?: () => {
-            activeDesignId: string | null;
-            designs: Record<
-              string,
-              {
-                assemblyState?: string;
-                designPrimers?: unknown[];
-                goldenGateJunctions?: unknown[];
-              }
-            >;
-          };
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as RendererTestWindow).__test;
     const store = bridge?.getDesignStore?.();
     const design = store?.activeDesignId ? store.designs[store.activeDesignId] : null;
     return (
@@ -686,56 +661,7 @@ export async function recreateActiveAssemblyDraft(desktopPage: Page) {
 
 export async function readGoldenGatePrimerRangeSnapshot(desktopPage: Page) {
   return desktopPage.evaluate(() => {
-    const bridge = (
-      window as unknown as {
-        __test?: {
-          getDesignStore?: () => {
-            activeDesignId: string | null;
-            designs: Record<
-              string,
-              {
-                id: string;
-                version: number;
-                designPrimers?: Array<{
-                  fragmentIndex: number;
-                  forward: {
-                    id: string;
-                    sequence: string;
-                    junctionIndex: number | null;
-                    pbs: { start: number; end: number };
-                    overhang: { length: number };
-                    goldenGateOverhang?: {
-                      fullSequence: string;
-                      overhang: string;
-                      literalExtra: string;
-                    };
-                  };
-                  reverse: {
-                    id: string;
-                    sequence: string;
-                    junctionIndex: number | null;
-                    pbs: { start: number; end: number };
-                    overhang: { length: number };
-                    goldenGateOverhang?: {
-                      fullSequence: string;
-                      overhang: string;
-                      literalExtra: string;
-                    };
-                  };
-                }>;
-                goldenGateJunctions?: Array<{
-                  junctionIndex: number;
-                  offset: number;
-                  overhangStart: number;
-                  overhangEnd: number;
-                  overhang: string;
-                }>;
-              }
-            >;
-          };
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as RendererTestWindow).__test;
     const store = bridge?.getDesignStore?.();
     const design = store?.activeDesignId ? store.designs[store.activeDesignId] : null;
     if (!design) throw new Error('Missing active design.');

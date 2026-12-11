@@ -1,5 +1,6 @@
 // @electron-lane linux
 import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { constants, mkdirSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -1532,11 +1533,7 @@ async function openCatalogReferenceShell(
       type CanvasStore = {
         openTab(panelId: string, tab: Record<string, unknown>): string;
       };
-      const store = (
-        window as unknown as {
-          __test?: { getCanvasStore?: () => CanvasStore };
-        }
-      ).__test?.getCanvasStore?.();
+      const store = (window as unknown as RendererTestWindow).__test?.getCanvasStore?.();
       if (!store) throw new Error('Canvas scenario bridge is unavailable.');
       const anchor = assemblyFixture.chromosomes[0];
       if (!anchor) throw new Error(`Catalog assembly ${assemblyFixture.assemblyId} has no anchor.`);

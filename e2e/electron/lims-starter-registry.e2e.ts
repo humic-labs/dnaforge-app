@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, test } from './electron-fixtures';
 import { collectLimsRuntimeFailures } from './lims-shared';
 
@@ -139,11 +140,7 @@ test.describe('LIMS starter registry — organism/strain/genome graph', () => {
     expect(documentId, 'an S288C chromosome I sequence tab is active').toBeTruthy();
 
     const report = await page.evaluate((activeDocumentId) => {
-      const store = (
-        window as unknown as {
-          __test: { getSequenceStore: () => { getSequence: (documentId: string) => unknown } };
-        }
-      ).__test.getSequenceStore();
+      const store = (window as unknown as InstalledRendererTestWindow).__test.getSequenceStore();
       const seq = store.getSequence(activeDocumentId) as {
         annotations: Array<{ type: string; color?: string }>;
       };

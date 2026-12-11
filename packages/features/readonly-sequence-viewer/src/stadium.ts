@@ -1,5 +1,7 @@
 import {
-  stadiumSegmentBoundaries,
+  forEachStadiumProjection,
+  hitTestStadium,
+  sizeStadium,
   computeOffsetPoint,
   seqPosToPoint,
   type StadiumDimensions,
@@ -16,43 +18,7 @@ export function getStadiumDimensions(
   height: number,
   morphToCircle: number = 0
 ): StadiumDimensions {
-  const morph = Math.max(0, Math.min(1, morphToCircle));
-
-  if (morph === 0) {
-    const radius = height / 2;
-    const straightLength = Math.max(0, width - height);
-    const capLength = Math.PI * radius;
-    const totalLength = 2 * straightLength + 2 * capLength;
-
-    return { width, height, radius, straightLength, totalLength };
-  }
-
-  const initialRadius = height / 2;
-  const initialStraightLength = Math.max(0, width - height);
-  const perimeter = 2 * initialStraightLength + 2 * Math.PI * initialRadius;
-
-  const unscaledStraightLength = initialStraightLength * (1 - morph);
-  const unscaledRadius = (perimeter - 2 * unscaledStraightLength) / (2 * Math.PI);
-
-  const unscaledWidth = 2 * unscaledRadius + unscaledStraightLength;
-  const unscaledHeight = 2 * unscaledRadius;
-
-  const scaleX = width / unscaledWidth;
-  const scaleY = height / unscaledHeight;
-  const scale = Math.min(scaleX, scaleY, 1);
-
-  const scaledRadius = unscaledRadius * scale;
-  const scaledStraightLength = unscaledStraightLength * scale;
-  const scaledWidth = unscaledWidth * scale;
-  const scaledHeight = unscaledHeight * scale;
-
-  return {
-    width: scaledWidth,
-    height: scaledHeight,
-    radius: scaledRadius,
-    straightLength: scaledStraightLength,
-    totalLength: perimeter * scale,
-  };
+  return sizeStadium(width, height, morphToCircle, 'preserve-height');
 }
 
 export function createStadiumArcPath(
@@ -439,55 +405,7 @@ export function clickToSeqPos(
   viewOffset: number,
   customTolerance?: number
 ): number | null {
-  const { straightLength, radius } = dims;
-  const leftCenterX = padding + radius;
-  const rightCenterX = padding + radius + straightLength;
-  const centerY = padding + radius;
-  const topY = padding;
-  const bottomY = padding + 2 * radius;
-  const tolerance = customTolerance ?? 15;
-
-  const bounds = stadiumSegmentBoundaries(dims);
-  let normalizedPos: number | null = null;
-
-  if (
-    Math.abs(clickY - topY) <= tolerance &&
-    clickX >= leftCenterX &&
-    clickX <= rightCenterX &&
-    straightLength > 0
-  ) {
-    const t = (clickX - leftCenterX) / straightLength;
-    normalizedPos = t * bounds.topEnd;
-  } else if (
-    Math.abs(clickY - bottomY) <= tolerance &&
-    clickX >= leftCenterX &&
-    clickX <= rightCenterX &&
-    straightLength > 0
-  ) {
-    const t = (rightCenterX - clickX) / straightLength;
-    normalizedPos = bounds.rightCapEnd + t * (bounds.bottomEnd - bounds.rightCapEnd);
-  } else {
-    const dxRight = clickX - rightCenterX;
-    const dyRight = clickY - centerY;
-    const distRight = Math.sqrt(dxRight * dxRight + dyRight * dyRight);
-
-    const dxLeft = clickX - leftCenterX;
-    const dyLeft = clickY - centerY;
-    const distLeft = Math.sqrt(dxLeft * dxLeft + dyLeft * dyLeft);
-
-    if (Math.abs(distRight - radius) < tolerance && dxRight >= 0) {
-      const angle = Math.atan2(dyRight, dxRight);
-      const t = (angle + Math.PI / 2) / Math.PI;
-      normalizedPos = bounds.topEnd + t * (bounds.rightCapEnd - bounds.topEnd);
-    } else if (Math.abs(distLeft - radius) < tolerance && dxLeft <= 0) {
-      const angle = Math.atan2(dyLeft, dxLeft);
-      let normalizedAngle = angle;
-      if (normalizedAngle < Math.PI / 2) normalizedAngle += 2 * Math.PI;
-      const t = (normalizedAngle - Math.PI / 2) / Math.PI;
-      normalizedPos = bounds.bottomEnd + t * (1 - bounds.bottomEnd);
-    }
-  }
-
+  const normalizedPos = hitTestStadium(clickX, clickY, dims, padding, customTolerance ?? 15);
   if (normalizedPos === null) return null;
 
   const seqPos = (normalizedPos * seqLength + viewOffset + seqLength) % seqLength;
@@ -502,78 +420,16 @@ export function closestSeqPosOnBackbone(
   seqLength: number,
   viewOffset: number
 ): number {
-  const { straightLength, radius } = dims;
-  const leftCenterX = padding + radius;
-  const rightCenterX = padding + radius + straightLength;
-  const centerY = padding + radius;
-  const topY = padding;
-  const bottomY = padding + 2 * radius;
-
-  const bounds = stadiumSegmentBoundaries(dims);
-
-  type Candidate = { normalizedPos: number; distSq: number };
-  const candidates: Candidate[] = [];
-
-  if (straightLength > 0) {
-    const clampedX = Math.max(leftCenterX, Math.min(rightCenterX, clickX));
-    const distSq = (clickX - clampedX) ** 2 + (clickY - topY) ** 2;
-    const t = (clampedX - leftCenterX) / straightLength;
-    candidates.push({ normalizedPos: t * bounds.topEnd, distSq });
-  }
-
-  if (straightLength > 0) {
-    const clampedX = Math.max(leftCenterX, Math.min(rightCenterX, clickX));
-    const distSq = (clickX - clampedX) ** 2 + (clickY - bottomY) ** 2;
-    const t = (rightCenterX - clampedX) / straightLength;
-    candidates.push({
-      normalizedPos: bounds.rightCapEnd + t * (bounds.bottomEnd - bounds.rightCapEnd),
-      distSq,
-    });
-  }
-
-  {
-    const dx = clickX - rightCenterX;
-    const dy = clickY - centerY;
-    const angle = Math.atan2(dy, dx);
-    const clampedAngle = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, angle));
-    const closestX = rightCenterX + radius * Math.cos(clampedAngle);
-    const closestY = centerY + radius * Math.sin(clampedAngle);
-    const distSq = (clickX - closestX) ** 2 + (clickY - closestY) ** 2;
-    const t = (clampedAngle + Math.PI / 2) / Math.PI;
-    candidates.push({
-      normalizedPos: bounds.topEnd + t * (bounds.rightCapEnd - bounds.topEnd),
-      distSq,
-    });
-  }
-
-  {
-    const dx = clickX - leftCenterX;
-    const dy = clickY - centerY;
-    const angle = Math.atan2(dy, dx);
-    let clampedAngle = angle;
-    if (angle > -Math.PI / 2 && angle < Math.PI / 2) {
-      clampedAngle = angle < 0 ? -Math.PI / 2 : Math.PI / 2;
+  let bestDistSq: number | undefined;
+  let bestPosition = 0;
+  const contour = { radius: dims.radius, topY: padding, bottomY: padding + 2 * dims.radius };
+  forEachStadiumProjection(clickX, clickY, dims, padding, contour, (_segment, normalizedPos, distSq) => {
+    if (bestDistSq === undefined || distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestPosition = normalizedPos;
     }
-
-    const closestX = leftCenterX + radius * Math.cos(clampedAngle);
-    const closestY = centerY + radius * Math.sin(clampedAngle);
-    const distSq = (clickX - closestX) ** 2 + (clickY - closestY) ** 2;
-
-    let normalizedAngle = clampedAngle;
-    if (normalizedAngle < Math.PI / 2) normalizedAngle += 2 * Math.PI;
-    const t = (normalizedAngle - Math.PI / 2) / Math.PI;
-    candidates.push({
-      normalizedPos: bounds.bottomEnd + t * (1 - bounds.bottomEnd),
-      distSq,
-    });
-  }
-
-  let best = candidates[0];
-  for (const c of candidates) {
-    if (c.distSq < best.distSq) best = c;
-  }
-
-  const seqPos = (best.normalizedPos * seqLength + viewOffset + seqLength) % seqLength;
+  });
+  const seqPos = (bestPosition * seqLength + viewOffset + seqLength) % seqLength;
   return Math.round(seqPos);
 }
 

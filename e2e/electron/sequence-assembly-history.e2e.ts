@@ -1,5 +1,6 @@
 // @electron-lane linux
 import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -505,13 +506,9 @@ test('saved assembly opens in the sequence tab without drafting, and history ope
       .poll(() =>
         page.evaluate(
           (id) =>
-            (
-              window as unknown as {
-                __test: {
-                  getSequenceStore(): { sequences: Record<string, { sequence: string }> };
-                };
-              }
-            ).__test.getSequenceStore().sequences[id]?.sequence,
+            (window as unknown as InstalledRendererTestWindow).__test.getSequenceStore().sequences[
+              id
+            ]?.sequence,
           sourceId
         )
       )
@@ -1363,11 +1360,9 @@ test('a first managed annotation Save gives the open editor a durable feature id
       .poll(() =>
         page.evaluate(
           (id) =>
-            (
-              window as unknown as {
-                __test: { isSequenceEditorInputFrozen(documentId: string): boolean };
-              }
-            ).__test.isSequenceEditorInputFrozen(id),
+            (window as unknown as InstalledRendererTestWindow).__test.isSequenceEditorInputFrozen(
+              id
+            ),
           marker.id
         )
       )
@@ -1375,27 +1370,7 @@ test('a first managed annotation Save gives the open editor a durable feature id
   const editName = async (name: string) =>
     page.evaluate(
       ({ id, nextName }) => {
-        const store = (
-          window as unknown as {
-            __test: {
-              getSequenceStore(): {
-                sequences: Record<string, ReturnType<typeof parseGenBankFull>>;
-                updateAnnotation(
-                  documentId: string,
-                  index: number,
-                  patch: {
-                    name: string;
-                    type: string;
-                    direction: 1 | -1 | 0;
-                    color: string;
-                    start: number;
-                    end: number;
-                  }
-                ): void;
-              };
-            };
-          }
-        ).__test.getSequenceStore();
+        const store = (window as unknown as InstalledRendererTestWindow).__test.getSequenceStore();
         const annotation = store.sequences[id].annotations[0];
         store.updateAnnotation(id, 0, {
           name: nextName,
@@ -1423,20 +1398,8 @@ test('a first managed annotation Save gives the open editor a durable feature id
     .poll(() =>
       page.evaluate(
         (id) =>
-          (
-            window as unknown as {
-              __test: {
-                getSequenceStore(): {
-                  sequences: Record<
-                    string,
-                    {
-                      annotations: Array<{ qualifiers?: Record<string, string[]> }>;
-                    }
-                  >;
-                };
-              };
-            }
-          ).__test.getSequenceStore().sequences[id].annotations[0].qualifiers?.dnaforge_ann_id?.[0],
+          (window as unknown as InstalledRendererTestWindow).__test.getSequenceStore().sequences[id]
+            .annotations[0].qualifiers?.dnaforge_ann_id?.[0],
         marker.id
       )
     )

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -182,10 +183,7 @@ test.describe('Ask-AI sequence edge paths (Electron)', () => {
     cpSync(fixturePath('smallCircular'), outsidePath);
     try {
       const opened = await page.evaluate(
-        (p) =>
-          (
-            window as unknown as { __test: { openFile: (p: string) => Promise<string | null> } }
-          ).__test.openFile(p),
+        (p) => (window as unknown as InstalledRendererTestWindow).__test.openFile(p),
         outsidePath
       );
       expect(opened, 'the out-of-workspace file opened as a tab').not.toBeNull();
@@ -226,13 +224,7 @@ test.describe('Ask-AI sequence edge paths (Electron)', () => {
     await page.waitForSelector('[data-testid="sequence-viewer-container"]', { timeout: 20_000 });
 
     const midSlice = await page.evaluate((documentId) => {
-      const store = (
-        window as unknown as {
-          __test: {
-            getSequenceStore: () => { getSequence: (p: string) => { sequence: string } | null };
-          };
-        }
-      ).__test.getSequenceStore();
+      const store = (window as unknown as InstalledRendererTestWindow).__test.getSequenceStore();
       const seq = store.getSequence(documentId);
       return seq ? seq.sequence.slice(30_000, 32_000) : '';
     }, opened!.documentId);

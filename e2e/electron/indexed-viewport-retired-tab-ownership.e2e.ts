@@ -1,5 +1,6 @@
 // @electron-lane linux
 import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -206,7 +207,7 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
         }
       >;
     };
-    const probe = window as Window & { __test?: { getCanvasStore?: () => Store } };
+    const probe = window as unknown as RendererTestWindow;
     const tabs = Object.values(probe.__test?.getCanvasStore?.().panels ?? {}).flatMap(
       (panel) => panel.tabs
     );

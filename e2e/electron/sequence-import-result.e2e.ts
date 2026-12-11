@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { API_DIR } from './helpers/electron-application-paths';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -39,16 +40,7 @@ type ToolAudit = { actorKind: string; afterState: { status: string; error?: { co
 
 async function visibleState(page: Page) {
   return page.evaluate(() => {
-    const bridge = (
-      window as unknown as {
-        __test: {
-          getCanvasStore(): {
-            panels: Record<string, { tabs: Array<{ id: string; entityId: string }> }>;
-          };
-          getSequenceStore(): { sequences: Record<string, unknown> };
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as InstalledRendererTestWindow).__test;
     return {
       tabs: Object.values(bridge.getCanvasStore().panels).flatMap((panel) =>
         panel.tabs.map((tab) => ({ id: tab.id, entityId: tab.entityId }))

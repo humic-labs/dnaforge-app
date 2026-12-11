@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -83,11 +84,7 @@ async function attachSavedCsvInNotebook(page: Page, workspaceRoot: string) {
         expectedRevision: inserted.revision,
         operation: { kind: 'save' },
       });
-      const app = window as unknown as {
-        __test: {
-          openWorkspaceDocumentForTest(input: { path: string; label: string }): Promise<unknown>;
-        };
-      };
+      const app = window as unknown as InstalledRendererTestWindow;
       await app.__test.openWorkspaceDocumentForTest({ path: saved.path, label: saved.title });
     },
     { workspaceRoot, referenceUri: projectResourceReferenceHref(resource.reference) }
