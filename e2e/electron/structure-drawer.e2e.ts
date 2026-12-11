@@ -4,6 +4,7 @@ import type {
   StructureCandidate,
 } from '../../apps/desktop/src/features/structure-drawer/types/structure-drawer';
 import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
+import type { Page } from 'playwright';
 import { basename, join } from 'path';
 import { readFileSync } from 'fs';
 import {
@@ -938,9 +939,9 @@ function ffhProteinRnaCandidateResult() {
   };
 }
 
-async function mockAtpGStructureByteFetches(page: import('playwright').Page): Promise<void> {
+async function mockAtpGStructureByteFetches(page: Page, metadataPoor = false): Promise<void> {
   await page.evaluate(
-    ({ pdb1fs0, pdb3oaa, cif6oqr, posterSvg }) => {
+    ({ pdb1fs0, pdb3oaa, cif6oqr, posterSvg, metadataPoor }) => {
       const original = window.fetch.bind(window);
       window.__WAYPOINT_E2E_FETCH_LOG__ = [];
       window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -970,7 +971,7 @@ async function mockAtpGStructureByteFetches(page: import('playwright').Page): Pr
         const externalId = parsed.external_id ?? '';
         if (/:ENTITY:|:LABEL_ASYM:|:AUTH_ASYM:/i.test(externalId)) {
           throw new Error(
-            `ATPG complex bytes must be fetched as a full entry, received scoped request: ${body}`
+            `${metadataPoor ? 'Metadata-poor ATPG' : 'ATPG'} complex bytes must be fetched as a full entry, received scoped request: ${body}`
           );
         }
         window.__WAYPOINT_E2E_FETCH_LOG__?.push({
@@ -982,11 +983,15 @@ async function mockAtpGStructureByteFetches(page: import('playwright').Page): Pr
           mocked: true,
         });
         const identity = `${parsed.pdb_id ?? ''} ${parsed.external_id ?? ''}`.toUpperCase();
-        const fixture = identity.includes('6OQR')
-          ? { body: cif6oqr, contentType: 'chemical/x-cif', format: 'mmcif' }
-          : identity.includes('3OAA')
-            ? { body: pdb3oaa, contentType: 'chemical/x-pdb', format: 'pdb' }
-            : { body: pdb1fs0, contentType: 'chemical/x-pdb', format: 'pdb' };
+        if (metadataPoor && !identity.includes('3OAA')) {
+          throw new Error(`Unexpected structure bytes request in metadata-poor ATPG test: ${body}`);
+        }
+        const fixture =
+          !metadataPoor && identity.includes('6OQR')
+            ? { body: cif6oqr, contentType: 'chemical/x-cif', format: 'mmcif' }
+            : identity.includes('3OAA')
+              ? { body: pdb3oaa, contentType: 'chemical/x-pdb', format: 'pdb' }
+              : { body: pdb1fs0, contentType: 'chemical/x-pdb', format: 'pdb' };
         return new Response(fixture.body, {
           status: 200,
           headers: {
@@ -998,74 +1003,12 @@ async function mockAtpGStructureByteFetches(page: import('playwright').Page): Pr
       };
     },
     {
-      pdb1fs0: RCSB_1FS0_PDB,
+      metadataPoor,
+      pdb1fs0: metadataPoor ? '' : RCSB_1FS0_PDB,
       pdb3oaa: RCSB_3OAA_PDB,
-      cif6oqr: RCSB_6OQR_CIF,
+      cif6oqr: metadataPoor ? '' : RCSB_6OQR_CIF,
       posterSvg: RCSB_POSTER_SVG,
     }
-  );
-}
-
-async function mockMetadataPoorAtpGStructureByteFetches(
-  page: import('playwright').Page
-): Promise<void> {
-  await page.evaluate(
-    ({ pdb3oaa, posterSvg }) => {
-      const original = window.fetch.bind(window);
-      window.__WAYPOINT_E2E_FETCH_LOG__ = [];
-      window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url =
-          typeof input === 'string'
-            ? input
-            : input instanceof URL
-              ? input.toString()
-              : (input as Request).url;
-        if (url.includes('/external/structure/poster/pdb/')) {
-          window.__WAYPOINT_E2E_FETCH_LOG__?.push({
-            url,
-            status: 200,
-            poster: true,
-            mocked: true,
-          });
-          return new Response(posterSvg, {
-            status: 200,
-            headers: { 'Content-Type': 'image/svg+xml' },
-          });
-        }
-        if (!url.includes('/external/structure/bytes')) {
-          return original(input, init);
-        }
-        const body = typeof init?.body === 'string' ? init.body : '{}';
-        const parsed = JSON.parse(body) as { pdb_id?: string; external_id?: string };
-        const externalId = parsed.external_id ?? '';
-        if (/:ENTITY:|:LABEL_ASYM:|:AUTH_ASYM:/i.test(externalId)) {
-          throw new Error(
-            `Metadata-poor ATPG complex bytes must be fetched as a full entry, received scoped request: ${body}`
-          );
-        }
-        window.__WAYPOINT_E2E_FETCH_LOG__?.push({
-          url,
-          status: 200,
-          body,
-          externalId,
-          pdbId: parsed.pdb_id,
-          mocked: true,
-        });
-        const identity = `${parsed.pdb_id ?? ''} ${externalId}`.toUpperCase();
-        if (!identity.includes('3OAA')) {
-          throw new Error(`Unexpected structure bytes request in metadata-poor ATPG test: ${body}`);
-        }
-        return new Response(pdb3oaa, {
-          status: 200,
-          headers: {
-            'Content-Type': 'chemical/x-pdb',
-            'X-Structure-Format': 'pdb',
-            'X-External-Id': externalId || `RCSB:${parsed.pdb_id}:ENTRY`,
-          },
-        });
-      };
-    },
-    { pdb3oaa: RCSB_3OAA_PDB, posterSvg: RCSB_POSTER_SVG }
   );
 }
 
@@ -2600,6 +2543,136 @@ async function drawerHandoffPosterScreenshotDiagnostic(page: import('playwright'
   return elementScreenshotPaintDiagnostic(poster);
 }
 
+async function openDrawerDocument(page: Page, path: string) {
+  const document = await page.evaluate((path) => window.__test!.openFileAndGetDocument(path), path);
+  expect(document).not.toBeNull();
+  return document!;
+}
+
+async function openAtpGStructureDrawer(
+  page: Page,
+  path: string,
+  fixture: 'metadata-poor' | 'two-candidates' | 'full-complex'
+) {
+  await page.evaluate(async () => {
+    window.__test?.closeAllTabs?.();
+    window.__clearStructureCache?.();
+    await window.__test?.clearStructureBytesCacheForTest?.();
+  });
+  await mockAtpGStructureByteFetches(page, fixture === 'metadata-poor');
+
+  const opened = await openDrawerDocument(page, path);
+
+  const result = {
+    'metadata-poor': metadataPoorAtpGCandidateResult,
+    'two-candidates': atpGComplexCandidateResult,
+    'full-complex': atpGFullComplexCandidateResult,
+  }[fixture]();
+  await page.evaluate((resolverResult) => {
+    window.__test!.setStructureDrawerResolverResultForTest(resolverResult);
+  }, result);
+  await page.evaluate((req) => window.__test!.openStructureDrawer(req), {
+    translation: 'M'.repeat(287),
+    cdsLabel: 'atpG',
+    entityId: opened.documentId,
+    hints: { geneName: 'atpG', locusTag: 'b3733', taxonId: 511145 },
+  });
+
+  const drawer = page.locator('[data-testid="structure-drawer-content"]');
+  await expect(drawer).toBeVisible({ timeout: 10_000 });
+  return drawer;
+}
+
+async function openRnaSequenceSearchHit(page: Page, path: string, structureBytes: string) {
+  await logExternalFetches(page);
+  await mockExternalFetches(page, [
+    {
+      urlIncludes: '/external/rcsb/sequence-search',
+      status: 200,
+      body: JSON.stringify({
+        hits: [
+          {
+            identifier: '5GAD_1',
+            pdb_id: '5GAD',
+            entity_id: '1',
+            score: 100,
+            sequence_identity: 1,
+            evalue: 0,
+            bit_score: 114,
+          },
+        ],
+      }),
+    },
+    {
+      urlIncludes: '/external/resource/by-external-id',
+      status: 204,
+      body: null,
+    },
+    {
+      urlIncludes: '/external/fetch',
+      status: 200,
+      body: JSON.stringify({
+        external_resource_id: 'e2e-rcsb-5GAD',
+        cache_hit: false,
+        license: 'CC0',
+        attribution: 'RCSB Protein Data Bank; PDB ID 5GAD',
+        metadata: {
+          pdb_id: '5GAD',
+          title: 'Signal recognition particle 4.5S RNA complex',
+          experimental_method: 'X-RAY DIFFRACTION',
+          resolution: 3.2,
+          chain_count: 2,
+          chain_ids: ['A', 'B'],
+          chains: [{ polymer_type: 'RNA', description: '4.5S RNA' }],
+          organism: 'Escherichia coli',
+          provider_url: 'https://www.rcsb.org/structure/5GAD',
+        },
+      }),
+    },
+    {
+      urlIncludes: '/external/structure/bytes',
+      status: 200,
+      body: structureBytes,
+      contentType: 'chemical/x-pdb',
+      headers: { 'X-Structure-Format': 'pdb' },
+    },
+  ]);
+
+  const opened = await openDrawerDocument(page, path);
+
+  let openedDrawer: { ok: boolean; reason?: string; request?: unknown } | undefined;
+  await expect
+    .poll(
+      async () => {
+        openedDrawer = await page.evaluate(
+          ({ documentId, label }) =>
+            window.__test!.openStructureDrawerForAnnotationLabel(documentId, label),
+          {
+            documentId: opened.documentId,
+            label: 'ffs',
+          }
+        );
+        return openedDrawer;
+      },
+      { timeout: 20_000 }
+    )
+    .toMatchObject({ ok: true });
+  expect(openedDrawer).toMatchObject({
+    ok: true,
+    request: expect.objectContaining({
+      moleculeType: 'rna',
+      cdsLabel: 'ffs',
+    }),
+  });
+
+  await expect
+    .poll(
+      async () => (await page.evaluate(() => window.__test!.getStructureDrawerState())).status,
+      { timeout: 20_000 }
+    )
+    .toMatch(/rendering|ready/);
+}
+
 thrLTest.describe('Structure drawer — L3', () => {
   thrLTest.beforeEach(async ({ page }) => {
     await page.waitForFunction(() => Boolean(window.__test), { timeout: 15000 });
@@ -2641,32 +2714,7 @@ thrLTest.describe('Structure drawer — L3', () => {
       test.setTimeout(120_000);
       const expectNoRendererFailures = captureRendererFailures(page);
 
-      await page.evaluate(async () => {
-        window.__test?.closeAllTabs?.();
-        window.__clearStructureCache?.();
-        await window.__test?.clearStructureBytesCacheForTest?.();
-      });
-      await mockMetadataPoorAtpGStructureByteFetches(page);
-
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
-        workspace.gbFile
-      );
-      expect(opened).not.toBeNull();
-
-      const result = metadataPoorAtpGCandidateResult();
-      await page.evaluate((resolverResult) => {
-        window.__test!.setStructureDrawerResolverResultForTest(resolverResult);
-      }, result);
-      await page.evaluate((req) => window.__test!.openStructureDrawer(req), {
-        translation: 'M'.repeat(287),
-        cdsLabel: 'atpG',
-        entityId: opened!.documentId,
-        hints: { geneName: 'atpG', locusTag: 'b3733', taxonId: 511145 },
-      });
-
-      const drawer = page.locator('[data-testid="structure-drawer-content"]');
-      await expect(drawer).toBeVisible({ timeout: 10_000 });
+      const drawer = await openAtpGStructureDrawer(page, workspace.gbFile, 'metadata-poor');
       const row = drawer.locator('[data-testid="structure-candidate-row"]').filter({
         hasText: '3OAA',
       });
@@ -2800,11 +2848,7 @@ thrLTest.describe('Structure drawer — L3', () => {
           await window.__test?.clearStructureBytesCacheForTest?.();
         });
         await mockAtpGStructureByteFetches(page);
-        const opened = await page.evaluate(
-          (path) => window.__test!.openFileAndGetDocument(path),
-          atpWorkspace.gbFile
-        );
-        expect(opened).not.toBeNull();
+        const opened = await openDrawerDocument(page, atpWorkspace.gbFile);
         await page.evaluate(
           (resolverResult) =>
             window.__test!.setStructureDrawerResolverResultForTest(resolverResult),
@@ -2817,7 +2861,7 @@ thrLTest.describe('Structure drawer — L3', () => {
               page.evaluate(
                 ({ documentId, label }) =>
                   window.__test!.openStructureDrawerForCdsLabel(documentId, label),
-                { documentId: opened!.documentId, label: 'atpG' }
+                { documentId: opened.documentId, label: 'atpG' }
               ),
             {
               timeout: 20_000,
@@ -2898,32 +2942,7 @@ thrLTest.describe('Structure drawer — L3', () => {
       test.setTimeout(180_000);
       const expectNoRendererFailures = captureRendererFailures(page);
 
-      await page.evaluate(async () => {
-        window.__test?.closeAllTabs?.();
-        window.__clearStructureCache?.();
-        await window.__test?.clearStructureBytesCacheForTest?.();
-      });
-      await mockAtpGStructureByteFetches(page);
-
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
-        workspace.gbFile
-      );
-      expect(opened).not.toBeNull();
-
-      const result = atpGComplexCandidateResult();
-      await page.evaluate((resolverResult) => {
-        window.__test!.setStructureDrawerResolverResultForTest(resolverResult);
-      }, result);
-      await page.evaluate((req) => window.__test!.openStructureDrawer(req), {
-        translation: 'M'.repeat(287),
-        cdsLabel: 'atpG',
-        entityId: opened!.documentId,
-        hints: { geneName: 'atpG', locusTag: 'b3733', taxonId: 511145 },
-      });
-
-      const drawer = page.locator('[data-testid="structure-drawer-content"]');
-      await expect(drawer).toBeVisible({ timeout: 10_000 });
+      const drawer = await openAtpGStructureDrawer(page, workspace.gbFile, 'two-candidates');
       await expect(drawer.locator('[data-testid="structure-candidate-row"]')).toHaveCount(2, {
         timeout: 10_000,
       });
@@ -3944,31 +3963,7 @@ thrLTest.describe('Structure drawer — L3', () => {
       test.setTimeout(180_000);
       const expectNoRendererFailures = captureRendererFailures(page);
 
-      await page.evaluate(async () => {
-        window.__test?.closeAllTabs?.();
-        window.__clearStructureCache?.();
-        await window.__test?.clearStructureBytesCacheForTest?.();
-      });
-      await mockAtpGStructureByteFetches(page);
-
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
-        workspace.gbFile
-      );
-      expect(opened).not.toBeNull();
-
-      await page.evaluate((resolverResult) => {
-        window.__test!.setStructureDrawerResolverResultForTest(resolverResult);
-      }, atpGFullComplexCandidateResult());
-      await page.evaluate((req) => window.__test!.openStructureDrawer(req), {
-        translation: 'M'.repeat(287),
-        cdsLabel: 'atpG',
-        entityId: opened!.documentId,
-        hints: { geneName: 'atpG', locusTag: 'b3733', taxonId: 511145 },
-      });
-
-      const drawer = page.locator('[data-testid="structure-drawer-content"]');
-      await expect(drawer).toBeVisible({ timeout: 10_000 });
+      const drawer = await openAtpGStructureDrawer(page, workspace.gbFile, 'full-complex');
       await expect(drawer.locator('[data-testid="structure-candidate-row"]')).toHaveCount(3, {
         timeout: 10_000,
       });
@@ -4070,31 +4065,7 @@ thrLTest.describe('Structure drawer — L3', () => {
       test.setTimeout(340_000);
       const expectNoRendererFailures = captureRendererFailures(page);
 
-      await page.evaluate(async () => {
-        window.__test?.closeAllTabs?.();
-        window.__clearStructureCache?.();
-        await window.__test?.clearStructureBytesCacheForTest?.();
-      });
-      await mockAtpGStructureByteFetches(page);
-
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
-        workspace.gbFile
-      );
-      expect(opened).not.toBeNull();
-
-      await page.evaluate((resolverResult) => {
-        window.__test!.setStructureDrawerResolverResultForTest(resolverResult);
-      }, atpGFullComplexCandidateResult());
-      await page.evaluate((req) => window.__test!.openStructureDrawer(req), {
-        translation: 'M'.repeat(287),
-        cdsLabel: 'atpG',
-        entityId: opened!.documentId,
-        hints: { geneName: 'atpG', locusTag: 'b3733', taxonId: 511145 },
-      });
-
-      const drawer = page.locator('[data-testid="structure-drawer-content"]');
-      await expect(drawer).toBeVisible({ timeout: 10_000 });
+      const drawer = await openAtpGStructureDrawer(page, workspace.gbFile, 'full-complex');
       await expect(drawer.locator('[data-testid="structure-candidate-row"]')).toHaveCount(3, {
         timeout: 10_000,
       });
@@ -4622,14 +4593,13 @@ thrLTest.describe('Structure drawer — L3', () => {
         throw new Error('A0A0H3JZA8 structure fixture was not copied into the test workspace');
       }
 
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
+      const opened = await openDrawerDocument(
+        page,
         resolveMigratedFixtureSequence(workspace.dir, tremblFixture)
       );
-      expect(opened).not.toBeNull();
 
       const drawerOpenArgs = {
-        documentId: opened!.documentId,
+        documentId: opened.documentId,
         label: 'A0A0H3JZA8 AlphaFold TrEMBL regression',
       };
       let openedDrawer: { ok: boolean; reason?: string; request?: unknown } | undefined;
@@ -4995,11 +4965,10 @@ thrLTest.describe('Structure drawer — L3', () => {
         throw new Error('internal-stop structure fixture was not copied into the test workspace');
       }
 
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
+      const opened = await openDrawerDocument(
+        page,
         resolveMigratedFixtureSequence(workspace.dir, internalStopFixture)
       );
-      expect(opened).not.toBeNull();
 
       let openedDrawer: { ok: boolean; reason?: string; request?: unknown } | undefined;
       await expect
@@ -5008,7 +4977,7 @@ thrLTest.describe('Structure drawer — L3', () => {
             openedDrawer = await page.evaluate(
               ({ documentId, label }) =>
                 window.__test!.openStructureDrawerForCdsLabel(documentId, label),
-              { documentId: opened!.documentId, label: 'internal_stop_cds' }
+              { documentId: opened.documentId, label: 'internal_stop_cds' }
             );
             return openedDrawer;
           },
@@ -5165,14 +5134,10 @@ thrLTest.describe('Structure drawer — L3', () => {
         if (fn) await fn();
       });
 
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
-        workspace.gbFile
-      );
-      expect(opened).not.toBeNull();
+      const opened = await openDrawerDocument(page, workspace.gbFile);
       await page.evaluate((req) => window.__test!.openStructureDrawer(req), {
         ...THRL_REQUEST,
-        entityId: opened!.documentId,
+        entityId: opened.documentId,
       });
 
       await expect
@@ -5212,97 +5177,7 @@ mg1655Test.describe('Structure drawer RNA search — L3', () => {
       test.setTimeout(120_000);
       const expectNoRendererFailures = captureRendererFailures(page);
 
-      await logExternalFetches(page);
-      await mockExternalFetches(page, [
-        {
-          urlIncludes: '/external/rcsb/sequence-search',
-          status: 200,
-          body: JSON.stringify({
-            hits: [
-              {
-                identifier: '5GAD_1',
-                pdb_id: '5GAD',
-                entity_id: '1',
-                score: 100,
-                sequence_identity: 1,
-                evalue: 0,
-                bit_score: 114,
-              },
-            ],
-          }),
-        },
-        {
-          urlIncludes: '/external/resource/by-external-id',
-          status: 204,
-          body: null,
-        },
-        {
-          urlIncludes: '/external/fetch',
-          status: 200,
-          body: JSON.stringify({
-            external_resource_id: 'e2e-rcsb-5GAD',
-            cache_hit: false,
-            license: 'CC0',
-            attribution: 'RCSB Protein Data Bank; PDB ID 5GAD',
-            metadata: {
-              pdb_id: '5GAD',
-              title: 'Signal recognition particle 4.5S RNA complex',
-              experimental_method: 'X-RAY DIFFRACTION',
-              resolution: 3.2,
-              chain_count: 2,
-              chain_ids: ['A', 'B'],
-              chains: [{ polymer_type: 'RNA', description: '4.5S RNA' }],
-              organism: 'Escherichia coli',
-              provider_url: 'https://www.rcsb.org/structure/5GAD',
-            },
-          }),
-        },
-        {
-          urlIncludes: '/external/structure/bytes',
-          status: 200,
-          body: RCSB_5GAD_PDB,
-          contentType: 'chemical/x-pdb',
-          headers: { 'X-Structure-Format': 'pdb' },
-        },
-      ]);
-
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
-        workspace.gbFile
-      );
-      expect(opened).not.toBeNull();
-
-      let openedDrawer: { ok: boolean; reason?: string; request?: unknown } | undefined;
-      await expect
-        .poll(
-          async () => {
-            openedDrawer = await page.evaluate(
-              ({ documentId, label }) =>
-                window.__test!.openStructureDrawerForAnnotationLabel(documentId, label),
-              {
-                documentId: opened!.documentId,
-                label: 'ffs',
-              }
-            );
-            return openedDrawer;
-          },
-          { timeout: 20_000 }
-        )
-        .toMatchObject({ ok: true });
-      expect(openedDrawer).toMatchObject({
-        ok: true,
-        request: expect.objectContaining({
-          moleculeType: 'rna',
-          cdsLabel: 'ffs',
-        }),
-      });
-
-      await expect
-        .poll(
-          async () => (await page.evaluate(() => window.__test!.getStructureDrawerState())).status,
-          { timeout: 20_000 }
-        )
-        .toMatch(/rendering|ready/);
+      await openRnaSequenceSearchHit(page, workspace.gbFile, RCSB_5GAD_PDB);
       await expect(page.locator('[data-testid="structure-hit-count"]')).toHaveText('1 result');
       await expect(page.locator('[data-testid="structure-source-counts"]')).toContainText('1 PDB');
       await expect
@@ -5386,97 +5261,7 @@ mg1655Test.describe('Structure drawer RNA search — L3', () => {
         window.__WAYPOINT_E2E_MOLSTAR_FETCH_BYTES__ = true;
       });
 
-      await logExternalFetches(page);
-      await mockExternalFetches(page, [
-        {
-          urlIncludes: '/external/rcsb/sequence-search',
-          status: 200,
-          body: JSON.stringify({
-            hits: [
-              {
-                identifier: '5GAD_1',
-                pdb_id: '5GAD',
-                entity_id: '1',
-                score: 100,
-                sequence_identity: 1,
-                evalue: 0,
-                bit_score: 114,
-              },
-            ],
-          }),
-        },
-        {
-          urlIncludes: '/external/resource/by-external-id',
-          status: 204,
-          body: null,
-        },
-        {
-          urlIncludes: '/external/fetch',
-          status: 200,
-          body: JSON.stringify({
-            external_resource_id: 'e2e-rcsb-5GAD',
-            cache_hit: false,
-            license: 'CC0',
-            attribution: 'RCSB Protein Data Bank; PDB ID 5GAD',
-            metadata: {
-              pdb_id: '5GAD',
-              title: 'Signal recognition particle 4.5S RNA complex',
-              experimental_method: 'X-RAY DIFFRACTION',
-              resolution: 3.2,
-              chain_count: 2,
-              chain_ids: ['A', 'B'],
-              chains: [{ polymer_type: 'RNA', description: '4.5S RNA' }],
-              organism: 'Escherichia coli',
-              provider_url: 'https://www.rcsb.org/structure/5GAD',
-            },
-          }),
-        },
-        {
-          urlIncludes: '/external/structure/bytes',
-          status: 200,
-          body: RCSB_3OAA_PDB,
-          contentType: 'chemical/x-pdb',
-          headers: { 'X-Structure-Format': 'pdb' },
-        },
-      ]);
-
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
-        workspace.gbFile
-      );
-      expect(opened).not.toBeNull();
-
-      let openedDrawer: { ok: boolean; reason?: string; request?: unknown } | undefined;
-      await expect
-        .poll(
-          async () => {
-            openedDrawer = await page.evaluate(
-              ({ documentId, label }) =>
-                window.__test!.openStructureDrawerForAnnotationLabel(documentId, label),
-              {
-                documentId: opened!.documentId,
-                label: 'ffs',
-              }
-            );
-            return openedDrawer;
-          },
-          { timeout: 20_000 }
-        )
-        .toMatchObject({ ok: true });
-      expect(openedDrawer).toMatchObject({
-        ok: true,
-        request: expect.objectContaining({
-          moleculeType: 'rna',
-          cdsLabel: 'ffs',
-        }),
-      });
-
-      await expect
-        .poll(
-          async () => (await page.evaluate(() => window.__test!.getStructureDrawerState())).status,
-          { timeout: 20_000 }
-        )
-        .toMatch(/rendering|ready/);
+      await openRnaSequenceSearchHit(page, workspace.gbFile, RCSB_3OAA_PDB);
 
       const resolvedState = await page.evaluate(() => window.__test!.getStructureDrawerState());
       expect(resolvedState.currentStep).toBe('rcsb_sequence');
@@ -5570,11 +5355,7 @@ mg1655Test.describe('Structure drawer RNA search — L3', () => {
         },
       ]);
 
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
-        workspace.gbFile
-      );
-      expect(opened).not.toBeNull();
+      const opened = await openDrawerDocument(page, workspace.gbFile);
 
       await expect
         .poll(
@@ -5582,7 +5363,7 @@ mg1655Test.describe('Structure drawer RNA search — L3', () => {
             page.evaluate(
               (documentId) =>
                 window.__test!.openStructureDrawerForAnnotationLabel(documentId, '__missing__'),
-              opened!.documentId
+              opened.documentId
             ),
           { timeout: 20_000 }
         )
@@ -5595,7 +5376,7 @@ mg1655Test.describe('Structure drawer RNA search — L3', () => {
         ({ documentId, label }) =>
           window.__test!.openStructureDrawerForAnnotationLabel(documentId, label),
         {
-          documentId: opened!.documentId,
+          documentId: opened.documentId,
           label: 'chiX',
         }
       );
@@ -5676,11 +5457,7 @@ mg1655Test.describe('Structure drawer protein-RNA co-complex — L3', () => {
         },
       ]);
 
-      const opened = await page.evaluate(
-        (path) => window.__test!.openFileAndGetDocument(path),
-        workspace.gbFile
-      );
-      expect(opened).not.toBeNull();
+      const opened = await openDrawerDocument(page, workspace.gbFile);
 
       await page.evaluate((resolverResult) => {
         window.__test!.setStructureDrawerResolverResultForTest(resolverResult);
@@ -5694,7 +5471,7 @@ mg1655Test.describe('Structure drawer protein-RNA co-complex — L3', () => {
               ({ documentId, label }) =>
                 window.__test!.openStructureDrawerForAnnotationLabel(documentId, label),
               {
-                documentId: opened!.documentId,
+                documentId: opened.documentId,
                 label: 'ffh',
               }
             );
@@ -5849,15 +5626,11 @@ thrLTest.describe('structure lifecycle receipts', () => {
     path: string,
     label = 'E2E3351_PRIVATE_PROTEIN'
   ) {
-    const opened = await page.evaluate(
-      (source) => window.__test!.openFileAndGetDocument(source),
-      path
-    );
-    expect(opened).not.toBeNull();
+    const opened = await openDrawerDocument(page, path);
     const request = {
       translation: 'M'.repeat(287),
       cdsLabel: label,
-      entityId: opened!.documentId,
+      entityId: opened.documentId,
       hints: { geneName: 'atpG' },
     };
     await page.evaluate((req) => window.__test!.openStructureDrawer(req), request);
