@@ -38,113 +38,43 @@ export function sortBrowserEntries(entries: FileBrowserTreeEntry[]): FileBrowser
   });
 }
 
-export function flattenVisibleEntries(
+export function indexVisibleBrowserEntries(
   entries: FileEntry[],
-  expandedPaths: Set<string>,
+  expandedPaths: ReadonlySet<string>,
   catalogEntriesByParent: ReadonlyMap<string, readonly WorkspaceBrowserCatalogEntry[]> = new Map(),
-  parentPath = ''
-): FileBrowserTreeEntry[] {
-  const flat: FileBrowserTreeEntry[] = [];
-  const siblings = sortBrowserEntries([
-    ...entries,
-    ...(catalogEntriesByParent.get(parentPath) ?? []),
-  ]);
-  for (const entry of siblings) {
-    flat.push(entry);
-    if (
-      entry.kind === 'filesystem' &&
-      entry.isDirectory &&
-      expandedPaths.has(entry.path) &&
-      entry.children
-    ) {
-      flat.push(
-        ...flattenVisibleEntries(entry.children, expandedPaths, catalogEntriesByParent, entry.path)
-      );
+  rootPath = ''
+) {
+  const byId = new Map<
+    string,
+    { entry: FileBrowserTreeEntry; parentId: string | null; index: number }
+  >();
+  const ids: string[] = [];
+
+  function visit(children: FileEntry[], path: string, parentId: string | null) {
+    const siblings = sortBrowserEntries([...children, ...(catalogEntriesByParent.get(path) ?? [])]);
+    for (const entry of siblings) {
+      byId.set(entry.entryId, { entry, parentId, index: ids.length });
+      ids.push(entry.entryId);
+      if (
+        entry.kind === 'filesystem' &&
+        entry.isDirectory &&
+        entry.children &&
+        expandedPaths.has(entry.path)
+      ) {
+        visit(entry.children, entry.path, entry.entryId);
+      }
     }
+    return siblings;
   }
-  return flat;
-}
 
-export function findParentEntryId(
-  entries: FileEntry[],
-  targetEntryId: string,
-  catalogEntriesByParent: ReadonlyMap<string, readonly WorkspaceBrowserCatalogEntry[]> = new Map(),
-  parentEntryId: string | null = null,
-  parentPath = ''
-): string | null {
-  const catalogEntries = catalogEntriesByParent.get(parentPath) ?? [];
-  if (catalogEntries.some((entry) => entry.entryId === targetEntryId)) return parentEntryId;
-  for (const entry of entries) {
-    if (entry.entryId === targetEntryId) return parentEntryId;
-    if (entry.children) {
-      const found = findParentEntryId(
-        entry.children,
-        targetEntryId,
-        catalogEntriesByParent,
-        entry.entryId,
-        entry.path
-      );
-      if (found) return found;
-    }
+  const roots = visit(entries, rootPath, null);
+  function range(anchorId: string, activeId: string) {
+    const anchor = byId.get(anchorId)?.index;
+    const active = byId.get(activeId)?.index;
+    if (anchor === undefined || active === undefined) return [activeId];
+    return ids.slice(Math.min(anchor, active), Math.max(anchor, active) + 1);
   }
-  return null;
-}
-
-export function findBrowserEntryById(
-  entries: FileEntry[],
-  targetEntryId: string,
-  catalogEntriesByParent: ReadonlyMap<string, readonly WorkspaceBrowserCatalogEntry[]> = new Map(),
-  parentPath = ''
-): FileBrowserTreeEntry | null {
-  const catalogEntry = (catalogEntriesByParent.get(parentPath) ?? []).find(
-    (entry) => entry.entryId === targetEntryId
-  );
-  if (catalogEntry) return catalogEntry;
-  for (const entry of entries) {
-    if (entry.entryId === targetEntryId) return entry;
-    if (entry.children) {
-      const found = findBrowserEntryById(
-        entry.children,
-        targetEntryId,
-        catalogEntriesByParent,
-        entry.path
-      );
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-export function rangeBetweenEntryIds(
-  entryIds: string[],
-  anchorEntryId: string,
-  activeEntryId: string
-): string[] {
-  const anchorIndex = entryIds.indexOf(anchorEntryId);
-  const activeIndex = entryIds.indexOf(activeEntryId);
-  if (anchorIndex === -1 || activeIndex === -1) return [activeEntryId];
-  const start = Math.min(anchorIndex, activeIndex);
-  const end = Math.max(anchorIndex, activeIndex);
-  return entryIds.slice(start, end + 1);
-}
-
-export function rangeBetweenPaths(
-  paths: string[],
-  anchorPath: string,
-  activePath: string
-): string[] {
-  return rangeBetweenEntryIds(paths, anchorPath, activePath);
-}
-
-export function findFileEntryByPath(entries: FileEntry[], targetPath: string): FileEntry | null {
-  for (const entry of entries) {
-    if (entry.path === targetPath) return entry;
-    if (entry.children) {
-      const found = findFileEntryByPath(entry.children, targetPath);
-      if (found) return found;
-    }
-  }
-  return null;
+  return { roots, ids, byId, range };
 }
 
 export function workspaceRelativePathForPath(

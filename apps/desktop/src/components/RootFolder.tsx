@@ -12,11 +12,7 @@ import type { TabType } from '../features/canvas/types';
 import type { WorkspaceProject } from '../features/workspace-loader/workspace-projects';
 import { openFileBrowserFile } from './open-file-browser-file';
 import {
-  findBrowserEntryById,
-  findParentEntryId,
-  flattenVisibleEntries,
-  rangeBetweenEntryIds,
-  sortBrowserEntries,
+  indexVisibleBrowserEntries,
   withPendingArtifacts,
 } from './fileBrowserTreeUtils';
 import type {
@@ -88,6 +84,15 @@ const PinnedFolderMarker = () => (
     <path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1-.707.707l-.71-.71-3.18 3.18a3.02 3.02 0 0 1-.149 2.908l-1.768 1.768a.5.5 0 0 1-.707 0L5.57 11.33l-3.54 3.54a.5.5 0 0 1-.708-.708l3.54-3.54L2.53 8.28a.5.5 0 0 1 0-.707l1.768-1.768a3.02 3.02 0 0 1 2.908-.149L10.384 2.48l-.71-.71a.5.5 0 0 1 .146-.853z" />
   </svg>
 );
+
+function selectionContext(entry: FileBrowserTreeEntry) {
+  if (entry.kind === 'catalog')
+    return { activeTargetKind: 'catalog' as const, activeFilesystemPath: null };
+  return {
+    activeTargetKind: entry.isDirectory ? ('folder' as const) : ('file' as const),
+    activeFilesystemPath: entry.path,
+  };
+}
 
 export function RootFolder({
   active = true,
@@ -278,10 +283,15 @@ export function RootFolder({
     () => withPendingArtifacts(entries, folder.path, pendingArtifacts),
     [entries, folder.path, pendingArtifacts]
   );
-  const rootBrowserEntries = useMemo(
+  const navigation = useMemo(
     () =>
-      sortBrowserEntries([...visibleEntries, ...(catalogEntriesByParent.get(folder.path) ?? [])]),
-    [catalogEntriesByParent, folder.path, visibleEntries]
+      indexVisibleBrowserEntries(
+        visibleEntries,
+        expandedPaths,
+        catalogEntriesByParent,
+        folder.path
+      ),
+    [visibleEntries, expandedPaths, catalogEntriesByParent, folder.path]
   );
 
   useEffect(() => {
@@ -312,59 +322,29 @@ export function RootFolder({
     }
   }, [expandPath, expandPathChain, folder.path, pendingArtifacts]);
 
-  const visibleFlatEntries = useMemo(
-    () => flattenVisibleEntries(visibleEntries, expandedPaths, catalogEntriesByParent, folder.path),
-    [catalogEntriesByParent, expandedPaths, folder.path, visibleEntries]
-  );
-
-  const visibleEntryIds = useMemo(
-    () => visibleFlatEntries.map((entry) => entry.entryId),
-    [visibleFlatEntries]
-  );
-
-  const selectionContextForEntryId = useCallback(
-    (entryId: string) => {
-      const entry = findBrowserEntryById(
-        visibleEntries,
-        entryId,
-        catalogEntriesByParent,
-        folder.path
-      );
-      if (!entry) return {};
-      if (entry.kind === 'catalog') {
-        return { activeTargetKind: 'catalog' as const, activeFilesystemPath: null };
-      }
-      return {
-        activeTargetKind: entry.isDirectory ? ('folder' as const) : ('file' as const),
-        activeFilesystemPath: entry.path,
-      };
-    },
-    [catalogEntriesByParent, folder.path, visibleEntries]
-  );
-
   const focusableEntryId = useMemo(() => {
-    if (activeEntryId && visibleEntryIds.includes(activeEntryId)) return activeEntryId;
-    if (selectedEntryId && visibleEntryIds.includes(selectedEntryId)) return selectedEntryId;
-    return visibleEntryIds[0] ?? null;
-  }, [activeEntryId, selectedEntryId, visibleEntryIds]);
+    if (activeEntryId && navigation.byId.has(activeEntryId)) return activeEntryId;
+    if (selectedEntryId && navigation.byId.has(selectedEntryId)) return selectedEntryId;
+    return navigation.ids[0] ?? null;
+  }, [activeEntryId, navigation, selectedEntryId]);
 
   const handleSelect = useCallback(
     (entryId: string, intent: FileSelectionIntent = {}) => {
-      if (visibleEntryIds.length === 0) return;
-      if (!visibleEntryIds.includes(entryId)) return;
+      const row = navigation.byId.get(entryId);
+      if (!row) return;
 
       if (intent.extend) {
         const anchor =
-          selectionAnchorEntryId && visibleEntryIds.includes(selectionAnchorEntryId)
+          selectionAnchorEntryId && navigation.byId.has(selectionAnchorEntryId)
             ? selectionAnchorEntryId
-            : selectedEntryId && visibleEntryIds.includes(selectedEntryId)
+            : selectedEntryId && navigation.byId.has(selectedEntryId)
               ? selectedEntryId
               : entryId;
         onSelectionChange(
-          new Set(rangeBetweenEntryIds(visibleEntryIds, anchor, entryId)),
+          new Set(navigation.range(anchor, entryId)),
           entryId,
           anchor,
-          selectionContextForEntryId(entryId)
+          selectionContext(row.entry)
         );
         return;
       }
@@ -376,19 +356,18 @@ export function RootFolder({
         } else {
           next.add(entryId);
         }
-        onSelectionChange(next, entryId, entryId, selectionContextForEntryId(entryId));
+        onSelectionChange(next, entryId, entryId, selectionContext(row.entry));
         return;
       }
 
-      onSelectionChange(new Set([entryId]), entryId, entryId, selectionContextForEntryId(entryId));
+      onSelectionChange(new Set([entryId]), entryId, entryId, selectionContext(row.entry));
     },
     [
       onSelectionChange,
       selectedEntryId,
       selectedEntryIds,
       selectionAnchorEntryId,
-      selectionContextForEntryId,
-      visibleEntryIds,
+      navigation,
     ]
   );
 
@@ -470,11 +449,11 @@ export function RootFolder({
 
       if (e.altKey) return;
 
-      const currentIndex = visibleEntryIds.indexOf(entry.entryId);
-      if (currentIndex === -1) return;
+      const row = navigation.byId.get(entry.entryId);
+      if (!row) return;
 
       const selectByIndex = (index: number) => {
-        const nextEntryId = visibleEntryIds[index];
+        const nextEntryId = navigation.ids[index];
         if (!nextEntryId) return;
         handleSelect(nextEntryId, { extend: e.shiftKey });
       };
@@ -482,10 +461,10 @@ export function RootFolder({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
         take();
         onSelectionChange(
-          new Set(visibleEntryIds),
+          new Set(navigation.ids),
           entry.entryId,
-          visibleEntryIds[0] ?? entry.entryId,
-          selectionContextForEntryId(entry.entryId)
+          navigation.ids[0] ?? entry.entryId,
+          selectionContext(row.entry)
         );
         return;
       }
@@ -493,11 +472,11 @@ export function RootFolder({
       switch (e.key) {
         case 'ArrowDown':
           take();
-          selectByIndex(Math.min(currentIndex + 1, visibleEntryIds.length - 1));
+          selectByIndex(Math.min(row.index + 1, navigation.ids.length - 1));
           break;
         case 'ArrowUp':
           take();
-          selectByIndex(Math.max(currentIndex - 1, 0));
+          selectByIndex(Math.max(row.index - 1, 0));
           break;
         case 'Home':
           take();
@@ -505,7 +484,7 @@ export function RootFolder({
           break;
         case 'End':
           take();
-          selectByIndex(visibleEntryIds.length - 1);
+          selectByIndex(navigation.ids.length - 1);
           break;
         case 'ArrowRight':
           take();
@@ -522,14 +501,7 @@ export function RootFolder({
             collapseDirectory(entry.path);
             return;
           }
-          const parentEntryId = findParentEntryId(
-            visibleEntries,
-            entry.entryId,
-            catalogEntriesByParent,
-            null,
-            folder.path
-          );
-          if (parentEntryId) handleSelect(parentEntryId, { extend: e.shiftKey });
+          if (row.parentId) handleSelect(row.parentId, { extend: e.shiftKey });
           break;
         }
         case 'Enter':
@@ -549,7 +521,6 @@ export function RootFolder({
     },
     [
       collapseDirectory,
-      catalogEntriesByParent,
       expandDirectory,
       expandedPaths,
       folder.path,
@@ -561,9 +532,7 @@ export function RootFolder({
       onSelectionChange,
       onStartRename,
       readOnly,
-      selectionContextForEntryId,
-      visibleEntries,
-      visibleEntryIds,
+      navigation,
     ]
   );
 
@@ -734,7 +703,7 @@ export function RootFolder({
                   </button>
                 </div>
               )}
-              {loading && rootBrowserEntries.length === 0 ? (
+              {loading && navigation.roots.length === 0 ? (
                 <div className="px-4 py-2 flex items-center gap-2">
                   <SpinnerIcon />
                   <span className="text-xs text-fg-subtle">Loading...</span>
@@ -748,10 +717,10 @@ export function RootFolder({
                     Retry
                   </button>
                 </div>
-              ) : rootBrowserEntries.length === 0 ? (
+              ) : navigation.roots.length === 0 ? (
                 <div className="px-4 py-2 text-xs text-fg-subtle italic">Empty folder</div>
               ) : (
-                rootBrowserEntries.map((entry) => (
+                navigation.roots.map((entry) => (
                   <FileTreeItem
                     key={entry.entryId}
                     entry={entry}

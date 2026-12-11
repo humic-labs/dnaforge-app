@@ -12,14 +12,14 @@ import {
 import { platform } from '../platform';
 import { relocateRegistryFile } from '../features/workspace/relocate-registry-file';
 import { useToastStore } from '../stores/toast-store';
-import { useFileBrowser, type FileEntry } from '../hooks/useFileBrowser';
+import { findFileEntryByPath, useFileBrowser, type FileEntry } from '../hooks/useFileBrowser';
 import { FileTreeItem } from './FileTreeItem';
 import { FileContextMenu } from './FileContextMenu';
 import { fileMenuPathActions } from './file-menu-path-actions';
 import { beginSequenceEntryRename } from './sequence-entry-rename';
 import { ChevronRotatableIcon, ProjectRootIcon } from './icons';
 import { safeFocus, scrollIntoNearestScrollContainer } from '../shared/utils/safeFocus';
-import { withPendingArtifacts, findFileEntryByPath } from './fileBrowserTreeUtils';
+import { withPendingArtifacts } from './fileBrowserTreeUtils';
 import type { PendingArtifactCreate } from './fileBrowserTypes';
 import { nextAvailableFolderName, createFolderArtifact } from './folder-create';
 import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';

@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FileEntry } from '../hooks/useFileBrowser';
 import {
-  findParentEntryId,
-  flattenVisibleEntries,
-  rangeBetweenPaths,
+  indexVisibleBrowserEntries,
   withPendingArtifacts,
   workspaceRelativePathForPath,
 } from './fileBrowserTreeUtils';
@@ -41,14 +39,12 @@ const tree: FileEntry[] = [
 
 describe('fileBrowserTreeUtils', () => {
   it('flattens only visible expanded descendants in tree order', () => {
-    expect(flattenVisibleEntries(tree, new Set()).map((entry) => entry.entryId)).toEqual([
+    expect(indexVisibleBrowserEntries(tree, new Set()).ids).toEqual([
       'filesystem:/workspace/alpha',
       'filesystem:/workspace/root.gb',
     ]);
 
-    expect(
-      flattenVisibleEntries(tree, new Set(['/workspace/alpha'])).map((entry) => entry.entryId)
-    ).toEqual([
+    expect(indexVisibleBrowserEntries(tree, new Set(['/workspace/alpha'])).ids).toEqual([
       'filesystem:/workspace/alpha',
       'filesystem:/workspace/alpha/nested.txt',
       'filesystem:/workspace/root.gb',
@@ -56,18 +52,21 @@ describe('fileBrowserTreeUtils', () => {
   });
 
   it('finds parent entry IDs for nested entries', () => {
-    expect(findParentEntryId(tree, 'filesystem:/workspace/alpha/nested.txt')).toBe(
+    const { byId } = indexVisibleBrowserEntries(tree, new Set(['/workspace/alpha']));
+    expect(byId.get('filesystem:/workspace/alpha/nested.txt')?.parentId).toBe(
       'filesystem:/workspace/alpha'
     );
-    expect(findParentEntryId(tree, 'filesystem:/workspace/alpha')).toBeNull();
-    expect(findParentEntryId(tree, 'filesystem:/workspace/missing.txt')).toBeNull();
+    expect(byId.get('filesystem:/workspace/alpha')?.parentId).toBeNull();
+    expect(byId.get('filesystem:/workspace/missing.txt')).toBeUndefined();
   });
 
   it('returns contiguous ranges in either direction', () => {
-    const paths = ['a', 'b', 'c', 'd'];
-    expect(rangeBetweenPaths(paths, 'b', 'd')).toEqual(['b', 'c', 'd']);
-    expect(rangeBetweenPaths(paths, 'd', 'b')).toEqual(['b', 'c', 'd']);
-    expect(rangeBetweenPaths(paths, 'missing', 'c')).toEqual(['c']);
+    const { ids, range } = indexVisibleBrowserEntries(tree, new Set(['/workspace/alpha']));
+    const first = 'filesystem:/workspace/alpha';
+    const last = 'filesystem:/workspace/root.gb';
+    expect(range(first, last)).toEqual(ids);
+    expect(range(last, first)).toEqual(ids);
+    expect(range('missing', last)).toEqual([last]);
   });
 
   it('computes real paths relative to the matched workspace root', () => {
