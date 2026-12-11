@@ -2,6 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { homedir } from 'node:os';
+import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect } from '../electron-fixtures';
 import { installPerfObserver, readPerfObserver } from './helpers/perf-observer';
 
@@ -28,11 +29,7 @@ async function runPerfWindow(
   const opened = await page.evaluate(async (filePath) => {
     const t = (
       window as unknown as {
-        __test: {
-          openFileAndGetDocument: (
-            p: string
-          ) => Promise<{ tabId: string; documentId: string } | null>;
-        };
+        __test: Pick<RendererTestApi, 'openFileAndGetDocument'>;
       }
     ).__test;
     return t.openFileAndGetDocument(filePath);
@@ -43,9 +40,7 @@ async function runPerfWindow(
     (documentId) => {
       const t = (
         window as unknown as {
-          __test?: {
-            getLoadedSequences?: () => { sequences: Array<{ documentId: string }> };
-          };
+          __test?: Partial<Pick<RendererTestApi, 'getLoadedSequences'>>;
         }
       ).__test;
       return (
@@ -79,9 +74,7 @@ async function runPerfWindow(
       async (args: { documentId: string; names: string[] }) => {
         const t = (
           window as unknown as {
-            __test: {
-              getCutSitesForSequence: (documentId: string, names?: string[]) => Promise<unknown>;
-            };
+            __test: Pick<RendererTestApi, 'getCutSitesForSequence'>;
           }
         ).__test;
         const result = (await t.getCutSitesForSequence(
@@ -142,7 +135,7 @@ test.describe('cut-site perf regression — MG1655', () => {
 
     for (const scenario of scenarios) {
       await page.evaluate(() => {
-        const t = (window as unknown as { __test: { resetCanvas: () => void } }).__test;
+        const t = (window as unknown as { __test: Pick<RendererTestApi, 'resetCanvas'> }).__test;
         t.resetCanvas();
       });
       // perf: resetCanvas settle before measuring longtasks.

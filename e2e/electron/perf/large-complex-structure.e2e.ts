@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, openSequenceDocument, testWithWorkspace } from '../electron-fixtures';
+import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { type TestWorkspace } from '../fixtures/git-workspace';
 import { showStructureSequence } from '../helpers/expect-scientific-molstar-draw';
 import {
@@ -71,28 +72,22 @@ declare global {
     __WAYPOINT_E2E_FETCH_LOG__?: FetchLogEntry[];
     __structureLoadLegTimings?: StructureLoadLegTimings;
     __structureLoadTelemetry?: StructureLoadTelemetryEvent[];
-    __test?: {
-      openFile: (path: string) => Promise<string | null>;
-      openFileAndGetDocument?: (
-        path: string
-      ) => Promise<{ tabId: string; documentId: string } | null>;
-      closeAllTabs?: () => void;
-      clearStructureBytesCacheForTest?: () => Promise<void>;
-      setStructureDrawerResolverResultForTest: (result: unknown, delayMs?: number) => void;
-      openStructureDrawer: (req: {
-        translation: string;
-        cdsLabel?: string;
-        entityId?: string;
-        hints: Record<string, unknown>;
-      }) => Promise<void>;
-      getStructureDrawerState: () => {
-        status: string;
-        error: { code: string; message: string } | null;
-        isSlowLoad?: boolean;
-        committedCandidateId: string | null;
-      };
-      handleStructureDrawerSlowForTest?: () => void;
-    };
+    __test?: Pick<
+      RendererTestApi,
+      | 'openFile'
+      | 'setStructureDrawerResolverResultForTest'
+      | 'openStructureDrawer'
+      | 'getStructureDrawerState'
+    > &
+      Partial<
+        Pick<
+          RendererTestApi,
+          | 'openFileAndGetDocument'
+          | 'closeAllTabs'
+          | 'clearStructureBytesCacheForTest'
+          | 'handleStructureDrawerSlowForTest'
+        >
+      >;
     __clearStructureCache?: () => void;
   }
 }

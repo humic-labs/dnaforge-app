@@ -10,6 +10,7 @@ import type {
   ActivePixiLinearRendererOperationSnapshot,
   WebGLSnapshot,
 } from '../../packages/core/genome-renderer/src/webgl-registry';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, mergeTests } from '@playwright/test';
 import {
   type InstalledMainTestGlobals,
@@ -649,19 +650,7 @@ viewportTelemetry.test(
           __indexedGenomeViewerEvents?: Commit[];
           __webglStateSnapshot?: () => WebGLSnapshot;
           __webglRendererOperationSnapshot?: () => ActivePixiLinearRendererOperationSnapshot;
-          __test?: {
-            getCanvasStore?: () => {
-              panels: Record<
-                string,
-                {
-                  tabs: Array<{
-                    indexedGenome?: { sourcePath?: string };
-                    viewState?: { indexedViewport?: Range };
-                  }>;
-                }
-              >;
-            };
-          };
+          __test?: Partial<Pick<RendererTestApi, 'getCanvasStore'>>;
         };
         const renderer = probe.__webglRenderer;
         const events = probe.__indexedGenomeViewerEvents;

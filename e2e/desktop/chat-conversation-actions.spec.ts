@@ -12,6 +12,7 @@ import {
   NORMAL_TIMEOUT,
   API_TIMEOUT,
 } from './fixtures';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 
 test.describe('History Sidebar', () => {
   test('conversation appears in history after sending a message', async ({
@@ -132,11 +133,7 @@ test.describe('History Sidebar', () => {
           };
           setState: (patch: Record<string, unknown>) => void;
         };
-        __test: {
-          getCanvasStore: () => {
-            retargetChatTab: (conversationId: string) => unknown;
-          };
-        };
+        __test: Pick<RendererTestApi, 'getCanvasStore'>;
       };
       const chat = app.__chatStore.getState();
       if (!chat.currentConversationId) throw new Error('Expected a persisted conversation id.');
@@ -217,11 +214,7 @@ test.describe('History Sidebar', () => {
           getState: () => ChatState;
           setState: (patch: Partial<ChatState> & Partial<Slice>) => void;
         };
-        __test: {
-          getCanvasStore: () => {
-            retargetChatTab: (conversationId: string) => unknown;
-          };
-        };
+        __test: Pick<RendererTestApi, 'getCanvasStore'>;
         __workspaceStore: {
           getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
         };
@@ -327,26 +320,12 @@ test.describe('History Sidebar', () => {
           __workspaceStore: {
             getState: () => { folders: Array<{ path: string }> };
           };
-          __test: {
-            getCanvasStore: () => {
-              panels: Record<
-                string,
-                { tabs: Array<{ id: string; type: string; entityId: string }>; activeTabId: string }
-              >;
-            };
-          };
+          __test: Pick<RendererTestApi, 'getCanvasStore'>;
         }
       ).__chatStore.getState();
       const panels = (
         window as unknown as {
-          __test: {
-            getCanvasStore: () => {
-              panels: Record<
-                string,
-                { tabs: Array<{ id: string; type: string; entityId: string }>; activeTabId: string }
-              >;
-            };
-          };
+          __test: Pick<RendererTestApi, 'getCanvasStore'>;
         }
       ).__test.getCanvasStore().panels;
       const visibleChatIds = Object.values(panels).flatMap((panel) => {

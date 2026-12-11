@@ -25,6 +25,7 @@ import {
   sendWhenReady,
   setupCapturingToolLLM,
 } from './helpers/ai-tool-call-mock';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { type TestWorkspace } from './fixtures/git-workspace';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
@@ -59,7 +60,7 @@ async function openPersistedChat(page: ElectronPage): Promise<string> {
         getState: () => { newConversation: (workspacePath: string | null) => Promise<string> };
       };
       __workspaceStore: { getState: () => WorkspaceStateForTest };
-      __test: { getCanvasStore: () => { openChatTab: (conversationId: string) => unknown } };
+      __test: Pick<RendererTestApi, 'getCanvasStore'>;
     };
     const workspacePath =
       app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
@@ -1380,20 +1381,7 @@ test.describe('inline entity chips (Electron)', () => {
     const paneFixture = await page.evaluate((id) => {
       const canvas = (
         window as unknown as {
-          __test: {
-            getCanvasStore: () => {
-              panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-              findTab: (
-                type: string,
-                entityId: string
-              ) => { panelId: string; tabId: string } | null;
-              splitPanel: (panelId: string, direction: 'vertical') => string;
-              openTab: (
-                panelId: string,
-                tab: { type: 'page'; entityId: string; label: string }
-              ) => string;
-            };
-          };
+          __test: Pick<RendererTestApi, 'getCanvasStore'>;
         }
       ).__test.getCanvasStore();
       const chat = canvas.findTab('chat', id);
@@ -1402,7 +1390,7 @@ test.describe('inline entity chips (Electron)', () => {
       const adjacentPanelId = existingOther ?? canvas.splitPanel(chat.panelId, 'vertical');
       const updatedCanvas = (
         window as unknown as {
-          __test: { getCanvasStore: () => typeof canvas };
+          __test: Pick<RendererTestApi, 'getCanvasStore'>;
         }
       ).__test.getCanvasStore();
       updatedCanvas.openTab(adjacentPanelId, {
@@ -1412,7 +1400,7 @@ test.describe('inline entity chips (Electron)', () => {
       });
       const finalCanvas = (
         window as unknown as {
-          __test: { getCanvasStore: () => typeof canvas };
+          __test: Pick<RendererTestApi, 'getCanvasStore'>;
         }
       ).__test.getCanvasStore();
       return {
@@ -1585,16 +1573,7 @@ structureWorkspaceTest(
       };
       const canvas = (
         window as unknown as {
-          __test: {
-            getCanvasStore: () => {
-              focusedPanelId: string | null;
-              panels: Record<string, { tabs: Tab[] }>;
-              findTab: (
-                type: string,
-                entityId: string
-              ) => { panelId: string; tabId: string } | null;
-            };
-          };
+          __test: Pick<RendererTestApi, 'getCanvasStore'>;
         }
       ).__test.getCanvasStore();
       const chat = canvas.findTab('chat', id);

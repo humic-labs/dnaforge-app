@@ -8,6 +8,7 @@ import {
 } from '../helpers/element-screenshot-paint-diagnostic';
 import { ELECTRON_E2E_API_PORT, expect, test, testWithWorkspace } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { shouldSkipMolstarLiveWebglOnThisRunner } from './fixtures/molstar-live-webgl';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import {
@@ -521,157 +522,39 @@ declare global {
         restartSidecar?: () => Promise<string>;
       };
     };
-    __test?: {
-      setAnalyticsConsent: (enabled: boolean) => Promise<void>;
-      openFile: (path: string) => Promise<string | null>;
-      openFileAndGetDocument: (
-        path: string
-      ) => Promise<{ tabId: string; documentId: string } | null>;
-      setSequenceViewMode?: (
-        path: string,
-        mode: '2d' | '1d' | 'tracks'
-      ) => { ok: boolean; reason?: string };
-      openStructureDrawer: (req: {
-        translation: string;
-        moleculeType?: 'protein' | 'rna' | 'dna';
-        cdsLabel?: string;
-        entityId?: string;
-        skipSteps?: string[];
-        hints: {
-          dbXrefs?: string[];
-          proteinId?: string;
-          locusTag?: string;
-          geneName?: string;
-          taxonId?: number;
-        };
-      }) => Promise<void>;
-      setStructureDrawerResolverResultForTest: (result: unknown, delayMs?: number) => void;
-      openStructureDrawerForCdsLabel: (
-        documentId: string,
-        labelToken: string
-      ) => Promise<{ ok: boolean; reason?: string; request?: unknown }>;
-      openStructureDrawerForAnnotationLabel: (
-        documentId: string,
-        labelToken: string
-      ) => Promise<{ ok: boolean; reason?: string; request?: unknown }>;
-      getStructureDrawerState: () => {
-        requestId: number;
-        status: string;
-        request: unknown;
-        resolved: unknown;
-        cacheHit: boolean;
-        currentStep: string | null;
-        error: { code: string; message: string } | null;
-        committedCandidateId: string | null;
-        previewCandidateId: string | null;
-        candidatePickerOpen: boolean;
-      };
-      getStructureInteractionState: (structureId: string) => Promise<{
-        hovered: {
-          chain: string;
-          position: number;
-          compId?: string;
-          baseChain?: string;
-          labelAsymId?: string;
-          authAsymId?: string;
-          entityId?: string;
-          operator?: string;
-        } | null;
-        selectedCount: number;
-        selectionAnchor: {
-          chain: string;
-          position: number;
-          compId?: string;
-          baseChain?: string;
-          labelAsymId?: string;
-          authAsymId?: string;
-          entityId?: string;
-          operator?: string;
-        } | null;
-      } | null>;
-      getStructureAttrsForTest: (structureId: string) => Promise<Record<string, unknown> | null>;
-      updateStructureAttrsForTest: (
-        structureId: string,
-        attrs: Record<string, unknown>
-      ) => Promise<{ ok: boolean; reason?: string }>;
-      clearStructureBytesCacheForTest: () => Promise<void>;
-      setStructureHovered: (
-        structureId: string,
-        residue: {
-          chain: string;
-          position: number;
-          compId?: string;
-          baseChain?: string;
-          labelAsymId?: string;
-          authAsymId?: string;
-          entityId?: string;
-          operator?: string;
-        } | null
-      ) => Promise<void>;
-      selectStructureResidue: (
-        structureId: string,
-        residue: {
-          chain: string;
-          position: number;
-          compId?: string;
-          baseChain?: string;
-          labelAsymId?: string;
-          authAsymId?: string;
-          entityId?: string;
-          operator?: string;
-        },
-        extend?: boolean
-      ) => Promise<void>;
-      getStructurePluginSummary: (structureKey?: string) => Promise<
-        Array<{
-          key: string;
-          isLoading: boolean;
-          error: string | null;
-          hasPlugin: boolean;
-          isConnected: boolean;
-          structureCount: number;
-          representationCount: number;
-        }>
-      >;
-      getStructureSpinDiagnostics: (structureKey?: string) => Promise<
-        Array<{
-          key: string;
-          hasPlugin: boolean;
-          isConnected: boolean;
-          canvasPostprocessing: unknown;
-        }>
-      >;
-      getStructureRepresentationDiagnostics: (
-        structureKey?: string
-      ) => Promise<StructureRepresentationDiagnostic[]>;
-      getStructureRenderTransactionDiagnostics: (
-        keyIncludes?: string
-      ) => Promise<StructureRenderTransactionDiagnostic[]>;
-      workspaceSelection?: Record<
-        string,
-        {
-          selection:
-            | { kind: 'none' }
-            | { kind: 'cursor'; position: number }
-            | { kind: 'range'; start: number; end: number; wraps?: boolean };
-        }
-      >;
-      getCanvasStore: () => {
-        panels: Record<
+    __test?: Pick<
+      RendererTestApi,
+      | 'setAnalyticsConsent'
+      | 'openFile'
+      | 'openFileAndGetDocument'
+      | 'openStructureDrawer'
+      | 'setStructureDrawerResolverResultForTest'
+      | 'openStructureDrawerForCdsLabel'
+      | 'openStructureDrawerForAnnotationLabel'
+      | 'getStructureDrawerState'
+      | 'getStructureInteractionState'
+      | 'getStructureAttrsForTest'
+      | 'updateStructureAttrsForTest'
+      | 'clearStructureBytesCacheForTest'
+      | 'setStructureHovered'
+      | 'selectStructureResidue'
+      | 'getStructurePluginSummary'
+      | 'getStructureSpinDiagnostics'
+      | 'getStructureRepresentationDiagnostics'
+      | 'getStructureRenderTransactionDiagnostics'
+      | 'getCanvasStore'
+    > &
+      Partial<Pick<RendererTestApi, 'setSequenceViewMode'>> & {
+        workspaceSelection?: Record<
           string,
           {
-            id: string;
-            tabs: Array<{
-              id: string;
-              type: string;
-              entityId: string;
-              viewState?: Record<string, unknown>;
-              pendingViewState?: Record<string, unknown>;
-            }>;
+            selection:
+              | { kind: 'none' }
+              | { kind: 'cursor'; position: number }
+              | { kind: 'range'; start: number; end: number; wraps?: boolean };
           }
         >;
       };
-    };
     __WAYPOINT_E2E_MOLSTAR_STUB__?: boolean;
     __WAYPOINT_E2E_MOLSTAR_FETCH_BYTES__?: boolean;
     __WAYPOINT_E2E_FETCH_LOG__?: FetchLogEntry[];

@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { expect, testWithWorkspace } from './electron-fixtures';
 import type { Page } from '@playwright/test';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 
 type LinearStrandRenderer = {
   genome?: { name?: string; nucleicAcid?: string };
@@ -13,10 +14,7 @@ type LinearStrandRenderer = {
 };
 
 type LinearStrandWindow = {
-  __test: {
-    openFileAndGetDocument: (path: string) => Promise<{ tabId: string; documentId: string } | null>;
-    setSequenceViewMode: (documentId: string, mode: '2d' | '1d' | 'tracks') => { ok: boolean };
-  };
+  __test: Pick<RendererTestApi, 'openFileAndGetDocument' | 'setSequenceViewMode'>;
   __webglRendererByProduct?: { sequence?: LinearStrandRenderer };
   __webglRenderer?: LinearStrandRenderer;
 };

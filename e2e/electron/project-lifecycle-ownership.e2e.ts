@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { ElectronApplication, Page } from '@playwright/test';
 import type {
   WorkspaceSource,
@@ -470,9 +471,8 @@ test('accepted empty project reaches separate native index and visible-tree rece
 }) => {
   return withF22Primary(async () => {
     await page.evaluate(async () => {
-      const bridge = (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<void> } }
-      ).__test;
+      const bridge = (window as unknown as { __test: Pick<RendererTestApi, 'setAnalyticsConsent'> })
+        .__test;
       await bridge.setAnalyticsConsent(true);
     });
     const after = collector.cursor();
@@ -531,7 +531,7 @@ for (const sourceClass of ['local', 'managed_import', 'reference'] as const) {
     return withF22Primary(async () => {
       await page.evaluate(async () =>
         (
-          window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<void> } }
+          window as unknown as { __test: Pick<RendererTestApi, 'setAnalyticsConsent'> }
         ).__test.setAnalyticsConsent(true)
       );
       const sourceRoot = root(sourceClass);
@@ -669,7 +669,7 @@ test('native consent refusal leaves project behavior intact and emits no lifecyc
     const path = root('consent');
     await page.evaluate(async () =>
       (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<void> } }
+        window as unknown as { __test: Pick<RendererTestApi, 'setAnalyticsConsent'> }
       ).__test.setAnalyticsConsent(false)
     );
     const after = collector.cursor();
@@ -681,7 +681,7 @@ test('native consent refusal leaves project behavior intact and emits no lifecyc
     ).toEqual([]);
     await page.evaluate(async () =>
       (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<void> } }
+        window as unknown as { __test: Pick<RendererTestApi, 'setAnalyticsConsent'> }
       ).__test.setAnalyticsConsent(true)
     );
     await collector.waitForTrafficQuiet({ quietMs: 200, timeoutMs: 5000 });
@@ -731,9 +731,7 @@ async function consent(page: Page) {
   await page.evaluate(async () =>
     (
       window as unknown as {
-        __test: {
-          setAnalyticsConsent(value: boolean): Promise<void>;
-        };
+        __test: Pick<RendererTestApi, 'setAnalyticsConsent'>;
       }
     ).__test.setAnalyticsConsent(true)
   );

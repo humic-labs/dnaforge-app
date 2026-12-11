@@ -1,5 +1,6 @@
 // @electron-lane linux
 import { test, expect } from './electron-fixtures';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 type ScenarioSnapshot = {
@@ -112,11 +113,7 @@ test.describe('Dev scenario replay in Electron', () => {
         () =>
           page.evaluate(() => {
             const app = window as unknown as {
-              __test?: {
-                getLoadedSequences?: () => {
-                  activeDocumentId: string | null;
-                  sequences: Array<{ documentId: string; length: number }>;
-                };
+              __test?: Partial<Pick<RendererTestApi, 'getLoadedSequences'>> & {
                 workspaceViewer?: {
                   getSequenceLength?: () => number;
                   getLastViewportRange?: () => { start: number; end: number; wraps?: boolean };

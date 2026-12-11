@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect } from './electron-fixtures';
 import { mountAndReconcileWorkspace } from './helpers/renderer-workspace-mount';
 
@@ -17,12 +18,9 @@ interface ConversionTestWindow {
     };
     db: { select<T>(sql: string, params: unknown[]): Promise<T> };
   };
-  __test: {
+  __test: Pick<RendererTestApi, 'closeAllTabs' | 'getCanvasStore' | 'getSequenceStore'> & {
     mountFolderInPlace(root: string): Promise<void>;
     waitForWorkspaceReconcileIdle(root: string): Promise<void>;
-    closeAllTabs(): void;
-    getCanvasStore(): { panels: Record<string, { tabs: ConversionTab[] }> };
-    getSequenceStore(): { getSequence(id: string): { sequence?: string } | undefined };
     sequenceSelection: Record<
       string,
       { setSelection(selection: { kind: 'range'; start: number; end: number }): void }

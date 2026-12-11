@@ -3,6 +3,7 @@ import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { writeFileSync } from 'fs';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { basename, join } from 'path';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
@@ -247,16 +248,7 @@ test('Recently Edited surfaces a raw (never catalog-registered) file from git hi
   const reopened = await page.evaluate((workspaceRoot) => {
     const runtime = window as unknown as {
       __workspaceStore: { getState: () => { folders: Array<{ path: string }> } };
-      __test: {
-        getCanvasState: () => {
-          focusedPanelId: string;
-          panels: Array<{
-            id: string;
-            activeTabId: string | null;
-            tabs: Array<{ id: string; label: string; type: string }>;
-          }>;
-        };
-      };
+      __test: Pick<RendererTestApi, 'getCanvasState'>;
     };
     const canvas = runtime.__test.getCanvasState();
     const focused = canvas.panels.find((panel) => panel.id === canvas.focusedPanelId);

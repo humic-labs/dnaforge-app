@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createSuiteTelemetry } from './helpers/suite-telemetry';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, test } from './electron-fixtures';
 import { setNativeHistoryFault } from './helpers/native-history-fault';
 
@@ -30,7 +31,7 @@ type HistoryWindow = {
     };
   };
   __chatStore: { getState: () => HistoryState };
-  __test: { getCanvasStore: () => { openChatTab: (id: string) => unknown } };
+  __test: Pick<RendererTestApi, 'getCanvasStore'>;
   __h3Reads?: Promise<PromiseSettledResult<void>[]>;
 };
 type ReadFault = {
@@ -459,9 +460,7 @@ type H1Canvas = {
 };
 type H1Window = Omit<HistoryWindow, '__chatStore' | '__test'> & {
   __chatStore: { getState(): H1State; setState(patch: Record<string, unknown>): void };
-  __test: {
-    getCanvasStore(): H1Canvas & ReturnType<HistoryWindow['__test']['getCanvasStore']>;
-    setAnalyticsConsent(enabled: boolean): Promise<boolean>;
+  __test: Pick<RendererTestApi, 'getCanvasStore' | 'setAnalyticsConsent'> & {
     openProjectSourceForTest(
       source: { kind: 'local-folder'; path: string },
       options: {

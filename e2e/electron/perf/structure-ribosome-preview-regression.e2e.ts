@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, openSequenceDocument, test, testWithWorkspace } from '../electron-fixtures';
+import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { type TestWorkspace } from '../fixtures/git-workspace';
 import {
   REAL_GPU_ONLY_SKIP_REASON,
@@ -361,41 +362,23 @@ type StructureCandidate = {
 
 declare global {
   interface Window {
-    __test?: {
-      closeAllTabs?: () => void;
-      openFile: (path: string) => Promise<string | null>;
-      setStructureDrawerResolverResultForTest: (result: unknown, delayMs?: number) => void;
-      openStructureDrawerForAnnotationLabel: (
-        filePath: string,
-        labelToken: string
-      ) => Promise<{ ok: boolean; reason?: string; request?: unknown }>;
-      getStructureDrawerState: () => {
-        status: string;
-        request: unknown;
-        resolved: unknown;
-        cacheHit: boolean;
-        currentStep: string | null;
-        error: { code: string; message: string } | null;
-      };
-      clearStructureBytesCacheForTest?: () => Promise<void>;
-      getStructureRepresentationDiagnostics?: (
-        structureKey?: string
-      ) => Promise<RepresentationDiagnostic[]>;
-      getStructureRenderTransactionDiagnostics?: (
-        keyIncludes?: string
-      ) => Promise<RenderTransactionDiagnostic[]>;
-      requestStructureDrawDiagnostics?: (structureKey?: string) => Promise<
-        Array<{
-          key: string;
-          drewFrame: boolean;
-          canvasRepresentationCount: number;
-          canvasWidth: number;
-          canvasHeight: number;
-          scientificContentReady: boolean;
-          reason: string;
-        }>
+    __test?: Pick<
+      RendererTestApi,
+      | 'openFile'
+      | 'setStructureDrawerResolverResultForTest'
+      | 'openStructureDrawerForAnnotationLabel'
+      | 'getStructureDrawerState'
+    > &
+      Partial<
+        Pick<
+          RendererTestApi,
+          | 'closeAllTabs'
+          | 'clearStructureBytesCacheForTest'
+          | 'getStructureRepresentationDiagnostics'
+          | 'getStructureRenderTransactionDiagnostics'
+          | 'requestStructureDrawDiagnostics'
+        >
       >;
-    };
     __clearStructureCache?: () => Promise<void> | void;
     __WAYPOINT_E2E_FETCH_LOG__?: FetchLogEntry[];
     __WAYPOINT_STRUCTURE_HOVER_HIGHLIGHT__?: {
@@ -1453,11 +1436,14 @@ async function measureResidueHoverBurst(
     if (!table) {
       const globalWindow = window as typeof window & {
         __WAYPOINT_MOLSTAR_VIEWER_ERRORS__?: unknown[];
-        __test?: {
-          getStructureDrawerState?: () => unknown;
-          getStructureRenderTransactionDiagnostics?: () => Promise<unknown>;
-          getStructureRepresentationDiagnostics?: () => Promise<unknown>;
-        };
+        __test?: Partial<
+          Pick<
+            RendererTestApi,
+            | 'getStructureDrawerState'
+            | 'getStructureRenderTransactionDiagnostics'
+            | 'getStructureRepresentationDiagnostics'
+          >
+        >;
       };
       const drawerState = globalWindow.__test?.getStructureDrawerState?.() as
         | {

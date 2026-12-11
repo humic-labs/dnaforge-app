@@ -2,6 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { homedir } from 'node:os';
+import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect } from '../electron-fixtures';
 
 const MG1655_PATH = path.join(homedir(), 'projects/wp-assets/MG1655_ecoli.gb');
@@ -20,11 +21,7 @@ test.describe('enzyme-picker hover — no layout recompute', () => {
     const opened = await page.evaluate(async (filePath) => {
       const t = (
         window as unknown as {
-          __test: {
-            openFileAndGetDocument: (
-              p: string
-            ) => Promise<{ tabId: string; documentId: string } | null>;
-          };
+          __test: Pick<RendererTestApi, 'openFileAndGetDocument'>;
         }
       ).__test;
       return t.openFileAndGetDocument(filePath);
@@ -35,9 +32,7 @@ test.describe('enzyme-picker hover — no layout recompute', () => {
       (documentId) => {
         const t = (
           window as unknown as {
-            __test?: {
-              getLoadedSequences?: () => { sequences: Array<{ documentId: string }> };
-            };
+            __test?: Partial<Pick<RendererTestApi, 'getLoadedSequences'>>;
           }
         ).__test;
         return (

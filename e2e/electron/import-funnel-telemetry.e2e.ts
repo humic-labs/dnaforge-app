@@ -13,6 +13,7 @@ import {
 } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, test } from './electron-fixtures';
 import { openImportWizard } from './lims-shared';
 import {
@@ -153,11 +154,8 @@ DEFINITION  DNAFORGE_SEQUENCE_PARSE_CANARY_8A21
     const reconciledRoot = await page.evaluate(async (dir: string) => {
       const bridge = (
         window as unknown as {
-          __test: {
+          __test: Pick<RendererTestApi, 'getWorkspaceFoldersForTest'> & {
             mountFolderInPlace: (path: string) => Promise<void>;
-            getWorkspaceFoldersForTest: () => Promise<
-              Array<{ path: string; name: string; pinned?: boolean }>
-            >;
             waitForWorkspaceReconcileIdle: (workspaceRoot: string) => Promise<void>;
           };
         }

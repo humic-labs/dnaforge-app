@@ -23,6 +23,7 @@ import {
   buildNotebookPackageMetadata,
   serializeNotebookPackageMetadata,
 } from '../../apps/desktop/src/db/notebook-package';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 import {
@@ -1250,12 +1251,7 @@ base('notebook content extension preset opens cleanly from its real package', as
       __scenarios: {
         applyDevScenarioPreset: (id: string) => Promise<void>;
       };
-      __test: {
-        getPageStore: () => {
-          pages: Record<string, unknown>;
-          dirtyIds: Set<string>;
-        };
-      };
+      __test: Pick<RendererTestApi, 'getPageStore'>;
       __canvasStore: {
         getState: () => {
           panels: Record<string, { tabs: Array<{ entityId: string }> }>;

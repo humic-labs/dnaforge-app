@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { buildMigrationDestinationLinkIndexWriterPayload } from '../../apps/desktop/src/shared/benchling-migration-destination-index';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { LegacyMigrationFastaRead } from '../../apps/desktop/src/shared/legacy-migration-read';
 import { NATIVE_WORKSPACE_MANIFEST_PATH } from '../../apps/desktop/src/shared/native-workspace-manifest';
 import { readLimsWorkspaceRetentionSnapshot } from './helpers/lims-audit-oracle';
@@ -47,27 +48,7 @@ const index = buildMigrationDestinationLinkIndexWriterPayload(
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 type Projection = { id: string; type: string; path: string; object_uuid: string; status: string };
 type NativeRuntime = {
-  __test?: {
-    getCanvasStore(): {
-      focusedPanelId: string | null;
-      panels: Record<
-        string,
-        {
-          activeTabId: string | null;
-          tabs: Array<{
-            id: string;
-            type: string;
-            entityId: string;
-            readOnly?: boolean;
-            isDirty?: boolean;
-            sequenceDocument?: unknown;
-            artifactDocument?: unknown;
-            legacyMigrationRead?: LegacyMigrationFastaRead;
-          }>;
-        }
-      >;
-    };
-  };
+  __test?: Pick<RendererTestApi, 'getCanvasStore'>;
   __workspaceStore?: { getState(): { selectedPath: string | null } };
   electronAPI: { db: { select<T>(sql: string, params: unknown[]): Promise<T> } };
 };
