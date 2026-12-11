@@ -11,8 +11,7 @@ const test = testWithWorkspace({ name: 'expanded-refresh' }, (workspace) => {
   }
   mkdirSync(join(workspace.dir, 'alpha', 'nested'));
   writeFileSync(join(workspace.dir, 'alpha', 'nested', 'deep.txt'), 'deep\n');
-  workspace.git('add .');
-  workspace.git('commit -m "Seed expanded directories"');
+  workspace.commit('Seed expanded directories');
 });
 
 test('creating a folder refreshes every expanded directory and retains nested children', async ({

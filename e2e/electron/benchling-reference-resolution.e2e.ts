@@ -366,8 +366,7 @@ const test = testWithWorkspace({ name: 'benchling-reference-resolution' }, (ws) 
   write(TWIN_REL, GENBANK);
   write(MANIFEST, manifest([NOTEBOOK_ENTITY, sequenceEntity('sequence-twin', TWIN_REL, TWIN_ID)]));
 
-  ws.git('add .');
-  ws.git('commit -m "notebook with an unresolved Benchling reference, plus the twin"');
+  ws.commit('notebook with an unresolved Benchling reference, plus the twin');
 });
 
 async function openNotebook(page: import('@playwright/test').Page): Promise<void> {
@@ -481,8 +480,7 @@ test('an imported Benchling reference resolves to the exact target, never its tw
       sequenceEntity('sequence-intended', INTENDED_REL, INTENDED_ID),
     ])
   );
-  workspace.git('add .');
-  workspace.git('commit -m "add the intended target"');
+  workspace.commit('add the intended target');
 
   await page.reload();
   await openNotebook(page);

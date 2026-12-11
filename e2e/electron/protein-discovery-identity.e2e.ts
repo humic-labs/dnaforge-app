@@ -78,8 +78,7 @@ const test = base.extend({
       }),
       { flag: 'wx' }
     );
-    workspace.git('add .');
-    workspace.git('commit -m "Seed native FASTA discovery sources"');
+    workspace.commit('Seed native FASTA discovery sources');
   }),
   page: async ({ electronApp }, use) => {
     const page = await electronApp.firstWindow();

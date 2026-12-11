@@ -104,8 +104,7 @@ const test = base.extend<{
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, payload.content);
     }
-    workspace.git('add .');
-    workspace.git('commit -m "Seed current-format table notebook"');
+    workspace.commit('Seed current-format table notebook');
     await use({
       ...workspace,
       markdownPath,

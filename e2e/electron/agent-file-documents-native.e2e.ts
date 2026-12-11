@@ -19,8 +19,7 @@ const test = testWithWorkspace({ name: 'agent-file-documents-native' }, (workspa
   writeFileSync(join(workspace.dir, codeName), '\uFEFFalpha\r\nbeta');
   writeFileSync(join(workspace.dir, tableName), '\uFEFFsample,value\r\nA1,"two\nlines"\r\n');
   writeFileSync(join(workspace.dir, exactCodeName), '\uFEFFprint("agent draft")\r\n');
-  workspace.git('add .');
-  workspace.git('commit -m "Closed native document fixtures"');
+  workspace.commit('Closed native document fixtures');
 });
 
 test('Save and Close includes a closed agent draft without opening a hidden editor', async ({

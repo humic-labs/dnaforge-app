@@ -16,8 +16,7 @@ const test = testWithWorkspace({ name: 'agent-file-editing' }, (workspace) => {
     join(workspace.dir, 'Shared values.tsv'),
     'sample\tcondition\tnotes\nA1\tcontrol\tα, β\nA2\ttreated\t"line one\nline two"\n'
   );
-  workspace.git('add .');
-  workspace.git('commit -m "Native file editing workflow fixtures"');
+  workspace.commit('Native file editing workflow fixtures');
 });
 
 type Draft = {

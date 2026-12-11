@@ -200,8 +200,7 @@ const test = base.extend<{ workspace: TestWorkspace }>({
     try {
       const readPath = join(workspace.dir, READ_NAME);
       writeFileSync(readPath, syntheticAb1());
-      workspace.git('add .');
-      workspace.git('commit -m "Add synthetic Sanger lifecycle input"');
+      workspace.commit('Add synthetic Sanger lifecycle input');
       registerNativeWorkflowPrivacyValues(workflowCollector, [
         workspace.dir,
         readPath,

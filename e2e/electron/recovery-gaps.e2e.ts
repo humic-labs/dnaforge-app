@@ -13,8 +13,7 @@ const test = testWithWorkspace({ name: 'recovery-gaps' }, (ws) => {
   writeFileSync(join(ws.dir, 'notes.txt'), 'Saved line one.\n', 'utf-8');
   writeFileSync(join(ws.dir, 'samples.csv'), 'sample,condition\nA1,control\nA2,treated\n', 'utf-8');
   declareStandaloneGenBank(ws, basename(ws.gbFile));
-  ws.git('add notes.txt samples.csv .forge/catalog.json');
-  ws.git('commit -m "Add recovery fixtures"');
+  ws.commit('Add recovery fixtures', 'notes.txt', 'samples.csv', '.forge/catalog.json');
 });
 
 function run<T>(app: ElectronApplication, source: string): Promise<T> {

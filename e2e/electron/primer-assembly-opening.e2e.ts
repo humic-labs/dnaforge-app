@@ -81,8 +81,7 @@ const test = testWithWorkspace({ name: 'primer-assembly-opening' }, async (works
     });
     writeFileSync(path, serializePrimerArtifact(artifact));
   }
-  workspace.git('add .');
-  workspace.git('commit -m "Add attached primers and extensionless assembly packages"');
+  workspace.commit('Add attached primers and extensionless assembly packages');
 });
 
 test('double-click opens attached primers and every Final assemblies sequence package', async ({

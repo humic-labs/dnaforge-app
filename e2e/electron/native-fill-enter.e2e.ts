@@ -88,8 +88,7 @@ const test = base.extend<{ workspace: TestWorkspace; workflowErrors: string[] }>
       mkdirSync(dirname(payloadPath), { recursive: true });
       writeFileSync(payloadPath, payload.content);
     }
-    workspace.git('add .');
-    workspace.git('commit -m "Seed current-format table notebook"');
+    workspace.commit('Seed current-format table notebook');
   }),
   workflowErrors: [
     async ({ page }, use) => {

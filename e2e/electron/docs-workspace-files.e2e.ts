@@ -14,8 +14,7 @@ const test = testWithWorkspace({ name: 'docs-workspace-files' }, (workspace) => 
   writeFileSync(join(workspace.dir, 'sample.txt'), SAMPLE_TEXT);
   writeFileSync(join(workspace.dir, 'keep.txt'), 'Untouched sibling fixture\n');
   writeFileSync(join(workspace.dir, 'notes.txt'), NOTES_BEFORE);
-  workspace.git('add sample.txt keep.txt notes.txt');
-  workspace.git('commit -m "add workspace guide fixtures"');
+  workspace.commit('add workspace guide fixtures', 'sample.txt', 'keep.txt', 'notes.txt');
 });
 
 function fileRow(page: Page, path: string): Locator {

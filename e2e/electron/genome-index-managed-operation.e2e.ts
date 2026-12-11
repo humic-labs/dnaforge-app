@@ -83,8 +83,7 @@ const test = testWithWorkspace({ name: 'managed-genome-index' }, (workspace) => 
     'utf8'
   );
   workspace.files.push(sourcePath, fastaPath);
-  workspace.git('add .');
-  workspace.git('commit -m "Add controlled genome source"');
+  workspace.commit('Add controlled genome source');
 });
 
 test.use({ sidecarOwnership: 'electron' });

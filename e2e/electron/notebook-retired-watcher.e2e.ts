@@ -44,8 +44,7 @@ const test = base.extend({
     mkdirSync(paths.metaDir, { recursive: true });
     writeFileSync(paths.metaPath, serializeNotebookPackageMetadata(metadata), 'utf8');
     writeNotebookRevision(paths.root, 'Initial notebook revision');
-    workspace.git('add .');
-    workspace.git('commit -m "Add native watcher notebook fixture"');
+    workspace.commit('Add native watcher notebook fixture');
     await use(workspace);
   },
 });

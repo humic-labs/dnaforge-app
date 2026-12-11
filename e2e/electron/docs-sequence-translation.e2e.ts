@@ -21,8 +21,7 @@ const test = testWithWorkspace({ name: 'docs-sequence-translation' }, (workspace
       '',
     ].join('\n')
   );
-  workspace.git('add -A');
-  workspace.git('commit -m "add translation guide fixture"');
+  workspace.commit('add translation guide fixture', '-A');
 });
 
 test('select all 30 bases and inspect the documented forward-frame translation', async ({

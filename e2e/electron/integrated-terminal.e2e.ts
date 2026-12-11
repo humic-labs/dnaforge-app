@@ -104,8 +104,7 @@ print('UNICODE_TEXT:' + text, flush=True)
 `
     );
     workspace.files.push(literalPath, linkPath, commandPath, emulationPath, mousePath, scriptPath);
-    workspace.git('add .');
-    workspace.git('commit -m "Terminal file fixtures"');
+    workspace.commit('Terminal file fixtures');
     const previousZdotdir = process.env.ZDOTDIR;
     const fixtureZdotdir = mkdtempSync(join(tmpdir(), 'e2e3347-terminal-fixture-zsh-'));
     try {

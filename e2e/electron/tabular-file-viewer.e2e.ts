@@ -37,8 +37,7 @@ const test = testWithWorkspace({ name: 'tabular-file-viewer' }, (ws) => {
     join(ws.dir, 'homo_sapiens.gene_info.tsv')
   );
   writeFileSync(join(ws.dir, 'bad.csv'), 'sample,notes\nA1,"unterminated\nA2,ok\n', 'utf-8');
-  ws.git('add quoted-samples.csv reads.tsv sample-metadata.csv bad.csv');
-  ws.git('commit -m "Add tabular fixtures"');
+  ws.commit('Add tabular fixtures', 'quoted-samples.csv', 'reads.tsv', 'sample-metadata.csv', 'bad.csv');
 });
 
 async function openFromTree(page: Page, filename: string) {

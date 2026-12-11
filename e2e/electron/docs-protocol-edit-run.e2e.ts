@@ -99,8 +99,7 @@ const test = testWithWorkspace({ name: 'docs-protocol-edit-run' }, (workspace) =
   writeJson(workspace.dir, EXTERNAL_PROTOCOL, protocol('External protocol'));
   writeJson(workspace.dir, COMPLETED_RUN, run('Completed imported run', false));
   writeJson(workspace.dir, IN_PROGRESS_RUN, run('In progress run', true));
-  workspace.git('add .');
-  workspace.git('commit -m "protocol guide fixtures"');
+  workspace.commit('protocol guide fixtures');
 });
 
 async function openDocument(

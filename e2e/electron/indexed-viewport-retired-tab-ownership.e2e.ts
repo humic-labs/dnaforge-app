@@ -85,8 +85,7 @@ const test = base.extend<{ largeSource: boolean }>({
         contentType: 'application/octet-stream',
       });
     }
-    workspace.git('add owned-source.gff3 owned-source.fna');
-    workspace.git('commit -m "Add owned indexed viewport source"');
+    workspace.commit('Add owned indexed viewport source', 'owned-source.gff3', 'owned-source.fna');
     await use(workspace);
   },
 });

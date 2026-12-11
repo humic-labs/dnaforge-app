@@ -34,8 +34,7 @@ const test = testWithWorkspace(
       join(__dirname, '../../test-fixtures/molecular-data/1D3Z.cif'),
       join(workspace.dir, '1D3Z.cif')
     );
-    workspace.git('add .');
-    workspace.git('commit -m "Add native structure retirement fixture"');
+    workspace.commit('Add native structure retirement fixture');
     declareStandaloneCoordinateFiles(workspace, ['1D3Z.cif']);
   }
 );
