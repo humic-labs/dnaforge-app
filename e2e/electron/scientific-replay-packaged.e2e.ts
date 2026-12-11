@@ -13,6 +13,7 @@ import {
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { expect, test } from './electron-fixtures';
+import { enableUsageAnalyticsInSettings } from './helpers/usage-analytics-settings';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 import {
@@ -87,15 +88,7 @@ test('real scientific save has a readable masked production replay', async () =>
       }
     });
     await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-    await page.getByTestId('settings-button').click();
-    await page.getByTestId('settings-nav-about').click();
-    const privacy = page.getByTestId('settings-section-privacy');
-    await privacy.scrollIntoViewIfNeeded();
-    const consent = privacy.getByRole('switch', {
-      name: 'Share usage analytics and crash reports',
-    });
-    if (!(await consent.isChecked())) await consent.click();
-    await expect(consent).toBeChecked();
+    await enableUsageAnalyticsInSettings(page);
     await expect
       .poll(
         () =>

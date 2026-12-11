@@ -1,31 +1,21 @@
 // @electron-lane live-provider: packaged failure before Electron readiness, durable offline replay, and independent production readback
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { createPackagedBootFixture } from './helpers/packaged-boot-fixture';
+import { enableUsageAnalyticsInSettings } from './helpers/usage-analytics-settings';
 import { startPackagedDiagnosticsProxy } from './helpers/packaged-diagnostics-proxy';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 
 test('a failure before Electron readiness survives offline termination and replays its original event', async () => {
   test.setTimeout(240_000);
-  const executablePath = process.env.DNAFORGE_PACKAGED_APP_EXECUTABLE;
-  const authorityPath = process.env.DNAFORGE_PACKAGED_REPLAY_AUTHORITY;
-  const source = process.env.DNAFORGE_EXPECTED_APPLICATION_SOURCE;
-  const version = process.env.DNAFORGE_EXPECTED_PACKAGED_VERSION;
-  if (!executablePath || !existsSync(executablePath) || !authorityPath || !source || !version)
-    throw new Error('Exact packaged executable, source, version and scoped authority are required');
-  expect(source).toMatch(/^[0-9a-f]{40}$/);
-  const authority: NodeJS.ProcessEnv = JSON.parse(readFileSync(authorityPath, 'utf8'));
-  expect(authority.DNAFORGE_TELEMETRY_ACTOR).toBe('maintainer');
-  expect(authority.TELEMETRY_ACTOR_ASSERTION_PRIVATE_KEY).toBeUndefined();
-  expect(authority.DNAFORGE_TELEMETRY_CANARY_ID).toBeUndefined();
-  const root = join(homedir(), '.waypoint-test');
-  mkdirSync(root, { recursive: true });
-  const profile = mkdtempSync(join(root, 'packaged-pre-ready-'));
-  writeFileSync(join(profile, '.welcome-seen'), new Date().toISOString());
-  const workspace = createTestWorkspace({ name: 'packaged-pre-ready', fixture: 'smallCircular' });
+  const fixture = createPackagedBootFixture(
+    'packaged-pre-ready',
+    'dnaforge.packaged-pre-ready-failure/v1',
+    true
+  );
+  const { profile, pending, report, version } = fixture;
   const delivered: Array<{ eventId: string; timestamp: string; status: number; files: unknown[] }> =
     [];
   let offline = false;
@@ -61,53 +51,18 @@ test('a failure before Electron readiness survives offline termination and repla
     }
     response.writeHead(status, { 'Content-Type': 'application/json' }).end(result);
   });
-  const env = {
-    ...authority,
-    DNAFORGE_BACKGROUND_WINDOW: '1',
-    DIAGNOSTICS_URL: proxy.url,
-  };
-  const args = [`--workspace=${workspace.dir}`, `--user-data-dir=${profile}`];
-  const pending = (): Array<Record<string, unknown>> =>
-    ['pending-diagnostics.json', 'pending-diagnostics.inflight.json'].flatMap((name) => {
-      try {
-        return JSON.parse(readFileSync(join(profile, name), 'utf8'));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-        throw error;
-      }
-    });
-  const report: Record<string, unknown> = {
-    schema: 'dnaforge.packaged-pre-ready-failure/v1',
-    verdict: 'pending',
-    applicationSource: source,
-    appVersion: version,
-    platformFamily: (
-      { darwin: 'macos', win32: 'windows', linux: 'linux' } as Record<string, string>
-    )[process.platform],
-    actor: 'maintainer',
-  };
+  const options = fixture.launchOptions(proxy.url);
   let session: Awaited<ReturnType<typeof launchPackagedElectronOverCdp>> | undefined;
   let forced: ChildProcess | undefined;
   const launch = () =>
     launchPackagedElectronOverCdp({
-      executablePath,
-      args,
-      env,
-      timeoutMs: 60_000,
+      ...options,
       logPath: test.info().outputPath('pre-ready-native.log'),
     });
   try {
     session = await launch();
     await session.page.getByTestId('files-button').waitFor({ timeout: 30_000 });
-    await session.page.getByTestId('settings-button').click();
-    await session.page.getByTestId('settings-nav-about').click();
-    const privacy = session.page.getByTestId('settings-section-privacy');
-    await privacy.scrollIntoViewIfNeeded();
-    const consent = privacy.getByRole('switch', {
-      name: 'Share usage analytics and crash reports',
-    });
-    if (!(await consent.isChecked())) await consent.click();
-    await expect(consent).toBeChecked();
+    await enableUsageAnalyticsInSettings(session.page);
     await expect.poll(() => existsSync(join(profile, 'telemetry-consent.json'))).toBe(true);
     report.consentAllowedViaSettings = true;
     await session.app.close();
@@ -116,8 +71,8 @@ test('a failure before Electron readiness survives offline termination and repla
     const log = join(profile, 'logs', 'main-boot.log');
     const offset = existsSync(log) ? readFileSync(log, 'utf8').length : 0;
     offline = true;
-    forced = spawn(executablePath, args, {
-      env: { ...env, DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE: 'before-ready' },
+    forced = spawn(options.executablePath, options.args, {
+      env: { ...options.env, DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE: 'before-ready' },
       stdio: ['ignore', 'ignore', 'ignore'],
       windowsHide: true,
     });
@@ -199,7 +154,6 @@ test('a failure before Electron readiness survives offline termination and repla
       `${JSON.stringify(report, null, 2)}\n`
     );
     await proxy.close();
-    workspace.cleanup();
-    rmSync(profile, { recursive: true, force: true });
+    fixture.cleanup();
   }
 });

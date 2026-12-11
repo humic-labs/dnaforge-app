@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { expect, test as base } from './electron-fixtures';
+import { enableUsageAnalyticsInSettings } from './helpers/usage-analytics-settings';
 import type { startPostHogTestCollector } from '../../tools/devops/analytics/posthog-test-collector.mjs';
 import { pngAttachment } from '../helpers/test-attachments';
 
@@ -51,13 +52,7 @@ test('caught notebook failures retain every attempt and safe native reason on th
   workspace,
   notebookCollector,
 }) => {
-  await page.getByTestId('settings-button').click();
-  await page.getByTestId('settings-nav-about').click();
-  const privacy = page.getByTestId('settings-section-privacy');
-  await privacy.scrollIntoViewIfNeeded();
-  const consent = privacy.getByRole('switch', { name: 'Share usage analytics and crash reports' });
-  if (!(await consent.isChecked())) await consent.click();
-  await expect(consent).toBeChecked();
+  await enableUsageAnalyticsInSettings(page);
   await page.getByTestId('files-button').click();
   await notebookCollector.waitForAcceptedEvent('app_session_started', { timeoutMs: 20_000 });
 
