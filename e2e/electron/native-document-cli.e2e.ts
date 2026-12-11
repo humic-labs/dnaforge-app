@@ -95,7 +95,7 @@ for (const windowless of [false, true]) {
       const candidates = runtimes.filter(
         (runtime) => new URL(runtime.url).port === sidecarRuntime.apiPort
       );
-      expect(candidates.length).toBeGreaterThan(0);
+      expect(candidates.length, registered.stdout).toBeGreaterThan(0);
       expect(candidates.length).toBeLessThanOrEqual(8);
       const live: string[] = [];
       for (const candidate of candidates) {

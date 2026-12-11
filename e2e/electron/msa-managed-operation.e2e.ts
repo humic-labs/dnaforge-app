@@ -142,19 +142,23 @@ test('CLI and Jobs share one durable MSA identity, cancellation owner and retain
     }
   };
 
+  // Poll on every registered port, so a failure shows what the CLI found instead of a count.
   await expect
     .poll(async () => {
       const registered = await cli('runtimes');
-      if (registered.code !== 0) return 0;
-      return (JSON.parse(registered.stdout).runtimes as Array<{ url: string }>).filter(
-        (runtime) => new URL(runtime.url).port === sidecarRuntime.apiPort
-      ).length;
+      if (registered.code !== 0) return [`exit ${registered.code}: ${registered.stderr}`];
+      return (JSON.parse(registered.stdout).runtimes as Array<{ url: string }>).map(
+        (runtime) => new URL(runtime.url).port
+      );
     })
-    .toBe(1);
+    .toContain(sidecarRuntime.apiPort);
   const runtimes = JSON.parse((await cli('runtimes')).stdout).runtimes as Array<{
     id: string;
     url: string;
   }>;
+  expect(
+    runtimes.filter((runtime) => new URL(runtime.url).port === sidecarRuntime.apiPort)
+  ).toHaveLength(1);
   const runtimeId = runtimes.find(
     (runtime) => new URL(runtime.url).port === sidecarRuntime.apiPort
   )!.id;

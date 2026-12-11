@@ -67,16 +67,6 @@
       "since": "2026-12-10",
       "reason": "Reopening the accepted assembly fails with REOPEN_REJECTED: moving its file to the Trash is refused with SAVED_ENTITY_CONTENT (\"This item contains a saved entity. Its contents must be retained.\") (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723; the same error locally on the official build)."
     },
-    "e2e/electron/msa-managed-operation.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"CLI and Jobs share one durable MSA identity, cancellation owner and retained result\": Error: expect(received).toBe(expected) // Object.is equality / Expected: 1 / Received: 0."
-    },
-    "e2e/electron/native-document-cli.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"CLI Apply preserves unsaved edits, then saves with all sequence views closed through the app native \": Error: expect(received).toBeGreaterThan(expected) / Expected: > 0 / Received:   0."
-    },
     "e2e/electron/native-document-editing-barrier.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-11",
