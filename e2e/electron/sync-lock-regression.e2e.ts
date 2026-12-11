@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { WebGLTestHooksWindow } from '../../packages/core/genome-renderer/src/react/webgl-test-hooks';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { copyFileSync } from 'node:fs';
@@ -82,9 +83,7 @@ async function openLinear(page: Page, linearFixture: string): Promise<{ seqLen: 
   );
   await page.waitForFunction(
     () => {
-      const w = window as unknown as {
-        __webglState?: { width: number; zoom: number };
-      };
+      const w = window as WebGLTestHooksWindow;
       const s = w.__webglState;
       const scrollContainer = document.querySelector(
         '[data-testid="sequence-scroll-container"]'

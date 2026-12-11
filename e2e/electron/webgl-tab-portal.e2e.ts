@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { snapshotWebGLState } from '../../packages/core/genome-renderer/src/webgl-registry';
 import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { webglElectronFixture, webglPageFixture } from './fixtures/webgl-electron';
 import { expectSettled } from '../helpers/wait-for-settled';
@@ -270,14 +271,7 @@ test.describe('WebGL tab portal lifecycle', () => {
     const residency = await page.evaluate(() => {
       const snapshot = (
         window as unknown as {
-          __webglStateSnapshot: () => {
-            approxWebGLContextCount: number;
-            instances: Array<{
-              instanceId: string;
-              visible: boolean;
-              app: { alive: boolean };
-            }>;
-          };
+          __webglStateSnapshot: typeof snapshotWebGLState;
         }
       ).__webglStateSnapshot();
       return {
@@ -507,14 +501,7 @@ async function readWebGLResidency(page: Page): Promise<{
   return page.evaluate(() => {
     const snapshot = (
       window as unknown as {
-        __webglStateSnapshot: () => {
-          approxWebGLContextCount: number;
-          instances: Array<{
-            instanceId: string;
-            visible: boolean;
-            app: { alive: boolean };
-          }>;
-        };
+        __webglStateSnapshot: typeof snapshotWebGLState;
       }
     ).__webglStateSnapshot();
     return {
@@ -535,9 +522,7 @@ async function readSingleVisibleWebGLInstanceId(page: Page): Promise<string> {
   return page.evaluate(() => {
     const visible = (
       window as unknown as {
-        __webglStateSnapshot: () => {
-          instances: Array<{ instanceId: string; visible: boolean; app: { alive: boolean } }>;
-        };
+        __webglStateSnapshot: typeof snapshotWebGLState;
       }
     )
       .__webglStateSnapshot()
@@ -595,13 +580,7 @@ async function installCloseContinuityAnchor(
             };
           };
         };
-        __webglStateSnapshot: () => {
-          instances: Array<{
-            instanceId: string;
-            visible: boolean;
-            app: { alive: boolean };
-          }>;
-        };
+        __webglStateSnapshot: typeof snapshotWebGLState;
       };
       const probeWindow = window as unknown as ProbeWindow;
       const expectedHost = document.getElementById(`tab-content-${survivorId}`);
@@ -679,13 +658,7 @@ async function readCloseContinuityState(
           sameCanvasAtStoreTransition: boolean;
           rendererAliveAtStoreTransition: boolean;
         };
-        __webglStateSnapshot: () => {
-          instances: Array<{
-            instanceId: string;
-            visible: boolean;
-            app: { alive: boolean };
-          }>;
-        };
+        __webglStateSnapshot: typeof snapshotWebGLState;
       };
       const probeWindow = window as unknown as ProbeWindow;
       const anchor = probeWindow.__e2e1691CloseContinuityAnchor;

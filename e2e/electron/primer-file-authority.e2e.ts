@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { WebGLTestHooksWindow } from '../../packages/core/genome-renderer/src/react/webgl-test-hooks';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -172,16 +173,7 @@ test.describe('primer file authority', () => {
                 __sequencePrimerDebug: Record<string, { primerRecordCount: number }>;
               }
             ).__sequencePrimerDebug[documentId];
-            const renderer = (
-              window as unknown as {
-                __webglRenderer?: {
-                  getPrimerDebugSnapshot?: () => {
-                    loadedPrimers?: number;
-                    pbsHandles?: number;
-                  };
-                };
-              }
-            ).__webglRenderer;
+            const renderer = (window as WebGLTestHooksWindow).__webglRenderer;
             const snapshot = renderer?.getPrimerDebugSnapshot?.();
             return {
               records: primerDebug?.primerRecordCount ?? -1,

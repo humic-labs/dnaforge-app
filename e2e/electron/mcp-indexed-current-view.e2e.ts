@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { WebGLTestHooksWindow } from '../../packages/core/genome-renderer/src/react/webgl-test-hooks';
 import { waitForSidecar } from './helpers/sidecar-health';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync, existsSync } from 'node:fs';
@@ -716,10 +717,7 @@ async function seedIndexedSelectionAndOpenMenu(
         highlightRange: [number, number] | null;
         cursorPosition: number | null;
       };
-      const runtime = window as unknown as {
-        __webglRendererByProduct?: { indexed?: IndexedRenderer };
-        __webglState?: IndexedRenderState;
-      };
+      const runtime = window as WebGLTestHooksWindow;
       const renderer = runtime.__webglRendererByProduct?.indexed;
       const state = runtime.__webglState;
       const canvas = document.querySelector<HTMLCanvasElement>(
@@ -827,10 +825,7 @@ async function findIndexedTypedHitPoint(
         getOverlayRegistry(): OverlayRegistry | null;
         getCurrentPathMapper(): unknown;
       };
-      const runtime = window as unknown as {
-        __webglRendererByProduct?: { indexed?: IndexedRenderer };
-        __webglState?: IndexedRenderState;
-      };
+      const runtime = window as WebGLTestHooksWindow;
       const renderer = runtime.__webglRendererByProduct?.indexed;
       const state = runtime.__webglState;
       const canvas = document.querySelector<HTMLCanvasElement>(
