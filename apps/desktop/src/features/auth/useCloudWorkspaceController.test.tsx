@@ -1,3 +1,4 @@
+import { createCloudWorkspaceTestPlatform } from '../../test/fixtures/cloud-workspace-platform';
 import { userMessage } from '@waypoint/user-messages';
 import { expectToastCall, normalizeToastCalls } from '../../test/toast-assertions';
 
@@ -19,7 +20,8 @@ import type {
   CloudWorkspaceControllerInput,
 } from './useCloudWorkspaceController';
 
-const h = vi.hoisted(() => ({
+const h = {
+  ...createCloudWorkspaceTestPlatform(),
   folders: [{ path: '/workspace/project', name: 'Project', addedAt: 1 }] as Array<{
     path: string;
     name: string;
@@ -32,43 +34,7 @@ const h = vi.hoisted(() => ({
   addToast: vi.fn(),
   editModeActive: false,
   confirmDialog: vi.fn(async () => true),
-  db: { select: vi.fn() },
-  cloudSync: {
-    getStatus: vi.fn(),
-    subscribeStatus: vi.fn(),
-    previewUpload: vi.fn(),
-    listSyncedProjects: vi.fn(),
-    setEnabled: vi.fn(),
-    forceSync: vi.fn(),
-    copyShareLink: vi.fn(),
-    openSyncedProject: vi.fn(),
-    recoverScientificDrafts: vi.fn(),
-    resolveConflict: vi.fn(),
-    deleteCloudCopy: vi.fn(),
-    listOrganizations: vi.fn().mockResolvedValue({ ok: true, organizations: [] }),
-    createOrganization: vi.fn(),
-    updateOrganization: vi.fn(),
-    deleteOrganization: vi.fn(),
-    listOrganizationDirectory: vi.fn(),
-    inviteOrganizationMember: vi.fn(),
-    revokeOrganizationInvite: vi.fn(),
-    changeOrganizationMemberRole: vi.fn(),
-    removeOrganizationMember: vi.fn(),
-    transferOrganizationOwnership: vi.fn(),
-    listOrganizationAudit: vi.fn(),
-    listAccess: vi.fn().mockResolvedValue({ ok: false, code: 'NOT_IMPLEMENTED', message: 'n/a' }),
-    setAccess: vi.fn(),
-    inviteCollaborator: vi.fn(),
-    revokeInvite: vi.fn(),
-    resendInvite: vi.fn(),
-    reconcile: vi.fn(),
-    getMergeConflict: vi.fn().mockResolvedValue({ ok: true, conflict: null }),
-    resolveMergeConflict: vi.fn(),
-  },
-  clipboard: {
-    writeText: vi.fn(),
-  },
-}));
+};
 
 vi.mock('../../platform', () => ({
   platform: () => ({ cloudSync: h.cloudSync, db: h.db, clipboard: h.clipboard }),
@@ -195,25 +161,7 @@ beforeEach(() => {
   h.selectedPath = '/workspace/project';
   h.editModeActive = false;
   h.confirmDialog.mockResolvedValue(true);
-  h.db.select.mockImplementation(async (sql: string) => {
-    if (sql.includes('SELECT repo_uuid')) return [{ repo_uuid: 'repo-uuid-a' }];
-    if (sql.includes('SELECT path, name')) {
-      return [{ path: '/managed/workspace-a/repo', name: 'Project A' }];
-    }
-    return [];
-  });
-  h.cloudSync.getStatus.mockResolvedValue({
-    workspaceUuid: 'repo-uuid-a',
-    syncAxis: 'idle_synced',
-    bufferAxis: 'clean',
-    canDisplayPlainSynced: true,
-    blockers: [],
-    excludedAuthoritativeState: [],
-    excludedSummary: null,
-    terminalErrorCode: null,
-    terminalErrorMessage: null,
-  });
-  h.cloudSync.subscribeStatus.mockReturnValue(() => {});
+  h.reset();
   h.cloudSync.previewUpload.mockResolvedValue({
     ok: true,
     workspaceUuid: 'repo-uuid-a',
@@ -223,24 +171,13 @@ beforeEach(() => {
     excludedSummary: null,
     limits: { maxFileBytes: 1, maxBundleBytes: 1, maxFiles: 1 },
   });
-  h.cloudSync.listSyncedProjects.mockResolvedValue([]);
-  h.cloudSync.listOrganizations.mockResolvedValue({ ok: true, organizations: [] });
-  h.cloudSync.listAccess.mockResolvedValue({ ok: false, code: 'NOT_IMPLEMENTED', message: 'n/a' });
-  h.cloudSync.getMergeConflict.mockResolvedValue({ ok: true, conflict: null });
   h.cloudSync.forceSync.mockResolvedValue({ ok: true });
   h.cloudSync.copyShareLink.mockResolvedValue({
     ok: true,
     url: 'https://dnaforge.com/d/sync-share',
     versionId: 'v-a',
   });
-  h.cloudSync.resolveConflict.mockResolvedValue({ ok: true, resolution: 'keep_local' });
   h.cloudSync.deleteCloudCopy.mockResolvedValue({ ok: true });
-  h.cloudSync.openSyncedProject.mockResolvedValue({ ok: true, workspaceUuid: 'workspace-a' });
-  h.clipboard.writeText.mockResolvedValue(undefined);
-  Object.defineProperty(navigator, 'clipboard', {
-    value: { writeText: vi.fn().mockResolvedValue(undefined) },
-    configurable: true,
-  });
 });
 
 describe('useCloudWorkspaceController', () => {
@@ -484,14 +421,7 @@ describe('useCloudWorkspaceController', () => {
       { path: '/workspace/other', name: 'Other', addedAt: 2 },
     ];
     h.selectedPath = '/workspace/project';
-    h.db.select.mockImplementation(async (sql: string, params?: unknown[]) => {
-      if (sql.includes('SELECT repo_uuid')) {
-        return params?.[0] === '/workspace/other'
-          ? [{ repo_uuid: 'repo-uuid-b' }]
-          : [{ repo_uuid: 'repo-uuid-a' }];
-      }
-      return [{ path: '/managed/workspace-a/repo', name: 'Project A' }];
-    });
+    h.saveWorkspace('repo-uuid-b', '/workspace/other', 'Other');
 
     const { rerender } = renderController();
     await waitFor(() => expect(current?.syncWorkspaceUuid).toBe('repo-uuid-a'));
@@ -850,10 +780,7 @@ describe('useCloudWorkspaceController', () => {
       resolution: 'use_remote',
       workspaceUuid: 'workspace-a',
     });
-    h.db.select.mockImplementation(async (sql: string) => {
-      if (sql.includes('SELECT repo_uuid')) return [{ repo_uuid: 'repo-uuid-a' }];
-      return [];
-    });
+    h.removeWorkspace('workspace-a');
     const { onProjectOpened } = renderController();
     await waitFor(() => expect(current?.syncWorkspaceUuid).toBe('repo-uuid-a'));
     await act(async () => {
@@ -886,10 +813,7 @@ describe('useCloudWorkspaceController', () => {
       workspaceUuid: 'workspace-a',
     });
 
-    h.db.select.mockImplementation(async (sql: string) => {
-      if (sql.includes('SELECT repo_uuid')) return [{ repo_uuid: 'repo-uuid-a' }];
-      return [];
-    });
+    h.removeWorkspace('workspace-a');
 
     renderController();
     await waitFor(() => expect(current?.syncStatus?.syncAxis).toBe('conflict'));
@@ -920,10 +844,7 @@ describe('useCloudWorkspaceController', () => {
   });
 
   it('openSyncedProject toasts and resets when the local workspace row is missing', async () => {
-    h.db.select.mockImplementation(async (sql: string) => {
-      if (sql.includes('SELECT repo_uuid')) return [{ repo_uuid: 'repo-uuid-a' }];
-      return [];
-    });
+    h.removeWorkspace('workspace-a');
     const { onProjectOpened } = renderController();
     await waitFor(() => expect(current).not.toBeNull());
     await act(async () => {
@@ -949,11 +870,8 @@ describe('useCloudWorkspaceController', () => {
   it('ignores a pending reconcile conflict after the active workspace changes without closing', async () => {
     const pending = Promise.withResolvers<WorkspaceSyncReconcileResult>();
     h.folders.push({ path: '/workspace/other', name: 'Other', addedAt: 2 });
-    h.db.select.mockImplementation(async (sql: string, params?: unknown[]) =>
-      sql.includes('SELECT repo_uuid')
-        ? [{ repo_uuid: params?.[0] === '/workspace/other' ? 'repo-uuid-b' : 'repo-uuid-a' }]
-        : []
-    );
+    h.saveWorkspace('repo-uuid-b', '/workspace/other', 'Other');
+    h.removeWorkspace('workspace-a');
     h.cloudSync.reconcile.mockReturnValueOnce(pending.promise);
     const ui = renderController();
     await waitFor(() => expect(current?.syncStatus?.workspaceUuid).toBe('repo-uuid-a'));
@@ -1090,15 +1008,12 @@ describe('useCloudWorkspaceController', () => {
               const uuid = workspace === 'new' ? 'repo-uuid-b' : 'repo-uuid-a';
               h.folders.push({ path: '/workspace/next', name: 'Next', addedAt: 2 });
               h.selectedPath = workspace === 'new' ? '/workspace/next' : '/workspace/project';
-              h.db.select.mockImplementation(async (sql: string, params?: unknown[]) => {
-                if (sql.includes('SELECT repo_uuid'))
-                  return [
-                    {
-                      repo_uuid: params?.[0] === '/workspace/next' ? 'repo-uuid-b' : 'repo-uuid-a',
-                    },
-                  ];
-                return [{ path: '/managed/current/repo', name: 'Current synthetic project' }];
-              });
+              h.saveWorkspace('repo-uuid-b', '/workspace/next', 'Next');
+              h.saveWorkspace(
+                'synthetic-restored',
+                '/managed/current/repo',
+                'Current synthetic project'
+              );
               h.cloudSync.getStatus.mockImplementation(async (target: string) => ({
                 ...initialStatus,
                 workspaceUuid: target,
@@ -1194,11 +1109,8 @@ describe('useCloudWorkspaceController', () => {
           act(() => ui.setMenuOpen(false));
           h.folders.push({ path: '/workspace/next', name: 'Next', addedAt: 2 });
           h.selectedPath = '/workspace/next';
-          h.db.select.mockImplementation(async (sql: string, params?: unknown[]) =>
-            sql.includes('SELECT repo_uuid')
-              ? [{ repo_uuid: params?.[0] === '/workspace/next' ? 'repo-uuid-b' : 'repo-uuid-a' }]
-              : []
-          );
+          h.saveWorkspace('repo-uuid-b', '/workspace/next', 'Next');
+          h.removeWorkspace('workspace-a');
           h.cloudSync.getStatus.mockImplementation(async (target: string) => ({
             ...initialStatus,
             workspaceUuid: target,
