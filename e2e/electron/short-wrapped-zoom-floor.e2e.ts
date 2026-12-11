@@ -10,7 +10,11 @@ import {
   stopWheelSubmissionLedger,
 } from '../helpers/sequence-wheel-submissions';
 import { expect, test as base } from './electron-fixtures';
-import { createNativeWheelInput, type NativeWheelPacket } from './fixtures/native-wheel-input';
+import {
+  createNativeWheelInput,
+  readNativeWheelDiagnostics,
+  type NativeWheelPacket,
+} from './fixtures/native-wheel-input';
 import { fixtureSequenceProjectPath } from './helpers/fixture-sequence-project';
 
 const sequence = resolve('test-fixtures/alignments/short-circular-zoom.gb');
@@ -91,7 +95,12 @@ test('wrapped canvas and toolbar keep the same minimum zoom after native Command
 
   const box = keyboard.clip;
   const point = { x: box.x + box.width / 2, y: box.y + Math.min(80, box.height / 2) };
+  const forwarded = async () => {
+    const rows: Array<{ preciseForwarded: number }> = await readNativeWheelDiagnostics(electronApp);
+    return rows.reduce((count, row) => count + row.preciseForwarded, 0);
+  };
   const zoomOut = async () => {
+    const before = await forwarded();
     const packets: NativeWheelPacket[] = Array.from({ length: 32 }, (_, i) => ({
       deltaY: 80,
       phase: i === 0 ? 1 : 4,
@@ -115,8 +124,9 @@ test('wrapped canvas and toolbar keep the same minimum zoom after native Command
       .toBe(true);
     const ledger = await stopWheelSubmissionLedger(page);
     assertNativeWheelPackets(ledger.inputs, packets);
-    expect(ledger.inputs.some((event) => event.nativeSequenceWheel !== null)).toBe(true);
-    return ledger.inputs.length;
+    const nativeCount = (await forwarded()) - before;
+    expect(nativeCount).toBe(packets.length);
+    return { browserEvents: ledger.inputs.length, nativePackets: nativeCount };
   };
   const first = await zoomOut();
   const boundary = await settled();
