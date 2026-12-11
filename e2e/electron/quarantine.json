@@ -62,11 +62,6 @@
       "since": "2026-12-11",
       "reason": "Intermittent in the full suite: \"local multi-chain PDB drop keeps the residue inventory usable @evidence\" failed in all four macOS suite runs after its lift, each at a different step: a 120 s test timeout during the Mol* canvas screenshot in https://github.com/humic-labs/dnaforge-app/actions/runs/48661723736, during a structure snapshot poll in https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, at the legacy notebook check in dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48674547215, and a notebook deep-equality mismatch in https://github.com/humic-labs/dnaforge-app/actions/runs/48672781653. The same test passes alone in about 37 s (https://github.com/humic-labs/dnaforge-app/actions/runs/48656056988)."
     },
-    "e2e/electron/structure-drawer.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "1 of 22 tests fails on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48514901998): \"protein-sequence AlphaFold candidate fetches bytes for 10-character accession\" times out taking the AlphaFold poster screenshot within its 458 ms capture budget. The other 21 pass."
-    },
     "e2e/electron/workspace-removal.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-11",

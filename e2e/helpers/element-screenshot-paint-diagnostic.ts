@@ -17,12 +17,15 @@ type ElementScreenshotPaintDiagnostic =
       nonWhitePixels: number;
     };
 
+// Element screenshots first wait for fonts, which can take a slow runner past half a second.
+const CAPTURE_TIMEOUT_MS = 5_000;
+
 export async function elementScreenshotPaintDiagnostic(
   locator: Pick<Locator, 'screenshot'>
 ): Promise<ElementScreenshotPaintDiagnostic> {
   let png: Buffer;
   try {
-    png = await locator.screenshot({ timeout: 500 });
+    png = await locator.screenshot({ timeout: CAPTURE_TIMEOUT_MS });
   } catch (error) {
     return {
       capture: 'failed',
@@ -63,7 +66,7 @@ export async function presentedElementScreenshotPaintDiagnostic(
   platform: NodeJS.Platform = process.platform
 ): Promise<ElementScreenshotPaintDiagnostic> {
   return elementScreenshotPaintDiagnostic({
-    screenshot: async ({ timeout = 500 } = {}) => {
+    screenshot: async ({ timeout = CAPTURE_TIMEOUT_MS } = {}) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         const captured = await Promise.race([
@@ -75,7 +78,7 @@ export async function presentedElementScreenshotPaintDiagnostic(
           }),
           new Promise<never>((_, reject) => {
             timer = setTimeout(
-              () => reject(new Error('Presented-frame capture exceeded 500 ms')),
+              () => reject(new Error(`Presented-frame capture exceeded ${timeout} ms`)),
               timeout
             );
           }),
