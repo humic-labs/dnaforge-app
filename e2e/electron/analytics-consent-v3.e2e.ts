@@ -1942,7 +1942,7 @@ test.describe('consent regime boundaries', () => {
   }
 });
 
-async function openNativeFindDocument(page: Page, workspaceRoot: string): Promise<void> {
+async function openNativeFindDocument(page: Page, workspaceRoot: string) {
   await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
   const sourcePath = join(workspaceRoot, PRIVATE_FILE_NAME);
   await mountWorkspaceSequence(page, workspaceRoot, sourcePath);
@@ -1954,7 +1954,9 @@ async function openNativeFindDocument(page: Page, workspaceRoot: string): Promis
   const rootRow = root.getByRole('treeitem').first();
   await expect(rootRow).toBeVisible();
   if ((await rootRow.getAttribute('aria-expanded')) !== 'true') await rootRow.click();
-  await dblclickOpenableFileTreeRow(sequenceFixtureTreeItem(page, workspaceRoot, sourcePath));
+  const file = sequenceFixtureTreeItem(page, workspaceRoot, sourcePath);
+  await dblclickOpenableFileTreeRow(file);
+  return file;
 }
 
 test.describe('native sequence query observation', () => {
@@ -1969,7 +1971,7 @@ test.describe('native sequence query observation', () => {
     const { collector, startupCursor } = privacyRuntime;
     try {
       const page = await app.firstWindow();
-      await openNativeFindDocument(page, workspace.dir);
+      const file = await openNativeFindDocument(page, workspace.dir);
       const viewer = page.getByTestId('sequence-viewer-container');
       await expect(viewer).toBeVisible();
       const session = await collector.waitForEvent('app_session_started', {
