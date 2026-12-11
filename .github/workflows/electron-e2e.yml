@@ -3,7 +3,9 @@ name: Electron E2E suite
 # plus macOS groups for specs that need a real GPU or native input, and browser-mode
 # shards that test the renderer in Chromium against mocked app services. It runs after every
 # merge to dev, nightly, on demand, on pull requests into dev that change the suite itself,
-# and on every promotion pull request into staging or prod.
+# and on every promotion pull request into staging or prod. Nightly, on demand and on
+# promotions it also installs each production hosted reference into an empty cache, opens
+# and searches it, and reopens it with the hosted origin unreachable.
 on:
   push:
     branches: [dev]
@@ -26,13 +28,17 @@ on:
         description: 'Run only this spec file (path under e2e/electron or e2e/desktop). Empty runs the suite.'
         required: false
         default: ''
+      references:
+        description: 'Hosted references to install, comma-separated in roster order, quarantined ones included. Empty runs every reference not quarantined.'
+        required: false
+        default: ''
 permissions:
   contents: read
   actions: read
 # One run of the suite at a time per branch. A running suite is never cancelled; a newer
 # dev push replaces only the run still waiting, so runs coalesce onto the latest commit.
 concurrency:
-  group: electron-e2e-${{ github.ref }}-${{ (github.event.schedule == '23 10 * * *' || inputs.sequence_frame_budgets) && 'sequence-frame-budgets' || inputs.spec || 'suite' }}
+  group: electron-e2e-${{ github.ref }}-${{ (github.event.schedule == '23 10 * * *' || inputs.sequence_frame_budgets) && 'sequence-frame-budgets' || inputs.spec || 'suite' }}-${{ inputs.references }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Build and test the official distribution, the one releases ship. The specs read this
 # too, so a spec's expectations match the build under test.
@@ -50,6 +56,7 @@ jobs:
       macos: ${{ steps.plan.outputs.macos }}
       browser: ${{ steps.plan.outputs.browser }}
       frame_specs: ${{ steps.plan.outputs.frame_specs }}
+      hosted: ${{ steps.plan.outputs.hosted }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -67,11 +74,22 @@ jobs:
         run: |
           set -euo pipefail
           run=true
+          suite=true
           if [[ "$GITHUB_EVENT_NAME" == schedule && "$DNAFORGE_SEQUENCE_FRAME_PROFILE" != enforce ]]; then
-            tested="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/electron-e2e.yml/runs?event=push&head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.total_count')"
-            if [ "$tested" != 0 ]; then
+            runs="repos/$GITHUB_REPOSITORY/actions/workflows/electron-e2e.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100"
+            hosted_done=false
+            for id in $(gh api "$runs&event=schedule" --jq '.workflow_runs[].id'); do
+              if [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("Hosted references"))] | length')" != 0 ]; then
+                hosted_done=true
+                break
+              fi
+            done
+            if [ "$hosted_done" = true ]; then
               run=false
-              echo "Commit $GITHUB_SHA already passed this suite; nothing changed since." >> "$GITHUB_STEP_SUMMARY"
+              echo "Commit $GITHUB_SHA already passed this nightly; nothing changed since." >> "$GITHUB_STEP_SUMMARY"
+            elif [ "$(gh api "$runs&event=push" --jq '.total_count')" != 0 ]; then
+              suite=false
+              echo "Commit $GITHUB_SHA already passed the suite on push; only the hosted references run." >> "$GITHUB_STEP_SUMMARY"
             fi
           elif [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BASE" = dev ]; then
             if ! git diff --name-only HEAD^1 HEAD | grep -qE '^(e2e/|\.github/workflows/electron-e2e\.yml$|scripts/ci/electron-e2e-)'; then
@@ -80,10 +98,14 @@ jobs:
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
       - id: plan
         name: Size the shards from the spec roster
         env:
           SPEC: ${{ inputs.spec }}
+          SUITE: ${{ steps.unchanged.outputs.suite }}
+          REFERENCES: ${{ inputs.references }}
+          BASE: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           if [[ "$DNAFORGE_SEQUENCE_FRAME_PROFILE" == enforce ]]; then
@@ -104,7 +126,26 @@ jobs:
               echo "macos=$(jq -c '[keys[] + 1]' <<<"$specs")"
               echo 'linux=[]'
               echo 'browser=[]'
+              echo 'hosted=[]'
             } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          hosted_spec=e2e/electron/hosted-reference-install.e2e.ts
+          if [ -n "$REFERENCES" ] && [ -n "$SPEC" ] && [ "$SPEC" != "$hosted_spec" ]; then
+            echo "::error::references selects hosted references; run it with spec empty or $hosted_spec"
+            exit 1
+          fi
+          hosted='[]'
+          if [ "$SPEC" = "$hosted_spec" ] || [ "$GITHUB_EVENT_NAME" = schedule ] ||
+            { [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -z "$SPEC" ]; } ||
+            { [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BASE" != dev ]; } ||
+            { [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+              git diff --name-only HEAD^1 HEAD | grep -qE "^($hosted_spec|scripts/ci/electron-e2e-hosted-reference\.)"; }; then
+            hosted="$(node scripts/ci/electron-e2e-hosted-reference.cjs plan "$REFERENCES")"
+          fi
+          echo "hosted=$hosted" >> "$GITHUB_OUTPUT"
+          if [ "$SPEC" = "$hosted_spec" ] || [ "$SUITE" = false ]; then
+            printf 'linux=[]\nmacos=[]\nbrowser=[]\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -n "$SPEC" ]; then
@@ -149,7 +190,7 @@ jobs:
   helpers-linux:
     name: Rust helpers on Linux
     needs: plan
-    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.linux != '[]'
+    if: needs.plan.outputs.run == 'true' && (needs.plan.outputs.linux != '[]' || needs.plan.outputs.hosted != '[]')
     uses: ./.github/workflows/rust-helpers.yml
     with:
       runner: ubuntu-latest
@@ -165,7 +206,7 @@ jobs:
   build:
     name: Build the test-mode app
     needs: plan
-    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.linux != '[]'
+    if: needs.plan.outputs.run == 'true' && (needs.plan.outputs.linux != '[]' || needs.plan.outputs.hosted != '[]')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -309,6 +350,75 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Production hosted references, downloaded from the public hosted origin. GRCh38 has a
+  # shard to itself; the plan lists which references each shard installs.
+  hosted:
+    name: Hosted references ${{ matrix.shard }} (${{ matrix.references }})
+    needs: [plan, build, helpers-linux]
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.hosted != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.hosted) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      # GRCh38's download and prepared products need more room than a fresh runner has.
+      - name: Free runner disk for the reference downloads
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - *pnpm
+      - *node
+      - *python
+      - *uv
+      - name: Install display, keyring and browser system packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb gnome-keyring libsecret-tools dbus dbus-x11 libglib2.0-bin
+      - *deps
+      - name: Install Chromium's system libraries
+        env:
+          PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: ubuntu24.04-x64
+        run: pnpm exec playwright install-deps chromium
+      - *python-runtime
+      - *sidecar
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: electron-e2e-app
+          path: ${{ runner.temp }}
+      - name: Unpack the build
+        run: tar -C apps/desktop -xmf "$RUNNER_TEMP/electron-e2e-app.tar"
+      - *helpers
+      - *helpers-executable
+      - name: Install, open and reopen the hosted references
+        env:
+          WAYPOINT_HOSTED_REFERENCE_E2E: '1'
+          WAYPOINT_HOSTED_REFERENCE_ACCEPTANCE_IDS: ${{ matrix.references }}
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/test-results/hosted-references.json
+        run: bash scripts/ci/electron-e2e-run.sh 1/1 --reporter=blob,line,json e2e/electron/hosted-reference-install.e2e.ts
+      # Writes the verdict to the job summary, listing quarantined references as not run.
+      - name: Require every selected reference to have run and passed
+        if: always()
+        env:
+          REFERENCES: ${{ matrix.references }}
+        run: node scripts/ci/electron-e2e-hosted-reference.cjs verify test-results/hosted-references.json "$REFERENCES"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: electron-e2e-hosted-${{ matrix.shard }}
+          path: |
+            blob-report/
+            test-results/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
   macos:
     name: macOS group ${{ matrix.shard }}
     needs: [plan, helpers-macos]
@@ -404,7 +514,7 @@ jobs:
   # so a failed plan fails it instead of leaving a skipped result, which GitHub accepts.
   report:
     name: Electron E2E
-    needs: [plan, build, helpers-linux, helpers-macos, linux, macos, browser]
+    needs: [plan, build, helpers-linux, helpers-macos, linux, hosted, macos, browser]
     if: always() && needs.plan.outputs.run != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
