@@ -11,7 +11,6 @@ import { DEFAULT_COMMAND_BINDINGS } from './defaultBindings';
 import { registerMountedCommandRegistry } from './mounted-command-registry';
 import { presentationAllows, presentationOwner } from '../presentation/ownership';
 import {
-  createCommandResult,
   isCommandBlockedByScope,
   isEditableCommandTarget,
   keyboardCommandBelongsToTarget,
@@ -33,7 +32,6 @@ import {
 } from './types';
 
 const CommandRegistryContext = createContext<CommandRegistryContextValue | null>(null);
-let commandRegistrationCounter = 0;
 
 const NOOP_COMMAND_REGISTRY: CommandRegistryContextValue = {
   dispatchCommand: (command) => ({ command, handled: false, blocked: false, scope: null }),
@@ -66,7 +64,7 @@ function publishDebugState(getDebugState: () => CommandSystemDebugState): void {
 }
 
 export function CommandScopeProvider({ children }: CommandScopeProviderProps) {
-  const handlersRef = useRef(new Map<string, CommandHandlerRegistration>());
+  const handlersRef = useRef(new Map<symbol, CommandHandlerRegistration>());
   const scopeClaimsRef = useRef(new Map<CommandScope, Map<string, string>>());
   const lastCommandRef = useRef<CommandDispatchResult | null>(null);
   const keyboardListenerAttachedRef = useRef(false);
@@ -129,8 +127,7 @@ export function CommandScopeProvider({ children }: CommandScopeProviderProps) {
 
   const registerHandler = useCallback(
     <Payload,>(registration: CommandHandlerRegistration<Payload>) => {
-      commandRegistrationCounter += 1;
-      const key = `${registration.command}:${registration.scope}:${commandRegistrationCounter}`;
+      const key = Symbol();
       handlersRef.current.set(key, registration as CommandHandlerRegistration);
       return () => {
         handlersRef.current.delete(key);
@@ -147,34 +144,24 @@ export function CommandScopeProvider({ children }: CommandScopeProviderProps) {
       const source = context.source ?? 'ui';
       const event = source === 'keyboard' ? context.event : undefined;
       const activeScopes = getActiveScopes(event);
-      const registrations = Array.from(handlersRef.current.values()).filter((registration) =>
-        event
-          ? presentationOwner.allowsEvent(registration.surfaceId ?? 'window', 'keyboard', event)
-          : presentationOwner.allows(
-              registration.surfaceId ?? 'window',
-              source === 'ui' ? 'presentation' : 'keyboard'
-            )
-      );
-      const handler = resolveCommandHandler(command, registrations, activeScopes);
-      const bypassBlockingScopes = new Set(context.bypassBlockingScopes ?? []);
-      const blocked =
-        source === 'keyboard' || source === 'electron-menu' || source === 'agent'
-          ? isCommandBlockedByScope(handler, activeScopes, bypassBlockingScopes)
-          : false;
-
-      if (blocked || !handler) {
-        const result = createCommandResult(command, handler, false, blocked);
-        lastCommandRef.current = result;
-        return result;
-      }
-
-      const handledResult = handler.handler({
+      const handler = resolveCommandHandler(
         command,
-        source,
-        event: context.event,
-        payload: context.payload,
-      });
-      const result = createCommandResult(command, handler, handledResult !== false, false);
+        Array.from(handlersRef.current.values()),
+        activeScopes,
+        (id) =>
+          event
+            ? presentationOwner.allowsEvent(id, 'keyboard', event)
+            : presentationOwner.allows(id, source === 'ui' ? 'presentation' : 'keyboard')
+      );
+      const blocked =
+        (source === 'keyboard' || source === 'electron-menu' || source === 'agent') &&
+        isCommandBlockedByScope(handler, activeScopes, new Set(context.bypassBlockingScopes));
+      const handled =
+        !blocked &&
+        handler !== null &&
+        handler.handler({ command, source, event: context.event, payload: context.payload }) !==
+          false;
+      const result = { command, handled, blocked, scope: handler?.scope ?? null };
       lastCommandRef.current = result;
       return result;
     },
