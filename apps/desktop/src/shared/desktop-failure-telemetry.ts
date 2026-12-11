@@ -1,4 +1,4 @@
-import { TOAST_DEFINITIONS, TOAST_REVIEW_ENTRIES } from './toast-definitions';
+import { TOAST_DEFINITIONS, toastVariantNames } from './toast-definitions';
 
 export const NOTEBOOK_OPERATION_KINDS = [
   'schema',
@@ -112,7 +112,7 @@ export const MODEL_PREFERENCE_FAILURE_CODES = [
 ] as const;
 
 const notebookErrorCodes = new Set<string>(NOTEBOOK_ERROR_CODES);
-const notificationVariants = new Set(TOAST_REVIEW_ENTRIES.map((entry) => entry.variant));
+const notificationVariants = new Set(Object.values(TOAST_DEFINITIONS).flatMap(toastVariantNames));
 
 export function notebookErrorCode(error: unknown): (typeof NOTEBOOK_ERROR_CODES)[number] {
   if (!error || typeof error !== 'object') return 'unknown';

@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { ToastContainer } from './ToastContainer';
 import { ToastReviewPanel } from './ToastReviewPanel';
-import { TOAST_REVIEW_ENTRIES } from '../stores/toast-definitions';
+import { listToastReviewEntries } from '../stores/toast-definitions';
 import { useToastStore, TOAST_DISMISS_REMOVE_DELAY_MS } from '../stores/toast-store';
+
+const reviewEntries = listToastReviewEntries();
 
 describe('toast review using the real catalog, store and stack', () => {
   beforeEach(() => {
@@ -29,9 +31,9 @@ describe('toast review using the real catalog, store and stack', () => {
     const next = screen.getByTestId('toast-review-next');
     const stack = within(screen.getByTestId('toast-review-test-stack'));
     expect(Array.from(notification.querySelectorAll('option'), (option) => option.value)).toEqual(
-      TOAST_REVIEW_ENTRIES.map((entry) => entry.id)
+      reviewEntries.map((entry) => entry.id)
     );
-    for (const [index, entry] of TOAST_REVIEW_ENTRIES.entries()) {
+    for (const [index, entry] of reviewEntries.entries()) {
       if (index === 0) {
         fireEvent.change(notification, {
           target: { value: entry.id },
@@ -55,7 +57,7 @@ describe('toast review using the real catalog, store and stack', () => {
       expect(toast.actions?.map((a) => a.label)).toEqual(entry.actionLabels);
     }
     expect(screen.getByTestId('toast-review-progress')).toHaveTextContent(
-      `${TOAST_REVIEW_ENTRIES.length} of ${TOAST_REVIEW_ENTRIES.length}`
+      `${reviewEntries.length} of ${reviewEntries.length}`
     );
   }, 30_000);
 

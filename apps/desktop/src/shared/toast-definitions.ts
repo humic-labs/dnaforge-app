@@ -121,8 +121,8 @@ function messageVariants(messages: Partial<Record<ToastType, UserMessageKey>>) {
 
 type NoticeOptions = Omit<ToastDefinitionInput, 'category' | 'source' | 'type' | 'message'>;
 
-function messagesFor(category: string, source: string) {
-  const owner = { category, source };
+function messagesFor(category: string, source: string, group?: string) {
+  const owner = group ? { category, source, group } : { category, source };
   const withType = (type: ToastType) => (key: UserMessageKey, options?: NoticeOptions) =>
     defineToast({ ...owner, type, message: userMessage(key), ...options });
   return {
@@ -135,7 +135,7 @@ function messagesFor(category: string, source: string) {
 }
 
 const appToast = messagesFor('App', 'App.tsx');
-const debugToast = messagesFor('Debug', 'App.tsx');
+const debugToast = messagesFor('Debug', 'App.tsx', 'debug-capture');
 const indexedGenomeTabToast = messagesFor(
   'Indexed Genome Tab',
   'features/sequence/components/IndexedGenomeTab.tsx'
@@ -269,11 +269,8 @@ export const TOAST_DEFINITIONS = {
     oncePerKey: true,
     keyScope: 'session',
   }),
-  'update-current': defineToast({
-    ...updateToast.owner,
-    type: 'info',
+  'update-current': updateToast.info('notice.dnaforge-is-up-to-date-v9-9-9', {
     timing: 'confirmation',
-    message: userMessage('notice.dnaforge-is-up-to-date-v9-9-9'),
     group: 'update-current',
     clearsGroups: ['update-error', 'update-downloading'],
     variants: {
@@ -283,11 +280,8 @@ export const TOAST_DEFINITIONS = {
       },
     },
   }),
-  'update-downloading': defineToast({
-    ...updateToast.owner,
-    type: 'info',
+  'update-downloading': updateToast.info('update.downloading', {
     timing: 'persistent',
-    message: userMessage('update.downloading'),
     group: 'update-downloading',
     clearsGroups: ['update-error', 'update-current'],
   }),
@@ -370,11 +364,8 @@ export const TOAST_DEFINITIONS = {
   'file-browser-could-not-open-sequence-for-renaming': fileBrowserToast.error(
     'notice.could-not-open-this-sequence-for-renaming'
   ),
-  'file-browser-move-item-into-dir': defineToast({
+  'file-browser-move-item-into-dir': fileBrowserToast.info('notice.the-file-could-not-be-moved', {
     requiresVariant: true,
-    ...fileBrowserToast.owner,
-    type: 'info',
-    message: userMessage('notice.the-file-could-not-be-moved'),
     variants: messageVariants({
       info: 'notice.the-file-could-not-be-moved',
       error: 'notice.the-file-could-not-be-moved',
@@ -400,62 +391,38 @@ export const TOAST_DEFINITIONS = {
     }),
     timing: 'persistent',
   }),
-  'primer-library-file-recovery': defineToast({
-    ...workspaceReconcileReportToast.owner,
-    type: 'info',
-    timing: 'persistent',
-    message: userMessage('primer.libraryFileRecoveryNeeded'),
-    actionLabels: ['Save library primers as files'],
-  }),
-  'primer-library-file-recovery-running': defineToast({
-    group: 'primer-library-file-recovery-state',
-    ...fileRecoveryToast.owner,
-    type: 'info',
-    timing: 'persistent',
-    message: userMessage('primer.libraryFileRecoveryRunning'),
-  }),
-  'primer-library-file-recovery-pending': defineToast({
-    group: 'primer-library-file-recovery-state',
-    ...fileRecoveryToast.owner,
-    type: 'error',
-    timing: 'persistent',
-    message: userMessage('primer.libraryFileRecoveryPending'),
-    actionLabels: ['Retry primer recovery'],
-  }),
-  'primer-library-file-recovery-complete': defineToast({
-    group: 'primer-library-file-recovery-state',
-    ...fileRecoveryToast.owner,
-    type: 'success',
-    message: userMessage('primer.libraryFileRecoveryComplete'),
-  }),
-  'primer-recovery-failed': defineToast({
-    actionDismisses: false,
-    actionLabels: ['Restore saved copies'],
-    ...workspaceReconcileReportToast.owner,
-    type: 'error',
-    timing: 'persistent',
-    message: userMessage(
-      'notice.primer-recovery-could-not-finish-your-existing-records-have-been-prese'
-    ),
-  }),
-  'original-project-recovery-needed': defineToast({
-    ...workspaceReconcileReportToast.owner,
-    type: 'error',
-    timing: 'persistent',
-    actionDismisses: false,
-    message: userMessage('notice.the-original-my-project-has-not-been-identified'),
-    actionLabels: ['Identify original My Project'],
-  }),
-  'entity-reconcile-conflict': defineToast({
-    actionDismisses: false,
-    actionLabels: ['Compare versions'],
-    ...workspaceReconcileReportToast.owner,
-    type: 'warning',
-    message: userMessage(
-      'notice.a-saved-document-differs-from-the-application-copy-both-versions-are-r'
-    ),
-    timing: 'persistent',
-  }),
+  'primer-library-file-recovery': workspaceReconcileReportToast.info(
+    'primer.libraryFileRecoveryNeeded',
+    { timing: 'persistent', actionLabels: ['Save library primers as files'] }
+  ),
+  'primer-library-file-recovery-running': fileRecoveryToast.info(
+    'primer.libraryFileRecoveryRunning',
+    { group: 'primer-library-file-recovery-state', timing: 'persistent' }
+  ),
+  'primer-library-file-recovery-pending': fileRecoveryToast.error(
+    'primer.libraryFileRecoveryPending',
+    {
+      group: 'primer-library-file-recovery-state',
+      timing: 'persistent',
+      actionLabels: ['Retry primer recovery'],
+    }
+  ),
+  'primer-library-file-recovery-complete': fileRecoveryToast.success(
+    'primer.libraryFileRecoveryComplete',
+    { group: 'primer-library-file-recovery-state' }
+  ),
+  'primer-recovery-failed': workspaceReconcileReportToast.error(
+    'notice.primer-recovery-could-not-finish-your-existing-records-have-been-prese',
+    { actionDismisses: false, actionLabels: ['Restore saved copies'], timing: 'persistent' }
+  ),
+  'original-project-recovery-needed': workspaceReconcileReportToast.error(
+    'notice.the-original-my-project-has-not-been-identified',
+    { timing: 'persistent', actionDismisses: false, actionLabels: ['Identify original My Project'] }
+  ),
+  'entity-reconcile-conflict': workspaceReconcileReportToast.warning(
+    'notice.a-saved-document-differs-from-the-application-copy-both-versions-are-r',
+    { actionDismisses: false, actionLabels: ['Compare versions'], timing: 'persistent' }
+  ),
   'workspace-refresh-warning': defineToast({
     category: 'workspace renderer mutation',
     source: 'services/workspace-renderer-mutation.ts',
@@ -510,11 +477,8 @@ export const TOAST_DEFINITIONS = {
     oncePerKey: true,
     keyScope: 'group',
   }),
-  'file-import-result': defineToast({
+  'file-import-result': importWizardToast.info('notice.imported-3-files-into-your-project', {
     requiresVariant: true,
-    ...importWizardToast.owner,
-    type: 'info',
-    message: userMessage('notice.imported-3-files-into-your-project'),
     variants: messageVariants({
       info: 'notice.imported-3-files-into-your-project',
       success: 'notice.imported-3-files-into-your-project',
@@ -615,11 +579,8 @@ export const TOAST_DEFINITIONS = {
     'failure.could-not-open-the-hosted-job-result'
   ),
   'app-could-not-open-the-job-result': appToast.error('failure.could-not-open-the-job-result'),
-  'job-release-result': defineToast({
+  'job-release-result': appToast.info('notice.the-job-result-was-released', {
     requiresVariant: true,
-    ...appToast.owner,
-    type: 'info',
-    message: userMessage('notice.the-job-result-was-released'),
     variants: messageVariants({
       error: 'notice.the-job-result-could-not-be-released',
       success: 'notice.the-job-result-was-released',
@@ -707,11 +668,8 @@ export const TOAST_DEFINITIONS = {
     'notice.couldn-t-trash-example-it-isn-t-a-managed-project-yet'
   ),
   'app-moved-example-to-trash': appToast.info('notice.moved-example-to-trash'),
-  'entity-creation-result': defineToast({
+  'entity-creation-result': appToast.info('notice.created-example-document', {
     requiresVariant: true,
-    ...appToast.owner,
-    type: 'info',
-    message: userMessage('notice.created-example-document'),
     variants: messageVariants({
       info: 'notice.created-example-document',
       success: 'notice.created-example-document',
@@ -883,16 +841,14 @@ export const TOAST_DEFINITIONS = {
   'file-handling-settings-default-app-controls-are-unavailable': fileHandlingSettingsToast.error(
     'failure.default-app-controls-are-unavailable'
   ),
-  'file-handling-settings-the-system-did-not-report-dnaforge-as-the-default-app': defineToast({
-    requiresVariant: true,
-    ...fileHandlingSettingsToast.owner,
-    type: 'info',
-    message: userMessage('notice.the-system-did-not-report-dnaforge-as-the-default-app'),
-    variants: messageVariants({
-      success: 'notice.the-system-did-not-report-dnaforge-as-the-default-app',
-      warning: 'notice.the-system-did-not-report-dnaforge-as-the-default-app',
+  'file-handling-settings-the-system-did-not-report-dnaforge-as-the-default-app':
+    fileHandlingSettingsToast.info('notice.the-system-did-not-report-dnaforge-as-the-default-app', {
+      requiresVariant: true,
+      variants: messageVariants({
+        success: 'notice.the-system-did-not-report-dnaforge-as-the-default-app',
+        warning: 'notice.the-system-did-not-report-dnaforge-as-the-default-app',
+      }),
     }),
-  }),
   'file-handling-settings-could-not-change-the-default-app-example-error':
     fileHandlingSettingsToast.error('notice.could-not-change-the-default-app-example-error'),
   'file-handling-settings-choose-a-example-file-example': fileHandlingSettingsToast.error(
@@ -961,16 +917,14 @@ export const TOAST_DEFINITIONS = {
   'use-organization-settings-invited-example-example-com': organizationSettingsToast.success(
     'notice.invited-example-example-com'
   ),
-  'use-organization-settings-invited-example-example-com-email-was-not-sent': defineToast({
-    requiresVariant: true,
-    ...organizationSettingsToast.owner,
-    type: 'info',
-    message: userMessage('notice.invited-example-example-com-email-was-not-sent'),
-    variants: messageVariants({
-      success: 'notice.invited-example-example-com-email-was-not-sent',
-      warning: 'notice.invited-example-example-com-email-was-not-sent',
+  'use-organization-settings-invited-example-example-com-email-was-not-sent':
+    organizationSettingsToast.info('notice.invited-example-example-com-email-was-not-sent', {
+      requiresVariant: true,
+      variants: messageVariants({
+        success: 'notice.invited-example-example-com-email-was-not-sent',
+        warning: 'notice.invited-example-example-com-email-was-not-sent',
+      }),
     }),
-  }),
   'use-organization-settings-handle-role-change': organizationSettingsToast.success(
     'notice.revoked-2-pending-invites'
   ),
@@ -1041,11 +995,8 @@ export const TOAST_DEFINITIONS = {
   'share-snapshot-edit-blocked': cloudWorkspaceToast.info(
     'notice.finish-or-discard-your-edits-before-sharing-a-snapshot'
   ),
-  'cloud-share-result': defineToast({
+  'cloud-share-result': cloudWorkspaceToast.info('notice.snapshot-shared-version-3-link-copied', {
     requiresVariant: true,
-    ...cloudWorkspaceToast.owner,
-    type: 'info',
-    message: userMessage('notice.snapshot-shared-version-3-link-copied'),
     variants: messageVariants({
       success: 'notice.snapshot-shared-version-3-link-copied',
       warning: 'notice.snapshot-shared-version-3-copy-the-link-from-sharing-settings',
@@ -1065,27 +1016,23 @@ export const TOAST_DEFINITIONS = {
   'use-cloud-workspace-controller-could-not-open-cloud-project': cloudWorkspaceToast.error(
     'notice.could-not-open-cloud-project'
   ),
-  'scientific-cloud-recovery-complete': defineToast({
-    ...cloudWorkspaceToast.owner,
-    type: 'success',
-    timing: 'persistent',
-    message: userMessage(
-      'notice.recovered-accepted-scientific-history-in-a-separate-profile-opening-in'
-    ),
-  }),
+  'scientific-cloud-recovery-complete': cloudWorkspaceToast.success(
+    'notice.recovered-accepted-scientific-history-in-a-separate-profile-opening-in',
+    { timing: 'persistent' }
+  ),
   'scientific-cloud-recovery-failed': cloudWorkspaceToast.error(
     'notice.could-not-recover-scientific-history'
   ),
-  'cloud-backup-result': defineToast({
-    requiresVariant: true,
-    ...cloudWorkspaceToast.owner,
-    type: 'info',
-    message: userMessage('failure.cloud-backup-action-is-not-available-yet'),
-    variants: messageVariants({
-      info: 'failure.cloud-backup-action-is-not-available-yet',
-      error: 'failure.cloud-backup-action-is-not-available-yet',
-    }),
-  }),
+  'cloud-backup-result': cloudWorkspaceToast.info(
+    'failure.cloud-backup-action-is-not-available-yet',
+    {
+      requiresVariant: true,
+      variants: messageVariants({
+        info: 'failure.cloud-backup-action-is-not-available-yet',
+        error: 'failure.cloud-backup-action-is-not-available-yet',
+      }),
+    }
+  ),
   'profile-photo-invalid': accountSettingsContentToast.error(
     'notice.choose-a-supported-profile-photo'
   ),
@@ -1158,17 +1105,17 @@ export const TOAST_DEFINITIONS = {
     'failure.the-annotation-file-could-not-be-imported',
     { timing: 'notice' }
   ),
-  'sequence-tab-handle-commit': defineToast({
-    requiresVariant: true,
-    ...sequenceTabToast.owner,
-    type: 'info',
-    message: userMessage('notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved'),
-    timing: 'notice',
-    variants: messageVariants({
-      warning: 'notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved',
-      error: 'notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved',
-    }),
-  }),
+  'sequence-tab-handle-commit': sequenceTabToast.info(
+    'notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved',
+    {
+      requiresVariant: true,
+      timing: 'notice',
+      variants: messageVariants({
+        warning: 'notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved',
+        error: 'notice.annotation-import-is-blocked-until-your-sequence-edits-are-saved',
+      }),
+    }
+  ),
   'sequence-tab-the-result-was-saved-but-its-version-history-checkpoint-failed-check-the-job':
     sequenceTabToast.warning(
       'notice.the-result-was-saved-but-its-version-history-checkpoint-failed-check-t',
@@ -1247,11 +1194,8 @@ export const TOAST_DEFINITIONS = {
   ),
   'indexed-genome-tab-enter-one-assembly-coordinate-using-numbers-only':
     indexedGenomeTabToast.error('notice.enter-one-assembly-coordinate-using-numbers-only'),
-  'track-view-result': defineToast({
+  'track-view-result': trackViewActionsToast.info('notice.view-saved', {
     requiresVariant: true,
-    ...trackViewActionsToast.owner,
-    type: 'info',
-    message: userMessage('notice.view-saved'),
     variants: messageVariants({
       warning: 'notice.the-view-was-saved-but-one-setting-needs-attention',
       success: 'notice.view-saved',
@@ -1322,92 +1266,31 @@ export const TOAST_DEFINITIONS = {
     message: userMessage('notice.could-not-open-molecular-view'),
     timing: 'notice',
   }),
-  'debug-snapshot-saved': defineToast({
-    ...debugToast.owner,
-    group: 'debug-capture',
-    message: userMessage('notice.snapshot-saved'),
-    timing: 'confirmation',
-    type: 'success',
-  }),
-  'debug-snapshot-failed': defineToast({
-    ...debugToast.owner,
-    group: 'debug-capture',
-    message: userMessage('notice.snapshot-failed-example-error'),
+  'debug-snapshot-saved': debugToast.success('notice.snapshot-saved'),
+  'debug-snapshot-failed': debugToast.error('notice.snapshot-failed-example-error'),
+  'debug-webgl-recording': debugToast.info(
+    'notice.webgl-trace-recording-press-cmd-shift-7-to-stop'
+  ),
+  'debug-webgl-saved': debugToast.success('notice.webgl-trace-saved-example-trace-json', {
     timing: 'notice',
-    type: 'error',
   }),
-  'debug-webgl-recording': defineToast({
-    ...debugToast.owner,
-    group: 'debug-capture',
-    message: userMessage('notice.webgl-trace-recording-press-cmd-shift-7-to-stop'),
-    timing: 'notice',
-    type: 'info',
-  }),
-  'debug-webgl-saved': defineToast({
-    ...debugToast.owner,
-    group: 'debug-capture',
-    message: userMessage('notice.webgl-trace-saved-example-trace-json'),
-    timing: 'notice',
-    type: 'success',
-  }),
-  'debug-cpu-unavailable': defineToast({
-    ...debugToast.owner,
-    group: 'debug-capture',
-    message: userMessage('notice.cpu-profile-unavailable-not-in-electron'),
-    timing: 'notice',
-    type: 'warning',
-  }),
-  'debug-cpu-recording': defineToast({
-    ...debugToast.owner,
-    group: 'debug-capture',
-    message: userMessage('notice.cpu-profile-recording-press-cmd-shift-0-to-stop'),
-    timing: 'notice',
-    type: 'info',
-  }),
-  'debug-cpu-saved': defineToast({
-    ...debugToast.owner,
-    group: 'debug-capture',
-    message: userMessage('notice.cpu-profile-saved-1000ms-example-profile-cpuprofile'),
-    timing: 'notice',
-    type: 'success',
-  }),
-  'debug-cpu-failed': defineToast({
-    ...debugToast.owner,
-    group: 'debug-capture',
-    message: userMessage('notice.cpu-profile-failed-example-error'),
-    timing: 'notice',
-    type: 'error',
-  }),
-  'debug-chat-saved': defineToast({
-    ...debugToast.owner,
-    group: 'debug-capture',
-    message: userMessage('notice.chat-snapshot-saved'),
-    timing: 'confirmation',
-    type: 'success',
-  }),
-  'debug-chat-failed': defineToast({
-    ...debugToast.owner,
-    group: 'debug-capture',
-    message: userMessage('notice.chat-snapshot-failed-example-error'),
-    timing: 'notice',
-    type: 'error',
-  }),
-  'sequence-evidence-save-failed': defineToast({
-    ...sequenceEvidenceToast.owner,
-    group: 'sequence-evidence-save',
-    message: userMessage(
-      'notice.sequencing-review-changes-could-not-be-saved-keep-this-entity-open-and'
-    ),
-    timing: 'persistent',
-    type: 'error',
-  }),
-  'sequence-evidence-retained': defineToast({
-    ...sequenceEvidenceToast.owner,
-    group: 'sequence-evidence-retained',
-    message: userMessage('notice.sequencing-evidence-is-retained-in-this-entity-history'),
-    timing: 'notice',
-    type: 'info',
-  }),
+  'debug-cpu-unavailable': debugToast.warning('notice.cpu-profile-unavailable-not-in-electron'),
+  'debug-cpu-recording': debugToast.info('notice.cpu-profile-recording-press-cmd-shift-0-to-stop'),
+  'debug-cpu-saved': debugToast.success(
+    'notice.cpu-profile-saved-1000ms-example-profile-cpuprofile',
+    { timing: 'notice' }
+  ),
+  'debug-cpu-failed': debugToast.error('notice.cpu-profile-failed-example-error'),
+  'debug-chat-saved': debugToast.success('notice.chat-snapshot-saved'),
+  'debug-chat-failed': debugToast.error('notice.chat-snapshot-failed-example-error'),
+  'sequence-evidence-save-failed': sequenceEvidenceToast.error(
+    'notice.sequencing-review-changes-could-not-be-saved-keep-this-entity-open-and',
+    { group: 'sequence-evidence-save', timing: 'persistent' }
+  ),
+  'sequence-evidence-retained': sequenceEvidenceToast.info(
+    'notice.sequencing-evidence-is-retained-in-this-entity-history',
+    { group: 'sequence-evidence-retained' }
+  ),
   'sequence-save-failed': defineToast({
     category: 'Sequence',
     source: 'features/sequence/sequence-document-client.ts',
@@ -1512,16 +1395,20 @@ export function resolveToastDefinition(selection: ToastSelection): ToastDefiniti
   return { ...definition, ...(variant === 'default' ? {} : definition.variants[variant]) };
 }
 
-export const TOAST_REVIEW_ENTRIES = Object.entries(TOAST_DEFINITIONS).flatMap(
-  ([definition, value]) =>
-    [...(value.requiresVariant ? [] : ['default']), ...Object.keys(value.variants)].map(
-      (variant) => {
-        const selection: ToastSelection = { definition: definition as ToastDefinitionId, variant };
-        return {
-          ...resolveToastDefinition(selection),
-          ...selection,
-          id: definition + '/' + variant,
-        };
-      }
-    )
-);
+export function toastVariantNames(definition: ToastDefinition) {
+  const variants = Object.keys(definition.variants);
+  return definition.requiresVariant ? variants : ['default', ...variants];
+}
+
+export function listToastReviewEntries() {
+  return Object.entries(TOAST_DEFINITIONS).flatMap(([definition, value]) =>
+    toastVariantNames(value).map((variant) => {
+      const selection: ToastSelection = { definition: definition as ToastDefinitionId, variant };
+      return {
+        ...resolveToastDefinition(selection),
+        ...selection,
+        id: definition + '/' + variant,
+      };
+    })
+  );
+}
