@@ -46,7 +46,7 @@ export DNAFORGE_MCP_AGENT_IDENTITY DNAFORGE_MCP_GRANT_CAPABILITIES
 mkdir -p test-results
 (
   cd apps/api
-  exec .venv/bin/uvicorn src.main:app --port "$sidecar_port" --host 127.0.0.1
+  exec .venv/bin/python3 -m uvicorn src.main:app --port "$sidecar_port" --host 127.0.0.1
 ) >test-results/sidecar.log 2>&1 &
 sidecar=$!
 stop_sidecar() {
