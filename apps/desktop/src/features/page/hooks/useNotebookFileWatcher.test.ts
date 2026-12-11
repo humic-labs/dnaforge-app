@@ -363,6 +363,37 @@ describe('useNotebookFileWatcher', () => {
     );
   });
 
+  it('keeps the newest outside revision when an older check finishes last', async () => {
+    const onKeepLocal = vi.fn(async () => {});
+    const { result, rerender } = renderHook(
+      ({ isDirty }: { isDirty: boolean }) =>
+        useNotebookFileWatcher({
+          pageId: 'page-1',
+          workspaceRoot: '/workspace',
+          isDirty,
+          onKeepLocal,
+        }),
+      { initialProps: { isDirty: false } }
+    );
+    await waitFor(() => expect(resolveArtifactFile).toHaveBeenCalled());
+    rerender({ isDirty: true });
+    const checksBefore = readCanonicalNotebookPackage.mock.calls.length;
+    const olderCheck = Promise.withResolvers<void>();
+    readCanonicalNotebookPackage.mockReturnValueOnce(olderCheck.promise);
+    markdown = 'first external markdown';
+    act(() => listeners.forEach((listener) => listener('/workspace/Notebook/Notebook.md')));
+    await waitFor(() =>
+      expect(readCanonicalNotebookPackage).toHaveBeenCalledTimes(checksBefore + 1)
+    );
+    markdown = 'second external markdown';
+    act(() => listeners.forEach((listener) => listener('/workspace/Notebook/Notebook.md')));
+    await waitFor(() => expect(result.current.showExternalChangeToast).toBe(true));
+    await act(async () => olderCheck.resolve());
+
+    act(() => result.current.dismissExternalChange());
+    expect(onKeepLocal).toHaveBeenCalledWith(contentFingerprint('second external markdown'));
+  });
+
   it.each([true, false])('waits for native keep acknowledgement, accepted=%s', async (accepted) => {
     const pending = Promise.withResolvers<void>();
     const onKeepLocal = vi.fn(() => pending.promise);

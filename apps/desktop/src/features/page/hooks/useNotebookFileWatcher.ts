@@ -86,6 +86,7 @@ export function useNotebookFileWatcher({
   } | null>(null);
   const baselineFingerprintRef = useRef<string>();
   const conflictFingerprintRef = useRef<string>();
+  const diskInspectionRef = useRef(0);
   const isDirtyRef = useRef(isDirty);
   const onReloadRef = useRef(onReload);
   const onKeepLocalRef = useRef(onKeepLocal);
@@ -250,9 +251,13 @@ export function useNotebookFileWatcher({
   const inspectDiskChange = useCallback(
     async (retry = false): Promise<void> => {
       const generation = generationRef.current;
+      const inspection = ++diskInspectionRef.current;
+      // A newer check read a newer file; an older one finishing late must not replace its result.
+      const superseded = () =>
+        generation !== generationRef.current || inspection !== diskInspectionRef.current;
       const nextFingerprint = await readFingerprint();
       if (
-        generation !== generationRef.current ||
+        superseded() ||
         !nextFingerprint ||
         (!retry && nextFingerprint === baselineFingerprintRef.current)
       )
@@ -262,7 +267,7 @@ export function useNotebookFileWatcher({
         if (target && target.packageRoot !== target.markdownPath) {
           await readCanonicalNotebookPackage(platform().fs, target.packageRoot);
         }
-        if (generation !== generationRef.current) return;
+        if (superseded()) return;
         conflictFingerprintRef.current = nextFingerprint;
         setState(retry ? 'conflict' : notebookConflictState);
         return;
