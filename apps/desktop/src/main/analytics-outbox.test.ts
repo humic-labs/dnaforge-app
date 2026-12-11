@@ -41,6 +41,30 @@ describe('durable analytics outbox', () => {
     };
   }
 
+  it('sends events recorded in the same millisecond in the order they were recorded', async () => {
+    const db = createOutboxDb();
+    try {
+      const recorded = [
+        'f0000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000002',
+      ];
+      for (const id of recorded)
+        bound(db, { ...input(), eventId: id, referenceId: id, properties: { $insert_id: id } });
+      expect(listPendingAnalyticsOutboxEvents(db).map((event) => event.eventId)).toEqual(recorded);
+      const sent: string[] = [];
+      await drainAnalyticsOutbox(db, {
+        ...delivery(true, 200),
+        deliver: async (events) => {
+          sent.push(...events.map((event) => event.eventId));
+          return events.map((event) => event.eventId);
+        },
+      });
+      expect(sent).toEqual(recorded);
+    } finally {
+      db.close();
+    }
+  });
+
   it('quarantines legacy optional rows, including already-SENT rows, without upgrading their origin', async () => {
     const db = createOutboxDb();
     try {
