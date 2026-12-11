@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { showProjectFiles } from './helpers/project-files';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,8 +22,7 @@ test('human Trash, agent restore and confirmed permanent deletion share exact na
   test.setTimeout(180_000);
   const errors = collectPageErrors(page);
   const path = join(workspace.dir, fileName);
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
+  await showProjectFiles(page);
   const file = page.locator(`[data-testid="file-tree-item"][data-entry-name="${fileName}"]`);
   await expect(file).toBeVisible();
   await file.click({ button: 'right' });

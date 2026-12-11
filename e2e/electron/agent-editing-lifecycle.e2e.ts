@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { showProjectFiles } from './helpers/project-files';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,8 +29,7 @@ test('human and agent annotation-track edits share revisions and survive reopeni
     if (response.url().includes('/mcp/') && response.status() >= 400)
       errors.push(`${response.status()} ${response.url()}`);
   });
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
+  await showProjectFiles(page);
   const file = fileTreeItemByName(page, fileName);
   await expect(file).toBeVisible();
   await file.dblclick();

@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { fileTreeItemByPath } from './helpers/project-files';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -653,11 +654,7 @@ test('saved workspace links recover and newly authored links open exact hidden p
     if (!(await page.getByTestId('files-sidebar').isVisible()))
       await page.getByTestId('files-button').click();
     await expect(page.getByTestId('files-sidebar')).toBeVisible();
-    await page
-      .locator(
-        `[data-testid="file-tree-item"][data-entry-path=${JSON.stringify(directoryResetPath)}]`
-      )
-      .click();
+    await fileTreeItemByPath(page, directoryResetPath).click();
     await expect
       .poll(() =>
         page.evaluate(
