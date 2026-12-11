@@ -1,3 +1,9 @@
+import {
+  userMessage,
+  userMessagePayload,
+  userMessageValue,
+  withUserMessage,
+} from '@waypoint/user-messages';
 import type { AgentTransport } from '../../platform';
 import {
   DEFAULT_ASSISTANT_CLI_PERMISSION_MODE,
@@ -10,6 +16,7 @@ import {
   getAssistantHostDescriptorsForRuntime,
   getDefaultAssistantRouteCandidates,
   getAssistantRouteLabel,
+  getAssistantRouteReadiness,
   getAssistantRouteReadinessLabel,
   isAssistantRouteSendBlocked,
   isAssistantRouteUnresolved,
@@ -73,6 +80,38 @@ export function isAssistantSendRouteUsable(
   resolution: AssistantSendRouteResolution
 ): resolution is Extract<AssistantSendRouteResolution, { status: 'selected' | 'fallback' }> {
   return resolution.status === 'selected' || resolution.status === 'fallback';
+}
+
+export function unavailableAssistantSendRouteError(
+  resolution: Extract<AssistantSendRouteResolution, { status: 'unresolved' | 'blocked' }>,
+  state: AssistantRouteState
+): Error {
+  if (resolution.status === 'unresolved') {
+    return withUserMessage(
+      new Error('Assistant route discovery is pending.'),
+      'failure.still-checking-available-ai-routes-try-again-in-a-moment'
+    );
+  }
+  const preferred = resolution.preferred;
+  if (!preferred) {
+    return withUserMessage(
+      new Error('No executable AI route is available in this build.'),
+      'assistant.routeUnavailable'
+    );
+  }
+  if (preferred.kind === 'hosted') {
+    const readiness = getAssistantRouteReadiness(preferred, state);
+    const label =
+      getAssistantRouteReadinessLabel(readiness) ?? userMessage('assistant.unavailable');
+    return withUserMessage(
+      new Error(`Hosted route readiness: ${readiness}`),
+      userMessagePayload('assistant.hostedNotReady', { reason: userMessageValue(label) })
+    );
+  }
+  return withUserMessage(
+    new Error('The selected AI route is not configured or ready.'),
+    'assistant.routeNotReady'
+  );
 }
 
 const CLI_VENDOR_LABELS: Record<AgentTransport, string> = {
