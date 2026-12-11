@@ -74,11 +74,22 @@ jobs:
         run: |
           set -euo pipefail
           run=true
+          suite=true
           if [[ "$GITHUB_EVENT_NAME" == schedule && "$DNAFORGE_SEQUENCE_FRAME_PROFILE" != enforce ]]; then
-            tested="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/electron-e2e.yml/runs?event=push&head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.total_count')"
-            if [ "$tested" != 0 ]; then
+            runs="repos/$GITHUB_REPOSITORY/actions/workflows/electron-e2e.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100"
+            hosted_done=false
+            for id in $(gh api "$runs&event=schedule" --jq '.workflow_runs[].id'); do
+              if [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("Hosted references"))] | length')" != 0 ]; then
+                hosted_done=true
+                break
+              fi
+            done
+            if [ "$hosted_done" = true ]; then
               run=false
-              echo "Commit $GITHUB_SHA already passed this suite; nothing changed since." >> "$GITHUB_STEP_SUMMARY"
+              echo "Commit $GITHUB_SHA already passed this nightly; nothing changed since." >> "$GITHUB_STEP_SUMMARY"
+            elif [ "$(gh api "$runs&event=push" --jq '.total_count')" != 0 ]; then
+              suite=false
+              echo "Commit $GITHUB_SHA already passed the suite on push; only the hosted references run." >> "$GITHUB_STEP_SUMMARY"
             fi
           elif [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BASE" = dev ]; then
             if ! git diff --name-only HEAD^1 HEAD | grep -qE '^(e2e/|\.github/workflows/electron-e2e\.yml$|scripts/ci/electron-e2e-)'; then
@@ -87,10 +98,12 @@ jobs:
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "suite=$suite" >> "$GITHUB_OUTPUT"
       - id: plan
         name: Size the shards from the spec roster
         env:
           SPEC: ${{ inputs.spec }}
+          SUITE: ${{ steps.unchanged.outputs.suite }}
           REFERENCES: ${{ inputs.references }}
           BASE: ${{ github.base_ref }}
         run: |
@@ -131,7 +144,7 @@ jobs:
             hosted="$(node scripts/ci/electron-e2e-hosted-reference.cjs plan "$REFERENCES")"
           fi
           echo "hosted=$hosted" >> "$GITHUB_OUTPUT"
-          if [ "$SPEC" = "$hosted_spec" ]; then
+          if [ "$SPEC" = "$hosted_spec" ] || [ "$SUITE" = false ]; then
             printf 'linux=[]\nmacos=[]\nbrowser=[]\n' >> "$GITHUB_OUTPUT"
             exit 0
           fi

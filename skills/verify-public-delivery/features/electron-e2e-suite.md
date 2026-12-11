@@ -6,7 +6,9 @@
   GitHub-hosted runners: Linux shards, plus macOS groups for specs whose lane is
   `macos-gpu`. A running suite is never cancelled; a newer push replaces only
   the run still waiting.
-- The nightly run skips a commit that already passed the suite.
+- The nightly run skips a commit whose earlier nightly already ran the hosted
+  references and passed. When the commit only passed the suite on push, the
+  nightly runs just the hosted references.
 - Every pull request into `staging` or `prod` runs the whole suite. A pull
   request into `dev` runs it only when it changes `e2e/`, the workflow or its
   `scripts/ci/electron-e2e-*` helpers; otherwise only the plan job runs.
