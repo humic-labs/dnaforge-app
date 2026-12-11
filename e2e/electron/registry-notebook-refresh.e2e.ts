@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { createNotebookInWorkspace } from './helpers/notebook-creation';
 import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -47,25 +48,7 @@ test('notebook rename, external move, Registry open, and archive retain identity
   const renamedName = `${namePrefix} after`;
   const body = 'Notebook Registry metadata follows the current package.';
 
-  await page.evaluate(
-    async ({ root, title }) => {
-      const bridge = window.__test as typeof window.__test & {
-        createNotebookArtifact: (context: {
-          workspaceRoot: string;
-          parentPath: string;
-          artifactTitle: string;
-          artifactFileName: string;
-        }) => Promise<void>;
-      };
-      await bridge.createNotebookArtifact({
-        workspaceRoot: root,
-        parentPath: root,
-        artifactTitle: title,
-        artifactFileName: title,
-      });
-    },
-    { root: workspace.dir, title: originalName }
-  );
+  await page.evaluate(createNotebookInWorkspace, { workspaceRoot: workspace.dir, title: originalName });
   const tab = page.locator(`[role="tab"][data-tab-label="${originalName}"]`);
   await expect(tab).toBeVisible();
   await page.locator('.ProseMirror').click();

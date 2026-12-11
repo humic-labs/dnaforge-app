@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { createNotebookInWorkspace } from './helpers/notebook-creation';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import type { Page } from '@playwright/test';
@@ -6,25 +7,7 @@ import type { Page } from '@playwright/test';
 import { collectPageErrors, expect, test } from './electron-fixtures';
 
 async function createNotebook(page: Page, workspaceRoot: string, name: string) {
-  await page.evaluate(
-    async ({ root, title }) => {
-      const bridge = window.__test as typeof window.__test & {
-        createNotebookArtifact: (context: {
-          workspaceRoot: string;
-          parentPath: string;
-          artifactTitle: string;
-          artifactFileName: string;
-        }) => Promise<void>;
-      };
-      await bridge.createNotebookArtifact({
-        workspaceRoot: root,
-        parentPath: root,
-        artifactTitle: title,
-        artifactFileName: title,
-      });
-    },
-    { root: workspaceRoot, title: name }
-  );
+  await page.evaluate(createNotebookInWorkspace, { workspaceRoot, title: name });
   await expect(page.locator(`[role="tab"][data-tab-label="${name}"]`)).toBeVisible({
     timeout: 15000,
   });

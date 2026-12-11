@@ -1,6 +1,25 @@
 import { basename } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 
+export async function createNotebookInWorkspace({
+  workspaceRoot,
+  title,
+}: {
+  workspaceRoot: string;
+  title: string;
+}): Promise<void> {
+  const bridge = window.__test;
+  if (typeof bridge?.createNotebookArtifact !== 'function') {
+    throw new Error('Native notebook creation is unavailable.');
+  }
+  await bridge.createNotebookArtifact({
+    workspaceRoot,
+    parentPath: workspaceRoot,
+    artifactTitle: title,
+    artifactFileName: title,
+  });
+}
+
 export async function createNotebookFromRootMenu(
   page: Page,
   workspaceRoot: string,

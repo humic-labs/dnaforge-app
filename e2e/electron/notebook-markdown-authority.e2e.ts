@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { createNotebookInWorkspace } from './helpers/notebook-creation';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
@@ -297,25 +298,7 @@ function replaceVisibleRichBlock(
 }
 
 async function createNotebook(page: Page, workspaceRoot: string, name: string): Promise<void> {
-  await page.evaluate(
-    async ({ root, title }) => {
-      const bridge = window.__test as typeof window.__test & {
-        createNotebookArtifact: (context: {
-          workspaceRoot: string;
-          parentPath: string;
-          artifactTitle: string;
-          artifactFileName: string;
-        }) => Promise<void>;
-      };
-      await bridge.createNotebookArtifact({
-        workspaceRoot: root,
-        parentPath: root,
-        artifactTitle: title,
-        artifactFileName: title,
-      });
-    },
-    { root: workspaceRoot, title: name }
-  );
+  await page.evaluate(createNotebookInWorkspace, { workspaceRoot, title: name });
   await expect(page.getByRole('tab', { name: new RegExp(name) })).toBeVisible({
     timeout: 15_000,
   });
@@ -1426,20 +1409,7 @@ test('newer notebook edits and a second document retain their owners while nativ
   const root = await createNativeWorkflowProject(page, 'NOTE963_PRIVATE_SWITCH_PROJECT');
   await createNotebook(page, root, firstTitle);
   const firstRow = await notebookPageRow(page, firstTitle);
-  await page.evaluate(
-    async ({ root, title }) => {
-      const create = window.__test?.createNotebookArtifact;
-      if (typeof create !== 'function')
-        throw new Error('Native notebook project bridge is unavailable');
-      await create({
-        workspaceRoot: root,
-        parentPath: root,
-        artifactTitle: title,
-        artifactFileName: title,
-      });
-    },
-    { root, title: secondTitle }
-  );
+  await page.evaluate(createNotebookInWorkspace, { workspaceRoot: root, title: secondTitle });
   const secondRow = await notebookPageRow(page, secondTitle);
   const firstPath = join(root, firstTitle, `${firstTitle}.md`);
   const secondPath = join(root, secondTitle, `${secondTitle}.md`);
