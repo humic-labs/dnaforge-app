@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { resolveRemoteHostRuntime } from './remote-host-runtime';
+import { resolveRemoteHostRuntime } from '../../../apps/desktop/src/main/remote-host-runtime';
 
 const config = process.env.DNAFORGE_NATIVE_REMOTE_SSH_CONFIG;
 
