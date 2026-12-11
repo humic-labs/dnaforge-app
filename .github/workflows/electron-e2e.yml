@@ -342,7 +342,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: electron-e2e-${{ runner.os }}-${{ matrix.shard }}
+          name: electron-e2e-${{ runner.os }}-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: |
             blob-report/
             test-results/
@@ -411,7 +411,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: electron-e2e-hosted-${{ matrix.shard }}
+          name: electron-e2e-hosted-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: |
             blob-report/
             test-results/
@@ -502,7 +502,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: browser-e2e-${{ matrix.shard }}
+          name: browser-e2e-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: |
             blob-report/
             e2e/desktop/test-results/
@@ -530,38 +530,10 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          pattern: electron-e2e-*-*
+          pattern: '{electron-e2e-*,browser-e2e-*}-attempt-*'
           path: ${{ runner.temp }}/shards
-      - name: Merge the shard reports into one per-test result file
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/blobs" "$RUNNER_TEMP/shards"
-          find "$RUNNER_TEMP/shards" -path '*/blob-report/*.zip' -exec cp {} "$RUNNER_TEMP/blobs/" \;
-          if [ -z "$(ls -A "$RUNNER_TEMP/blobs")" ]; then
-            echo 'No shard produced a report.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/report/results.json" \
-          PLAYWRIGHT_HTML_OUTPUT_DIR="$RUNNER_TEMP/report/html" \
-            pnpm exec playwright merge-reports --config e2e/electron/playwright.config.ts --reporter html,json "$RUNNER_TEMP/blobs"
-          node scripts/ci/electron-e2e-report.mjs summarize "$RUNNER_TEMP/report/results.json"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: browser-e2e-*
-          path: ${{ runner.temp }}/browser-shards
-      - name: Merge the browser-mode shard reports
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/browser-blobs"
-          find "$RUNNER_TEMP/browser-shards" -path '*/blob-report/*.zip' -exec cp {} "$RUNNER_TEMP/browser-blobs/" \; 2>/dev/null || true
-          if [ -z "$(ls -A "$RUNNER_TEMP/browser-blobs")" ]; then
-            echo 'No browser-mode shard produced a report.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/report/browser/results.json" \
-          PLAYWRIGHT_HTML_OUTPUT_DIR="$RUNNER_TEMP/report/browser/html" \
-            pnpm exec playwright merge-reports --config e2e/desktop/playwright.config.ts --reporter html,json "$RUNNER_TEMP/browser-blobs"
-          node scripts/ci/electron-e2e-report.mjs summarize "$RUNNER_TEMP/report/browser/results.json"
+      - name: Merge reports from each shard's last attempt
+        run: node scripts/ci/electron-e2e-report.mjs merge
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
