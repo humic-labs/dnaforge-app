@@ -35,10 +35,9 @@ import {
   sourceRegisterDragCapabilityForProductOwner,
   sourceRegisterDragCapabilityForSourceRow,
 } from './AssemblyWorkbenchInteractionCapabilities';
-import { JunctionAssemblyHighlightOverlay } from './JunctionAssemblyHighlightOverlay';
-import type {
-  JunctionAssemblyHighlightCursor,
-  JunctionAssemblyHighlightSegment,
+import {
+  assemblyHighlightForRow,
+  JunctionAssemblyHighlightOverlay,
 } from './JunctionAssemblyHighlightOverlay';
 import { JunctionHandleOverlay, type JunctionFieldHandle } from './JunctionHandleOverlay';
 import {
@@ -1276,6 +1275,7 @@ function RegisteredAssemblySurface({
     row,
     scrollLeft,
     screenXForBioCol,
+    showFixedOverhangCursors: false,
   });
   const virtualCuts = gibsonVirtualCutsForProductRow(row);
   const laneBackgroundSegments = sourceLaneBackgroundSegmentsForRow({
@@ -1556,21 +1556,6 @@ function RegisteredAssemblySurface({
               onPrimerLayoutChange={(segments) => onPrimerLayoutChange(row.id, segments)}
               style={{ height }}
             />
-            {sourceRow && assemblyHighlight && (
-              <div
-                className="absolute inset-0 pointer-events-none"
-                style={{
-                  transform: `translate3d(${sourceRowBufferPx}px, 0, 0)`,
-                }}
-              >
-                <JunctionAssemblyHighlightOverlay
-                  rowKind={row.kind}
-                  height={height}
-                  segments={assemblyHighlight.segments}
-                  cursors={assemblyHighlight.cursors}
-                />
-              </div>
-            )}
           </div>
           {row.kind === 'product' && (
             <>
@@ -1623,11 +1608,10 @@ function RegisteredAssemblySurface({
               extraLanes={provenance.extraLanes}
             />
           )}
-          {!sourceRow && assemblyHighlight && (
+          {assemblyHighlight && (
             <JunctionAssemblyHighlightOverlay
               rowKind={row.kind}
               height={height}
-              segments={assemblyHighlight.segments}
               cursors={assemblyHighlight.cursors}
             />
           )}
@@ -2322,13 +2306,6 @@ function formatBp(value: number | null): string {
   return typeof value === 'number' && Number.isFinite(value) ? `${value} bp` : '--';
 }
 
-interface JunctionAssemblyHighlight {
-  startRowPosition: number;
-  endRowPosition: number;
-  segments: JunctionAssemblyHighlightSegment[];
-  cursors: JunctionAssemblyHighlightCursor[];
-}
-
 interface GibsonVirtualCut {
   id: 'gibson-resection';
   label: string;
@@ -2486,96 +2463,4 @@ function rowBoundaryColumnForBioCol(row: JunctionWorkbenchRow, bioCol: number): 
 
 function gibsonVirtualCutSignature(cuts: GibsonVirtualCut[]): string {
   return cuts.map((cut) => `${cut.id}:${cut.topRowPosition}:${cut.bottomRowPosition}`).join('|');
-}
-
-function assemblyHighlightForRow(input: {
-  row: JunctionWorkbenchRow;
-  scrollLeft: number;
-  screenXForBioCol: (bioCol: number) => number;
-}): JunctionAssemblyHighlight | null {
-  const { row, scrollLeft, screenXForBioCol } = input;
-  if (row.kind !== 'product') return null;
-  const constraint = row.constraints?.find(
-    (item) => item.kind === 'homology-width' || item.kind === 'fixed-overhang'
-  );
-  if (!constraint || constraint.endBioCol <= constraint.startBioCol) return null;
-  const isGoldenGateOverhang = constraint.kind === 'fixed-overhang';
-
-  const start = rowPositionForBioCol(row, constraint.startBioCol);
-  const end = rowPositionForBioCol(row, constraint.endBioCol - 1);
-  if (start === null || end === null) return null;
-
-  const points = row.points
-    .filter(
-      (point) => point.bioCol >= constraint.startBioCol && point.bioCol < constraint.endBioCol
-    )
-    .sort((a, b) => a.bioCol - b.bioCol);
-  if (points.length === 0) return null;
-
-  const segments: JunctionAssemblyHighlightSegment[] = [];
-  let currentOwner: JunctionAssemblyHighlightSegment['owner'] | null = null;
-  let currentStartBioCol: number | null = null;
-  let previousBioCol: number | null = null;
-
-  const flush = () => {
-    if (currentOwner === null || currentStartBioCol === null || previousBioCol === null) return;
-    const color = productOwnerColor(row, currentOwner);
-    const left = screenXForBioCol(currentStartBioCol) - scrollLeft;
-    const right = screenXForBioCol(previousBioCol + 1) - scrollLeft;
-    segments.push({
-      id: `${currentOwner}:${currentStartBioCol}:${previousBioCol + 1}`,
-      owner: currentOwner,
-      left,
-      width: Math.max(1, right - left),
-      color,
-      backgroundColor: colorWash(color, currentOwner === 'spacer' ? 0.2 : 0.28),
-    });
-  };
-
-  for (const point of points) {
-    const owner = productOwnerForPoint(row, point);
-    const startsNewRun =
-      currentOwner === null ||
-      owner !== currentOwner ||
-      previousBioCol === null ||
-      point.bioCol !== previousBioCol + 1;
-    if (startsNewRun) {
-      flush();
-      currentOwner = owner;
-      currentStartBioCol = point.bioCol;
-    }
-    previousBioCol = point.bioCol;
-  }
-  flush();
-
-  const leftOwner = productOwnerForPoint(row, points[0]);
-  const rightOwner = productOwnerForPoint(row, points[points.length - 1]);
-  const cursors: JunctionAssemblyHighlightCursor[] = isGoldenGateOverhang
-    ? []
-    : [
-        {
-          id: 'start',
-          left: screenXForBioCol(constraint.startBioCol) - scrollLeft,
-          color: productOwnerColor(row, leftOwner),
-          label: `${constraint.label} start`,
-        },
-        {
-          id: 'end',
-          left: screenXForBioCol(constraint.endBioCol) - scrollLeft,
-          color: productOwnerColor(row, rightOwner),
-          label: `${constraint.label} end`,
-        },
-      ];
-
-  return {
-    startRowPosition: Math.min(start, end),
-    endRowPosition: Math.max(start, end),
-    segments,
-    cursors,
-  };
-}
-
-function rowPositionForBioCol(row: JunctionWorkbenchRow, bioCol: number): number | null {
-  const point = row.points.find((item) => item.bioCol === bioCol);
-  return point?.rowPosition ?? null;
 }

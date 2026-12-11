@@ -1,16 +1,8 @@
-export interface JunctionAssemblyHighlightSegment {
-  id: string;
-  owner: 'left' | 'right' | 'spacer';
-  left: number;
-  width: number;
-  color: string;
-  backgroundColor: string;
-}
+import type { JunctionWorkbenchRow } from './model';
 
-export interface JunctionAssemblyHighlightCursor {
+interface JunctionAssemblyHighlightCursor {
   id: string;
   left: number;
-  color: string;
   label: string;
 }
 
@@ -21,8 +13,50 @@ const OVERLAP_BOUNDARY_COLOR = 'transparent';
 interface JunctionAssemblyHighlightOverlayProps {
   rowKind: string;
   height: number;
-  segments: JunctionAssemblyHighlightSegment[];
   cursors: JunctionAssemblyHighlightCursor[];
+}
+
+export function assemblyHighlightForRow({
+  row,
+  scrollLeft,
+  screenXForBioCol,
+  showFixedOverhangCursors,
+}: {
+  row: JunctionWorkbenchRow;
+  scrollLeft: number;
+  screenXForBioCol: (bioCol: number) => number;
+  showFixedOverhangCursors: boolean;
+}) {
+  if (row.kind !== 'product') return null;
+  const constraint = row.constraints?.find(
+    (item) => item.kind === 'homology-width' || item.kind === 'fixed-overhang'
+  );
+  if (!constraint || constraint.endBioCol <= constraint.startBioCol) return null;
+
+  const start = row.points.find((point) => point.bioCol === constraint.startBioCol)?.rowPosition;
+  const end = row.points.find((point) => point.bioCol === constraint.endBioCol - 1)?.rowPosition;
+  if (start == null || end == null) return null;
+
+  const cursors: JunctionAssemblyHighlightCursor[] =
+    constraint.kind === 'fixed-overhang' && !showFixedOverhangCursors
+      ? []
+      : [
+          {
+            id: 'start',
+            left: screenXForBioCol(constraint.startBioCol) - scrollLeft,
+            label: `${constraint.label} start`,
+          },
+          {
+            id: 'end',
+            left: screenXForBioCol(constraint.endBioCol) - scrollLeft,
+            label: `${constraint.label} end`,
+          },
+        ];
+  return {
+    startRowPosition: Math.min(start, end),
+    endRowPosition: Math.max(start, end),
+    cursors,
+  };
 }
 
 export function JunctionAssemblyHighlightOverlay({
