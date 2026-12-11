@@ -1,7 +1,8 @@
-import '../helpers/register-workspace-package-sources.cjs';
+import desktopConfig from './playwright.config';
 import { defineConfig } from '@playwright/test';
 
-export default defineConfig({
+export default defineConfig(desktopConfig, {
+  testIgnore: [],
   testDir: '.',
   testMatch: [
     'integrated-terminal-windows.e2e.ts',
