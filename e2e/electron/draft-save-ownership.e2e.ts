@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 const DOCUMENT = 'Protocols/Save ownership/.forge/protocol.json';
 const test = testWithWorkspace({ name: 'draft-save-ownership' }, (workspace) => {
@@ -136,10 +136,7 @@ test('edits made during a native protocol save remain unsaved until the next sav
     expect(second.title).toBe('Newer unsaved title');
     expect(JSON.stringify(second.overview)).toContain('Newer unsaved overview');
     expect(errors).toEqual([]);
-    await test.info().attach('native-saved-snapshots', {
-      body: Buffer.from(JSON.stringify({ first, second })),
-      contentType: 'application/json',
-    });
+    await attachJson(test.info(), 'native-saved-snapshots', { first, second });
     await test.info().attach('latest-draft-saved', pngAttachment(await page.screenshot()));
   } finally {
     await electronApp.evaluate(() =>

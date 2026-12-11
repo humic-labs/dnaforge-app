@@ -13,7 +13,7 @@ import {
   testWithWorkspace,
 } from './electron-fixtures';
 import { FIXTURE_FILES } from './fixtures/git-workspace';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 const recordingDir = join(homedir(), '.waypoint-test', 'e2e-4135-video');
 const inheritedRecordingDir = process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR;
@@ -111,10 +111,7 @@ test('Files resize and topology gestures preserve sharp sequence rendering', asy
       })
       .toBe(true)
       .catch(async (error: unknown) => {
-        await info.attach(`${name}-unsettled-geometry`, {
-          body: Buffer.from(JSON.stringify(lastGeometry)),
-          contentType: 'application/json',
-        });
+        await attachJson(info, `${name}-unsettled-geometry`, lastGeometry);
         throw error;
       });
     let image: Buffer = Buffer.alloc(0);
@@ -159,10 +156,7 @@ test('Files resize and topology gestures preserve sharp sequence rendering', asy
     checkpoints.push(observation);
     await info.attach(`${name}-canvas`, pngAttachment(image));
     await info.attach(`${name}-window`, pngAttachment(await page.screenshot()));
-    await info.attach(`${name}-state`, {
-      body: Buffer.from(JSON.stringify(observation)),
-      contentType: 'application/json',
-    });
+    await attachJson(info, `${name}-state`, observation);
     return geometry;
   };
 
@@ -216,18 +210,13 @@ test('Files resize and topology gestures preserve sharp sequence rendering', asy
   expect(final.map.geometryHeight).toBeCloseTo(initial.map.geometryHeight, 0);
   expect(final.map.width).toBeCloseTo(initial.map.width, 0);
   expect(final.map.height).toBeCloseTo(initial.map.height, 0);
-  await info.attach('rendering-journey', {
-    body: Buffer.from(
-      JSON.stringify({
-        scope: 'Electron gesture, geometry, pixel and document integrity',
-        hardwareFrameTimingQualified: false,
-        recordingPath: await video!.path(),
-        originalSha256,
-        checkpoints,
-        errors,
-      })
-    ),
-    contentType: 'application/json',
+  await attachJson(info, 'rendering-journey', {
+    scope: 'Electron gesture, geometry, pixel and document integrity',
+    hardwareFrameTimingQualified: false,
+    recordingPath: await video!.path(),
+    originalSha256,
+    checkpoints,
+    errors,
   });
   await expect(root.getByTestId('sequence-render-error')).toHaveCount(0);
   expect(errors).toEqual([]);

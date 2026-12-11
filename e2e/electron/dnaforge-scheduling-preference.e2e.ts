@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { collectPageErrors, fileTreeItemByName, test as base } from './electron-fixtures';
 import { createTestWorkspace, FIXTURE_FILES } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend({
   workspace: async ({ browserName: _browserName }, use) => {
@@ -85,9 +85,9 @@ test('DNAForge keeps compute priority and memory-cache protection', async ({
     expect(status.scheduling.eventLoop.status).toBe('unsupported');
     expect(status.scheduling.defaultExecutor.status).toBe('unsupported');
   }
-  await test.info().attach('worker-scheduling', {
-    body: Buffer.from(JSON.stringify({ scheduling, workerObservations: status.scheduling })),
-    contentType: 'application/json',
+  await attachJson(test.info(), 'worker-scheduling', {
+    scheduling,
+    workerObservations: status.scheduling,
   });
   await test.info().attach('before-pressure', pngAttachment(await page.screenshot()));
   await pressure(page, 'critical');
@@ -115,10 +115,7 @@ test('DNAForge keeps compute priority and memory-cache protection', async ({
     expect(await activeTab(page)).toBe(tabs[0]);
     expect(workspace.readFile()).toBe(original);
     expect(errors).toEqual([]);
-    await test.info().attach('scheduling-policy', {
-      body: Buffer.from(JSON.stringify(await resources(page))),
-      contentType: 'application/json',
-    });
+    await attachJson(test.info(), 'scheduling-policy', await resources(page));
     await test.info().attach('navigation-under-pressure', pngAttachment(await page.screenshot()));
   } finally {
     await pressure(page, null);

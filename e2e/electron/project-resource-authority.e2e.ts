@@ -17,7 +17,7 @@ import {
   notebookPackagePaths,
   serializeNotebookPackageMetadata,
 } from '../../apps/desktop/src/db/notebook-package';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 import { readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
 const projectName = 'Pownall Figure 4N — Evo2 regulatory pilot';
@@ -127,10 +127,7 @@ async function project(client: Client, projectId?: string) {
 }
 async function capture(page: Page, name: string, state: unknown) {
   await test.info().attach(name, pngAttachment(await page.screenshot()));
-  await test.info().attach(`${name}-state`, {
-    body: Buffer.from(JSON.stringify(state, null, 2)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), `${name}-state`, state, 2);
 }
 
 test('the same native agent grant survives adding and hiding a registered project', async ({

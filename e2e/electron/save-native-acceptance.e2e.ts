@@ -44,7 +44,7 @@ import {
   nativeWorkflowResult,
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { attachJson, jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import {
   isWorkspaceMountReady,
   waitForWorkspaceReconciliation,
@@ -427,20 +427,15 @@ workflowTest(
         expect(volume.eventCount).toBeGreaterThan(0);
         expect(volume.rawBytes).toBeGreaterThan(0);
         expect(volume.decodedBytes).toBeGreaterThan(0);
-        await testInfo.attach('saved-material-redo-noop-result', {
-          body: Buffer.from(
-            JSON.stringify({
-              saved: saved.state,
-              edited,
-              undone,
-              redone,
-              restored,
-              firstOutcome,
-              outcome,
-              volume,
-            })
-          ),
-          contentType: 'application/json',
+        await attachJson(testInfo, 'saved-material-redo-noop-result', {
+          saved: saved.state,
+          edited,
+          undone,
+          redone,
+          restored,
+          firstOutcome,
+          outcome,
+          volume,
         });
       })(),
     ]);

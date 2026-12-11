@@ -22,7 +22,7 @@ import {
   findEnclosingSequencePackageRoot,
   locateSequencePackageMetaPath,
 } from '../../apps/desktop/src/db/sequence-package-io';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({
   name: 'rich-sequence-clipboard',
@@ -482,40 +482,35 @@ dirtyCopyTest(
         { id: documentId, cursor: fence }
       );
       const h0After = readFileSync(persistentTarget);
-      await info.attach('dirty-draft-native-copy-without-save', {
-        body: Buffer.from(
-          JSON.stringify({
-            scope:
-              'current source test build; not historical signed 0.9.7 or macOS signing qualification',
-            visibleDraftLength: beforeCopy.working.length,
-            editingBufferLength: beforeCopy.backingLength,
-            softDeletedBaseCount: beforeCopy.deletedBaseCount,
-            freshSentinelReplaced: nativeReadback !== sentinel,
-            nativeClipboardLength: nativeReadback.length,
-            nativeClipboardExactSix: nativeReadback === bases,
-            workingDraftStillExactSix: afterCopy.working === bases,
-            dirtyAfterCopy: afterCopy.dirty,
-            nativeDirtyAfterCopy: nativeAfterCopy.dirty,
-            versionBeforeCopy: beforeCopy.version,
-            versionAfterCopy: afterCopy.version,
-            nativeVersionAfterCopy: nativeAfterCopy.version,
-            savedVersionBefore: initial.savedVersion,
-            savedVersionAfter: afterCopy.savedVersion,
-            nativeSavedVersionAfter: nativeAfterCopy.savedVersion,
-            persistentTargetDiffersFromOpenedInput: persistentTarget !== sourcePath,
-            nativeDocumentOwnerUnchanged: nativeAfterCopy.documentId === documentId,
-            nativePersistentTargetUnchanged: nativeAfterCopy.path === persistentTarget,
-            nativeWorkspaceOwnerUnchanged:
-              nativeAfterCopy.workspaceRoot === persistentAuthority.workspaceRoot,
-            nativeBindingUnchanged:
-              nativeAfterCopy.bindingIdentity === persistentAuthority.bindingIdentity,
-            h0Sha256Before: h0Digest,
-            h0Sha256After: digest(h0After),
-            ownSaveTransitionsAfterFence: transitions.length,
-            saveOrDiscardGestureIssued: false,
-          })
-        ),
-        contentType: 'application/json',
+      await attachJson(info, 'dirty-draft-native-copy-without-save', {
+        scope:
+          'current source test build; not historical signed 0.9.7 or macOS signing qualification',
+        visibleDraftLength: beforeCopy.working.length,
+        editingBufferLength: beforeCopy.backingLength,
+        softDeletedBaseCount: beforeCopy.deletedBaseCount,
+        freshSentinelReplaced: nativeReadback !== sentinel,
+        nativeClipboardLength: nativeReadback.length,
+        nativeClipboardExactSix: nativeReadback === bases,
+        workingDraftStillExactSix: afterCopy.working === bases,
+        dirtyAfterCopy: afterCopy.dirty,
+        nativeDirtyAfterCopy: nativeAfterCopy.dirty,
+        versionBeforeCopy: beforeCopy.version,
+        versionAfterCopy: afterCopy.version,
+        nativeVersionAfterCopy: nativeAfterCopy.version,
+        savedVersionBefore: initial.savedVersion,
+        savedVersionAfter: afterCopy.savedVersion,
+        nativeSavedVersionAfter: nativeAfterCopy.savedVersion,
+        persistentTargetDiffersFromOpenedInput: persistentTarget !== sourcePath,
+        nativeDocumentOwnerUnchanged: nativeAfterCopy.documentId === documentId,
+        nativePersistentTargetUnchanged: nativeAfterCopy.path === persistentTarget,
+        nativeWorkspaceOwnerUnchanged:
+          nativeAfterCopy.workspaceRoot === persistentAuthority.workspaceRoot,
+        nativeBindingUnchanged:
+          nativeAfterCopy.bindingIdentity === persistentAuthority.bindingIdentity,
+        h0Sha256Before: h0Digest,
+        h0Sha256After: digest(h0After),
+        ownSaveTransitionsAfterFence: transitions.length,
+        saveOrDiscardGestureIssued: false,
       });
       await info.attach('dirty-draft-after-native-copy', pngAttachment(await page.screenshot()));
       expect(h0After).toEqual(h0);
