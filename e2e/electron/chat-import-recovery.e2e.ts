@@ -3,6 +3,10 @@
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import { setupAIChat } from './helpers/ai-chat-mock';
 import { pngAttachment } from '../helpers/test-attachments';
+import {
+  approveExpectedToolMutations,
+  DISCOVER_TOOLS_WIRE_NAME,
+} from './helpers/ai-tool-call-mock';
 
 test('a closed sequence import is immediately readable and its explanatory answer survives reload', async ({
   page,
@@ -14,12 +18,15 @@ test('a closed sequence import is immediately readable and its explanatory answe
     if (message.text().startsWith('import-recovery-request')) console.log(message.text());
   });
   await setupAIChat(page);
-  await page.evaluate((sourcePath) => {
+  const script = { sourcePath: workspace.gbFile, discoverName: DISCOVER_TOOLS_WIRE_NAME };
+  await page.evaluate(({ sourcePath, discoverName }) => {
     const app = window as typeof window & {
       __importRecovery?: { documentId: string; reads: unknown[]; failure?: string };
     };
     const originalFetch = window.fetch.bind(window);
     let phase = 0;
+    let round = 0;
+    let discovered = false;
     function objects(value: unknown): Record<string, unknown>[] {
       if (typeof value === 'string') {
         try {
@@ -34,13 +41,14 @@ test('a closed sequence import is immediately readable and its explanatory answe
       return [];
     }
     function response(calls: Array<{ name: string; input: unknown }>, text = '') {
+      round += 1;
       const events: Array<[string, unknown]> = [
         [
           'message_start',
           {
             type: 'message_start',
             message: {
-              id: `message-${phase}`,
+              id: `message-${round}`,
               type: 'message',
               role: 'assistant',
               content: [],
@@ -56,7 +64,7 @@ test('a closed sequence import is immediately readable and its explanatory answe
         ...(text ? [{ type: 'text', text }] : []),
         ...calls.map((call, index) => ({
           type: 'tool_use',
-          id: `tool-${phase}-${index}`,
+          id: `tool-${round}-${index}`,
           ...call,
         })),
       ];
@@ -147,8 +155,18 @@ test('a closed sequence import is immediately readable and its explanatory answe
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } }
         );
-      if (!request.tools?.some((tool: { name: string }) => tool.name === 'import_sequence'))
-        return response([], 'Closed import recovery');
+      const offers = (name: string) =>
+        request.tools?.some((tool: { name: string }) => tool.name === name);
+      // Direct API turns offer app tools only after discovery.
+      if (!offers('import_sequence') && offers(discoverName) && !discovered) {
+        discovered = true;
+        return response(
+          ['import_sequence', 'get_sequence', 'find_features', 'sequence_document'].map(
+            (query) => ({ name: discoverName, input: { query } })
+          )
+        );
+      }
+      if (!offers('import_sequence')) return response([], 'Closed import recovery');
       const recorded = objects(request.messages);
       if (phase++ === 0)
         return response([
@@ -189,7 +207,7 @@ test('a closed sequence import is immediately readable and its explanatory answe
         'I imported the source and read it while its tab stayed closed. The draft remains incomplete. Which target species should I use?'
       );
     };
-  }, workspace.gbFile);
+  }, script);
   const answerText = 'The draft remains incomplete. Which target species should I use?';
   await page
     .getByTestId('ai-input')
@@ -198,6 +216,7 @@ test('a closed sequence import is immediately readable and its explanatory answe
     );
   await test.info().attach('import-request', pngAttachment(await page.screenshot()));
   await page.getByTestId('chat-send-button').click();
+  await approveExpectedToolMutations(page, ['import_sequence', 'sequence_document']);
   const answer = page.getByTestId('assistant-message').last();
   await expect(answer).toContainText(answerText, { timeout: 90_000 });
   await expect(answer.locator('[data-testid^="ref-chip-"]')).toHaveCount(1);
