@@ -1,5 +1,27 @@
+import type { GenomeSequenceWindow } from '../../../shared/indexed-genome';
+import { offsetSequenceWindowToGlobal } from './assembly-feature-offset';
+
 export type SequenceViewportRange = { start: number; end: number };
 export type SequenceWindowCoverage = { startBp: number; endBp: number };
+export type SequenceWindowState = SequenceWindowCoverage &
+  Pick<GenomeSequenceWindow, 'generation' | 'byteCount' | 'bases'>;
+
+export function projectSequenceWindow(
+  window: GenomeSequenceWindow,
+  offsetBp = 0
+): SequenceWindowState {
+  return offsetSequenceWindowToGlobal(
+    {
+      startBp: window.start,
+      endBp: window.end,
+      generation: window.generation,
+      byteCount: window.byteCount,
+      bases: window.bases,
+    },
+    offsetBp
+  );
+}
+
 export type SequenceWindowPending = SequenceWindowCoverage & { token: number; requestId?: string };
 
 export const SEQUENCE_WINDOW_TARGET_BP = 128 * 1024;

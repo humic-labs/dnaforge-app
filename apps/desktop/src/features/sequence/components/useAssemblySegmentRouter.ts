@@ -25,11 +25,13 @@ import {
 import { type TranscriptDisplayMode } from './isoform-collapse';
 import { visibleTypesForGlyphMode } from './indexed-genome-viewer-controls';
 import { isTranscriptGlyphV2Enabled } from '../transcript-glyph-flag';
-import { offsetFeaturesToGlobal, offsetSequenceWindowToGlobal } from './assembly-feature-offset';
+import { offsetFeaturesToGlobal } from './assembly-feature-offset';
 import { lodTierForViewport } from './assembly-lod-policy';
 import {
   sequenceWindowRequestBounds,
   viewportCoverageSatisfiesGuard,
+  projectSequenceWindow,
+  type SequenceWindowState,
 } from './indexed-sequence-window-policy';
 import {
   AssemblySessionRegistry,
@@ -318,13 +320,7 @@ const LEGACY_ASSEMBLY_ANNOTATION_TIER_OWNERSHIP: AssemblyAnnotationTierOwnership
   detailOwner: 'resident-coordinate-pages',
 });
 
-export interface AssemblySequenceWindow {
-  startBp: number;
-  endBp: number;
-  generation: number;
-  byteCount: number;
-  bases: string;
-}
+export type AssemblySequenceWindow = SequenceWindowState;
 
 interface AssemblySequencePending {
   startBp: number;
@@ -500,7 +496,11 @@ export function useAssemblySegmentRouter(
   const overviewSummaryPendingCoverageRef = useRef<Map<string, AssemblyDetailPending>>(new Map());
   const residentOverviewSummaryRef = useRef<Map<string, AssemblyResidentDetail>>(new Map());
   const presentedOverviewChromsRef = useRef<ReadonlySet<string>>(new Set());
-  const seqCoverageRef = useRef<Map<string, { startBp: number; endBp: number }>>(new Map());
+  const loadedSequence = useRef<{ chrom: string; window: SequenceWindowState } | null>(null);
+  const publishSequenceWindow = useCallback((next: typeof loadedSequence.current) => {
+    loadedSequence.current = next;
+    setSequenceWindow(next?.window ?? null);
+  }, []);
   const seqPendingCoverageRef = useRef<Map<string, AssemblySequencePending>>(new Map());
   const tokenRef = useRef(0);
   const detailRequestSeqRef = useRef(0);
@@ -649,9 +649,8 @@ export function useAssemblySegmentRouter(
       }
       registryRef.current?.dispose();
       registryRef.current = null;
-      seqCoverageRef.current.clear();
       seqPendingCoverageRef.current.clear();
-      setSequenceWindow(null);
+      publishSequenceWindow(null);
       annotationSearchFocusRequestSeqRef.current += 1;
       setAnnotationSearchFocusState(null);
       return;
@@ -675,14 +674,14 @@ export function useAssemblySegmentRouter(
     residentOverviewSummaryRef.current.clear();
     presentedOverviewChromsRef.current = new Set();
     overviewSummaryRequestTokensRef.current.clear();
-    seqCoverageRef.current.clear();
+
     seqPendingCoverageRef.current.clear();
     setDetailByChrom(new Map());
     setExactDetailCoverageByChrom(new Map());
     setAnnotationPages([]);
     annotationSearchFocusRequestSeqRef.current += 1;
     setAnnotationSearchFocusState(null);
-    setSequenceWindow(null);
+    publishSequenceWindow(null);
     activeChromRef.current = null;
     return () => {
       tokenRef.current += 1;
@@ -1602,19 +1601,7 @@ export function useAssemblySegmentRouter(
         );
         if (token !== seqTokenRef.current || registryRef.current !== registry) return;
         if (!window || !window.bases || window.bases.length === 0) return;
-        const local: AssemblySequenceWindow = {
-          startBp: window.start,
-          endBp: window.end,
-          generation: window.generation,
-          byteCount: window.byteCount,
-          bases: window.bases,
-        };
-        seqCoverageRef.current.clear();
-        seqCoverageRef.current.set(chrom, {
-          startBp: window.start + globalStart,
-          endBp: window.end + globalStart,
-        });
-        setSequenceWindow(offsetSequenceWindowToGlobal(local, globalStart));
+        publishSequenceWindow({ chrom, window: projectSequenceWindow(window, globalStart) });
       } catch (err) {
         if (
           token === seqTokenRef.current &&
@@ -1633,7 +1620,7 @@ export function useAssemblySegmentRouter(
         registry.clearInflight(chrom, requestId);
       }
     },
-    []
+    [publishSequenceWindow]
   );
 
   const onCamera = useCallback(
@@ -1670,9 +1657,8 @@ export function useAssemblySegmentRouter(
         overviewSummaryCoverageRef.current.clear();
         overviewSummaryPendingCoverageRef.current.clear();
         residentOverviewSummaryRef.current.clear();
-        seqCoverageRef.current.clear();
         setDetailByChrom((prev) => (prev.size === 0 ? prev : new Map()));
-        setSequenceWindow((prev) => (prev === null ? prev : null));
+        publishSequenceWindow(null);
       };
       if (widthPx <= 0) {
         recordDecision({
@@ -1800,8 +1786,7 @@ export function useAssemblySegmentRouter(
       const activeGlobalEnd = activeSegment.globalStart + activeSegment.localEnd;
       if (!wantNucleotides) {
         seqTokenRef.current += 1;
-        setSequenceWindow((prev) => (prev === null ? prev : null));
-        seqCoverageRef.current.clear();
+        publishSequenceWindow(null);
         seqPendingCoverageRef.current.clear();
       }
       const chromosomeDomain = {
@@ -1809,7 +1794,7 @@ export function useAssemblySegmentRouter(
         endBp: activeSegment.globalStart + chromLength,
       };
       const seqCovered = rangeCovered(
-        seqCoverageRef.current.get(chrom),
+        loadedSequence.current?.chrom === chrom ? loadedSequence.current.window : undefined,
         activeGlobalStart,
         activeGlobalEnd,
         SEQ_REFETCH_GUARD_BP,
@@ -2051,6 +2036,7 @@ export function useAssemblySegmentRouter(
       containerWidth,
       fetchDetailForChrom,
       fetchSequenceForChrom,
+      publishSequenceWindow,
       annotationTierOwnership,
       compiledBroadOwnsOverview,
       compiledSceneOwnsAnnotationBody,

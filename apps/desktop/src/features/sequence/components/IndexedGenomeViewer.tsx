@@ -44,6 +44,7 @@ import {
   normalizeSequenceViewportRange,
   type SequenceViewportRange,
   type SequenceWindowPending,
+  type SequenceWindowState,
 } from './indexed-sequence-window-policy';
 import {
   applyIndexedGenomeSequenceWindowCameraDecision,
@@ -673,14 +674,6 @@ type LoadState =
       sequence: string;
     }
   | { kind: 'error'; message: string };
-
-interface SequenceWindowState {
-  startBp: number;
-  endBp: number;
-  generation: number;
-  byteCount: number;
-  bases: string;
-}
 
 export function IndexedGenomeViewer({
   laneOwnerId = '__standalone-indexed-genome-viewer__',

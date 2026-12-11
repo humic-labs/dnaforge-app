@@ -20,15 +20,10 @@ import { type LaneLimit, computeLaneEpoch } from './stable-lane-assignment';
 import {
   normalizeSequenceViewportRange,
   type SequenceWindowPending,
+  type SequenceWindowState,
 } from './indexed-sequence-window-policy';
 
-export interface IndexedGenomeViewerSequenceWindowState {
-  startBp: number;
-  endBp: number;
-  generation: number;
-  byteCount: number;
-  bases: string;
-}
+export type IndexedGenomeViewerSequenceWindowState = SequenceWindowState;
 
 export interface IndexedGenomeViewerAnnotationOverviewTileState {
   state: GenomeTileState;
