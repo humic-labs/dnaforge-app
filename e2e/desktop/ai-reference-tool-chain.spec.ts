@@ -1,11 +1,10 @@
+import { sendReferenceTurn } from './helpers/reference-tool-turn';
 import {
   test,
   expect,
-  createMockToolResponse,
   createMockTextResponse,
   sendAIMessage,
   waitForAtLeastAssistantMessages,
-  expandAIPanel,
   getReferencesFromDB,
   assertSequenceTabLoaded,
   API_TIMEOUT,
@@ -22,25 +21,15 @@ test.describe('Layer 3: Full Tool Chain', () => {
       desktopPage,
       '/mock/test/workspace/plasmids/pUC19.gb'
     );
-    mockLLM.setNextResponses([
-      createMockToolResponse(
-        [
-          {
-            name: 'create_reference',
-            input: {
-              entityType: 'sequence',
-              displayLabel: 'pUC19',
-              documentId,
-            },
-          },
-        ],
-        'Let me create a reference to pUC19.'
-      ),
-    ]);
-
-    await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Create a reference to pUC19');
-    await mockLLM.waitForIdle();
+    await sendReferenceTurn(desktopPage, mockLLM, {
+      prompt: 'Create a reference to pUC19',
+      reply: 'Let me create a reference to pUC19.',
+      reference: {
+        entityType: 'sequence',
+        displayLabel: 'pUC19',
+        documentId,
+      },
+    });
 
     const refs = await getReferencesFromDB(desktopPage);
     expect(refs.length).toBeGreaterThanOrEqual(1);
@@ -66,25 +55,15 @@ test.describe('Layer 3: Full Tool Chain', () => {
       if (result.registryEntityId !== 'primer-001')
         throw new Error('Canonical primer fixture identity changed.');
     });
-    mockLLM.setNextResponses([
-      createMockToolResponse(
-        [
-          {
-            name: 'create_reference',
-            input: {
-              entityType: 'primer',
-              displayLabel: 'GFP_F1',
-              locator: 'entity://primer/primer-001',
-            },
-          },
-        ],
-        'Creating a primer reference.'
-      ),
-    ]);
-
-    await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Create a primer reference');
-    await mockLLM.waitForIdle();
+    await sendReferenceTurn(desktopPage, mockLLM, {
+      prompt: 'Create a primer reference',
+      reply: 'Creating a primer reference.',
+      reference: {
+        entityType: 'primer',
+        displayLabel: 'GFP_F1',
+        locator: 'entity://primer/primer-001',
+      },
+    });
 
     const refs = await getReferencesFromDB(desktopPage);
     const ref = refs.find((r) => r.display_label === 'GFP_F1');
@@ -101,25 +80,15 @@ test.describe('Layer 3: Full Tool Chain', () => {
       desktopPage,
       '/mock/test/workspace/plasmids/pUC19.gb'
     );
-    mockLLM.setNextResponses([
-      createMockToolResponse(
-        [
-          {
-            name: 'create_reference',
-            input: {
-              entityType: 'sequence',
-              displayLabel: 'pUC19',
-              documentId,
-            },
-          },
-        ],
-        'Creating reference...'
-      ),
-    ]);
-
-    await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Create a reference to pUC19');
-    await mockLLM.waitForIdle();
+    await sendReferenceTurn(desktopPage, mockLLM, {
+      prompt: 'Create a reference to pUC19',
+      reply: 'Creating reference...',
+      reference: {
+        entityType: 'sequence',
+        displayLabel: 'pUC19',
+        documentId,
+      },
+    });
 
     const refs = await getReferencesFromDB(desktopPage);
     const createdRef = refs.find((r) => r.locator === documentId);
