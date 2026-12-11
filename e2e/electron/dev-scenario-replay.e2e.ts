@@ -209,16 +209,7 @@ test.describe('Dev scenario replay in Electron', () => {
 
     const readFiles = () =>
       page.evaluate(async (workspaceRoot) => {
-        const api = (
-          window as unknown as {
-            electronAPI: {
-              fs: {
-                readTextFile: (path: string) => Promise<string>;
-                exists: (path: string) => Promise<boolean>;
-              };
-            };
-          }
-        ).electronAPI;
+        const api = window.electronAPI;
         const prompts = await api.fs
           .readTextFile(`${workspaceRoot}/prompts/prompts.md`)
           .catch(() => '');

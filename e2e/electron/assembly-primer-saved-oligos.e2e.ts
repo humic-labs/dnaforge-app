@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -199,16 +200,7 @@ async function openAssemblyDrawer(
 ): Promise<void> {
   await call('open_tab', { type: 'design', entityId: designId });
   await page.evaluate(() => {
-    const canvas = (
-      window as unknown as {
-        __canvasStore: {
-          getState(): {
-            panels: Record<string, { tabs: Array<{ id: string; type: string }> }>;
-            closeTab(panelId: string, tabId: string): void;
-          };
-        };
-      }
-    ).__canvasStore.getState();
+    const canvas = (window as unknown as AppDevStores).__canvasStore.getState();
     for (const [panelId, panel] of Object.entries(canvas.panels)) {
       for (const tab of [...panel.tabs]) {
         if (tab.type !== 'design') canvas.closeTab(panelId, tab.id);

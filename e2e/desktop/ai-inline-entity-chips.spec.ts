@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import {
   test,
   expect,
@@ -23,11 +24,7 @@ interface WorkspaceStateForTest {
 
 async function readWorkspaceRoot(page: Page): Promise<{ name: string; path: string }> {
   return page.evaluate(() => {
-    const state = (
-      window as unknown as {
-        __workspaceStore: { getState: () => WorkspaceStateForTest };
-      }
-    ).__workspaceStore.getState();
+    const state = (window as unknown as AppDevStores).__workspaceStore.getState();
     const root = state.folders.find((folder) => folder.path === '/mock/test/workspace');
     if (!root) throw new Error('Browser AI fixture workspace root is not mounted.');
     return root;
@@ -41,13 +38,7 @@ async function openSeededConversation(
 ): Promise<void> {
   await page.evaluate(
     async ({ path, id }) => {
-      const store = (
-        window as unknown as {
-          __chatStore: {
-            getState: () => Pick<ChatState & ChatActions, 'loadConversations' | 'conversations'>;
-          };
-        }
-      ).__chatStore;
+      const store = (window as unknown as AppDevStores).__chatStore;
       await store.getState().loadConversations();
       const seeded = store.getState().conversations.find((conversation) => conversation.id === id);
       if (seeded?.workspacePath !== path) {
@@ -70,12 +61,7 @@ async function openSeededConversation(
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (
-            window as unknown as {
-              __chatStore: { getState: () => { currentConversationId: string | null } };
-            }
-          ).__chatStore.getState().currentConversationId
+        () => (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
       )
     )
     .toBe(conversationId);
@@ -215,12 +201,7 @@ test.describe('inline entity chips', () => {
     await expect
       .poll(() =>
         desktopPage.evaluate(
-          () =>
-            (
-              window as unknown as {
-                __workspaceStore: { getState: () => WorkspaceStateForTest };
-              }
-            ).__workspaceStore.getState().selectedPath
+          () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
         )
       )
       .toBe(`${root.path}/plasmids/pUC19.gb`);
@@ -268,16 +249,7 @@ test.describe('inline entity chips', () => {
         await new Promise<void>((resolve) =>
           window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
         );
-        const workspace = (
-          window as unknown as {
-            __workspaceStore: {
-              getState: () => {
-                addFolder: (path: string, name?: string) => void;
-                removeFolder: (path: string) => void;
-              };
-            };
-          }
-        ).__workspaceStore.getState();
+        const workspace = (window as unknown as AppDevStores).__workspaceStore.getState();
         workspace.addFolder(newPath, name);
         workspace.removeFolder(oldPath);
       },
@@ -462,11 +434,7 @@ test.describe('inline entity chips', () => {
       await window.__scenarios?.applyDevScenarioPreset?.('inline-entity-chips');
     });
     const root = await desktopPage.evaluate(() => {
-      const state = (
-        window as unknown as {
-          __workspaceStore: { getState: () => WorkspaceStateForTest };
-        }
-      ).__workspaceStore.getState();
+      const state = (window as unknown as AppDevStores).__workspaceStore.getState();
       const mounted = state.folders.find((folder) => folder.name === 'e2e2302-inline-chips');
       if (!mounted) throw new Error('E2E-2302 fixture root is not mounted.');
       return mounted;

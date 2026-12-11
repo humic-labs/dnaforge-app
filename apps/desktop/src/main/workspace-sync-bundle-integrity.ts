@@ -1,9 +1,8 @@
 import { isUnknownRecord as isRecord } from '../shared/unknown-record';
-import { createHash } from 'node:crypto';
 
 import {
   validateWorkspaceSyncBundle,
-  workspaceSyncBundleHashInput,
+  workspaceSyncBundleSha256,
   type WorkspaceSyncBundle,
 } from '@waypoint/share-bundle';
 import { isWorkspaceSyncRemoteUuid } from './workspace-sync-remote-id';
@@ -55,9 +54,7 @@ export function assertValidDesktopSyncLatestBundle(latest: unknown): WorkspaceSy
     throw new Error(`Latest cloud bundle is invalid: ${parsed.errors.join('; ')}`);
   }
 
-  const contentSha256 = createHash('sha256')
-    .update(workspaceSyncBundleHashInput(parsed.bundle))
-    .digest('hex');
+  const contentSha256 = workspaceSyncBundleSha256(parsed.bundle);
   if (parsed.bundle.provenance.contentSha256 !== contentSha256) {
     throw new Error('Latest cloud bundle provenance hash does not match its bytes.');
   }

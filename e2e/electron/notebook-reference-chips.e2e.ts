@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -158,12 +159,7 @@ test('a real TipTap chip supports pointer and keyboard Reveal without opening a 
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (
-            window as unknown as {
-              __workspaceStore: { getState: () => { selectedPath: string | null } };
-            }
-          ).__workspaceStore.getState().selectedPath
+        () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
       )
     )
     .toBe(packageRoot);

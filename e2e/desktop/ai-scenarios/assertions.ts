@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../../apps/desktop/src/test/app-dev-bridge';
 import { userToolLabel } from '../../../packages/core/user-messages/src/index';
 import type { ChatMessage } from '../../../apps/desktop/src/features/ai/orchestration/chat-types';
 import { Page, expect } from '@playwright/test';
@@ -39,11 +40,7 @@ export async function assertScenario(page: Page, assertion: ScenarioAssertion): 
       await expect(card).toContainText(userToolLabel(assertion.toolName));
       await expect(card).not.toContainText('"documentId"');
       const content = await page.evaluate((toolName) => {
-        const store = (
-          window as unknown as {
-            __chatStore: { getState(): { messages: ChatMessage[] } };
-          }
-        ).__chatStore;
+        const store = (window as unknown as AppDevStores).__chatStore;
         const message = store
           .getState()
           .messages.find((entry) => entry.role === 'tool' && entry.toolName === toolName);

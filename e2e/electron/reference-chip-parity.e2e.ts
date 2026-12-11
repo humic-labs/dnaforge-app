@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -119,11 +120,7 @@ test('references share the approved stroke-free appearance and saved Track View 
     contentType: 'application/json',
   });
   const rootName = await page.evaluate((rootPath) => {
-    const roots = (
-      window as unknown as {
-        __workspaceStore: { getState(): { folders: Array<{ path: string; name: string }> } };
-      }
-    ).__workspaceStore.getState().folders;
+    const roots = (window as unknown as AppDevStores).__workspaceStore.getState().folders;
     const root = roots.find((folder) => folder.path === rootPath);
     if (!root) throw new Error('The fixture project is not mounted.');
     return root.name;

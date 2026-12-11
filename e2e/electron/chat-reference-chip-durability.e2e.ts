@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test, expect, type ElectronTestFixtures } from './electron-fixtures';
 import {
   approveExpectedToolMutations,
@@ -34,15 +35,7 @@ async function waitForTurnToSettle(page: ElectronPage, conversationId: string): 
     .poll(
       () =>
         page.evaluate((id) => {
-          const state = (
-            window as unknown as {
-              __chatStore: {
-                getState: () => {
-                  _convStates: Map<string, { isLoading: boolean; isStreaming: boolean }>;
-                };
-              };
-            }
-          ).__chatStore
+          const state = (window as unknown as AppDevStores).__chatStore
             .getState()
             ._convStates.get(id);
           return state ? state.isLoading || state.isStreaming : true;
@@ -71,12 +64,7 @@ async function switchConversation(
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (
-            window as unknown as {
-              __chatStore: { getState: () => { currentConversationId: string | null } };
-            }
-          ).__chatStore.getState().currentConversationId
+        () => (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
       )
     )
     .toBe(conversationId);
@@ -252,12 +240,7 @@ test.describe('reference chip durability (Electron)', () => {
     await openHistory(page);
     await page.getByTestId('ai-new-conversation-button').click();
     const conversationB = await page.evaluate(
-      () =>
-        (
-          window as unknown as {
-            __chatStore: { getState: () => { currentConversationId: string | null } };
-          }
-        ).__chatStore.getState().currentConversationId
+      () => (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
     );
     expect(conversationB).toBeTruthy();
     expect(conversationB).not.toBe(conversationA);
@@ -265,13 +248,8 @@ test.describe('reference chip durability (Electron)', () => {
 
     const conversationNames = await page.evaluate(
       ({ a, b }) => {
-        const conversations = (
-          window as unknown as {
-            __chatStore: {
-              getState: () => { conversations: Array<{ id: string; title: string }> };
-            };
-          }
-        ).__chatStore.getState().conversations;
+        const conversations = (window as unknown as AppDevStores).__chatStore.getState()
+          .conversations;
         return {
           a: conversations.find((conversation) => conversation.id === a)?.title ?? '',
           b: conversations.find((conversation) => conversation.id === b)?.title ?? '',

@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import {
   test,
   expect,
@@ -189,21 +190,7 @@ test.describe('AppBar — Keyboard Shortcuts', () => {
 
     const readActiveChatId = (side: 'left' | 'right') =>
       desktopPage.evaluate((panelId) => {
-        const state = (
-          window as unknown as {
-            __canvasStore: {
-              getState: () => {
-                panels: Record<
-                  string,
-                  {
-                    tabs: { id: string; type: string; entityId: string }[];
-                    activeTabId: string | null;
-                  }
-                >;
-              };
-            };
-          }
-        ).__canvasStore.getState();
+        const state = (window as unknown as AppDevStores).__canvasStore.getState();
         const panel = state.panels[panelId];
         return panel?.tabs.find((tab) => tab.id === panel.activeTabId && tab.type === 'chat')
           ?.entityId;

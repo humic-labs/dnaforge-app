@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { useChatStore } from '../../apps/desktop/src/features/ai/hooks/useChat';
 import type { useAISettingsStore } from '../../apps/desktop/src/features/ai/settings';
 import { expect, test } from './scenario-fixtures';
@@ -35,10 +36,7 @@ for (const hasMessages of [false, true]) {
       },
     });
     await desktopPage.evaluate((conversationId) => {
-      const stores = window as unknown as {
-        __chatStore: typeof useChatStore;
-        __aiSettingsStore: typeof useAISettingsStore;
-      };
+      const stores = window as unknown as AppDevStores;
       const settings = stores.__aiSettingsStore;
       const models = [
         {
@@ -116,8 +114,7 @@ for (const hasMessages of [false, true]) {
 
     for (const transport of ['codex-sdk', 'claude-agent-sdk', 'grok-acp', null] as const) {
       await desktopPage.evaluate((transport) => {
-        const settings = (window as unknown as { __aiSettingsStore: typeof useAISettingsStore })
-          .__aiSettingsStore;
+        const settings = (window as unknown as AppDevStores).__aiSettingsStore;
         settings.setState({
           assistantRoute: transport
             ? { kind: 'cli', transport, permissionMode: 'native-cli' }

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { sequenceFixtureTreeItem } from './helpers/workspace-file-tree-readiness';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,15 +38,7 @@ const test = testWithWorkspace({ name: 'docs-workspace-split' }, (workspace) => 
 
 async function panelForTab(page: Page, tabLabel: string): Promise<string> {
   return page.evaluate((label) => {
-    const store = (
-      window as unknown as {
-        __canvasStore: {
-          getState: () => {
-            panels: Record<string, { tabs: Array<{ label: string }> }>;
-          };
-        };
-      }
-    ).__canvasStore.getState();
+    const store = (window as unknown as AppDevStores).__canvasStore.getState();
     const entry = Object.entries(store.panels).find(([, panel]) =>
       panel.tabs.some((tab) => tab.label === label)
     );

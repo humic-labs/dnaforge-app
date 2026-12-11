@@ -1618,11 +1618,7 @@ async function connectMcp(
     .poll(
       () =>
         page.evaluate(async () => {
-          const getLaunch = (
-            window as unknown as {
-              electronAPI?: { agentSdk?: { getMcpBridgeLaunchForTest?: () => Promise<unknown> } };
-            }
-          ).electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
+          const getLaunch = window.electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
           return getLaunch ? Boolean(await getLaunch()) : false;
         }),
       { timeout: 30_000, intervals: [100, 250, 500] }

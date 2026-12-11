@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test as base, expect } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { randomUUID } from 'node:crypto';
@@ -2916,15 +2917,9 @@ test('home-relative detected links open by keyboard at the actual editor cursor 
   }, workspace.dir);
   await page.reload();
 
-  await page.waitForFunction(() =>
-    Boolean((window as unknown as { __canvasStore?: unknown }).__canvasStore)
-  );
+  await page.waitForFunction(() => Boolean((window as unknown as AppDevTestWindow).__canvasStore));
   const target = await page.evaluate((path) => {
-    const store = (
-      window as unknown as {
-        __canvasStore: typeof import('../../apps/desktop/src/features/canvas/public/store').useCanvasStore;
-      }
-    ).__canvasStore.getState();
+    const store = (window as unknown as AppDevStores).__canvasStore.getState();
     const left = store.openTab('main', {
       type: 'text',
       entityId: path,
@@ -2989,11 +2984,7 @@ test('home-relative detected links open by keyboard at the actual editor cursor 
     )
     .toBe(3);
   const cursors = await page.evaluate(({ panelId, tabId, left }) => {
-    const store = (
-      window as unknown as {
-        __canvasStore: typeof import('../../apps/desktop/src/features/canvas/public/store').useCanvasStore;
-      }
-    ).__canvasStore.getState();
+    const store = (window as unknown as AppDevStores).__canvasStore.getState();
     return {
       left: store.panels.main.tabs.find((tab) => tab.id === left)?.viewState?.textCursor,
       right: store.panels[panelId].tabs.find((tab) => tab.id === tabId)?.viewState?.textCursor,

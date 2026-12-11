@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
@@ -20,9 +21,7 @@ test('tab menu splits down, guards one-tab panes, and closes only other tabs in 
   page,
   relaunchElectron,
 }) => {
-  await page.waitForFunction(
-    () => !!(window as unknown as { __canvasStore?: unknown }).__canvasStore
-  );
+  await page.waitForFunction(() => !!(window as unknown as AppDevTestWindow).__canvasStore);
   const ids: string[] = [];
   for (const name of ['sample.png', 'sample.jpg', 'sample.svg']) {
     await page.locator('[data-testid="file-tree-item"]').filter({ hasText: name }).dblclick();
@@ -52,13 +51,7 @@ test('tab menu splits down, guards one-tab panes, and closes only other tabs in 
   await menu.getByRole('menuitem', { name: 'Split Down' }).click();
 
   const panels = await page.evaluate(() => {
-    const state = (
-      window as unknown as {
-        __canvasStore: {
-          getState: () => { panels: Record<string, { tabs: Array<{ id: string }> }> };
-        };
-      }
-    ).__canvasStore.getState();
+    const state = (window as unknown as AppDevStores).__canvasStore.getState();
     return Object.values(state.panels).map((panel) => panel.tabs.map((item) => item.id));
   });
   expect(panels).toHaveLength(2);

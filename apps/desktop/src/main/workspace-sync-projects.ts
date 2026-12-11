@@ -1,3 +1,4 @@
+import { storeWorkspaceSyncVersion } from './workspace-sync/version-store';
 import { createPublicationQueue } from '../shared/publication-queue';
 import { lstat, mkdtemp, readFile, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
@@ -46,10 +47,7 @@ import {
   getWorkspaceScopedDirtyState,
   hasUnsavedWorkspaceBuffers,
 } from './workspace-sync-dirty-state';
-import {
-  serializeWorkspaceSyncExcludedSummary,
-  toWorkspaceSyncStatusExcludedSummary,
-} from './workspace-sync-exclusions';
+import { toWorkspaceSyncStatusExcludedSummary } from './workspace-sync-exclusions';
 import { hasWorkspaceSyncWorkingChanges } from './workspace-sync-git-state';
 import {
   acquireWorkspaceSyncMutationLease,
@@ -115,7 +113,6 @@ import {
   remoteAccess,
   scientificManifestDetail,
   toProjectSummary,
-  versionAuthorDisplay,
   type WorkspaceSyncProjectsClient,
 } from './workspace-sync/http-client';
 import {
@@ -848,30 +845,16 @@ async function materializeSyncedWorkspace(
               bindingSharedWithOthers(input.remote)
             );
           }
-          db.prepare(
-            `INSERT INTO workspace_sync_versions (
-          id, workspace_id, remote_version_id, version_number, content_sha256,
-          local_head_sha, file_count, size_bytes, excluded_summary_json,
-          status, is_latest, created_at, updated_at,
-          created_by_account_id, created_by_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 1, ?, ?, ?, ?)`
-          ).run(
-            input.latest.version.id,
-            finalWorkspaceId,
-            input.latest.version.id,
-            input.latest.version.versionNumber,
-            input.latest.version.contentSha256,
+          storeWorkspaceSyncVersion(db, 'insert', {
+            workspaceId: finalWorkspaceId,
+            version: input.latest.version,
             localHeadSha,
-            input.latest.version.fileCount,
-            input.latest.version.sizeBytes,
-            serializeWorkspaceSyncExcludedSummary(
-              toWorkspaceSyncStatusExcludedSummary(remoteVersionExcludedSummary(input.latest))
+            nowMs: input.nowMs,
+            excludedSummary: toWorkspaceSyncStatusExcludedSummary(
+              remoteVersionExcludedSummary(input.latest)
             ),
-            input.nowMs,
-            input.nowMs,
-            input.latest.version.createdBy?.accountId ?? null,
-            versionAuthorDisplay(input.latest.version.createdBy)
-          );
+            author: input.latest.version.createdBy ?? null,
+          });
           recordWorkspaceSyncReplicaFiles(db, {
             workspaceUuid,
             remoteWorkspaceId: input.remote.workspaceId,

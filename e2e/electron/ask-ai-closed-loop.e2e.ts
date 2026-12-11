@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { basename } from 'path';
 import { expect, test, fileTreeItemByName, resolveSequenceDocumentId } from './electron-fixtures';
 import type { Page } from '@playwright/test';
@@ -85,11 +86,7 @@ async function tabHighlightRange(page: Page, entityId: string): Promise<unknown>
 
 async function stagedDescriptor(page: Page): Promise<any> {
   return page.evaluate(() => {
-    const w = window as unknown as {
-      __chatStore: {
-        getState: () => { pendingAskAiPicker: { reference: { data: string | null } } | null };
-      };
-    };
+    const w = window as unknown as AppDevStores;
     const raw = w.__chatStore.getState().pendingAskAiPicker?.reference?.data ?? null;
     return raw ? JSON.parse(raw) : null;
   });
@@ -97,13 +94,7 @@ async function stagedDescriptor(page: Page): Promise<any> {
 
 async function stagedDeepLinkParams(page: Page): Promise<any> {
   return page.evaluate(() => {
-    const w = window as unknown as {
-      __chatStore: {
-        getState: () => {
-          pendingAskAiPicker: { reference: { deep_link_params: string | null } } | null;
-        };
-      };
-    };
+    const w = window as unknown as AppDevStores;
     const raw = w.__chatStore.getState().pendingAskAiPicker?.reference?.deep_link_params ?? null;
     return raw ? JSON.parse(raw) : null;
   });
@@ -321,13 +312,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
     workspace,
   }) => {
     const seeded = await page.evaluate(async () => {
-      const w = window as unknown as {
-        __workspaceStore: {
-          getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
-        };
-        __chatStore: { getState: () => { newConversation: (p: string | null) => Promise<string> } };
-        __canvasStore: { getState: () => { openChatTab: (id?: string) => unknown } };
-      };
+      const w = window as unknown as AppDevStores;
       const bucket = w.__workspaceStore.getState().folders.find((f) => !f.pinned)?.path ?? null;
       const chat = w.__chatStore.getState();
       const older = await chat.newConversation(bucket);
@@ -552,17 +537,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
     await expect
       .poll(() =>
         page.evaluate((id) => {
-          const s = (
-            window as unknown as {
-              __chatStore: {
-                getState: () => {
-                  _convStates: Map<string, { isLoading: boolean; isStreaming: boolean }>;
-                };
-              };
-            }
-          ).__chatStore
-            .getState()
-            ._convStates.get(id);
+          const s = (window as unknown as AppDevStores).__chatStore.getState()._convStates.get(id);
           return s ? s.isLoading || s.isStreaming : false;
         }, seeded.withHistory)
       )
@@ -624,14 +599,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
     await expect
       .poll(() =>
         page.evaluate(
-          (id) =>
-            !(
-              window as unknown as {
-                __chatStore: { getState: () => { _convStates: Map<string, unknown> } };
-              }
-            ).__chatStore
-              .getState()
-              ._convStates.has(id),
+          (id) => !(window as unknown as AppDevStores).__chatStore.getState()._convStates.has(id),
           seeded.withHistory
         )
       )
@@ -639,18 +607,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
 
     await page.evaluate(
       ({ id, bucket }) => {
-        (
-          window as unknown as {
-            __chatStore: {
-              getState: () => {
-                setAskAiInlineChat: (v: {
-                  conversationId: string;
-                  workspacePath: string | null;
-                }) => void;
-              };
-            };
-          }
-        ).__chatStore
+        (window as unknown as AppDevStores).__chatStore
           .getState()
           .setAskAiInlineChat({ conversationId: id, workspacePath: bucket });
       },

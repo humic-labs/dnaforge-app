@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { lstat, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +5,7 @@ import type { BlobRef } from '@waypoint/workspace-revisions';
 import {
   DESKTOP_SYNC_MANIFEST_JSON_MAX_BYTES,
   parseWorkspaceSyncManifest,
-  workspaceSyncManifestHashInput,
+  workspaceSyncManifestSha256,
   type WorkspaceSyncBundle,
   type WorkspaceSyncManifestFileV1,
   type WorkspaceSyncStoragePolicy,
@@ -149,12 +148,7 @@ export function toProjectSummary(
   };
 }
 
-export function versionAuthorDisplay(
-  author: { accountId: string; email: string | null; displayName: string | null } | null | undefined
-): string | null {
-  if (!author) return null;
-  return author.displayName ?? author.email ?? author.accountId;
-}
+export { versionAuthorDisplay } from './version-store';
 
 function parseDesktopSyncManifestVersionDescriptor(
   version: Record<string, unknown>,
@@ -212,9 +206,7 @@ export function parseDesktopSyncManifestVersionResponse(
     throw invalidDesktopSyncResponse('Desktop sync returned an invalid workspace manifest.');
   }
   const version = parseDesktopSyncManifestVersionDescriptor(value.version, expectedVersionId);
-  const manifestSha256 = createHash('sha256')
-    .update(workspaceSyncManifestHashInput(parsed.manifest), 'utf8')
-    .digest('hex');
+  const manifestSha256 = workspaceSyncManifestSha256(parsed.manifest);
   const manifestBytes = parsed.manifest.files.reduce((total, file) => total + file.sizeBytes, 0);
   const scientific =
     version.representation === 'scientific_manifest_v1'

@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import {
   test,
   expect,
@@ -80,21 +81,7 @@ test.describe('History Sidebar', () => {
         createdAt: number;
         updatedAt: number;
       };
-      const app = window as unknown as {
-        __chatStore: {
-          getState: () => {
-            conversations: Conversation[];
-            newConversation: (
-              workspacePath: string | null,
-              options: { force: boolean; sourceConversationId: string | null }
-            ) => Promise<string>;
-          };
-          setState: (patch: { conversations: Conversation[] }) => void;
-        };
-        __workspaceStore: {
-          getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
-        };
-      };
+      const app = window as unknown as AppDevStores;
       const workspacePath =
         app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
       const olderId = await app.__chatStore.getState().newConversation(workspacePath, {
@@ -153,22 +140,7 @@ test.describe('History Sidebar', () => {
     await expect
       .poll(() =>
         desktopPage.evaluate(() => {
-          const state = (
-            window as unknown as {
-              __chatStore: {
-                getState: () => {
-                  currentConversationId: string | null;
-                  isStreaming: boolean;
-                  isLoading: boolean;
-                  activeTurnId: string | null;
-                  _convStates: Map<
-                    string,
-                    { isStreaming: boolean; isLoading: boolean; activeTurnId: string | null }
-                  >;
-                };
-              };
-            }
-          ).__chatStore.getState();
+          const state = (window as unknown as AppDevStores).__chatStore.getState();
           if (!state.currentConversationId) return false;
           const slice = state._convStates.get(state.currentConversationId);
           return (
@@ -222,15 +194,7 @@ test.describe('History Sidebar', () => {
         () =>
           desktopPage.evaluate(
             ({ id, expected }) => {
-              const state = (
-                window as unknown as {
-                  __chatStore: {
-                    getState: () => {
-                      _convStates: Map<string, { messages: Array<{ content: string }> }>;
-                    };
-                  };
-                }
-              ).__chatStore.getState();
+              const state = (window as unknown as AppDevStores).__chatStore.getState();
               return state._convStates
                 .get(id)
                 ?.messages.some((message) => message.content === expected);
@@ -428,11 +392,7 @@ test.describe('History Sidebar', () => {
         visibleChatIds,
         conversationAContents: contents(conversationA),
         conversationBContents: contents(conversationB),
-        mountedWorkspacePaths: (
-          window as unknown as {
-            __workspaceStore: { getState: () => { folders: Array<{ path: string }> } };
-          }
-        ).__workspaceStore
+        mountedWorkspacePaths: (window as unknown as AppDevStores).__workspaceStore
           .getState()
           .folders.map((folder) => folder.path),
       };
