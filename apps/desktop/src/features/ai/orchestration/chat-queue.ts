@@ -1,22 +1,16 @@
 import { isDesktopRuntime } from '../../../utils/environment';
 import { persistQueuedMessage } from '../../../db/chat-message-queue';
 import { captureCliModelSettings } from './cli-turn-model';
-import {
-  toUserMessage,
-  userMessage,
-  withUserMessage,
-  userMessagePayload,
-  userMessageValue,
-} from '@waypoint/user-messages';
+import { toUserMessage, userMessage } from '@waypoint/user-messages';
 import {
   buildAssistantTurnRouteSnapshot,
-  getAssistantRouteReadiness,
-  getAssistantRouteReadinessLabel,
   type AssistantRouteSelection,
   type AssistantTurnRouteSnapshot,
 } from '../assistant-routes';
 import {
+  isAssistantSendRouteUsable,
   resolveAssistantSendRoute,
+  unavailableAssistantSendRouteError,
   type AssistantSendRouteResolution,
 } from '../assistant-send-route';
 import { announceAssistantRouteFallback } from './assistant-route-fallback-notice';
@@ -248,33 +242,8 @@ export async function submitChatMessage(
       ),
     };
     routeResolution = resolveAssistantSendRoute(routeState);
-    if (routeResolution.status === 'unresolved') {
-      throw withUserMessage(
-        new Error('Assistant route discovery is pending.'),
-        'failure.still-checking-available-ai-routes-try-again-in-a-moment'
-      );
-    }
-    if (routeResolution.status === 'blocked') {
-      const preferred = routeResolution.preferred;
-      if (!preferred) {
-        throw withUserMessage(
-          new Error('No executable AI route is available in this build.'),
-          'assistant.routeUnavailable'
-        );
-      }
-      if (preferred.kind === 'hosted') {
-        const readiness = getAssistantRouteReadiness(preferred, routeState);
-        const label =
-          getAssistantRouteReadinessLabel(readiness) ?? userMessage('assistant.unavailable');
-        throw withUserMessage(
-          new Error(`Hosted route readiness: ${readiness}`),
-          userMessagePayload('assistant.hostedNotReady', { reason: userMessageValue(label) })
-        );
-      }
-      throw withUserMessage(
-        new Error('The selected AI route is not configured or ready.'),
-        'assistant.routeNotReady'
-      );
+    if (!isAssistantSendRouteUsable(routeResolution)) {
+      throw unavailableAssistantSendRouteError(routeResolution, routeState);
     }
     routeSelection = routeResolution.route;
     routeSnapshot = buildAssistantTurnRouteSnapshot(routeSelection);

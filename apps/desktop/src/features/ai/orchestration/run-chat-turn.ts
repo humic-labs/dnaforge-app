@@ -40,13 +40,13 @@ import { isHostedBrowserRuntime } from '../../../utils/environment';
 import { useStructure3dStore } from '../../page/embeds/structure3d/store';
 import {
   buildAssistantTurnRouteSnapshot,
-  getAssistantRouteReadiness,
-  getAssistantRouteReadinessLabel,
   type AssistantRouteSelection,
   type AssistantTurnRouteSnapshot,
 } from '../assistant-routes';
 import {
+  isAssistantSendRouteUsable,
   resolveAssistantSendRoute,
+  unavailableAssistantSendRouteError,
   type AssistantSendRouteResolution,
 } from '../assistant-send-route';
 import { announceAssistantRouteFallback } from './assistant-route-fallback-notice';
@@ -185,15 +185,18 @@ export async function runChatTurn(
       set({ error });
     }
   };
+  const rejectBeforeStart = (error?: UserMessage): 'not_started' => {
+    if (error !== undefined) setNotStartedError(error);
+    releasePrestartClaim();
+    return 'not_started';
+  };
   const settings = useAISettingsStore.getState();
   const capturedRouteSelection = options?.routeSelection;
   const capturedRouteSnapshot = options?.routeSnapshot;
   if (!!capturedRouteSelection !== !!capturedRouteSnapshot) {
-    setNotStartedError(
+    return rejectBeforeStart(
       userMessage('failure.queued-assistant-route-capture-is-incomplete-submit-the-message-again')
     );
-    releasePrestartClaim();
-    return 'not_started';
   }
   const uncapturedRouteResolution: AssistantSendRouteResolution | null = capturedRouteSelection
     ? null
@@ -201,29 +204,13 @@ export async function runChatTurn(
   const fallback =
     options?.routeFallback ??
     (uncapturedRouteResolution?.status === 'fallback' ? uncapturedRouteResolution : null);
-  if (uncapturedRouteResolution?.status === 'unresolved') {
-    setNotStartedError(
-      userMessage('failure.still-checking-available-ai-routes-try-again-in-a-moment')
+  if (uncapturedRouteResolution && !isAssistantSendRouteUsable(uncapturedRouteResolution)) {
+    return rejectBeforeStart(
+      toUserMessage(
+        unavailableAssistantSendRouteError(uncapturedRouteResolution, settings),
+        'assistant.failed'
+      )
     );
-    releasePrestartClaim();
-    return 'not_started';
-  }
-  if (uncapturedRouteResolution?.status === 'blocked') {
-    const preferred = uncapturedRouteResolution.preferred;
-    if (!preferred) {
-      setNotStartedError(userMessage('assistant.routeUnavailable'));
-    } else if (preferred.kind === 'hosted') {
-      const readiness = getAssistantRouteReadiness(preferred, settings);
-      const label =
-        getAssistantRouteReadinessLabel(readiness) ?? userMessage('assistant.unavailable');
-      setNotStartedError(
-        userMessageWithValues('assistant.hostedNotReady', { reason: userMessageValue(label) })
-      );
-    } else {
-      setNotStartedError(userMessage('assistant.routeNotReady'));
-    }
-    releasePrestartClaim();
-    return 'not_started';
   }
   let routeForTurn: AssistantRouteSelection;
   let turnRouteSnapshot: AssistantTurnRouteSnapshot;
@@ -239,15 +226,10 @@ export async function runChatTurn(
       routeForTurn = capturedRouteSelection;
       turnRouteSnapshot = capturedRouteSnapshot;
     } else {
-      const activeRoute =
-        uncapturedRouteResolution?.status === 'selected' ||
-        uncapturedRouteResolution?.status === 'fallback'
-          ? uncapturedRouteResolution.route
-          : null;
-      if (!activeRoute) {
+      if (!uncapturedRouteResolution) {
         throw new Error('No executable AI route is available in this build.');
       }
-      routeForTurn = activeRoute;
+      routeForTurn = uncapturedRouteResolution.route;
       turnRouteSnapshot = buildAssistantTurnRouteSnapshot(routeForTurn);
     }
     if (
@@ -259,9 +241,7 @@ export async function runChatTurn(
       throw new Error('The queued fallback is no longer available. Choose a route and send again.');
     }
   } catch (error) {
-    setNotStartedError(toUserMessage(error, 'assistant.failed'));
-    releasePrestartClaim();
-    return 'not_started';
+    return rejectBeforeStart(toUserMessage(error, 'assistant.failed'));
   }
   const cliModelSettings =
     options?.cliModelSettings ?? captureCliModelSettings(routeForTurn, settings.cliModelSettings);
@@ -276,9 +256,7 @@ export async function runChatTurn(
           ? userMessage('assistant.modelsUnavailable')
           : validateModelSelection(models, cliModelSettings?.model, null, null);
       if (error) {
-        setNotStartedError(error);
-        releasePrestartClaim();
-        return 'not_started';
+        return rejectBeforeStart(error);
       }
     }
   }
@@ -301,46 +279,36 @@ export async function runChatTurn(
       molecularTrialReasoningEffort = trial.execution.reasoningEffort;
     }
   } catch (error) {
-    setNotStartedError(toUserMessage(error, 'assistant.failed'));
-    releasePrestartClaim();
-    return 'not_started';
+    return rejectBeforeStart(toUserMessage(error, 'assistant.failed'));
   }
   if (options?.attachments?.length && routeForTurn.kind !== 'cli') {
-    setNotStartedError(
+    return rejectBeforeStart(
       userMessage('failure.file-attachments-currently-require-a-local-cli-agent-route-choose-clau')
     );
-    releasePrestartClaim();
-    return 'not_started';
   }
   if (options?.capabilitySelection) {
     if (
       routeForTurn.kind !== 'cli' ||
       routeForTurn.transport !== options.capabilitySelection.provider
     ) {
-      setNotStartedError(
+      return rejectBeforeStart(
         userMessage('failure.the-selected-agent-action-does-not-belong-to-the-active-cli-route')
       );
-      releasePrestartClaim();
-      return 'not_started';
     }
     try {
       const resolution = await platform().agentCapabilities.resolve(options.capabilitySelection);
       if (!resolution.ok) {
-        setNotStartedError(
+        return rejectBeforeStart(
           resolution.reason === 'stale-snapshot'
             ? userMessage(
                 'notice.the-selected-agent-action-is-stale-open-agent-actions-and-choose-it-ag'
               )
             : userMessage('failure.the-selected-agent-action-is-no-longer-available')
         );
-        releasePrestartClaim();
-        return 'not_started';
       }
       resolvedCapability = resolution.control;
     } catch (error) {
-      setNotStartedError(toUserMessage(error, 'assistant.failed'));
-      releasePrestartClaim();
-      return 'not_started';
+      return rejectBeforeStart(toUserMessage(error, 'assistant.failed'));
     }
   }
   const agentTransport = turnRouteSnapshot.transport;
@@ -353,24 +321,20 @@ export async function runChatTurn(
     if (!agentTransport && !hostedTier) {
       apiKey = await settings.getApiKey(provider);
       if (requestedConvId && isChatConversationDeleted(requestedConvId)) {
-        releasePrestartClaim();
-        return 'not_started';
+        return rejectBeforeStart();
       }
       if (!apiKey) {
-        setNotStartedError(
+        return rejectBeforeStart(
           userMessageWithValues('assistant.keyMissing', {
             provider: userMessageValue(getProviderMeta(provider).label),
           })
         );
-        releasePrestartClaim();
-        return 'not_started';
       }
     }
     if (requestedConvId) {
       persistedConversation = await getConversation(requestedConvId);
       if (isChatConversationDeleted(requestedConvId)) {
-        releasePrestartClaim();
-        return 'not_started';
+        return rejectBeforeStart();
       }
       const summary = get().conversations.find(
         (conversation) => conversation.id === requestedConvId
@@ -386,9 +350,7 @@ export async function runChatTurn(
       turnWorkspacePath = project.path;
     }
   } catch (error) {
-    setNotStartedError(toUserMessage(error, 'assistant.failed'));
-    releasePrestartClaim();
-    return 'not_started';
+    return rejectBeforeStart(toUserMessage(error, 'assistant.failed'));
   }
   if (routeForTurn.kind === 'hosted') {
     try {
@@ -397,19 +359,14 @@ export async function runChatTurn(
         workspacePath: turnWorkspacePath,
       });
       if (gate.error) {
-        const publicError: UserMessage = gate.error;
-        setNotStartedError(publicError);
-        releasePrestartClaim();
-        return 'not_started';
+        return rejectBeforeStart(gate.error);
       }
       if (!gate.started) {
-        setNotStartedError(
+        return rejectBeforeStart(
           userMessage(
             'failure.dnaforge-agent-could-not-start-this-message-try-again-or-choose-anothe'
           )
         );
-        releasePrestartClaim();
-        return 'not_started';
       }
       hostedTurnPrepared = true;
     } catch (error) {
