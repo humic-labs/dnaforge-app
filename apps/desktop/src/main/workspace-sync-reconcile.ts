@@ -181,7 +181,15 @@ export function reconcileWithChoices(
         continue;
       }
     }
-    if (!mine && theirs && rivalOfTheirs && rivalOfTheirs.id !== theirs.id) {
+    const locallyDeletedRemoteChange =
+      !mine && theirs && baseResource && !sameResource(theirs, baseResource);
+    if (
+      !mine &&
+      theirs &&
+      rivalOfTheirs &&
+      rivalOfTheirs.id !== theirs.id &&
+      !locallyDeletedRemoteChange
+    ) {
       if (choice === 'theirs') {
         replaceRelocatedResource(
           local,

@@ -2,7 +2,7 @@ import { copyFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { createTestWorkspace, type TestWorkspace } from '../fixtures/git-workspace';
-import { mountRendererWorkspace } from './renderer-workspace-mount';
+import { mountRendererWorkspace, waitForWorkspaceReconciliation } from './renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './workspace-file-tree-readiness';
 import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
 
@@ -23,10 +23,7 @@ export function createFixtureSequenceProject(
 
 export async function mountFixtureSequenceProject(page: Page, root: string): Promise<void> {
   await mountRendererWorkspace(page, root);
-  await page.evaluate(
-    (path) => (window as unknown as DesktopTestWindow).__test.waitForWorkspaceReconcileIdle(path),
-    root
-  );
+  await page.evaluate(waitForWorkspaceReconciliation, root);
 }
 
 export function fixtureSequenceProjectPath(root: string, source: string): string {

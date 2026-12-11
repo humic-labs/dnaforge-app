@@ -10,6 +10,7 @@ import { test, expect, openSequenceDocument } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { retainAndRestoreSaveRoot } from './helpers/retired-save-root';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { mountAndReconcileWorkspace } from './helpers/renderer-workspace-mount';
 
 const inputBytes = readFileSync('test-fixtures/sequences/circular/pUC19.gb', 'utf8');
 const inputSequence = parseGenBankFull(inputBytes);
@@ -266,10 +267,7 @@ test('Discard recovers a failed native edit without replaying it into the next s
       typeof window.__test?.mountFolderInPlace === 'function' &&
       typeof window.__test?.waitForWorkspaceReconcileIdle === 'function'
   );
-  await page.evaluate(async (root) => {
-    await window.__test!.mountFolderInPlace(root);
-    await window.__test!.waitForWorkspaceReconcileIdle(root);
-  }, document.root);
+  await page.evaluate(mountAndReconcileWorkspace, document.root);
   await openSequenceDocument(page, document.path);
   await expect
     .poll(() =>

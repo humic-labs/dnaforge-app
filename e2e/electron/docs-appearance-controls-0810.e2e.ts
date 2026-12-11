@@ -11,6 +11,7 @@ import {
 import { withElectronMainContextRetry } from './custom-reference-import/native-open-dialog';
 import { refuseNativePreferenceWrites } from './helpers/administration-storage-fault';
 import { jsonAttachment } from '../helpers/test-attachments';
+import { mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 const nativeZoomFactor = (app: ElectronApplication, page: Page) =>
   withElectronMainContextRetry(async () => {
@@ -867,13 +868,7 @@ test.describe('production appearance startup verification', () => {
     workflowCollector,
   }) => {
     await workflowConsent(page);
-    await page.evaluate(
-      async (root) =>
-        (
-          window as unknown as { __test: { mountFolderInPlace(path: string): Promise<void> } }
-        ).__test.mountFolderInPlace(root),
-      workspace.dir
-    );
+    await page.evaluate(mountWorkspaceFolder, workspace.dir);
     await fileTreeItemByName(page, basename(workspace.gbFile)).dblclick();
     await expect(page.getByTestId('sequence-viewer-container')).toBeVisible();
     await selectSettingsSection(page, 'appearance');

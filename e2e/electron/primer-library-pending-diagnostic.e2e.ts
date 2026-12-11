@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { test, expect } from './electron-fixtures';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW = '1';
 
@@ -38,7 +39,7 @@ test('diagnostic only records the first native call from visible legacy primer r
   relaunchElectron,
 }, testInfo) => {
   test.setTimeout(240_000);
-  await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), workspace.dir);
+  await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
   await electronApp.evaluate(({ app }, rows) => {
     const runtime = process as typeof process & { getBuiltinModule(id: string): unknown };
     const modules = runtime.getBuiltinModule('module') as typeof import('node:module');

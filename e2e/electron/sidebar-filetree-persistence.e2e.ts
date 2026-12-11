@@ -6,6 +6,11 @@ import { test, expect, type ElectronApplication, type Page } from '@playwright/t
 import { join, basename } from 'path';
 import { mkdirSync, writeFileSync, rmSync, existsSync, unlinkSync, cpSync } from 'fs';
 import { homedir } from 'os';
+import {
+  isWorkspaceMountReady,
+  isWorkspaceRootMounted,
+  mountWorkspaceFolder,
+} from './helpers/renderer-workspace-mount';
 
 const TEST_API_PORT = '8099';
 
@@ -25,28 +30,9 @@ function createNestedWorkspace(name: string): string {
 async function openWorkspace(app: ElectronApplication, workspaceDir: string): Promise<Page> {
   const page = await waitForFilesWindow(app, 30_000);
 
-  await page.waitForFunction(
-    () =>
-      typeof (window as unknown as { __test?: { mountFolderInPlace?: unknown } }).__test
-        ?.mountFolderInPlace === 'function',
-    null,
-    { timeout: 30_000 }
-  );
-  await page.evaluate(async (wsPath) => {
-    const bridge = (
-      window as unknown as { __test: { mountFolderInPlace: (path: string) => Promise<void> } }
-    ).__test;
-    await bridge.mountFolderInPlace(wsPath);
-  }, workspaceDir);
-  await page.waitForFunction(
-    (wsPath) => {
-      const bridge = (window as unknown as { __test?: { getWorkspaceRootPaths?: () => string[] } })
-        .__test;
-      return bridge?.getWorkspaceRootPaths?.().includes(wsPath) ?? false;
-    },
-    workspaceDir,
-    { timeout: 30_000 }
-  );
+  await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
+  await page.evaluate(mountWorkspaceFolder, workspaceDir);
+  await page.waitForFunction(isWorkspaceRootMounted, workspaceDir, { timeout: 30_000 });
   return page;
 }
 

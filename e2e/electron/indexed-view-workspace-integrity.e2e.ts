@@ -7,6 +7,7 @@ import { dirname, join, relative } from 'node:path';
 import { createTestWorkspace, fixturePath } from './fixtures/git-workspace';
 import { closeIndexedApp, launchIndexedApp, REPO_ROOT } from './indexed-view/harness';
 import { pngAttachment } from '../helpers/test-attachments';
+import { readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
 // eslint-disable-next-line no-empty-pattern -- This spec owns its Electron process and uses no browser fixtures.
 test('the viewer writes in its disposable project and preserves tracked starter files', async ({}, testInfo) => {
@@ -30,7 +31,7 @@ test('the viewer writes in its disposable project and preserves tracked starter 
     expect(root).toBeTruthy();
     workspace = realpathSync(root!);
     expect(dirname(workspace)).toBe(realpathSync(join(homedir(), '.waypoint-test')));
-    const rendererRoots = await viewer.page.evaluate(() => window.__test!.getWorkspaceRootPaths());
+    const rendererRoots = await viewer.page.evaluate(readWorkspaceRoots);
     expect(rendererRoots).toContain(workspace);
     expect(rendererRoots).not.toContain(realpathSync(join(REPO_ROOT, 'test-fixtures')));
 

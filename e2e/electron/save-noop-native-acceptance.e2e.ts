@@ -23,6 +23,7 @@ import {
   nativeWorkflowResult,
 } from './helpers/native-workflow-telemetry';
 import { jsonAttachment } from '../helpers/test-attachments';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 const sourceContent = readFileSync('test-fixtures/sequences/circular/pUC19.gb', 'utf8');
 const sourceSequence = parseGenBankFull(sourceContent);
@@ -61,7 +62,7 @@ async function openNoopDocument(page: Page, readOnly: boolean, testInfo: TestInf
   await page.evaluate(async (input) => window.__scenarios?.applyScenarioDev(input), scenario);
   const managedRoot = (await mountedScenarioFolder(page, projectName)).path;
   expect(managedRoot).toContain('/managed-workspaces/');
-  await page.evaluate((path) => window.__test.waitForWorkspaceReconcileIdle(path), managedRoot);
+  await page.evaluate(waitForWorkspaceReconciliation, managedRoot);
   const findProducts = (folder: string): string[] =>
     readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
       if (entry.name.startsWith('.')) return [];

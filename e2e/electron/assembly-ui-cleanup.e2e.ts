@@ -17,6 +17,7 @@ import {
   type TestWorkspace,
   workspaceFixture,
 } from './fixtures/git-workspace';
+import { mountWorkspaceFolder, readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
 const mocloCatalogTest = testWithWorkspace({ name: 'moclo-schema' }, (workspace) => {
   seedMocloNotebookWorkspace(workspace);
@@ -1260,14 +1261,10 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
         delete scenario.files;
         return scenarios.applyScenarioDev(scenario);
       });
-      await page.evaluate(async (workspaceRoot) => {
-        await window.__test!.mountFolderInPlace!(workspaceRoot);
-      }, workspace.dir);
-      await page.evaluate(async (workspaceRoot) => {
-        await window.__test!.mountFolderInPlace!(workspaceRoot);
-      }, ytkWorkspace.dir);
+      await page.evaluate(mountWorkspaceFolder, workspace.dir);
+      await page.evaluate(mountWorkspaceFolder, ytkWorkspace.dir);
       await expect
-        .poll(() => page.evaluate(() => window.__test!.getWorkspaceRootPaths!()))
+        .poll(() => page.evaluate(readWorkspaceRoots))
         .toEqual([workspace.dir, ytkWorkspace.dir]);
       await expect
         .poll(

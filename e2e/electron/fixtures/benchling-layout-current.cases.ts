@@ -53,6 +53,10 @@ import {
   writeNotebookFidelityExport,
 } from './benchling-native-layout';
 import { jsonAttachment, pngAttachment } from '../../helpers/test-attachments';
+import {
+  mountWorkspaceFolder,
+  waitForWorkspaceReconciliation,
+} from '../helpers/renderer-workspace-mount';
 const TEST_ROOT = join(homedir(), '.waypoint-test');
 const appLogs = new WeakMap<ElectronApplication, string[]>();
 type MigrationTestBridge = {
@@ -192,12 +196,7 @@ async function refuseRenderValidationWorker(
 }
 
 async function mount(page: Page, root: string): Promise<number> {
-  await page.evaluate(async (path) => {
-    const bridge = window.__test as typeof window.__test & {
-      mountFolderInPlace(path: string): Promise<void>;
-    };
-    await bridge.mountFolderInPlace(path);
-  }, root);
+  await page.evaluate(mountWorkspaceFolder, root);
   return page.evaluate(async (path) => {
     const rows = await window.electronAPI.db.select<
       Array<{
@@ -603,10 +602,7 @@ test('creates a new workspace from a ZIP and opens its native editor after resta
     ]);
     await openImport(page, app, appendedZip);
     await page.getByRole('radio', { name: /New native import/ }).check();
-    await page.evaluate(
-      async (path) => window.__test.waitForWorkspaceReconcileIdle(path),
-      workspace
-    );
+    await page.evaluate(waitForWorkspaceReconciliation, workspace);
     await expect
       .poll(
         () =>
@@ -787,10 +783,7 @@ test('imports normalized custom registry records through the real picker and ope
     const archivedAt =
       external.lifecycle?.state === 'archived' ? external.lifecycle.archivedAt : null;
     const assertArchived = async () => {
-      await page.evaluate(
-        async (path) => window.__test.waitForWorkspaceReconcileIdle(path),
-        workspace
-      );
+      await page.evaluate(waitForWorkspaceReconciliation, workspace);
       if (!app) throw new Error('Expected running Electron app.');
       const rows = await readLimsEntityProjectionByStableObjectId(app, 'bfi_UIREC01');
       expect(rows).toHaveLength(1);
@@ -935,10 +928,7 @@ for (const destination of ['new', 'existing'] as const) {
       expect(first.sourceIdentities ?? []).toEqual([]);
       const expectedAmount = 0;
       const openRecord = async () => {
-        await page.evaluate(
-          async (path) => window.__test.waitForWorkspaceReconcileIdle(path),
-          workspace
-        );
+        await page.evaluate(waitForWorkspaceReconciliation, workspace);
         if (!app) throw new Error('Expected running Electron app.');
         const records = await readLimsReviewedTableRecords(app, workspace);
         const record = records.find(
@@ -1096,7 +1086,7 @@ test('reviews oligo evidence, applies a choice, and preserves it through restart
     launched = await launch(userData);
     app = launched.app;
     page = launched.page;
-    await page.evaluate((path) => window.__test.waitForWorkspaceReconcileIdle(path), workspace);
+    await page.evaluate(waitForWorkspaceReconciliation, workspace);
     await showRow();
     expect(await readRow()).toMatchObject({
       kind: 'oligo',
@@ -1113,7 +1103,7 @@ test('reviews oligo evidence, applies a choice, and preserves it through restart
     app = launched.app;
     page = launched.page;
     await mount(page, workspace);
-    await page.evaluate((path) => window.__test.waitForWorkspaceReconcileIdle(path), workspace);
+    await page.evaluate(waitForWorkspaceReconciliation, workspace);
     await showRow(true);
     expect(await readRow()).toMatchObject({ kind: 'oligo', tombstone: 1 });
     await expect(page.getByTestId('lims-registry-preview-restore')).toBeVisible();
@@ -1176,10 +1166,7 @@ test('preserves imported SVG and saved formula status through editing and restar
     const notebookPath = join(workspace, notebook.placement.rootRelativePath);
     const notebookRowSelector = `[data-entry-path=${JSON.stringify(notebookPath)}]`;
     const assertNotebookProvenance = async (currentPage: Page) => {
-      await currentPage.evaluate(
-        async (path) => window.__test.waitForWorkspaceReconcileIdle(path),
-        workspace
-      );
+      await currentPage.evaluate(waitForWorkspaceReconciliation, workspace);
       const rows = await currentPage.evaluate(() =>
         window.electronAPI.db.select<
           Array<{
@@ -1629,13 +1616,7 @@ test('adopts an ordinary workspace, preserves dirty files, opens native rows, an
     const snapshotWorkspaceUuid = registeredProject.snapshotWorkspaceUuid;
     seedOrdinaryNativeWorkspace(workspace, true);
     const workspaceId = await mount(page, workspace);
-    await page.evaluate(async (workspaceRoot) => {
-      await (
-        window.__test as typeof window.__test & {
-          waitForWorkspaceReconcileIdle(root: string): Promise<void>;
-        }
-      ).waitForWorkspaceReconcileIdle(workspaceRoot);
-    }, workspace);
+    await page.evaluate(waitForWorkspaceReconciliation, workspace);
     expect(existsSync(join(workspace, '.dnaforge/migration/migration.sqlite'))).toBe(false);
     const before = gitAt(workspace, 'rev-parse', 'HEAD');
     const stagedBefore = gitAt(workspace, 'diff', '--cached', '--', 'staged.txt');
@@ -1816,13 +1797,7 @@ test('adopts an ordinary workspace, preserves dirty files, opens native rows, an
     );
     expect(afterHistory.filter((item) => item.run.id === entry.run.id)).toHaveLength(1);
     expect(bySource(workspace, 'seq_V2YEN1').id).toBe(beforeMove.id);
-    await page.evaluate(async (root) => {
-      await (
-        window.__test as typeof window.__test & {
-          waitForWorkspaceReconcileIdle(root: string): Promise<void>;
-        }
-      ).waitForWorkspaceReconcileIdle(root);
-    }, workspace);
+    await page.evaluate(waitForWorkspaceReconciliation, workspace);
     const snapshot = await app.evaluate(
       (_electron, uuid) =>
         (
@@ -2447,7 +2422,7 @@ for (const managedGit of [false, true]) {
       app = launched.app;
       const page = launched.page;
       const workspaceId = await mount(page, workspace);
-      await page.evaluate((path) => window.__test.waitForWorkspaceReconcileIdle(path), workspace);
+      await page.evaluate(waitForWorkspaceReconciliation, workspace);
       await setWorkspaceColumnFixture(launched.app, workspaceId, 'repo_uuid', null);
       await expect
         .poll(async () => {

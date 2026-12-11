@@ -17,6 +17,11 @@ import { fixturePath, type TestWorkspace } from '../fixtures/git-workspace';
 import { snapshotDirectory } from './fixtures';
 
 import { frameAssemblyLocus } from './pileup-payload';
+import {
+  isWorkspaceMountReady,
+  isWorkspaceRootMounted,
+  mountWorkspaceFolder,
+} from '../helpers/renderer-workspace-mount';
 
 export const PUC19_LENGTH_BP = 2_686;
 export const PUC19_CONTIG = 'puc19';
@@ -111,36 +116,9 @@ export async function launchJourneyApp(
       BrowserWindow.getAllWindows()[0]?.setContentSize(1680, 1200);
     });
 
-    await page.waitForFunction(
-      () =>
-        typeof (
-          window as unknown as {
-            __test?: { mountFolderInPlace?: unknown };
-          }
-        ).__test?.mountFolderInPlace === 'function',
-      null,
-      { timeout: 30_000 }
-    );
-    await page.evaluate(async (workspaceRoot) => {
-      const bridge = (
-        window as unknown as {
-          __test: { mountFolderInPlace: (path: string) => Promise<void> };
-        }
-      ).__test;
-      await bridge.mountFolderInPlace(workspaceRoot);
-    }, workspace.dir);
-    await page.waitForFunction(
-      (workspaceRoot) =>
-        (
-          window as unknown as {
-            __test?: { getWorkspaceRootPaths?: () => string[] };
-          }
-        ).__test
-          ?.getWorkspaceRootPaths?.()
-          .includes(workspaceRoot) ?? false,
-      workspace.dir,
-      { timeout: 30_000 }
-    );
+    await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
+    await page.evaluate(mountWorkspaceFolder, workspace.dir);
+    await page.waitForFunction(isWorkspaceRootMounted, workspace.dir, { timeout: 30_000 });
 
     await page.evaluate(() => {
       const runtime = window as unknown as {

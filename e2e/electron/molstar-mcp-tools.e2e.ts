@@ -36,6 +36,7 @@ import {
 } from '../../apps/desktop/src/shared/molecular-document-reference';
 import { listAllTools } from './helpers/mcp-tool-list';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 type SavedMolecularDocumentResult = {
   referenceId: string;
@@ -2962,10 +2963,7 @@ test.describe('Molstar MCP tools live bridge', () => {
   }) => {
     test.setTimeout(120_000);
 
-    await page.evaluate(
-      (root) => window.__test!.waitForWorkspaceReconcileIdle(root),
-      workspace.dir
-    );
+    await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
     const openedFile = await page.evaluate(
       (path) => {
         if (!window.__test) throw new Error('renderer test bridge is unavailable');

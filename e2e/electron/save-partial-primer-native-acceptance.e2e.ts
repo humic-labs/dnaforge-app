@@ -30,6 +30,7 @@ import {
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
 import { jsonAttachment } from '../helpers/test-attachments';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 const content = readFileSync('test-fixtures/sequences/linear/sfgfp-cds.gb', 'utf8');
 const baseline = parseGenBankFull(content);
@@ -174,7 +175,7 @@ async function setupDocument(page: Page, testInfo: TestInfo) {
   );
   await page.evaluate(async (input) => window.__scenarios?.applyScenarioDev(input), scenario);
   const managedRoot = (await mountedScenarioFolder(page, name)).path;
-  await page.evaluate((path) => window.__test.waitForWorkspaceReconcileIdle(path), managedRoot);
+  await page.evaluate(waitForWorkspaceReconciliation, managedRoot);
   const products = (folder: string): string[] =>
     readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
       if (entry.name.startsWith('.')) return [];
@@ -336,7 +337,7 @@ test('native partial primer Save retains owned bindings and acknowledges only th
       fragment.slice(20, 40)
     ),
   ];
-  await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), document.root);
+  await page.evaluate(waitForWorkspaceReconciliation, document.root);
   const original = parseGenBankFull(readFileSync(document.path, 'utf8'));
   const originalIds = original.annotations.map(
     (annotation) => annotation.qualifiers?.dnaforge_ann_id?.[0]

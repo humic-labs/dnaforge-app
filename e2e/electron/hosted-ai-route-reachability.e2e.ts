@@ -53,6 +53,12 @@ import {
   sequenceFixtureTreeItem,
 } from './helpers/workspace-file-tree-readiness';
 import { jsonAttachment } from '../helpers/test-attachments';
+import {
+  isWorkspaceMountReady,
+  isWorkspaceRootMounted,
+  mountWorkspaceFolder,
+  readWorkspaceRoots,
+} from './helpers/renderer-workspace-mount';
 
 const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
 
@@ -905,16 +911,7 @@ async function closeHostedApp(app: ElectronApplication | undefined): Promise<voi
 }
 
 async function mountHostedWorkspace(page: Page, workspaceDir: string): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __test?: { mountFolderInPlace?: unknown };
-        }
-      ).__test?.mountFolderInPlace === 'function',
-    null,
-    { timeout: 30_000 }
-  );
+  await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
 
   const isMounted = await page.evaluate((path) => {
     const bridge = (
@@ -925,28 +922,10 @@ async function mountHostedWorkspace(page: Page, workspaceDir: string): Promise<v
     return bridge?.getWorkspaceRootPaths?.().includes(path) ?? false;
   }, workspaceDir);
   if (!isMounted) {
-    await page.evaluate(async (path) => {
-      const bridge = (
-        window as unknown as {
-          __test: { mountFolderInPlace: (workspacePath: string) => Promise<void> };
-        }
-      ).__test;
-      await bridge.mountFolderInPlace(path);
-    }, workspaceDir);
+    await page.evaluate(mountWorkspaceFolder, workspaceDir);
   }
 
-  await page.waitForFunction(
-    (path) => {
-      const bridge = (
-        window as unknown as {
-          __test?: { getWorkspaceRootPaths?: () => string[] };
-        }
-      ).__test;
-      return bridge?.getWorkspaceRootPaths?.().includes(path) ?? false;
-    },
-    workspaceDir,
-    { timeout: 30_000 }
-  );
+  await page.waitForFunction(isWorkspaceRootMounted, workspaceDir, { timeout: 30_000 });
 }
 
 async function waitForWorkspaceFile(page: Page, filePath: string): Promise<void> {
@@ -2490,13 +2469,7 @@ test('Hosted resolves one open basename across multiple roots, writes, and reloa
     await waitForHostedSidecar(page);
     await mountHostedWorkspace(page, secondaryRoot);
 
-    const mountedRoots = await page.evaluate(() =>
-      (
-        window as unknown as {
-          __test: { getWorkspaceRootPaths: () => string[] };
-        }
-      ).__test.getWorkspaceRootPaths()
-    );
+    const mountedRoots = await page.evaluate(readWorkspaceRoots);
     expect(mountedRoots).toEqual(expect.arrayContaining([workspace.dir, secondaryRoot]));
 
     workspace.gbFile = await waitForPackagedFixtureSequence(workspace.dir, workspace.gbFile);

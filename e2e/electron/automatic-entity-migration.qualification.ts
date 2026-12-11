@@ -27,6 +27,10 @@ import { scopedProjectionId } from '../../apps/desktop/src/shared/workspace-scop
 import { readCanonicalNotebookPackage } from '../../apps/desktop/src/db/notebook-package-migration';
 import { notebookPayloadPathsFromMarkdown } from '../../apps/desktop/src/db/notebook-markdown-codec';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import {
+  mountAndReconcileWorkspace,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 
 process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR ??= join(
   process.cwd(),
@@ -80,10 +84,7 @@ function observe(page: Page, errors: string[] = []) {
 }
 
 async function mount(page: Page, root: string) {
-  await page.evaluate(async (root) => {
-    await window.__test.mountFolderInPlace(root);
-    await window.__test.waitForWorkspaceReconcileIdle(root);
-  }, root);
+  await page.evaluate(mountAndReconcileWorkspace, root);
   await expect(
     page.locator(`[data-workspace-root-path=${JSON.stringify(root)}]`).first()
   ).toBeVisible();
@@ -587,7 +588,7 @@ test('managed arrivals preserve accepted identities, tombstones, saved links, hi
   const restarted = await relaunchElectron(root, 'window');
   page = restarted.page;
   observe(page, errors);
-  await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), root);
+  await page.evaluate(waitForWorkspaceReconciliation, root);
   expect(readFileSync(join(root, 'Arriving/.forge/plasmid.json'), 'utf8')).toBe(product);
   expect(readFileSync(join(root, 'Arriving.dnaforge-molecular.json'), 'utf8')).toBe(molecular);
   expect(await catalog(page, root, identity)).toEqual(before);
@@ -864,7 +865,7 @@ test('old sequence packages and flat notebooks upgrade automatically before nati
     const restarted = await relaunchElectron(root, 'window');
     page = restarted.page;
     observe(page, errors);
-    await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), root);
+    await page.evaluate(waitForWorkspaceReconciliation, root);
     expect(readFileSync(markerPath, 'utf8')).toBe(marker);
     expect(readFileSync(markdown, 'utf8')).toBe(noteBytes);
     expect(readFileSync(`${oldNotebookPath}.legacy`, 'utf8')).toBe(legacyNotebook);

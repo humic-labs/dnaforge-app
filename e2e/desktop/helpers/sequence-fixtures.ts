@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseGenBankFull } from '@waypoint/sequence-utils';
+import { withSequenceTab } from '../../../apps/desktop/src/test/scenarios/canvas';
+import { withSequenceFile } from '../../../apps/desktop/src/test/scenarios/sequence-files';
 import {
   createPuc19Sequence,
   GFP_FASTA,
@@ -17,6 +20,18 @@ export const PUC19_GENBANK = readFileSync(
   'utf8'
 );
 export const PUC19 = createPuc19Sequence(PUC19_GENBANK);
+
+export function withPuc19Tab(
+  scenario: AppScenario,
+  documentId: string,
+  sourcePath: string
+): AppScenario {
+  const sequence = parseGenBankFull(PUC19_GENBANK);
+  return withSequenceTab(
+    withSequenceFile(scenario, { documentId, sourcePath, sequence, fileContent: PUC19_GENBANK }),
+    { documentId, sourcePath, label: 'pUC19.gb' }
+  );
+}
 
 export function withStandardWorkspace(scenario: AppScenario): AppScenario {
   return withSequenceWorkspace(scenario, {

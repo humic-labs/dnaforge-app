@@ -4,7 +4,10 @@ import { test as base, expect, type ElectronApplication, type Page } from '@play
 import { copyFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fixturePath, type TestWorkspace, workspaceFixture } from './fixtures/git-workspace';
-import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
+import {
+  mountRendererWorkspace,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import {
   launchWebGLElectron,
@@ -44,15 +47,7 @@ const test = base.extend<{
   },
   linearFixture: async ({ page, workspace }, use) => {
     await mountRendererWorkspace(page, workspace.dir);
-    await page.evaluate(
-      (root) =>
-        (
-          window as unknown as {
-            __test: { waitForWorkspaceReconcileIdle: (path: string) => Promise<void> };
-          }
-        ).__test.waitForWorkspaceReconcileIdle(root),
-      workspace.dir
-    );
+    await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
     const source = join(workspace.dir, basename(LINEAR_FIXTURE));
     const published = () => resolveMigratedFixtureSequence(workspace.dir, source);
     await expect.poll(published).not.toBe(source);

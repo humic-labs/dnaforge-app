@@ -1,32 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseGenBankFull } from '@waypoint/sequence-utils';
+import { withPuc19Tab } from './helpers/sequence-fixtures';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
-import { withSequenceTab } from '../../apps/desktop/src/test/scenarios/canvas';
-import { withSequenceFile } from '../../apps/desktop/src/test/scenarios/sequence-files';
 import { withEmptyWorkspace } from '../../apps/desktop/src/test/scenarios/workspace-files';
-import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
 import { test, expect } from './scenario-fixtures';
 
 const DOCUMENT_ID = 'fixture:sequence:e2e2775-puc19';
 const SOURCE_PATH = '/workspace/E2E-2775-pUC19.gb';
-
-function sequenceCatalogScenario(): AppScenario {
-  const fileContent = readFileSync(
-    join(process.cwd(), 'test-fixtures/sequences/circular/pUC19.gb'),
-    'utf8'
-  );
-  const sequence = parseGenBankFull(fileContent);
-  return withSequenceTab(
-    withSequenceFile(withEmptyWorkspace({}), {
-      documentId: DOCUMENT_ID,
-      sourcePath: SOURCE_PATH,
-      sequence,
-      fileContent,
-    }),
-    { documentId: DOCUMENT_ID, sourcePath: SOURCE_PATH, label: 'pUC19.gb' }
-  );
-}
 
 test('@evidence @tripwire registered sequence opens a loaded canvas in browser evidence', async ({
   desktopPage,
@@ -43,7 +21,7 @@ test('@evidence @tripwire registered sequence opens a loaded canvas in browser e
     failedRequests.push(`${request.method()} ${request.url()}: ${request.failure()?.errorText}`);
   });
 
-  await applyScenario(sequenceCatalogScenario());
+  await applyScenario(withPuc19Tab(withEmptyWorkspace({}), DOCUMENT_ID, SOURCE_PATH));
 
   await expect(desktopPage.getByTestId('sequence-loaded')).toBeVisible({ timeout: 10_000 });
   await expect(
