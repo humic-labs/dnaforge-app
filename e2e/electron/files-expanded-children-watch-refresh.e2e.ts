@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath, showProjectFiles } from './helpers/project-files';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test as base, expect } from './electron-fixtures';
@@ -30,10 +31,8 @@ test('expanded Files retain readable children while filesystem changes refresh t
     )
       errors.push(message.text());
   });
-  const row = (path: string) =>
-    page.locator(`[data-testid="file-tree-item"][data-entry-path="${path}"]`);
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
+  const row = (path: string) => fileTreeItemByPath(page, path);
+  await showProjectFiles(page);
   const openedPath = join(workspace.dir, 'opened-folder');
   const siblingPath = join(workspace.dir, 'sibling-folder');
   const keptPath = join(openedPath, 'kept.txt');

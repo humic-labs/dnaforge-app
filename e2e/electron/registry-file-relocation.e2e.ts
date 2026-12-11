@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath } from './helpers/project-files';
 import { existsSync, renameSync } from 'fs';
 import { join } from 'path';
 import { expect, test } from './electron-fixtures';
@@ -79,9 +80,7 @@ test.describe('registry file relocation', () => {
       expect(registered.id).toBe('e2e-reloc-plasmid');
       expect(registered.fields?.sequence?.relPath).toBe(oldPath);
 
-      const row = page
-        .locator(`[data-testid="file-tree-item"][data-entry-path=${JSON.stringify(oldPath)}]`)
-        .first();
+      const row = fileTreeItemByPath(page, oldPath).first();
       await row.click({ button: 'right' });
       await page.getByRole('menuitem', { name: 'Rename' }).click();
 
@@ -105,10 +104,7 @@ test.describe('registry file relocation', () => {
       expect(existsSync(newPath)).toBe(true);
       expect(existsSync(oldPath)).toBe(false);
 
-      await page
-        .locator(`[data-testid="file-tree-item"][data-entry-path=${JSON.stringify(newPath)}]`)
-        .first()
-        .dblclick();
+      await fileTreeItemByPath(page, newPath).first().dblclick();
       await page.waitForSelector('[data-testid="sequence-viewer-container"]', { timeout: 30_000 });
       await expect(page.locator('[data-testid="canvas-missing-file-tab"]')).toHaveCount(0);
 
@@ -196,10 +192,7 @@ test.describe('registry file relocation', () => {
         )
         .toEqual({ count: 1, id: 'e2e-extmove-plasmid', relPath: newPath });
 
-      await page
-        .locator(`[data-testid="file-tree-item"][data-entry-path=${JSON.stringify(newPath)}]`)
-        .first()
-        .dblclick();
+      await fileTreeItemByPath(page, newPath).first().dblclick();
       await page.waitForSelector('[data-testid="sequence-viewer-container"]', { timeout: 30_000 });
       await expect(page.locator('[data-testid="canvas-missing-file-tab"]')).toHaveCount(0);
 

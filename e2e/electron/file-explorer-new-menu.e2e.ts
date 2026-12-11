@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath } from './helpers/project-files';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { basename, extname, join } from 'path';
 import type { Locator, Page } from '@playwright/test';
@@ -148,11 +149,6 @@ async function openSyntheticFileTab(page: Page, entityId: string, label: string)
     },
     { entityId, label }
   );
-}
-
-function fileTreeItemByPath(page: Page, path: string) {
-  const cssPath = path.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  return page.locator(`[data-testid="file-tree-item"][data-entry-path="${cssPath}"]`);
 }
 
 async function instrumentNativeScrollIntoView(page: Page) {

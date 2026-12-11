@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath as fileRow } from './helpers/project-files';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
@@ -17,11 +18,6 @@ const test = testWithWorkspace({ name: 'docs-workspace-files' }, (workspace) => 
   workspace.git('add sample.txt keep.txt notes.txt');
   workspace.git('commit -m "add workspace guide fixtures"');
 });
-
-function fileRow(page: Page, path: string): Locator {
-  const cssPath = path.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  return page.locator(`[data-testid="file-tree-item"][data-entry-path="${cssPath}"]`);
-}
 
 async function commitInlineName(page: Page, name: string): Promise<void> {
   const input = page.getByTestId('file-tree-rename-input');

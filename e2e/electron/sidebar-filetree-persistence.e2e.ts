@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath as row } from './helpers/project-files';
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
 import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
@@ -47,10 +48,6 @@ async function openWorkspace(app: ElectronApplication, workspaceDir: string): Pr
     { timeout: 30_000 }
   );
   return page;
-}
-
-function row(page: Page, absPath: string) {
-  return page.locator(`[data-testid="file-tree-item"][data-entry-path="${absPath}"]`);
 }
 
 async function expandRow(page: Page, absPath: string) {

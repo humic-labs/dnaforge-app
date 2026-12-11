@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath } from './helpers/project-files';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
@@ -12,11 +13,6 @@ async function mockNextOpenDialog(
   await electronApp.evaluate(({ dialog }, filePath) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [filePath] });
   }, selectedPath);
-}
-
-function fileTreeItemByPath(page: Page, path: string): Locator {
-  const cssPath = path.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  return page.locator(`[data-testid="file-tree-item"][data-entry-path="${cssPath}"]`);
 }
 
 async function expectPathExists(path: string, expected: boolean): Promise<void> {

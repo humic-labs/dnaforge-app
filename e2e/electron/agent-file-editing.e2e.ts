@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { showProjectFiles } from './helpers/project-files';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,8 +38,7 @@ test('text/code edits share the human draft, undo, captured save and disk confli
   page.on('pageerror', (error) => errors.push(error.message));
   const fileName = 'Shared draft.py';
   const path = join(workspace.dir, fileName);
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
+  await showProjectFiles(page);
   const entry = page.locator(`[data-testid="file-tree-item"][data-entry-name="${fileName}"]`);
   await expect(entry).toBeVisible();
   await entry.dblclick();
@@ -150,8 +150,7 @@ test('CSV and TSV share native cell/header edits, undo and exact save/reopen val
         'reviewed_sample\tcondition\tnotes\nA1\thuman\tagent, note\nA2\ttreated\t"line one\nline two"\n',
     },
   ];
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
+  await showProjectFiles(page);
   const client = new Client({ name: 'e2e3215-table-file-proof', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {

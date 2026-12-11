@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { showProjectFiles } from './helpers/project-files';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -359,8 +360,7 @@ test('an agent replaces exact words in a closed file and shares undo, saved byte
     expect(saved.dirty).toBe(false);
     expect(readFileSync(path, 'utf8')).toBe('\uFEFFprint("agent durable")\r\n');
     await expect(page.getByTestId('code-editor-content')).toHaveCount(0);
-    if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-      await page.getByTestId('files-button').click();
+    await showProjectFiles(page);
     await page.locator(`[data-testid="file-tree-item"][data-entry-name="${name}"]`).dblclick();
     await expect(page.getByTestId('code-editor-content')).toContainText('print("agent durable")');
     expect(await call({ target, operation: { kind: 'inspect' } })).toMatchObject({
@@ -494,8 +494,7 @@ test('closed files use native identity and history before sharing later human ed
     );
     await expect(page.getByTestId('code-editor-content')).toHaveCount(0);
     await expect(page.getByTestId('tabular-file-viewer')).toHaveCount(0);
-    if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-      await page.getByTestId('files-button').click();
+    await showProjectFiles(page);
     await page.locator(`[data-testid="file-tree-item"][data-entry-name="${codeName}"]`).dblclick();
     const editor = page.getByTestId('code-editor-content');
     await expect(editor).toContainText('agent');

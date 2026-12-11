@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath } from './helpers/project-files';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
@@ -38,9 +39,7 @@ test('externally written Markdown becomes a full notebook and survives external 
     .poll(() => readPublishedText(paths.metaPath), { timeout: 30_000 })
     .toContain('waypoint.notebook.v1');
   const original = JSON.parse(await readFile(paths.metaPath, 'utf8'));
-  await page
-    .locator(`[data-testid="file-tree-item"][data-entry-path="${join(workspace.dir, title)}"]`)
-    .dblclick();
+  await fileTreeItemByPath(page, join(workspace.dir, title)).dblclick();
   const editor = page.getByTestId('notebook-editor-body').locator('[contenteditable="true"]');
   await expect(editor.locator('strong')).toHaveText('agent result');
   await expect(editor.locator('pre')).toContainText('print("result")');
@@ -97,9 +96,7 @@ test('a saved Markdown notebook accepts a clean outside edit without a document 
     .poll(() => readPublishedText(paths.metaPath), { timeout: 30_000 })
     .toContain('waypoint.notebook.v1');
   const identity = JSON.parse(await readFile(paths.metaPath, 'utf8')).id;
-  await page
-    .locator(`[data-testid="file-tree-item"][data-entry-path="${join(workspace.dir, title)}"]`)
-    .dblclick();
+  await fileTreeItemByPath(page, join(workspace.dir, title)).dblclick();
   const editor = page.getByTestId('notebook-editor-body').locator('[contenteditable="true"]');
   await expect(editor).toContainText('Original report.');
   await editor.click();

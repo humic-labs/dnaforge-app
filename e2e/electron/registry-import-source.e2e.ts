@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { showProjectFiles } from './helpers/project-files';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
@@ -109,9 +110,7 @@ for (const sourcePolicy of ['configured', 'remembered'] as const) {
           .getState()
           .addFolder(path, 'Developer import source', { pinned: true });
       }, sourceRoot);
-      if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible())) {
-        await page.getByTestId('files-button').click();
-      }
+      await showProjectFiles(page);
       const sourceItem = fileTreeItemByName(page, name);
       await expect(sourceItem).toBeVisible();
       expect(

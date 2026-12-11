@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath } from './helpers/project-files';
 import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'fs';
@@ -109,7 +110,7 @@ function managedPlasmidDocumentId(packageRoot: string): string {
 }
 
 async function openFileFromTree(page: Page, entryPath: string): Promise<void> {
-  const fileItem = page.locator(`[data-testid="file-tree-item"][data-entry-path="${entryPath}"]`);
+  const fileItem = fileTreeItemByPath(page, entryPath);
   await dblclickOpenableFileTreeRow(fileItem);
 }
 

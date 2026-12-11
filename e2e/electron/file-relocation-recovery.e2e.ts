@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath } from './helpers/project-files';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,8 +13,7 @@ import {
 } from './custom-reference-import/native-open-dialog';
 import { parseSequencePackageDocument } from '../../apps/desktop/src/db/sequence-package';
 
-const row = (page: Page, path: string) =>
-  page.locator(`[data-testid="file-tree-item"][data-entry-path=${JSON.stringify(path)}]`).first();
+const row = (page: Page, path: string) => fileTreeItemByPath(page, path).first();
 async function prepare(page: Page) {
   await page.evaluate(async () =>
     window.__scenarios!.applyDevScenarioPreset('sequence-package-metadata')
