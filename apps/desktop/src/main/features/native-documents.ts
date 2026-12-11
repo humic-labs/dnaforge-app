@@ -440,6 +440,11 @@ export function createNativeDocuments(
   }
 
   async function closeServerAndRecovery(): Promise<void> {
+    // Let the editing client send the operations it still holds before the owners close.
+    if (fileClientSync?.hasLiveTarget())
+      await fileClientSync.flush().catch((error: unknown) => {
+        console.warn('[NativeDocuments] The editing client did not settle before shutdown:', error);
+      });
     await markdownImporter.close();
     const recovery = startupRecovery;
     const server = commandServer;
