@@ -67,11 +67,6 @@
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",
       "since": "2026-12-10"
     },
-    "e2e/electron/primer-library-portable-recovery.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Intermittent on standard Linux runners: \"saves all 375 database-only primers into one recoverable project\" usually takes about 100 s but exceeded its 240 s timeout in 3 of about 35 runs (https://github.com/humic-labs/dnaforge-app/actions/runs/48509526537, https://github.com/humic-labs/dnaforge-app/actions/runs/48547321117, https://github.com/humic-labs/dnaforge-app/actions/runs/48569481556).",
-      "since": "2026-12-10"
-    },
     "e2e/electron/project-records-renderer-recovery.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "The Not Responding prompt waits until the window has focus, and the test window is not focused on standard macOS runners. After the spec emits unresponsive, no prompt appears, its Reload choice never runs and the expected renderer crash never comes (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723). blank-window-recovery.e2e.ts handles the same condition by overriding isFocused from the main process; this spec needs the window focused in a way the test rules allow.",

@@ -261,13 +261,11 @@ describe('import retention publication boundaries', () => {
           maxBytes: bytes.length,
         });
         const destination = await workspaceSyncBlobPath(identity.sha256, context.blobRoot);
-        if (corrupt) {
-          await chmod(destination, 0o600);
-          await writeFile(destination, 'damaged');
-          await expect(
-            verifyWorkspaceSyncBlob(identity, { cacheRoot: context.blobRoot })
-          ).rejects.toThrow();
-        }
+        await chmod(destination, 0o600);
+        await writeFile(destination, 'damaged');
+        await expect(
+          verifyWorkspaceSyncBlob(identity, { cacheRoot: context.blobRoot })
+        ).rejects.toThrow();
         let refusals = 0;
         seams.setRename(async (from, to, delegate) => {
           if (
@@ -277,6 +275,8 @@ describe('import retention publication boundaries', () => {
             refusals === 0
           ) {
             refusals++;
+            // Without corruption, a concurrent capture published the same bytes first.
+            if (!corrupt) await writeFile(destination, bytes);
             throw Object.assign(new Error('controlled replace refusal'), { code: 'EEXIST' });
           }
           return delegate();
