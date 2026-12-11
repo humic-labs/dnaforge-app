@@ -12,11 +12,6 @@
       "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpD command-click preserves 6OQR beta-chain register across D/E/F protomers\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"rendering\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
       "since": "2026-12-10"
     },
-    "e2e/electron/auth-operation-ownership.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Intermittent: passed 8 of 9 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48486863189: \"Cancel owns a pending email verification and a fresh sign-in still succeeds\": auth-email-submit stayed disabled, so its click timed out."
-    },
     "e2e/electron/create-primer-viewport-stability.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "2 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"pBR322 Forward primer keeps the selected nucleotide at its screen Y\": Error: Nucleotide 327 is not visible in Wrap",

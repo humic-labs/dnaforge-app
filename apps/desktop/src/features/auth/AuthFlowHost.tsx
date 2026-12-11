@@ -4,7 +4,7 @@ import {
 } from '../../presentation/PresentationSurface';
 import { toUserMessage, userMessage, renderUserMessagePayload } from '@waypoint/user-messages';
 import { Button, TextField } from '../../components/ui';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuthStore } from '../../stores/auth-store';
 import { SpinnerIcon } from '../../components/icons/glyphs';
 
@@ -28,8 +28,12 @@ export function AuthFlowHost() {
   const [code, setCode] = useState('');
   const [sending, setSending] = useState(false);
   const [connecting, setConnecting] = useState<'google' | 'github' | 'sso' | null>(null);
+  const [renderedStatus, setRenderedStatus] = useState(state.status);
 
-  useEffect(() => {
+  // Reset while rendering, so a new chooser never shows the last attempt's fields and nothing
+  // clears what the user types after it appears.
+  if (renderedStatus !== state.status) {
+    setRenderedStatus(state.status);
     if (state.status === 'choosing') {
       setEmail('');
       setSsoEmail('');
@@ -37,11 +41,10 @@ export function AuthFlowHost() {
       setSsoError(null);
       setCode('');
       setSending(false);
-      setConnecting(null);
     }
     if (state.status === 'email-sent') setSending(false);
-    if (state.status !== 'choosing') setConnecting(null);
-  }, [state.status]);
+    setConnecting(null);
+  }
 
   const pickProvider = (provider: 'google' | 'github') => {
     setConnecting(provider);
