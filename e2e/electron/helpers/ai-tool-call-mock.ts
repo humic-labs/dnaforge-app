@@ -2,6 +2,7 @@ import type { RendererTestWindow } from '../../../apps/desktop/src/test/renderer
 import type { Locator, Page } from '@playwright/test';
 import { userToolLabel } from '../../../packages/core/user-messages/src/index';
 import { expect } from '../electron-fixtures';
+import { relayMainProviderRequestsToRenderer } from './main-provider-relay';
 import { createTextSSE, mockMessageStream } from './mock-message-stream';
 
 import { recordToolRequestBody } from '../../helpers/tool-failure-records';
@@ -30,6 +31,7 @@ export function createToolCallSSE(
 }
 
 export async function applyProviderConfig(page: Page): Promise<void> {
+  await relayMainProviderRequestsToRenderer(page);
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const aiSettingsStore = (window as unknown as DesktopTestWindow).__aiSettingsStore;

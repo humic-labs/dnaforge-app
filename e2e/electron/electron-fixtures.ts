@@ -9,6 +9,7 @@ import {
 } from '@playwright/test';
 import { e2eSessionToken } from './fixtures/session-token';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
+import { rememberElectronPage } from './helpers/main-provider-relay';
 import { checkToolFailures } from '../helpers/tool-failure-gate';
 import { createDisposableScenarioTestProfile } from '../helpers/disposable-scenario-profile';
 import { readToolFailureRecords, resetToolFailureRecords } from '../helpers/tool-failure-records';
@@ -704,6 +705,7 @@ async function firstWindowWithBootDiagnostics(electronApp: ElectronApplication):
         }
       )
       .toBe(true);
+    rememberElectronPage(page!, electronApp);
     return page!;
   } catch (error) {
     try {
