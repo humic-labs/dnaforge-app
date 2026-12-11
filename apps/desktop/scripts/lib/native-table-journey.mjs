@@ -3,16 +3,84 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
+import { chromium, expect as baseExpect } from '@playwright/test';
 
 const appDir = fileURLToPath(new URL('../../', import.meta.url));
 const root = resolve(appDir, '../..');
+
+export const tableExpect = baseExpect.configure({ timeout: 60_000 });
 
 export function tableBlocks(node) {
   return [
     ...(node.type === 'embed' && node.attrs?.type === 'table' ? [node.attrs] : []),
     ...(node.content ?? []).flatMap(tableBlocks),
   ];
+}
+
+export async function createSavedInlineTable(
+  { page, capture, receipt, modifier },
+  workspaceRoot,
+  { recordSaveTiming = false } = {}
+) {
+  await page.evaluate((path) => window.__test.mountFolderInPlace(path), workspaceRoot);
+  const pageId = await page.evaluate(async (workspaceRoot) => {
+    const before = new Set(Object.keys(window.__test.getPageStore().pages));
+    await window.__test.createNotebookArtifact({
+      workspaceRoot,
+      parentPath: workspaceRoot,
+      artifactTitle: 'Independent table acceptance',
+      artifactFileName: 'Independent table acceptance',
+    });
+    const created = Object.keys(window.__test.getPageStore().pages).filter((id) => !before.has(id));
+    if (created.length !== 1) throw new Error('Expected exactly one new notebook');
+    return created[0];
+  }, workspaceRoot);
+  receipt.pageId = pageId;
+  const inspect = () =>
+    page.evaluate(
+      (documentId) =>
+        window.electronAPI.notebook.execute({
+          documentId,
+          operation: { kind: 'inspect-copy' },
+        }),
+      pageId
+    );
+  const notebook = page.locator(`[data-page-id=${JSON.stringify(pageId)}]`);
+  const editor = notebook.locator('.tiptap[contenteditable="true"]');
+  await tableExpect(editor).toBeVisible();
+  await editor.focus();
+  await page.keyboard.type('/table');
+  await tableExpect(
+    page.locator('[data-tippy-root]').getByRole('button', { name: /Table$/ })
+  ).toBeVisible();
+  await page.keyboard.press('Enter');
+  await tableExpect(notebook.getByLabel('rows', { exact: true })).toBeFocused();
+  await page.keyboard.type('3');
+  await page.keyboard.press('Tab');
+  await tableExpect(notebook.getByLabel('cols', { exact: true })).toBeFocused();
+  await page.keyboard.type('3');
+  await page.keyboard.press('Enter');
+  const sourceGrid = notebook.getByTestId('table-grid');
+  await tableExpect(sourceGrid.getByLabel('Table keyboard navigation', { exact: true })).toBeFocused();
+  await page.keyboard.type('baseline-retained');
+  await page.keyboard.press('Enter');
+  const initialSaveStartedAt = recordSaveTiming ? Date.now() : undefined;
+  await page.keyboard.press(`${modifier}+S`);
+  await tableExpect
+    .poll(async () => {
+      const snapshot = await inspect();
+      return (
+        !snapshot.dirty &&
+        !snapshot.saving &&
+        tableBlocks(snapshot.copy.content)[0]?.data.cells?.[0]?.[0]?.value
+      );
+    })
+    .toBe('baseline-retained');
+  if (recordSaveTiming) receipt.initialSaveElapsedMs = Date.now() - initialSaveStartedAt;
+  const baseline = await inspect();
+  receipt.before = baseline;
+  await capture('saved-inline-table', { table: tableBlocks(baseline.copy.content)[0] });
+  return { pageId, notebook, inspect, baseline };
 }
 
 export async function runTableJourney({ out, workspaceRoot, pageTimeout }, run) {
