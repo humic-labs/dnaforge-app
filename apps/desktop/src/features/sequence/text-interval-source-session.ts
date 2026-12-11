@@ -1,3 +1,4 @@
+import { waitForReader } from './wait-for-reader';
 import {
   requireTrackAdmissionRequest,
   type AdmittedTrackSource,
@@ -114,7 +115,7 @@ export function createTextIntervalSourceSession(input: {
       operation: (context: TextIntervalQueryContext) => Promise<T>
     ): Promise<T> {
       if (signal.aborted || disposed) throw abortError();
-      const opened = await awaitWithAbort(ensureOpen(), signal);
+      const opened = await waitForReader(ensureOpen(), signal, abortError);
       if (signal.aborted || disposed) throw abortError();
       return operation({ sourceKey: workerSourceKey, header: opened });
     },
@@ -188,28 +189,6 @@ function changedSourceError(): Error {
   return new Error(
     'The local interval source changed since it was added. Remove it and add the current file again.'
   );
-}
-
-async function awaitWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) throw abortError();
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => {
-      cleanup();
-      reject(abortError());
-    };
-    const cleanup = () => signal.removeEventListener('abort', abort);
-    signal.addEventListener('abort', abort, { once: true });
-    void promise.then(
-      (value) => {
-        cleanup();
-        resolve(value);
-      },
-      (error: unknown) => {
-        cleanup();
-        reject(error);
-      }
-    );
-  });
 }
 
 function throwIfAborted(signal: AbortSignal): void {
