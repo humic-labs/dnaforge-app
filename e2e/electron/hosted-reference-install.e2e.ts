@@ -252,6 +252,7 @@ test.describe('production hosted references', () => {
       const userData = createWebGLUserData(`hosted-${referenceId.toLowerCase()}`);
       const referenceCacheRoot = join(userData, 'reference-assets');
       mkdirSync(referenceCacheRoot, { recursive: true });
+      expect(listEntries(referenceCacheRoot)).toEqual([]);
       const publicationPath = join(referenceCacheRoot, referenceId, 'current-reference-assets.v1.json');
       let app: ElectronApplication | null = null;
       try {
@@ -263,7 +264,9 @@ test.describe('production hosted references', () => {
         await expect(row).toContainText(definition.name);
         await expect(row).toContainText(definition.organism);
         if (definition.assembly) await expect(row).toContainText(definition.assembly);
-        expect(listEntries(referenceCacheRoot)).toEqual([]);
+        // Launch records generation leases in the cache; nothing of this reference is there
+        // until it is opened.
+        expect(existsSync(join(referenceCacheRoot, referenceId))).toBe(false);
 
         const progress = await openFromLibrary(cold.page, row, COLD_INSTALL_TIMEOUT_MS);
         await expectViewerReady(cold.page, definition, COLD_INSTALL_TIMEOUT_MS);
