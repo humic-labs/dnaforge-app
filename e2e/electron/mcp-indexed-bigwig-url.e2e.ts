@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { waitForSidecar } from './helpers/sidecar-health';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -359,22 +360,6 @@ async function sidecarConnection(
   });
   if (!apiUrl || !sessionToken) throw new Error('E2E-2485 sidecar connection is unavailable.');
   return { apiUrl, sessionToken };
-}
-
-async function waitForSidecar(apiUrl: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        try {
-          const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/health`);
-          return response.ok;
-        } catch {
-          return false;
-        }
-      },
-      { timeout: 45_000, intervals: [250, 500, 1_000] }
-    )
-    .toBe(true);
 }
 
 async function waitForElectronMcpBridge(page: Page, apiUrl: string): Promise<void> {

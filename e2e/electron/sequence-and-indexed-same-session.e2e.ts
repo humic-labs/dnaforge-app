@@ -1,27 +1,11 @@
 // @electron-lane linux
+import { waitForSidecar } from './helpers/sidecar-health';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { basename } from 'node:path';
-import { ELECTRON_E2E_API_PORT, expect, fileTreeItemByName, test } from './electron-fixtures';
+import { expect, fileTreeItemByName, test } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 
 const GRCH38_LENGTH_BP = 3_088_269_832;
-
-async function waitForSidecar(): Promise<void> {
-  const healthUrl = `http://127.0.0.1:${ELECTRON_E2E_API_PORT}/health`;
-  await expect
-    .poll(
-      async () => {
-        try {
-          const response = await fetch(healthUrl);
-          return response.ok;
-        } catch {
-          return false;
-        }
-      },
-      { timeout: 60_000, message: `sidecar /health never came up at ${healthUrl}` }
-    )
-    .toBe(true);
-}
 
 test('sequence-linear WebGL and indexed-linear both draw in one session', async ({
   page,

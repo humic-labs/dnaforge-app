@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { waitForSidecarHttpStatus } from './helpers/sidecar-health';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
 import { prepareAgentWorkspace } from './helpers/agent-caller-ready';
 import { molecularReadback } from './helpers/molecular-readback-options';
@@ -424,7 +425,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const coordinates = readFileSync(
       join(
         __dirname,
@@ -630,7 +631,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const companion = await connectLiveCompanion(page);
     try {
       const catalog = await listAllTools(companion);
@@ -867,7 +868,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const opened = expectMcpToolOk<{ viewerId: string }>(
       await callMcpTool(apiUrl, 'mol_open_tab', {
         structure: { kind: 'data', format: 'cif', data: INLINE_RNA_CIF },
@@ -1089,7 +1090,7 @@ test.describe('Molstar MCP tools live bridge', () => {
   }) => {
     test.setTimeout(120_000);
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const opened = expectMcpToolOk<{ viewerId: string }>(
       await callMcpTool(apiUrl, 'mol_open_tab', {
         structure: { kind: 'data', format: 'pdb', data: INLINE_ALA_PDB },
@@ -1294,7 +1295,7 @@ test.describe('Molstar MCP tools live bridge', () => {
   test('plays and reopens a two-step standard MolViewSpec story through MCP', async ({ page }) => {
     test.setTimeout(180_000);
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const opened = expectMcpToolOk<{ viewerId: string }>(
       await callMcpTool(apiUrl, 'mol_open_tab', {
         structure: { kind: 'data', format: 'pdb', data: INLINE_ALA_PDB },
@@ -1726,7 +1727,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     page,
   }) => {
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const response = await callMcpTool(apiUrl, 'protein_get_context', {
       source: 'uniprot-mcp',
       operation: 'annotations',
@@ -1748,7 +1749,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const opened = expectMcpToolOk<{ viewerId: string }>(
       await callMcpTool(apiUrl, 'mol_open_tab', {
         structure: { kind: 'data', format: 'pdb', data: INLINE_ALA_PDB },
@@ -1983,7 +1984,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     if (await showSequence.count()) await showSequence.click();
     await expect(panel.getByTestId('chain-track-E')).toBeVisible();
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const views = expectMcpToolOk<{ structures: Array<{ structureViewId: string }> }>(
       await callMcpTool(apiUrl, 'mol_list_structures', {})
     );
@@ -2173,7 +2174,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     const panel = page.getByTestId('structure-3d-panel');
     await expect(panel.getByTestId('structure-ask-agent')).toBeEnabled({ timeout: 60_000 });
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const initialViews = expectMcpToolOk<{ structures: Array<{ structureViewId: string }> }>(
       await callMcpTool(apiUrl, 'mol_list_structures', {})
     );
@@ -2483,7 +2484,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     );
     expect(sourceTabs).toHaveLength(1);
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const list = expectMcpToolOk<{
       structures: Array<{ structureViewId: string }>;
     }>(await callMcpTool(apiUrl, 'mol_list_structures', {}));
@@ -2592,7 +2593,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     const sourceSequence = await panel.getByTestId('residue-label').allTextContents();
     await expect(panel.getByRole('button', { name: /^(Show|Hide) sequence$/ })).toHaveCount(0);
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const views = async () =>
       expectMcpToolOk<{ structures: Array<{ structureViewId: string }> }>(
         await callMcpTool(apiUrl, 'mol_list_structures', {})
@@ -2790,7 +2791,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     ).toBeVisible({ timeout: 60_000 });
 
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const listResponse = await callMcpTool(apiUrl, 'mol_list_structures', {
       ...molecularReadback.structureDetails,
     });
@@ -2926,7 +2927,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     ).toBeVisible({ timeout: 30_000 });
 
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     const listed = await expectMcpToolOk<{
       ok: true;
       selections: Array<{ name: string; relativePath: string }>;
@@ -2974,7 +2975,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     expect(openedFile).not.toBeNull();
 
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
 
     const openResponse = await callMcpTool(apiUrl, 'mol_open_tab', {
       structure: { kind: 'data', format: 'pdb', data: INLINE_ALA_PDB },
@@ -3636,22 +3637,6 @@ async function getApiUrl(page: Page): Promise<string> {
     if (!url) throw new Error('Electron config bridge did not return an API URL.');
     return url;
   });
-}
-
-async function waitForSidecar(apiUrl: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        try {
-          const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/health`);
-          return response.ok ? 'ok' : `http-${response.status}`;
-        } catch (error) {
-          return error instanceof Error ? error.message : String(error);
-        }
-      },
-      { timeout: 45_000, intervals: [250, 500, 1000] }
-    )
-    .toBe('ok');
 }
 
 async function connectLiveCompanion(page: Page): Promise<Client> {
