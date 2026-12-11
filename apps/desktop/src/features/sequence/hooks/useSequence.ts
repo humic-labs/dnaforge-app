@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import { useEffect } from 'react';
 import { getSequenceDocumentMetadata, type AnnotatedSequence } from '@waypoint/sequence-utils';
 import { useFileContent } from '../../../hooks/useFileContent';
@@ -35,8 +36,9 @@ function keepReadCacheUntilTabClose(
   const metadata = getSequenceDocumentMetadata(sequence);
   if (metadata?.format !== 'ab1' || metadata.source.path !== path) return;
   const isOpen = (state: ReturnType<typeof useCanvasStore.getState>) =>
-    Object.values(state.panels).some((panel) =>
-      panel.tabs.some(
+    Boolean(
+      findCanvasTab(
+        state.panels,
         (tab) => tab.entityId === documentKey && (tab.type === 'sequence' || tab.type === 'file')
       )
     );
@@ -82,8 +84,9 @@ export function useSequence(filePath: string, documentKey: string): UseSequenceR
     return false;
   });
   const isReadOnlyPreview = useCanvasStore((state) =>
-    Object.values(state.panels).some((panel) =>
-      panel.tabs.some(
+    Boolean(
+      findCanvasTab(
+        state.panels,
         (tab) =>
           tab.entityId === documentKey &&
           (tab.sequenceDocument?.kind === 'import-source-sequence' ||

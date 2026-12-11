@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import type { OpenStrategy } from '../../canvas/document-presentation';
 import { presentDocument } from '../../canvas/present-document';
 import { useCanvasStore } from '../../canvas/store';
@@ -36,9 +37,10 @@ export function requestGenomeViewFileOpen(
     }
     finishGenomeViewFileOpen(null, pending.id);
   }
-  const existing = Object.entries(useCanvasStore.getState().panels)
-    .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
-    .find(({ tab }) => tab.trackView?.path === path && !tab.openingTrackViewPath);
+  const existing = findCanvasTab(
+    useCanvasStore.getState().panels,
+    (tab) => tab.trackView?.path === path && !tab.openingTrackViewPath
+  );
   if (existing) {
     useCanvasStore.getState().setActiveTab(existing.panelId, existing.tab.id);
     return Promise.resolve(existing.tab.id);
@@ -73,9 +75,7 @@ export function requestGenomeViewFileOpen(
   pending = request;
   request.cleanupTabClose = useCanvasStore.subscribe((state) => {
     if (pending !== request) return;
-    const stillOpen = Object.values(state.panels).some((panel) =>
-      panel.tabs.some((tab) => tab.id === request.tabId)
-    );
+    const stillOpen = Boolean(findCanvasTab(state.panels, request.tabId));
     if (!stillOpen) finishGenomeViewFileOpen(null, request.id);
   });
   if (signal) {
@@ -97,8 +97,11 @@ export function admitGenomeViewFileOpen(request: Readonly<PendingGenomeViewOpen>
   if (pending !== request) {
     return (
       !pending &&
-      Object.values(useCanvasStore.getState().panels).some((panel) =>
-        panel.tabs.some((tab) => tab.id === request.tabId && !tab.openingTrackViewPath)
+      Boolean(
+        findCanvasTab(
+          useCanvasStore.getState().panels,
+          (tab) => tab.id === request.tabId && !tab.openingTrackViewPath
+        )
       )
     );
   }

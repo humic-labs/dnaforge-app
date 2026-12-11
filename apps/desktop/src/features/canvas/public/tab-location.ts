@@ -1,5 +1,5 @@
 import type { DocumentContentState, PresentedDocument } from '../document-presentation';
-import type { CanvasState, TabType } from '../types';
+import type { CanvasState, Tab, TabType } from '../types';
 
 type Panels = CanvasState['panels'];
 
@@ -11,10 +11,15 @@ export function canvasTabIds(panels: Panels): ReadonlySet<string> {
   return ids;
 }
 
-export function findCanvasTab(panels: Panels, tabId: string | null | undefined) {
-  for (const panel of Object.values(panels)) {
-    const tab = panel.tabs.find((candidate) => candidate && candidate.id === tabId);
-    if (tab) return { panel, tab };
+export function findCanvasTab(
+  panels: Panels,
+  target: string | null | undefined | ((tab: Tab) => boolean)
+) {
+  const matches = typeof target === 'function' ? target : (tab: Tab) => tab.id === target;
+  for (const panelId of Object.keys(panels)) {
+    const panel = panels[panelId];
+    const tab = panel.tabs.find((candidate) => candidate && matches(candidate));
+    if (tab) return { panelId, panel, tab };
   }
 }
 

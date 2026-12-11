@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import { toUserMessage } from '@waypoint/user-messages';
 import { SavedMolecularStructures } from '../../compute/public/SavedMolecularStructures';
 import { inspectionAlleleProvenance } from '../inspection-allele';
@@ -638,12 +639,8 @@ export function StructureDrawerContent({
       strategy: { kind: 'smart' },
     });
     if (!tabId) return;
-    for (const [panelId, panel] of Object.entries(useCanvasStore.getState().panels)) {
-      if (panel.tabs.some((tab) => tab.id === tabId)) {
-        applyNavigation({ panelId, tabId });
-        return;
-      }
-    }
+    const location = findCanvasTab(useCanvasStore.getState().panels, tabId);
+    if (location) applyNavigation({ panelId: location.panelId, tabId });
   }, [request]);
 
   const canNavigateToSourceSequence = !!request?.entityId && !!request.cdsBounds;

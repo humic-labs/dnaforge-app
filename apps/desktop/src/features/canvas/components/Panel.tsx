@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../public/tab-location';
 import { PresentationBoundary } from '../../../presentation/PresentationSurface';
 import { usePresentationListener } from '../../../presentation/PresentationSurface';
 import { usePresentationScope } from '../../../presentation/PresentationSurface';
@@ -376,9 +377,7 @@ function PanelBody({ panel, isFocused }: PanelProps) {
       } else if (
         success &&
         target.kind === 'tab' &&
-        !Object.values(state.panels).some((candidate) =>
-          candidate.tabs.some((tab) => tab.id === pendingCloseTab.id)
-        )
+        !findCanvasTab(state.panels, pendingCloseTab.id)
       ) {
         observeCanvasClose(pendingCloseOperationRef.current, 'closed');
         pendingCloseOperationRef.current = null;

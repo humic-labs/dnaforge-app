@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import { emitDesktopEvent } from '../../../shared/desktop-event-bus';
 import { type UserMessage, toOptionalUserMessage } from '@waypoint/user-messages';
 
@@ -284,12 +285,11 @@ export function SequenceTabDrawerSlot({
 }) {
   const linkedInspection = useCanvasStore(
     (state) =>
-      Object.values(state.panels)
-        .flatMap((panel) => panel.tabs)
-        .find(
-          (tab) =>
-            tab.type === 'structure' && tab.entityId === structureInspectionId(sequenceDocumentId)
-        )?.structureInspection
+      findCanvasTab(
+        state.panels,
+        (tab) =>
+          tab.type === 'structure' && tab.entityId === structureInspectionId(sequenceDocumentId)
+      )?.tab.structureInspection
   );
   const followProteinContext = !!linkedInspection;
   const clearProteinContext = useCallback(

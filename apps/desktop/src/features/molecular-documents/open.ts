@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { isTabDirty } from '../canvas/artifact-document-lifecycle';
 import { useCanvasStore } from '../canvas/store';
 import { presentDocument } from '../canvas/present-document';
@@ -257,16 +258,15 @@ export async function openMolecularDocument(
   if (request.replaceProjectSource) {
     const { tabId, sourcePath } = request.replaceProjectSource;
     const state = useCanvasStore.getState();
-    const panel = Object.values(state.panels).find((candidate) =>
-      candidate.tabs.some(
-        (tab) =>
-          tab.id === tabId &&
-          tab.type === 'file' &&
-          tab.sourceFileView?.format === 'structure' &&
-          tab.sourceFileView.location === 'project' &&
-          tab.sourceFileView.path === sourcePath
-      )
-    );
+    const panel = findCanvasTab(
+      state.panels,
+      (tab) =>
+        tab.id === tabId &&
+        tab.type === 'file' &&
+        tab.sourceFileView?.format === 'structure' &&
+        tab.sourceFileView.location === 'project' &&
+        tab.sourceFileView.path === sourcePath
+    )?.panel;
     if (!panel || request.signal?.aborted) return cancelledDocumentOpen();
     state.retargetTab(
       panel.id,

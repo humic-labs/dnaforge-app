@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import type { Tab } from '../canvas/types';
 import { useCanvasStore } from '../canvas/store';
 import { classifyTabSession } from '../canvas/public/tab-document-session';
@@ -43,9 +44,7 @@ function supportsTrackView(tab: Tab | undefined) {
   return session.kind === 'sequence' && session.editor === 'indexed';
 }
 function findTab(tabId: string) {
-  return Object.values(useCanvasStore.getState().panels)
-    .flatMap((panel) => panel.tabs)
-    .find((tab) => tab.id === tabId);
+  return findCanvasTab(useCanvasStore.getState().panels, tabId)?.tab;
 }
 useCanvasStore.subscribe(() => {
   for (const [tabId, session] of sessions) {

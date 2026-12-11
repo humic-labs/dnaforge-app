@@ -1,5 +1,6 @@
 'use client';
 
+import { findCanvasTab } from '../../../canvas/public/tab-location';
 import { structureFileSource } from './file-source';
 
 import { useCallback, useState, useEffect, useMemo, useRef } from 'react';
@@ -91,8 +92,8 @@ export function Structure3dRenderer({
   const hasDataInStore = structureId in expandedStructures;
 
   const hasTabForStructure = useMemo(() => {
-    return Object.values(panels).some((panel) =>
-      panel.tabs.some((tab) => tab.type === 'structure' && tab.entityId === structureId)
+    return Boolean(
+      findCanvasTab(panels, (tab) => tab.type === 'structure' && tab.entityId === structureId)
     );
   }, [panels, structureId]);
 

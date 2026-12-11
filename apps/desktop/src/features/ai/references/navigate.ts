@@ -1,3 +1,4 @@
+import { canvasTabIds, findCanvasTab } from '../../canvas/public/tab-location';
 import { openDocument } from '../../document-opening/open-document';
 import { useCanvasStore } from '../../canvas/store';
 import type { Tab, TabViewState } from '../../canvas/types';
@@ -371,11 +372,7 @@ export async function presentResolvedReference(
 
   if (tabType === 'sequence') {
     const strategy = { kind: 'panel' as const, panelId: targetPanelId };
-    const previousTabIds = new Set(
-      Object.values(useCanvasStore.getState().panels).flatMap((panel) =>
-        panel.tabs.map((tab) => tab.id)
-      )
-    );
+    const previousTabIds = canvasTabIds(useCanvasStore.getState().panels);
     const tabId = legacySequenceSourcePath
       ? await openSequenceFile({ filePath: legacySequenceSourcePath, label, strategy })
       : await (async () => {
@@ -392,12 +389,13 @@ export async function presentResolvedReference(
         })();
     if (!tabId) throw new Error(`Could not open sequence reference “${label}”.`);
 
-    const opened = Object.values(useCanvasStore.getState().panels)
-      .flatMap((panel) => panel.tabs.map((tab) => ({ panelId: panel.id, tab })))
-      .find((candidate) => candidate.tab.id === tabId && candidate.tab.type === 'sequence');
+    const opened = findCanvasTab(
+      useCanvasStore.getState().panels,
+      (tab) => tab.id === tabId && tab.type === 'sequence'
+    );
     if (!opened) throw new Error(`Sequence reference “${label}” opened without a sequence tab.`);
 
-    let panelId = opened.panelId;
+    let panelId = opened.panel.id;
     let movedFromPanelId: string | undefined;
     if (workingPanelId && panelId !== targetPanelId) {
       useCanvasStore.getState().moveTab(panelId, targetPanelId, tabId);

@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import { sequenceMetadataSession } from '../../entity-details/public/session';
 import { onDesktopEvent } from '../../../shared/desktop-event-bus';
 import { useDocumentLifecycle } from '../../../hooks/use-document-lifecycle';
@@ -276,14 +277,13 @@ export function SequenceTab({
             return;
           }
           const canvas = useCanvasStore.getState();
-          const panel = Object.values(canvas.panels).find((p) =>
-            p.tabs.some(
-              (t) =>
-                t.id === tabId &&
-                t.quickLookSource === quickLookSource &&
-                t.entityId === sequenceDocumentId
-            )
-          );
+          const panel = findCanvasTab(
+            canvas.panels,
+            (t) =>
+              t.id === tabId &&
+              t.quickLookSource === quickLookSource &&
+              t.entityId === sequenceDocumentId
+          )?.panel;
           if (panel)
             canvas.retargetTab(
               panel.id,
@@ -458,10 +458,7 @@ export function SequenceTab({
     [canLeaveMetadata, openToAnnotationUnchecked]
   );
   const alignmentReviewRequestId = useCanvasStore(
-    (state) =>
-      Object.values(state.panels)
-        .flatMap((panel) => panel.tabs)
-        .find((tab) => tab.id === tabId)?.viewState?.alignmentReviewRequestId
+    (state) => findCanvasTab(state.panels, tabId)?.tab.viewState?.alignmentReviewRequestId
   );
   useEffect(() => {
     if (alignmentReviewRequestId) openDrawer('alignments');

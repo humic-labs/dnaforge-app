@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../../canvas/public/tab-location';
 import { isElectron } from '../../../../utils/environment';
 import {
   notebookTableReference,
@@ -94,8 +95,8 @@ function ConfiguredTable({
   const panels = useCanvasStore((state) => state.panels);
 
   const hasTabForTable = useMemo(() => {
-    return Object.values(panels).some((panel) =>
-      panel.tabs.some((tab) => tab.type === 'table' && tab.entityId === tableId)
+    return Boolean(
+      findCanvasTab(panels, (tab) => tab.type === 'table' && tab.entityId === tableId)
     );
   }, [panels, tableId]);
 

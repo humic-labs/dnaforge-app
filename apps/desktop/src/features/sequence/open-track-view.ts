@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { withUserMessage } from '@waypoint/user-messages';
 import type { IndexedGenomeTabState } from '../../shared/indexed-genome';
 import type { SavedTrackView, TrackViewDocument } from '../../shared/track-view';
@@ -89,9 +90,10 @@ export async function openTrackView(
   options: OpenTrackViewOptions = {}
 ): Promise<string> {
   assertCurrentRequest(options);
-  const existing = Object.entries(useCanvasStore.getState().panels)
-    .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
-    .find(({ tab }) => tab.entityId === id || tab.trackView?.path === id);
+  const existing = findCanvasTab(
+    useCanvasStore.getState().panels,
+    (tab) => tab.entityId === id || tab.trackView?.path === id
+  );
   if (existing) {
     useCanvasStore.getState().setActiveTab(existing.panelId, existing.tab.id);
     useCanvasStore.getState().focusPanel(existing.panelId);
@@ -99,9 +101,10 @@ export async function openTrackView(
   }
   const saved = await platform().trackViews.read(id);
   assertCurrentRequest(options);
-  const mounted = Object.values(useCanvasStore.getState().panels)
-    .flatMap((panel) => panel.tabs)
-    .find((tab) => tab.entityId === saved.document.id);
+  const mounted = findCanvasTab(
+    useCanvasStore.getState().panels,
+    (tab) => tab.entityId === saved.document.id
+  )?.tab;
   if (mounted) return openTrackView(saved.document.id, options);
   return openSavedTrackView(saved, options);
 }

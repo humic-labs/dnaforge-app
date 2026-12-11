@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { platform } from '../../../platform';
 import { useWorkspaceStore } from '../../../stores/workspaceStore';
@@ -26,10 +27,7 @@ export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabS
   const saved = genome?.sequenceDataLayers;
   const restoredSelection = useMemo(() => sequenceDataLayerSelectionFromSaved(saved), [saved]);
   const liveSelection = useCanvasStore(
-    (state) =>
-      Object.values(state.panels)
-        .flatMap((panel) => panel.tabs)
-        .find((candidate) => candidate.id === tab.id)?.viewState?.sequenceDataLayerSelection
+    (state) => findCanvasTab(state.panels, tab.id)?.tab.viewState?.sequenceDataLayerSelection
   );
   const selection =
     genome?.contactProjection || genome?.comparisonProjection
@@ -115,9 +113,7 @@ export function useIndexedSequenceDataLayers(tab: Tab, genome: IndexedGenomeTabS
   const onSelectionChange = useCallback(
     (next: SequenceDataLayerViewSelection | null) => {
       const store = useCanvasStore.getState();
-      const panel = Object.values(store.panels).find((panel) =>
-        panel.tabs.some((candidate) => candidate.id === tab.id)
-      );
+      const panel = findCanvasTab(store.panels, tab.id)?.panel;
       if (panel) store.setTabViewState(panel.id, tab.id, { sequenceDataLayerSelection: next });
     },
     [tab.id]
