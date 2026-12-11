@@ -288,7 +288,9 @@ export async function stageExistingFileSource(
   const first = manifest.members[0];
   if (first.kind === 'file') onFileDigest?.(first.sha256);
   if (tree[0].directory && !(await matchesWorkingSource(path, manifest)))
-    throw new Error('Package members changed while retaining the saved source.');
+    throw new Error(
+      'SAVED_SOURCE_CHANGED_DURING_CAPTURE: Package members changed while retaining the saved source.'
+    );
   return (owner) => append(db, { ...owner, path }, manifest, 'committed');
 }
 
