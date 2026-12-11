@@ -198,6 +198,7 @@ function formulaReportInput(source: SourceObject): GenerateValidationReportInput
       scope: {
         version: 1,
         kind: 'file',
+        acquisition: 'local_bundle',
         source: {
           id: source.id,
           url: source.sourceUrl,
