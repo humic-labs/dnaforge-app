@@ -13,7 +13,7 @@ import {
   pathIsAtOrUnder,
   isSafeWorkspaceRelativePath,
 } from '@waypoint/scientific-artifacts/shared/path-boundary';
-import { isTextSequenceFileKind, TEXT_SEQUENCE_FILE_KINDS } from './catalog-file-kind';
+import { TEXT_SEQUENCE_FILE_KINDS } from './catalog-file-kind';
 import { SEQUENCE_PACKAGE_FILE_KIND_ALIASES } from './sequence-package-contract';
 import {
   type CatalogEntityType,
@@ -436,24 +436,10 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
 
   async function getCatalogWorkspaceRootForFilePath(path: string): Promise<string | null> {
     const sqlite = getConnection();
-    if (dependencies.isHosted()) {
-      const [file] = await sqlite.select<Array<{ workspace_id: number | null }>>(
-        'SELECT workspace_id FROM catalog_entity_files WHERE path = ? LIMIT 1',
-        [path]
-      );
-      if (file?.workspace_id == null) return null;
-      const [workspace] = await sqlite.select<Array<{ path: string }>>(
-        'SELECT path FROM workspaces WHERE id = ? LIMIT 1',
-        [file.workspace_id]
-      );
-      return workspace?.path ?? null;
-    }
     const rows = await sqlite.select<Array<{ path: string }>>(
-      `SELECT workspaces.path AS path
-     FROM catalog_entity_files
-     JOIN workspaces ON workspaces.id = catalog_entity_files.workspace_id
-     WHERE catalog_entity_files.path = ?
-     LIMIT 1`,
+      `SELECT w.path FROM (
+       SELECT workspace_id FROM catalog_entity_files WHERE path = ? LIMIT 1
+     ) f JOIN workspaces w ON w.id = f.workspace_id LIMIT 1`,
       [path]
     );
     return rows[0]?.path ?? null;
@@ -473,82 +459,34 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
   async function getCurrentSequenceFileForDocumentId(
     documentId: string
   ): Promise<DBCatalogEntityFile | null> {
-    if (dependencies.isHosted()) {
-      return getCurrentSequenceFileForDocumentIdOnHosted(documentId);
-    }
+    const hosted = dependencies.isHosted();
+    const entityTypes = hosted ? ['sequence', 'trace'] : SEQUENCE_DOCUMENT_ENTITY_TYPES;
     const files = await getConnection().select<DBCatalogEntityFile[]>(
-      `SELECT f.* FROM catalog_entity_files f
-       JOIN catalog_entities e ON e.id = f.entity_id
-       WHERE f.status = 'current' AND e.status = 'active'
-         AND (e.type IN (${SEQUENCE_DOCUMENT_ENTITY_TYPES.map(() => '?').join(',')})
+      `SELECT f.* FROM (
+         SELECT file.* FROM (
+           SELECT ? AS entity_id
+           UNION SELECT entity_id FROM catalog_entity_files WHERE object_uuid = ?
+             ${hosted ? "AND entity_id <> ''" : ''}
+         ) matches JOIN catalog_entity_files file ON file.entity_id = matches.entity_id
+         WHERE file.status = 'current' ${hosted ? 'GROUP BY file.id' : ''}
+       ) f JOIN catalog_entities e ON e.id = f.entity_id
+       WHERE e.status = 'active'
+         AND (e.type IN (${entityTypes.map(() => '?').join(',')})
            OR f.file_kind IN (${SEQUENCE_PACKAGE_FILE_KIND_ALIASES.map(() => '?').join(',')})
            OR (e.type = 'file' AND f.file_kind IN (${TEXT_SEQUENCE_FILE_KINDS.map(() => '?').join(',')})))
-         AND (f.entity_id = ? OR f.entity_id IN
-           (SELECT entity_id FROM catalog_entity_files WHERE object_uuid = ?))
        LIMIT 2`,
       [
-        ...SEQUENCE_DOCUMENT_ENTITY_TYPES,
+        documentId,
+        documentId,
+        ...entityTypes,
         ...SEQUENCE_PACKAGE_FILE_KIND_ALIASES,
         ...TEXT_SEQUENCE_FILE_KINDS,
-        documentId,
-        documentId,
       ]
     );
     if (files.length > 1) {
       throw new Error(`Ambiguous sequence document identity: ${documentId}.`);
     }
     return files[0] ?? null;
-  }
-
-  async function getCurrentSequenceFileForDocumentIdOnHosted(
-    documentId: string
-  ): Promise<DBCatalogEntityFile | null> {
-    const sqlite = getConnection();
-    const currentByEntity = await sqlite.select<DBCatalogEntityFile[]>(
-      'SELECT * FROM catalog_entity_files WHERE status = ? AND entity_id = ?',
-      ['current', documentId]
-    );
-    const uuidMatches = await sqlite.select<Array<{ entity_id: string }>>(
-      'SELECT entity_id FROM catalog_entity_files WHERE object_uuid = ?',
-      [documentId]
-    );
-    const extraIds = [
-      ...new Set(
-        uuidMatches
-          .map((row) => row.entity_id)
-          .filter((entityId): entityId is string => Boolean(entityId) && entityId !== documentId)
-      ),
-    ];
-    const currentByUuid: DBCatalogEntityFile[] = [];
-    for (const entityId of extraIds) {
-      currentByUuid.push(
-        ...(await sqlite.select<DBCatalogEntityFile[]>(
-          'SELECT * FROM catalog_entity_files WHERE status = ? AND entity_id = ?',
-          ['current', entityId]
-        ))
-      );
-    }
-    const matching: DBCatalogEntityFile[] = [];
-    const seen = new Set<string>();
-    for (const file of [...currentByEntity, ...currentByUuid]) {
-      if (seen.has(file.id)) continue;
-      seen.add(file.id);
-      const entity = await getCatalogEntity(file.entity_id);
-      if (!entity || entity.status !== 'active') continue;
-      if (
-        entity.type !== 'sequence' &&
-        entity.type !== 'trace' &&
-        !(SEQUENCE_PACKAGE_FILE_KIND_ALIASES as readonly string[]).includes(file.file_kind) &&
-        !(entity.type === 'file' && isTextSequenceFileKind(file.file_kind))
-      ) {
-        continue;
-      }
-      matching.push(file);
-    }
-    if (matching.length > 1) {
-      throw new Error(`Ambiguous sequence document identity: ${documentId}.`);
-    }
-    return matching[0] ?? null;
   }
 
   function normalizeCatalogSiblingName(displayName: string): string {
