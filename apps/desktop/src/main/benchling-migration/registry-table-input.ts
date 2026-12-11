@@ -41,18 +41,47 @@ export type RegistrySchemaDefinition = Readonly<{
   fields: readonly RegistryField[];
 }>;
 
-type RegistryTableSchema = RegistrySchemaDefinition &
-  Readonly<{
-    recordPaths: readonly string[];
-    sourcePath: string;
-    sourceSha256: string;
-    original: Record<string, unknown>;
-  }>;
+type RegistryTableSchema = Readonly<{
+  revision: RegistrySchemaDefinition;
+  recordPaths: readonly string[];
+  sourcePath: string;
+  sourceSha256: string;
+  original: Record<string, unknown>;
+}>;
 
 export type RegistryTableRow = Readonly<{
   entryPath: string;
   sourceObject: SourceObject;
 }>;
+
+export function registryRowRelationships(id: string, entryPath: string) {
+  const relationships: SourceRelationship[] = [];
+  const relationshipFields: Array<{
+    fieldKey: string;
+    sourceRelationshipId: string;
+    sourceTargetId: string;
+  }> = [];
+  return {
+    relationships,
+    relationshipFields,
+    add(key: string, sourceFieldId: string, value: string) {
+      const relationshipId = `registry:${id}:${sourceFieldId}`;
+      relationships.push({
+        id: relationshipId,
+        sourceObjectId: id,
+        targetSourceId: value,
+        relationType: key,
+        direction: 'outbound',
+        evidence: [{ kind: 'stable_id', value, sourcePath: entryPath }],
+      });
+      relationshipFields.push({
+        fieldKey: key,
+        sourceRelationshipId: relationshipId,
+        sourceTargetId: value,
+      });
+    },
+  };
+}
 
 export async function readLocalRegistryTableRows(
   archive: ValidatedNativeExportArchive
@@ -118,8 +147,20 @@ function registryRowsFromTables(
     if (!schema) throw new Error('Registry table lost its schema mapping.');
     const rows = parseRegistryTable(decodeText(bytes), path.posix.extname(entryPath).toLowerCase());
     const entrySha256 = digest(bytes);
+    const revision = schema.revision;
+    const sourceSchemaDefinition = Object.fromEntries(
+      Object.entries(schema.original).filter(([key]) => key !== 'recordPaths')
+    );
+    const definitions = revision.fields.map(({ definition }) => definition);
+    const fieldColumns = revision.fields.map((field) => ({
+      field,
+      aliases: new Set(
+        [field.definition.key, field.definition.label, field.sourceFieldId].map(normalizeColumn)
+      ),
+    }));
     for (const [index, row] of rows.entries()) {
-      const id = textCell(row, ['objectid', 'benchlingid', 'entityid', 'id']);
+      const columns = rowColumnIndex(row);
+      const id = textCell(row, columns, ['objectid', 'benchlingid', 'entityid', 'id']);
       if (
         !isExactProviderStableId(id) ||
         providerObjectClassForStableId(id) !== 'registry_entity'
@@ -128,19 +169,22 @@ function registryRowsFromTables(
           `Registry table ${entryPath}, row ${index + 1} has no supported exact registry object ID.`
         );
       }
-      const name = textCell(row, ['name', 'displayname', 'label']);
+      const name = textCell(row, columns, ['name', 'displayname', 'label']);
       if (!name) throw new Error(`Registry record ${id} has no name.`);
-      const registryId = textCell(row, ['registryid', 'registryidentifier']);
+      const registryId = textCell(row, columns, ['registryid', 'registryidentifier']);
       const fields: Record<string, unknown> = {};
       const mappedColumns = new Set<string>();
-      const relationships: SourceRelationship[] = [];
-      const relationshipFields: Array<{
-        fieldKey: string;
-        sourceRelationshipId: string;
-        sourceTargetId: string;
-      }> = [];
-      for (const field of schema.fields) {
-        const value = mappedCell(row, field, mappedColumns);
+      const rowRelations = registryRowRelationships(id, entryPath);
+      for (const { field, aliases } of fieldColumns) {
+        const matches = [...aliases].flatMap((alias) => columns.get(alias) ?? []);
+        if (matches.length > 1)
+          throw new Error(`Registry field ${field.definition.key} maps to multiple columns.`);
+        const column = matches[0];
+        if (column === undefined) continue;
+        if (mappedColumns.has(column))
+          throw new Error(`Registry column ${column} maps to multiple fields.`);
+        mappedColumns.add(column);
+        const value = row[column];
         if (value === null || value === undefined || value === '') continue;
         if (field.definition.type === 'record_relationship') {
           if (!isExactProviderStableId(value) || providerObjectClassForStableId(value) === null) {
@@ -148,29 +192,12 @@ function registryRowsFromTables(
               `Registry record ${id}, field ${field.definition.key} requires an exact target ID.`
             );
           }
-          const relationshipId = `registry:${id}:${field.sourceFieldId}`;
-          relationships.push({
-            id: relationshipId,
-            sourceObjectId: id,
-            targetSourceId: value,
-            relationType: field.definition.key,
-            direction: 'outbound',
-            evidence: [{ kind: 'stable_id', value, sourcePath: entryPath }],
-          });
-          relationshipFields.push({
-            fieldKey: field.definition.key,
-            sourceRelationshipId: relationshipId,
-            sourceTargetId: value,
-          });
+          rowRelations.add(field.definition.key, field.sourceFieldId, value);
           continue;
         }
         fields[field.definition.key] = convertRegistryCell(value, field.definition);
       }
-      const issues = classifyLimsEntityFieldIssues(
-        schema.name,
-        fields,
-        schema.fields.map((field) => field.definition)
-      );
+      const issues = classifyLimsEntityFieldIssues(revision.name, fields, definitions);
       if (issues.malformed.length)
         throw new Error(`Registry record ${id}: ${issues.malformed.join('; ')}`);
       result.push({
@@ -179,7 +206,7 @@ function registryRowsFromTables(
           id,
           stableId: id,
           sourceType: 'registry_record',
-          schemaId: schema.sourceSchemaId,
+          schemaId: revision.sourceSchemaId,
           name,
           ...(registryId ? { registryId } : {}),
           aliases: [],
@@ -187,7 +214,7 @@ function registryRowsFromTables(
           sourcePath: entryPath,
           attachmentHashes: [],
           memberships: [],
-          relationships,
+          relationships: rowRelations.relationships,
           metadata: {
             nativeExport: {
               decoderVersion: 'benchling-registry-table.v1',
@@ -217,21 +244,10 @@ function registryRowsFromTables(
             benchlingRegistry: {
               version: 1,
               inputAuthority: 'dnaforge_normalized_input',
-              schemaRevision: {
-                sourceSchemaId: schema.sourceSchemaId,
-                sourceRevisionId: schema.sourceRevisionId,
-                ...(schema.sourceRevisionNumber === undefined
-                  ? {}
-                  : { sourceRevisionNumber: schema.sourceRevisionNumber }),
-                name: schema.name,
-                displayName: schema.displayName,
-                fields: schema.fields,
-              },
+              schemaRevision: { ...revision },
               fieldValues: fields,
-              relationshipFields,
-              sourceSchemaDefinition: Object.fromEntries(
-                Object.entries(schema.original).filter(([key]) => key !== 'recordPaths')
-              ),
+              relationshipFields: rowRelations.relationshipFields,
+              sourceSchemaDefinition: { ...sourceSchemaDefinition },
               incomplete: issues.incomplete,
             },
           },
@@ -253,7 +269,7 @@ function parseSchema(
   if (definition.fields.length === 0)
     throw new Error('A normalized registry table schema requires at least one field.');
   return {
-    ...definition,
+    revision: definition,
     recordPaths: textArray(raw.recordPaths, 'record paths'),
     sourcePath,
     sourceSha256,
@@ -401,33 +417,28 @@ export function parseRegistryDelimitedTable(
   return { headers, rows };
 }
 
-function mappedCell(
-  row: Record<string, unknown>,
-  field: RegistryField,
-  mappedColumns: Set<string>
-): unknown {
-  const columns = new Set(
-    [field.definition.key, field.definition.label, field.sourceFieldId].map(normalizeColumn)
-  );
-  const matches = Object.entries(row).filter(([key]) => columns.has(normalizeColumn(key)));
-  if (matches.length > 1)
-    throw new Error(`Registry field ${field.definition.key} maps to multiple columns.`);
-  const column = matches[0]?.[0];
-  if (column !== undefined) {
-    if (mappedColumns.has(column))
-      throw new Error(`Registry column ${column} maps to multiple fields.`);
-    mappedColumns.add(column);
+function rowColumnIndex(row: Record<string, unknown>): Map<string, string[]> {
+  const index = new Map<string, string[]>();
+  for (const column of Object.keys(row)) {
+    const key = normalizeColumn(column);
+    const matches = index.get(key);
+    if (matches) matches.push(column);
+    else index.set(key, [column]);
   }
-  return matches[0]?.[1];
+  return index;
 }
 
-function textCell(row: Record<string, unknown>, aliases: readonly string[]): string | null {
-  const matches = Object.entries(row).filter(([key]) => aliases.includes(normalizeColumn(key)));
-  if (matches.length > 1)
-    throw new Error(
-      `Registry table has ambiguous identity/name columns: ${matches.map(([key]) => key).join(', ')}`
-    );
-  const value = matches[0]?.[1];
+function textCell(
+  row: Record<string, unknown>,
+  columns: ReadonlyMap<string, string[]>,
+  aliases: readonly string[]
+): string | null {
+  const matches = aliases.flatMap((alias) => columns.get(alias) ?? []);
+  if (matches.length > 1) {
+    const ambiguous = Object.keys(row).filter((column) => matches.includes(column));
+    throw new Error(`Registry table has ambiguous identity/name columns: ${ambiguous.join(', ')}`);
+  }
+  const value = matches.length ? row[matches[0]] : undefined;
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
