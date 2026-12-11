@@ -24,7 +24,6 @@ interface TabProps {
   gitStatus?: GitFileStatus;
   onSelect: (tabId: string) => void;
   onClose: (tabId: string) => void;
-  onReorder?: (fromIndex: number, toIndex: number) => void;
   onContextMenu?: (tabId: string, position: { x: number; y: number }) => void;
   onStartRename?: (tabId: string) => void;
   onRename?: (tabId: string, newLabel: string) => void;
