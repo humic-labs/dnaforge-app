@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/memory-monitor.yml
       - apps/desktop/src/main/memory-pressure/**
+      - e2e/electron/helpers/native-memory-pressure.runner.test.ts
       - apps/desktop/src/shared/memory-pressure*.ts
       - apps/desktop/scripts/ci/induce-runner-memory-pressure.mjs
 permissions:
@@ -30,7 +31,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Observe native idle, pressure and recovery readings
-        working-directory: apps/desktop
         env:
           DNAFORGE_MEMORY_PRESSURE_RUNNER_PROOF: '1'
-        run: pnpm exec vitest run src/main/memory-pressure/monitor.runner.test.ts --reporter=verbose
+        run: pnpm exec vitest run e2e/electron/helpers/native-memory-pressure.runner.test.ts --reporter=verbose

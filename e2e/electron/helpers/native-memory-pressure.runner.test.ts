@@ -3,10 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { appendFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MemoryPressureMonitor, type MemoryPressureSample } from './monitor';
+import {
+  MemoryPressureMonitor,
+  type MemoryPressureSample,
+} from '../../../apps/desktop/src/main/memory-pressure/monitor';
 
 const ENABLED = process.env.DNAFORGE_MEMORY_PRESSURE_RUNNER_PROOF === '1';
-const INDUCER = path.resolve('scripts/ci/induce-runner-memory-pressure.mjs');
+const INDUCER = path.resolve('apps/desktop/scripts/ci/induce-runner-memory-pressure.mjs');
 const LINUX_SCOPE = 'dnaforge-memory-monitor-' + process.pid + '.scope';
 const RANK = { unknown: -1, normal: 0, moderate: 1, critical: 2 } as const;
 const MIB = 1024 * 1024;
