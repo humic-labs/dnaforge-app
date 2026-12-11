@@ -1,5 +1,6 @@
 import type { ElectronApplication, Page } from '@playwright/test';
 import type Database from 'better-sqlite3';
+import { readProfileRows, readProfileSnapshot } from './read-only-profile';
 
 export interface LimsAuditEvent {
   eventSeq: number;
@@ -63,45 +64,21 @@ export interface LimsImportReviewSnapshot {
 export async function readLimsImportReviewSnapshot(
   electronApp: ElectronApplication
 ): Promise<LimsImportReviewSnapshot> {
-  return electronApp.evaluate(({ app }) => {
-    const runtime = process as typeof process & { getBuiltinModule(id: string): unknown };
-    const module = runtime.getBuiltinModule('module') as typeof import('node:module');
-    const path = runtime.getBuiltinModule('path') as typeof import('node:path');
-    const requireFromApp = module.createRequire(path.join(app.getAppPath(), 'package.json'));
-    const Database = requireFromApp('better-sqlite3') as typeof import('better-sqlite3');
-    const db = new Database(path.join(app.getPath('userData'), 'dnaforge.db'), {
-      readonly: true,
-      fileMustExist: true,
-    });
-    try {
-      db.pragma('busy_timeout = 5000');
-      db.pragma('query_only = ON');
-      return db.transaction(() => ({
-        catalog: db
-          .prepare(
-            'SELECT id,type,name,locator,storage_type,status,workspace_id FROM catalog_entities ORDER BY id'
-          )
-          .all() as Array<Record<string, unknown>>,
-        bindings: db
-          .prepare(
-            'SELECT entity_id,path,relative_path,file_kind,status,workspace_id FROM catalog_entity_files ORDER BY entity_id,path'
-          )
-          .all() as Array<Record<string, unknown>>,
-        entities: db
-          .prepare(
-            'SELECT id,kind,name,fields,schema_id,schema_revision_id,registry_id,registration_status,domain_status,workspace_id,tombstone,archived_at FROM lims_entity ORDER BY id'
-          )
-          .all() as Array<Record<string, unknown>>,
-        links: db
-          .prepare(
-            'SELECT id,from_entity_id,to_entity_id,type,payload,workspace_id,tombstone,archived_at FROM lims_link ORDER BY id'
-          )
-          .all() as Array<Record<string, unknown>>,
-      }))();
-    } finally {
-      db.close();
-    }
-  });
+  return readProfileSnapshot(
+    electronApp,
+    {
+      catalog:
+        'SELECT id,type,name,locator,storage_type,status,workspace_id FROM catalog_entities ORDER BY id',
+      bindings:
+        'SELECT entity_id,path,relative_path,file_kind,status,workspace_id FROM catalog_entity_files ORDER BY entity_id,path',
+      entities:
+        'SELECT id,kind,name,fields,schema_id,schema_revision_id,registry_id,registration_status,domain_status,workspace_id,tombstone,archived_at FROM lims_entity ORDER BY id',
+      links:
+        'SELECT id,from_entity_id,to_entity_id,type,payload,workspace_id,tombstone,archived_at FROM lims_link ORDER BY id',
+    },
+    [],
+    'transaction'
+  );
 }
 
 const MAX_ARGUMENT_LENGTH = 200;
@@ -296,35 +273,6 @@ function parseFilter(value: unknown): LimsAuditFilter {
     throw new Error('LIMS ledger oracle: at least one filter is required');
   }
   return { subjectId, eventType };
-}
-
-async function readProfileRows<Row>(
-  electronApp: ElectronApplication,
-  sql: string,
-  ...params: Array<string | number | null>
-): Promise<Row[]> {
-  return electronApp.evaluate(
-    ({ app }, { sql, params }) => {
-      const runtime = process as typeof process & { getBuiltinModule(id: string): unknown };
-      const { createRequire } = runtime.getBuiltinModule('module') as typeof import('node:module');
-      const { join } = runtime.getBuiltinModule('path') as typeof import('node:path');
-      const Database = createRequire(join(app.getAppPath(), 'package.json'))(
-        'better-sqlite3'
-      ) as typeof import('better-sqlite3');
-      const db = new Database(join(app.getPath('userData'), 'dnaforge.db'), {
-        readonly: true,
-        fileMustExist: true,
-      });
-      try {
-        db.pragma('busy_timeout = 5000');
-        db.pragma('query_only = ON');
-        return db.prepare<typeof params, Row>(sql).all(...params);
-      } finally {
-        db.close();
-      }
-    },
-    { sql, params }
-  );
 }
 
 export async function readLimsAuditEvents(
@@ -623,38 +571,16 @@ export async function readLimsWorkspaceRetentionSnapshot(
   if (!Number.isSafeInteger(workspaceId) || workspaceId <= 0) {
     throw new Error('LIMS ledger oracle: workspaceId must be a positive safe integer');
   }
-  return electronApp.evaluate(({ app }, selectedWorkspaceId: number) => {
-    const runtimeProcess = process as typeof process & {
-      getBuiltinModule(id: string): unknown;
-    };
-    const moduleBuiltin = runtimeProcess.getBuiltinModule('module') as typeof import('node:module');
-    const pathBuiltin = runtimeProcess.getBuiltinModule('path') as typeof import('node:path');
-    const requireFromApp = moduleBuiltin.createRequire(
-      pathBuiltin.join(app.getAppPath(), 'package.json')
-    );
-    const Database = requireFromApp('better-sqlite3') as typeof import('better-sqlite3');
-    const db = new Database(pathBuiltin.join(app.getPath('userData'), 'dnaforge.db'), {
-      readonly: true,
-      fileMustExist: true,
-    });
-    try {
-      db.pragma('busy_timeout = 5000');
-      db.pragma('query_only = ON');
-      return db.transaction(() => ({
-        entities: db
-          .prepare('SELECT * FROM lims_entity WHERE workspace_id = ? ORDER BY id')
-          .all(selectedWorkspaceId) as Array<Record<string, unknown>>,
-        links: db
-          .prepare('SELECT * FROM lims_link WHERE workspace_id = ? ORDER BY id')
-          .all(selectedWorkspaceId) as Array<Record<string, unknown>>,
-        history: db
-          .prepare('SELECT * FROM lims_audit WHERE workspace_id = ? ORDER BY event_seq')
-          .all(selectedWorkspaceId) as Array<Record<string, unknown>>,
-      }))();
-    } finally {
-      db.close();
-    }
-  }, workspaceId);
+  return readProfileSnapshot(
+    electronApp,
+    {
+      entities: 'SELECT * FROM lims_entity WHERE workspace_id = ? ORDER BY id',
+      links: 'SELECT * FROM lims_link WHERE workspace_id = ? ORDER BY id',
+      history: 'SELECT * FROM lims_audit WHERE workspace_id = ? ORDER BY event_seq',
+    },
+    [workspaceId],
+    'transaction'
+  );
 }
 
 export async function readLimsEntityAndHistorySnapshot(
@@ -665,38 +591,16 @@ export async function readLimsEntityAndHistorySnapshot(
     throw new Error('LIMS ledger oracle: supply between 1 and 10 entity IDs');
   }
   const ids = entityIds.map((id) => boundedText(id, 'entityId'));
-  return electronApp.evaluate(({ app }, requestedIds: string[]) => {
-    const runtimeProcess = process as typeof process & {
-      getBuiltinModule(id: string): unknown;
-    };
-    const moduleBuiltin = runtimeProcess.getBuiltinModule('module') as typeof import('node:module');
-    const pathBuiltin = runtimeProcess.getBuiltinModule('path') as typeof import('node:path');
-    const requireFromApp = moduleBuiltin.createRequire(
-      pathBuiltin.join(app.getAppPath(), 'package.json')
-    );
-    const Database = requireFromApp('better-sqlite3') as typeof import('better-sqlite3');
-    const db = new Database(pathBuiltin.join(app.getPath('userData'), 'dnaforge.db'), {
-      readonly: true,
-      fileMustExist: true,
-    });
-    try {
-      db.pragma('busy_timeout = 5000');
-      db.pragma('query_only = ON');
-      const placeholders = requestedIds.map(() => '?').join(',');
-      return {
-        rows: db
-          .prepare(`SELECT * FROM lims_entity WHERE id IN (${placeholders}) ORDER BY id`)
-          .all(...requestedIds) as Array<Record<string, unknown>>,
-        history: db
-          .prepare(
-            `SELECT * FROM lims_audit WHERE subject_id IN (${placeholders}) ORDER BY event_seq`
-          )
-          .all(...requestedIds) as Array<Record<string, unknown>>,
-      };
-    } finally {
-      db.close();
-    }
-  }, ids);
+  const placeholders = ids.map(() => '?').join(',');
+  return readProfileSnapshot(
+    electronApp,
+    {
+      rows: `SELECT * FROM lims_entity WHERE id IN (${placeholders}) ORDER BY id`,
+      history: `SELECT * FROM lims_audit WHERE subject_id IN (${placeholders}) ORDER BY event_seq`,
+    },
+    ids,
+    'separate'
+  );
 }
 
 export type LimsProjectionRefusalTarget =
