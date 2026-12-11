@@ -16,6 +16,7 @@ import {
   type ChildProcessCloseObservation,
   type E2eElectronGeneration,
 } from '../helpers/e2e-owned-processes';
+import { isWorkspaceMountReady, mountWorkspaceFolder } from '../helpers/renderer-workspace-mount';
 import { e2eSessionToken } from './session-token';
 import { createDisposableScenarioTestProfile } from '../../helpers/disposable-scenario-profile';
 
@@ -357,6 +358,48 @@ export async function prepareWebGLPage(page: Page): Promise<void> {
       await sleep(100);
     }
   });
+}
+
+export interface WorkspaceJourney {
+  readonly app: ElectronApplication;
+  readonly page: Page;
+  readonly userData: string;
+}
+
+export async function launchWorkspaceJourney(
+  userData: string,
+  workspace: string | undefined,
+  environment: () => NodeJS.ProcessEnv,
+  {
+    prepare,
+    reportFailure = printWebGLElectronDiagnostics,
+  }: {
+    prepare?: (page: Page) => Promise<void>;
+    reportFailure?: ((app: ElectronApplication) => void) | null;
+  } = {}
+): Promise<WorkspaceJourney> {
+  let app: ElectronApplication | null = null;
+  try {
+    app = await launchWebGLElectron(userData, workspace, {
+      ...createWebGLElectronEnv(),
+      ...environment(),
+    });
+    const page = await prepareWorkspaceJourneyWindow(app, userData);
+    if (prepare) {
+      await prepare(page);
+    } else if (workspace !== undefined) {
+      await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
+      await page.evaluate(mountWorkspaceFolder, workspace);
+    }
+    return { app, page, userData };
+  } catch (error) {
+    try {
+      if (app) reportFailure?.(app);
+    } finally {
+      await cleanupWebGLElectron(app, userData);
+    }
+    throw error;
+  }
 }
 
 export async function prepareWorkspaceJourneyWindow(

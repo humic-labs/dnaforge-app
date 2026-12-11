@@ -1,9 +1,10 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { resolveDevPython } from '../../apps/desktop/src/main/sidecar-binary';
 import {
@@ -16,8 +17,8 @@ import {
 } from './custom-reference-import/native-open-dialog';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
-  launchWebGLElectron,
-  prepareWorkspaceJourneyWindow,
+  launchWorkspaceJourney,
+  type WorkspaceJourney,
   closeAndVerifyExited,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
@@ -26,7 +27,6 @@ import {
 } from './fixtures/webgl-electron';
 import { API_DIR } from './helpers/electron-application-paths';
 import { waitForViewerAlive } from './indexed-view/harness';
-import { isWorkspaceMountReady, mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 const repoRoot = resolve(__dirname, '../..');
 const apiRoot = API_DIR;
@@ -57,12 +57,6 @@ interface HeldTargetLock {
   readonly child: ChildProcess;
   readonly releasePath: string;
   readonly stderr: () => string;
-}
-
-interface JourneyApp {
-  readonly app: ElectronApplication;
-  readonly page: Page;
-  readonly userData: string;
 }
 
 interface VariantStartReceipt {
@@ -212,25 +206,13 @@ async function launchJourneyApp(
   userData: string,
   cacheRoot: string,
   runtimeDirectory: string
-): Promise<JourneyApp> {
-  let app: ElectronApplication | null = null;
-  try {
-    app = await launchWebGLElectron(userData, workspace.dir, {
-      ...createWebGLElectronEnv(),
-      DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2797-variant',
-      DNAFORGE_OPERATION_RUNTIME_DIR: runtimeDirectory,
-      DNAFORGE_VARIANT_INDEX_CACHE_DIR: cacheRoot,
-      DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
-    });
-    const page = await prepareWorkspaceJourneyWindow(app, userData);
-    await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
-    await page.evaluate(mountWorkspaceFolder, workspace.dir);
-    return { app, page, userData };
-  } catch (error) {
-    if (app) printWebGLElectronDiagnostics(app);
-    await cleanupWebGLElectron(app, userData);
-    throw error;
-  }
+): Promise<WorkspaceJourney> {
+  return launchWorkspaceJourney(userData, workspace.dir, () => ({
+    DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2797-variant',
+    DNAFORGE_OPERATION_RUNTIME_DIR: runtimeDirectory,
+    DNAFORGE_VARIANT_INDEX_CACHE_DIR: cacheRoot,
+    DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
+  }));
 }
 
 async function openFixtureReference(page: Page): Promise<void> {
@@ -258,31 +240,7 @@ function cli(environment: NodeJS.ProcessEnv, ...args: string[]): unknown {
 
 async function readVariantState(page: Page): Promise<PreparedVariantState | null> {
   return page.evaluate(() => {
-    const target = window as unknown as {
-      __canvasStore?: {
-        getState?: () => {
-          panels?: Record<
-            string,
-            {
-              tabs?: Array<{
-                indexedGenome?: {
-                  variantSource?: {
-                    sourcePath?: string;
-                    queryPath?: string;
-                    indexPath?: string;
-                    matchedReferences?: string[];
-                    sourceGeneration?: VariantFileGeneration;
-                    queryGeneration?: VariantFileGeneration;
-                    indexGeneration?: VariantFileGeneration;
-                    assemblyRevision?: string;
-                  };
-                };
-              }>;
-            }
-          >;
-        };
-      };
-    };
+    const target = window as unknown as Partial<AppDevStores>;
     const source = Object.values(target.__canvasStore?.getState?.().panels ?? {})
       .flatMap((panel) => panel.tabs ?? [])
       .find((tab) => tab.indexedGenome?.variantSource)?.indexedGenome?.variantSource;
@@ -407,7 +365,7 @@ test.describe('managed variant-source lifecycle', () => {
     const failedOperationResponses: string[] = [];
     const pageErrors: string[] = [];
     let heldLock: HeldTargetLock | null = null;
-    let journey: JourneyApp | null = null;
+    let journey: WorkspaceJourney | null = null;
 
     try {
       journey = await launchJourneyApp(workspace, userData, cacheRoot, runtimeDirectory);

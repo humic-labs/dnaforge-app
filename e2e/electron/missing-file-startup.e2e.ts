@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
 import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
@@ -311,24 +312,7 @@ test('reopening a table tab revalidates the file and Retry recovers after restor
 
     await page.evaluate(
       ({ filePath, entityId }) => {
-        const store = (
-          window as unknown as {
-            __canvasStore: {
-              getState: () => {
-                reset: () => void;
-                openTab: (
-                  panelId: string,
-                  tab: { type: 'table'; entityId: string; label: string }
-                ) => string;
-                updateTab: (
-                  panelId: string,
-                  tabId: string,
-                  updates: { loadStatus: 'loaded'; fileSizeBytes: number }
-                ) => void;
-              };
-            };
-          }
-        ).__canvasStore.getState();
+        const store = (window as unknown as AppDevStores).__canvasStore.getState();
         store.reset();
         const tabId = store.openTab('main', {
           type: 'table',
@@ -353,15 +337,7 @@ test('reopening a table tab revalidates the file and Retry recovers after restor
     await expect(page.getByText(/ENOENT|no such file/i)).toHaveCount(0);
 
     const reopenedStatus = await page.evaluate((entityId) => {
-      const state = (
-        window as unknown as {
-          __canvasStore: {
-            getState: () => {
-              panels: Record<string, { tabs: Array<{ entityId: string; loadStatus?: string }> }>;
-            };
-          };
-        }
-      ).__canvasStore.getState();
+      const state = (window as unknown as AppDevStores).__canvasStore.getState();
       return Object.values(state.panels)
         .flatMap((panel) => panel.tabs)
         .find((tab) => tab.entityId === entityId)?.loadStatus;

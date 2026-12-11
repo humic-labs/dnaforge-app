@@ -261,8 +261,14 @@ async function acceptInAppConfirm(page: Page, expected: string | RegExp): Promis
   await expect(dialog).not.toBeVisible({ timeout: 5000 });
 }
 
-async function requestProjectTrash(page: Page, app: ElectronApplication, path: string) {
-  if (process.env.DNAFORGE_E2E_PUBLIC_SOURCE_SHA) {
+async function requestProjectTrash(
+  page: Page,
+  app: ElectronApplication,
+  path: string,
+  outcome: 'trashed' | 'refused for saved records' = 'trashed'
+) {
+  const refused = outcome === 'refused for saved records';
+  if (refused) {
     await page.evaluate(async (repoPath) => {
       await window.__test!.waitForNativeDocumentReadiness();
       await window.electronAPI.fs.assertFileDocumentsClean(repoPath);
@@ -281,7 +287,7 @@ async function requestProjectTrash(page: Page, app: ElectronApplication, path: s
       page,
       /without retained records or history.*deleted after 30 days.*restore/i
     );
-    if (process.env.DNAFORGE_E2E_PUBLIC_SOURCE_SHA) {
+    if (refused) {
       await expect(
         page.locator('[data-toast-definition="app-couldn-t-move-example-to-trash"]')
       ).toBeVisible();
@@ -352,11 +358,7 @@ async function archiveWorkspaceFolder(page: Page, workspaceDir: string) {
   } catch (error) {
     const debug = await page.evaluate(async (repoPath) => {
       const win = window as unknown as {
-        __workspaceStore?: {
-          getState: () => {
-            folders: Array<{ path: string; name: string; pinned?: boolean }>;
-          };
-        };
+        __workspaceStore?: AppDevStores['__workspaceStore'];
         electronAPI: Window['electronAPI'];
       };
       const settingRows = await win.electronAPI.db.select<Array<{ value: string }>>(
@@ -975,16 +977,19 @@ test.describe('Workspace Archive (replaces casual Remove)', () => {
         entity_type: 'sequence',
       });
     const catalogBefore = await queryCatalogSequenceByPath(noWorkspacePage, sequence.packageRoot);
-    await requestProjectTrash(noWorkspacePage, noWorkspaceElectronApp, row.path);
-    if (process.env.DNAFORGE_E2E_PUBLIC_SOURCE_SHA) {
-      expect(await queryWorkspaceByPath(noWorkspacePage, row.path)).toEqual(row);
-      expect(await queryCatalogSequenceByPath(noWorkspacePage, sequence.packageRoot)).toEqual(
-        catalogBefore
-      );
-      expect(readFileSync(sequence.productPath)).toEqual(savedBytes);
-      expect(managedPlasmidDocumentId(sequence.packageRoot)).toBe(documentId);
-      await loadPreviouslyTrashedProject(noWorkspacePage, noWorkspaceElectronApp, row);
-    }
+    await requestProjectTrash(
+      noWorkspacePage,
+      noWorkspaceElectronApp,
+      row.path,
+      'refused for saved records'
+    );
+    expect(await queryWorkspaceByPath(noWorkspacePage, row.path)).toEqual(row);
+    expect(await queryCatalogSequenceByPath(noWorkspacePage, sequence.packageRoot)).toEqual(
+      catalogBefore
+    );
+    expect(readFileSync(sequence.productPath)).toEqual(savedBytes);
+    expect(managedPlasmidDocumentId(sequence.packageRoot)).toBe(documentId);
+    await loadPreviouslyTrashedProject(noWorkspacePage, noWorkspaceElectronApp, row);
     await expect(
       noWorkspacePage.locator(`button[role="treeitem"][data-entry-path="${row.path}"]`)
     ).not.toBeVisible({ timeout: 15_000 });
@@ -1104,11 +1109,7 @@ test.describe('Workspace Archive (replaces casual Remove)', () => {
       name: 'Renamed original project',
       trashed_at: null,
     });
-    if (process.env.DNAFORGE_E2E_PUBLIC_SOURCE_SHA) {
-      await loadPreviouslyTrashedProject(noWorkspacePage, noWorkspaceElectronApp, active!);
-    } else {
-      await requestProjectTrash(noWorkspacePage, noWorkspaceElectronApp, original.rootPath);
-    }
+    await requestProjectTrash(noWorkspacePage, noWorkspaceElectronApp, original.rootPath);
     await expect(
       noWorkspacePage.locator(`button[role="treeitem"][data-entry-path="${original.rootPath}"]`)
     ).not.toBeVisible({ timeout: 15_000 });

@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -267,9 +268,7 @@ async function captureAutomaticMigrationFailure(
       page.evaluate(() => {
         const runtime = window as unknown as {
           __test?: { getWorkspaceRootPaths?(): string[] };
-          __workspaceStore?: {
-            getState(): { folders: Array<{ path: string; name?: string; pinned?: boolean }> };
-          };
+          __workspaceStore?: AppDevStores['__workspaceStore'];
         };
         const folders = runtime.__workspaceStore?.getState().folders ?? [];
         const visibleToasts = [...document.querySelectorAll('[data-testid="toast-stack-item"]')]

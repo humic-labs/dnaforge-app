@@ -5,9 +5,10 @@ import {
   createTestWorkspace,
   expect,
   thrLTest,
-  waitForResidueSelectionStore,
   withPlatformCommandKey,
   resetCrossSurfaceTestPage,
+  openFixtureStructureDrawer,
+  openInteractiveSequenceCanvas,
 } from './cross-surface-residue';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import {
@@ -38,33 +39,9 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
           `openFileAndGetDocument should resolve ${basename(atpWorkspace.gbFile)}`
         ).not.toBeNull();
         const documentId = opened!.documentId;
-        await page.evaluate(
-          (path) => (window.__test as any).setSequenceViewMode?.(path, '2d'),
-          documentId
-        );
-        await waitForResidueSelectionStore(page, documentId);
+        await openInteractiveSequenceCanvas(page, documentId, 15_000);
 
-        await expect
-          .poll(
-            async () =>
-              page.evaluate(() => {
-                const diagnostics = (window as unknown as DesktopTestWindow)
-                  .__sequenceViewerDiagnostics;
-                return (
-                  typeof diagnostics?.hitTargetAt === 'function' &&
-                  typeof diagnostics?.scrollToBiologicalPosition === 'function'
-                );
-              }),
-            { timeout: 15_000, intervals: [100, 250, 500] }
-          )
-          .toBe(true);
-
-        await page.evaluate(() => window.__test!.setStructureDrawerResolverResultForTest(null));
-        const openedDrawer = await page.evaluate(
-          ({ path, label }) => window.__test!.openStructureDrawerForCdsLabel(path, label),
-          { path: documentId, label: 'atpG' }
-        );
-        expect(openedDrawer).toMatchObject({ ok: true });
+        await openFixtureStructureDrawer(page, documentId, 'atpG', null);
         await expect(page.locator('[data-testid="structure-drawer-content"]')).toBeVisible({
           timeout: 5_000,
         });

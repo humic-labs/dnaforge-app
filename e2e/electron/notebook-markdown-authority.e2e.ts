@@ -1,5 +1,6 @@
 // @electron-lane linux
 import { createNotebookInWorkspace } from './helpers/notebook-creation';
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
@@ -1235,14 +1236,8 @@ base('notebook content extension preset opens cleanly from its real package', as
         applyDevScenarioPreset: (id: string) => Promise<void>;
       };
       __test: Pick<RendererTestApi, 'getPageStore'>;
-      __canvasStore: {
-        getState: () => {
-          panels: Record<string, { tabs: Array<{ entityId: string }> }>;
-        };
-      };
-      __workspaceStore: {
-        getState: () => { folders: Array<{ path: string }> };
-      };
+      __canvasStore: AppDevStores['__canvasStore'];
+      __workspaceStore: AppDevStores['__workspaceStore'];
     };
 
     await runtime.__scenarios.applyDevScenarioPreset('notebook-content-extensions');

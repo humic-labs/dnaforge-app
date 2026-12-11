@@ -42,7 +42,7 @@ interface FileTreeItemProps {
   renamingPath: string | null;
   gitStatusMap?: Map<string, GitFileStatus>;
   rootPath?: string;
-  catalogEntriesByParent?: ReadonlyMap<string, readonly WorkspaceBrowserCatalogEntry[]>;
+  childrenByDirectory?: WeakMap<FileEntry, FileBrowserTreeEntry[]>;
   onToggle: (path: string) => void;
   onSelect: (entryId: string, intent?: FileSelectionIntent) => void;
   onOpen: (entry: FileBrowserTreeEntry) => void;
@@ -249,7 +249,7 @@ function FilesystemTreeItem(props: Omit<FileTreeItemProps, 'entry'> & { entry: F
     renamingPath,
     gitStatusMap,
     rootPath,
-    catalogEntriesByParent = new Map(),
+    childrenByDirectory,
     onToggle,
     onSelect,
     onOpen,
@@ -449,12 +449,10 @@ function FilesystemTreeItem(props: Omit<FileTreeItemProps, 'entry'> & { entry: F
           ? 'text-red-600 dark:text-red-300'
           : '';
 
-  const browserChildren = entry.isDirectory
-    ? sortBrowserEntries([
-        ...(entry.children ?? []),
-        ...(catalogEntriesByParent.get(entry.path) ?? []),
-      ])
-    : [];
+  const browserChildren =
+    entry.isDirectory && isExpanded && entry.children
+      ? (childrenByDirectory?.get(entry) ?? sortBrowserEntries(entry.children))
+      : undefined;
 
   return (
     <div>
@@ -572,7 +570,7 @@ function FilesystemTreeItem(props: Omit<FileTreeItemProps, 'entry'> & { entry: F
         }
       />
 
-      {entry.isDirectory && isExpanded && entry.children && (
+      {browserChildren && (
         <div>
           {browserChildren.length === 0 ? (
             <div
@@ -583,13 +581,7 @@ function FilesystemTreeItem(props: Omit<FileTreeItemProps, 'entry'> & { entry: F
             </div>
           ) : (
             browserChildren.map((child) => (
-              <FileTreeItem
-                key={child.entryId}
-                {...props}
-                entry={child}
-                depth={depth + 1}
-                catalogEntriesByParent={catalogEntriesByParent}
-              />
+              <FileTreeItem key={child.entryId} {...props} entry={child} depth={depth + 1} />
             ))
           )}
         </div>

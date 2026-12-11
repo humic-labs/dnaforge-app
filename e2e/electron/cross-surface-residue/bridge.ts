@@ -519,3 +519,28 @@ declare global {
     };
   }
 }
+
+export async function openInteractiveSequenceCanvas(
+  page: Page,
+  documentId: string,
+  timeout: number
+): Promise<void> {
+  await page.evaluate(
+    (path) => (window as unknown as DesktopTestWindow).__test!.setSequenceViewMode?.(path, '2d'),
+    documentId
+  );
+  await waitForResidueSelectionStore(page, documentId);
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => {
+          const diagnostics = (window as unknown as DesktopTestWindow).__sequenceViewerDiagnostics;
+          return (
+            typeof diagnostics?.hitTargetAt === 'function' &&
+            typeof diagnostics?.scrollToBiologicalPosition === 'function'
+          );
+        }),
+      { timeout, intervals: [100, 250, 500] }
+    )
+    .toBe(true);
+}

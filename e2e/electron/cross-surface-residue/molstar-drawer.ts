@@ -314,3 +314,37 @@ export async function expectTopDrawerResidueSelected(
     expect(reality.selectedVisibleResidueCount).toBe(args.expectedSelectedVisibleResidueCount);
   }
 }
+
+export async function openFixtureStructureDrawer(
+  page: import('playwright').Page,
+  documentId: string,
+  label: string,
+  resolverResult: unknown
+): Promise<void> {
+  await page.evaluate(
+    (result) => window.__test!.setStructureDrawerResolverResultForTest(result),
+    resolverResult
+  );
+  const opened = await page.evaluate(
+    ({ path, label }) => window.__test!.openStructureDrawerForCdsLabel(path, label),
+    { path: documentId, label }
+  );
+  expect(opened).toMatchObject({ ok: true });
+}
+
+export async function selectFirstStructureCandidate(
+  page: import('playwright').Page
+): Promise<void> {
+  await page.locator('[data-testid="structure-candidate-row"]').first().click();
+  await expect
+    .poll(async () => page.evaluate(() => window.__test!.getStructureDrawerState().status), {
+      timeout: 30_000,
+      intervals: [100, 250, 500],
+    })
+    .toBe('ready');
+  await expect(page.locator('[data-testid="structure-3d-panel"]')).toHaveAttribute(
+    'data-render-state',
+    'loaded',
+    { timeout: 30_000 }
+  );
+}

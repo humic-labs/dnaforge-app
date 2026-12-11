@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { expect, test } from './electron-fixtures';
 
 type Hero = {
@@ -124,22 +125,7 @@ test.describe('LIMS open-plasmid-at-binding-site', () => {
 
     await expect(page.locator('[data-testid="sequence-loaded"]')).toBeVisible({ timeout: 60000 });
     const activeTab = await page.evaluate(() => {
-      const store = (
-        window as unknown as {
-          __canvasStore: {
-            getState: () => {
-              focusedPanelId: string | null;
-              panels: Record<
-                string,
-                {
-                  activeTabId: string;
-                  tabs: Array<{ id: string; type: string; label: string; entityId: string }>;
-                }
-              >;
-            };
-          };
-        }
-      ).__canvasStore.getState();
+      const store = (window as unknown as AppDevStores).__canvasStore.getState();
       const panel = store.focusedPanelId ? store.panels[store.focusedPanelId] : null;
       const tab = panel?.tabs.find((t) => t.id === panel.activeTabId);
       return tab ? { type: tab.type, label: tab.label, entityId: tab.entityId } : null;

@@ -3,16 +3,15 @@ import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/re
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import {
-  launchWebGLElectron,
-  prepareWorkspaceJourneyWindow,
+  launchWorkspaceJourney,
+  type WorkspaceJourney,
   cleanupWebGLElectron,
   closeAndVerifyExited,
-  createWebGLElectronEnv,
   createWebGLUserData,
   printWebGLElectronDiagnostics,
 } from './fixtures/webgl-electron';
@@ -27,12 +26,6 @@ interface SearchStartReceipt {
   readonly maxMismatches: number;
 }
 
-interface JourneyApp {
-  readonly app: ElectronApplication;
-  readonly page: Page;
-  readonly userData: string;
-}
-
 function matcherEntries(barrierRoot: string): string[] {
   return readdirSync(barrierRoot)
     .filter((name) => name.startsWith('entered-'))
@@ -43,46 +36,46 @@ async function launchJourneyApp(
   workspace: TestWorkspace,
   userData: string,
   barrierRoot: string
-): Promise<JourneyApp> {
-  let app: ElectronApplication | null = null;
-  try {
-    app = await launchWebGLElectron(userData, workspace.dir, {
-      ...createWebGLElectronEnv(),
+): Promise<WorkspaceJourney> {
+  return launchWorkspaceJourney(
+    userData,
+    workspace.dir,
+    () => ({
       WAYPOINT_PRIMER_SEARCH_E2E_BARRIER: barrierRoot,
-    });
-    const page = await prepareWorkspaceJourneyWindow(app, userData);
-    await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
-    await page.evaluate(() => {
-      (window as unknown as { __webglExposeForTests?: boolean }).__webglExposeForTests = true;
-    });
-    await page.evaluate(async (workspaceRoot) => {
-      const bridge = (
-        window as unknown as {
-          __test: {
-            mountFolderInPlace: (path: string) => Promise<void>;
-            waitForWorkspaceReconcileIdle: (path: string) => Promise<void>;
-          };
-        }
-      ).__test;
-      await bridge.mountFolderInPlace(workspaceRoot);
-      await bridge.waitForWorkspaceReconcileIdle(workspaceRoot);
-    }, workspace.dir);
-    await page.evaluate(
-      (sequencePath) =>
-        (
-          window as unknown as {
-            __test: { openSequenceTab: (path: string) => Promise<void> };
-          }
-        ).__test.openSequenceTab(sequencePath),
-      resolveMigratedFixtureSequence(workspace.dir, workspace.gbFile)
-    );
-    await expect(page.getByTestId('sequence-viewer-container')).toBeVisible({ timeout: 60_000 });
-    return { app, page, userData };
-  } catch (error) {
-    if (app) printWebGLElectronDiagnostics(app);
-    await cleanupWebGLElectron(app, userData);
-    throw error;
-  }
+    }),
+    {
+      async prepare(page) {
+        await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
+        await page.evaluate(() => {
+          (window as unknown as { __webglExposeForTests?: boolean }).__webglExposeForTests = true;
+        });
+        await page.evaluate(async (workspaceRoot) => {
+          const bridge = (
+            window as unknown as {
+              __test: {
+                mountFolderInPlace: (path: string) => Promise<void>;
+                waitForWorkspaceReconcileIdle: (path: string) => Promise<void>;
+              };
+            }
+          ).__test;
+          await bridge.mountFolderInPlace(workspaceRoot);
+          await bridge.waitForWorkspaceReconcileIdle(workspaceRoot);
+        }, workspace.dir);
+        await page.evaluate(
+          (sequencePath) =>
+            (
+              window as unknown as {
+                __test: { openSequenceTab: (path: string) => Promise<void> };
+              }
+            ).__test.openSequenceTab(sequencePath),
+          resolveMigratedFixtureSequence(workspace.dir, workspace.gbFile)
+        );
+        await expect(page.getByTestId('sequence-viewer-container')).toBeVisible({
+          timeout: 60_000,
+        });
+      },
+    }
+  );
 }
 
 async function seedFilePrimers(page: Page, workspaceRoot: string): Promise<string[]> {
@@ -152,7 +145,7 @@ test.describe('managed primer-library search lifecycle', () => {
     const barrierRoot = join(userData, 'primer-search-barrier');
     const releasePath = join(barrierRoot, 'release');
     mkdirSync(barrierRoot, { recursive: true });
-    let journey: JourneyApp | null = null;
+    let journey: WorkspaceJourney | null = null;
 
     try {
       journey = await launchJourneyApp(workspace, userData, barrierRoot);

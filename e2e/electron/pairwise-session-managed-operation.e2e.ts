@@ -13,15 +13,14 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { parseGenBankFull } from '../../packages/core/sequence-utils/src/parsers';
 
 import {
-  launchWebGLElectron,
-  prepareWorkspaceJourneyWindow,
+  launchWorkspaceJourney,
+  type WorkspaceJourney,
   cleanupWebGLElectron,
   closeAndVerifyExited,
-  createWebGLElectronEnv,
   createWebGLUserData,
   printWebGLElectronDiagnostics,
 } from './fixtures/webgl-electron';
@@ -96,12 +95,6 @@ interface OperationStartReceipt {
   readonly queryCount: number;
 }
 
-interface JourneyApp {
-  readonly app: ElectronApplication;
-  readonly page: Page;
-  readonly userData: string;
-}
-
 function executorEntries(barrierRoot: string): string[] {
   return readdirSync(barrierRoot)
     .filter((name) => name.startsWith('entered-'))
@@ -119,39 +112,37 @@ async function launchJourneyApp(
   barrierRoot: string,
   runtimeRoot: string,
   controlledMafftRoot: string
-): Promise<JourneyApp> {
-  let app: ElectronApplication | null = null;
-  try {
-    app = await launchWebGLElectron(userData, undefined, {
-      ...createWebGLElectronEnv(),
+): Promise<WorkspaceJourney> {
+  return launchWorkspaceJourney(
+    userData,
+    undefined,
+    () => ({
       DNAFORGE_OPERATION_RUNTIME_DIR: runtimeRoot,
       WAYPOINT_PAIRWISE_SESSION_E2E_BARRIER: barrierRoot,
       E2E2845_MAFFT_PROBE_DIR: controlledMafftRoot,
 
       WAYPOINT_BINARIES_PATH: controlledMafftRoot,
-    });
-    const page = await prepareWorkspaceJourneyWindow(app, userData);
-    await page.waitForFunction(
-      () => {
-        const runtime = window as unknown as {
-          __scenarios?: { applyScenarioDev?: unknown; staleAlignmentSession?: unknown };
-          __storeRefs?: { verificationStore?: unknown };
-        };
-        return Boolean(
-          runtime.__scenarios?.applyScenarioDev &&
-          runtime.__scenarios?.staleAlignmentSession &&
-          runtime.__storeRefs?.verificationStore
+    }),
+    {
+      async prepare(page) {
+        await page.waitForFunction(
+          () => {
+            const runtime = window as unknown as {
+              __scenarios?: { applyScenarioDev?: unknown; staleAlignmentSession?: unknown };
+              __storeRefs?: { verificationStore?: unknown };
+            };
+            return Boolean(
+              runtime.__scenarios?.applyScenarioDev &&
+              runtime.__scenarios?.staleAlignmentSession &&
+              runtime.__storeRefs?.verificationStore
+            );
+          },
+          null,
+          { timeout: 30_000 }
         );
       },
-      null,
-      { timeout: 30_000 }
-    );
-    return { app, page, userData };
-  } catch (error) {
-    if (app) printWebGLElectronDiagnostics(app);
-    await cleanupWebGLElectron(app, userData);
-    throw error;
-  }
+    }
+  );
 }
 
 function installControlledMafft(root: string): string {
@@ -264,7 +255,7 @@ test.describe('managed pairwise session alignment lifecycle', () => {
     const releasePath = join(barrierRoot, 'release');
     mkdirSync(barrierRoot, { recursive: true });
     mkdirSync(runtimeRoot, { recursive: true });
-    let journey: JourneyApp | null = null;
+    let journey: WorkspaceJourney | null = null;
 
     try {
       journey = await launchJourneyApp(userData, barrierRoot, runtimeRoot, controlledMafftRoot);
