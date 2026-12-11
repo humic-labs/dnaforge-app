@@ -1,7 +1,6 @@
 // @electron-lane macos-gpu
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseWorkspaceArtifact } from '../../apps/desktop/src/db/workspace-artifact-parser';
+import { readFileSync } from 'node:fs';
+import { saveReferenceTracksView } from './fixtures/saved-sequence-tracks';
 import { expect, type Page } from '@playwright/test';
 import {
   assertNativeWheelPackets,
@@ -45,41 +44,15 @@ const alignmentTest = test.extend({
   },
 });
 
-const savedTracksFile = 'saved-tracks.wpdesign.json';
-const savedTracksSource = join(__dirname, '../../test-fixtures/assembly', savedTracksFile);
-const savedTracksTest = test.extend({
-  workspace: async ({ workspace }, use) => {
-    if (!existsSync(savedTracksSource)) {
-      const reason = 'The read-only Tracks case requires test-fixtures/assembly/' + savedTracksFile;
-      test.skip(process.env.DNAFORGE_SEQUENCE_FRAME_PROFILE !== 'enforce', reason);
-      throw new Error(reason);
-    }
-    const bytes = readFileSync(savedTracksSource);
-    const artifact = parseWorkspaceArtifact(bytes.toString('utf8'));
-    if (
-      artifact.kind !== 'assembly-design' ||
-      !artifact.design?.regions?.some((r) => r.sequence?.length)
-    ) {
-      throw new Error('The saved Tracks file must contain its displayed sequence');
-    }
-    const design = artifact.design;
-    if (
-      design.regions.length >= 2 &&
-      !design.historicalComponentSources?.length &&
-      (design.assemblyMethod === 'goldengate' || design.homologyRegions?.length)
-    ) {
-      throw new Error('Opening this saved file would recalculate design information');
-    }
-    const target = join(workspace.dir, savedTracksFile);
-    copyFileSync(savedTracksSource, target);
-    workspace.git(`add -- ${savedTracksFile}`);
-    workspace.git('commit -m "Open saved Tracks view for native scrolling"');
+const savedTracksTest = test.extend<{ savedTracksFile: string }>({
+  savedTracksFile: async ({ page, workspace }, use) => {
+    const saved = await saveReferenceTracksView(page, workspace.dir);
     try {
-      await use(workspace);
+      await use(saved.fileName);
     } finally {
       expect(
-        readFileSync(target).equals(bytes),
-        'read-only navigation preserves the saved document'
+        readFileSync(saved.path).equals(saved.bytes),
+        'native navigation keeps the saved reference unchanged'
       ).toBe(true);
     }
   },
@@ -917,7 +890,7 @@ async function startLegacyLedger(
 
 savedTracksTest(
   'native Command and Control wheel zoom and scrolling preserve assembly Tracks',
-  async ({ page, electronApp }, info) => {
+  async ({ page, electronApp, savedTracksFile }, info) => {
     test.skip(
       process.platform !== 'darwin',
       'AppKit acceptance requires macOS; a skip is unqualified'
