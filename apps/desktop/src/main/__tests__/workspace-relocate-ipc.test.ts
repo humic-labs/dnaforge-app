@@ -1,8 +1,15 @@
+import {
+  relocationFileReference,
+  seedCatalogFile,
+  seedIndexedFile,
+  catalogFilePath,
+  entityFileReferencePath,
+} from './workspace-relocation-rows';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
 import { randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -10,7 +17,6 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -123,49 +129,6 @@ import { installNativeDocumentTestProfile } from './native-document-profile-fixt
 installNativeDocumentTestProfile();
 
 const HASH = (c: string) => `sha256:${c.repeat(64)}`;
-const fileSeq = (relPath: string) => ({
-  mode: 'file' as const,
-  relPath,
-  topology: 'circular' as const,
-  length: 10,
-  contentHash: HASH('a'),
-  sourceFormat: 'gb' as const,
-});
-const seedCatalogFile = (db: Database.Database, path: string, portableId?: string): void => {
-  db.prepare(
-    `INSERT INTO catalog_entities
-       (id, type, name, locator, storage_type, status, metadata, created_at, updated_at)
-     VALUES (?, 'file', ?, ?, 'file', 'active', ?, 0, 0)`
-  ).run(
-    `ce-${path}`,
-    path.split('/').pop(),
-    `file://${path}`,
-    portableId
-      ? JSON.stringify({
-          portableId,
-          placement: { kind: 'file', relativePath: path.split('/').pop(), fileKind: 'genbank' },
-        })
-      : null
-  );
-  db.prepare(
-    `INSERT INTO catalog_entity_files (id, entity_id, workspace_id, path, file_kind, status, created_at, updated_at)
-     VALUES (?, ?, 1, ?, 'genbank', 'current', 0, 0)`
-  ).run(`cf-${path}`, `ce-${path}`, path);
-};
-const seedIndexed = (db: Database.Database, path: string): number => {
-  const fi = db
-    .prepare(
-      `INSERT INTO indexed_files (workspace_id, path, name, extension, indexed_at) VALUES (1, ?, ?, 'gb', 0)`
-    )
-    .run(path, path.split('/').pop());
-  return Number(fi.lastInsertRowid);
-};
-const catalogPath = (db: Database.Database, oldPath: string) =>
-  (
-    db.prepare(`SELECT path FROM catalog_entity_files WHERE id=?`).get(`cf-${oldPath}`) as {
-      path: string;
-    }
-  ).path;
 const catalogMetadata = (db: Database.Database, oldPath: string) =>
   JSON.parse(
     (
@@ -174,11 +137,6 @@ const catalogMetadata = (db: Database.Database, oldPath: string) =>
       }
     ).metadata
   ) as Record<string, unknown>;
-const limsRelPath = (db: Database.Database, id: string) =>
-  JSON.parse(
-    (db.prepare(`SELECT fields FROM lims_entity WHERE id=?`).get(id) as { fields: string }).fields
-  ).sequence.relPath as string;
-
 function writeNativeManifest(workspaceRoot: string, relativePath: string): void {
   const manifestPath = join(workspaceRoot, NATIVE_WORKSPACE_MANIFEST_PATH);
   mkdirSync(join(workspaceRoot, '.forge'), { recursive: true });
@@ -199,6 +157,8 @@ function writeNativeManifest(workspaceRoot: string, relativePath: string): void 
   );
 }
 
+const makeWorkspaceDirectory = temporaryDirectoryFixtureSync();
+
 describe('relocateEntityFile IPC orchestration', () => {
   let ws: string;
   let oldPath: string;
@@ -213,7 +173,7 @@ describe('relocateEntityFile IPC orchestration', () => {
     testDb = createTestDb();
     testDb.pragma('foreign_keys = ON');
     ensureSchema(testDb, ':memory:');
-    ws = mkdtempSync(join(tmpdir(), 'reloc-ipc-'));
+    ws = makeWorkspaceDirectory('reloc-ipc-');
     insertWorkspaceRow(testDb, 'W', ws, 0, { id: 1 });
     oldPath = join(ws, 'old.gb');
     newPath = join(ws, 'moved.gb');
@@ -398,10 +358,10 @@ describe('relocateEntityFile IPC orchestration', () => {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     seedCatalogFile(testDb, oldPath);
-    const fileId = seedIndexed(testDb, oldPath);
+    const fileId = seedIndexedFile(testDb, oldPath);
 
     materializeSpy.mockClear();
     const result = await relocateEntityFile({ workspaceRoot: ws, oldPath, newPath });
@@ -410,8 +370,8 @@ describe('relocateEntityFile IPC orchestration', () => {
     expect(result.counts.lims.rebasedEntityIds).toEqual([p.id]);
     expect(existsSync(newPath)).toBe(true);
     expect(existsSync(oldPath)).toBe(false);
-    expect(catalogPath(testDb, oldPath)).toBe(newPath);
-    expect(limsRelPath(testDb, p.id)).toBe(newPath);
+    expect(catalogFilePath(testDb, oldPath)).toBe(newPath);
+    expect(entityFileReferencePath(testDb, p.id)).toBe(newPath);
     expect(
       (testDb.prepare(`SELECT path FROM indexed_files WHERE id=?`).get(fileId) as { path: string })
         .path
@@ -450,7 +410,7 @@ describe('relocateEntityFile IPC orchestration', () => {
         workspaceId: 1,
         kind: 'plasmid',
         name: 'settled move',
-        fields: { sequence: fileSeq(oldPath) },
+        fields: { sequence: relocationFileReference(oldPath) },
       });
       seedCatalogFile(testDb, oldPath, 'sequence-portable');
       writeNativeManifest(ws, 'old.gb');
@@ -469,8 +429,8 @@ describe('relocateEntityFile IPC orchestration', () => {
       expect(existsSync(newPath)).toBe(true);
       expect(existsSync(oldPath)).toBe(false);
       expect(readFileSync(newPath)).toEqual(bytes);
-      expect(catalogPath(testDb, oldPath)).toBe(newPath);
-      expect(limsRelPath(testDb, entity.id)).toBe(newPath);
+      expect(catalogFilePath(testDb, oldPath)).toBe(newPath);
+      expect(entityFileReferencePath(testDb, entity.id)).toBe(newPath);
       const manifest = JSON.parse(
         readFileSync(join(ws, NATIVE_WORKSPACE_MANIFEST_PATH), 'utf8')
       ) as { entities: Array<{ placement: { relativePath: string } }> };
@@ -488,8 +448,8 @@ describe('relocateEntityFile IPC orchestration', () => {
       });
       expect(materializeSpy).toHaveBeenCalledTimes(1);
       expect(readFileSync(newPath)).toEqual(bytes);
-      expect(catalogPath(testDb, oldPath)).toBe(newPath);
-      expect(limsRelPath(testDb, entity.id)).toBe(newPath);
+      expect(catalogFilePath(testDb, oldPath)).toBe(newPath);
+      expect(entityFileReferencePath(testDb, entity.id)).toBe(newPath);
       await expect(
         retryRelocationDelivery({ receiptId: result.delivery.receiptId })
       ).rejects.toThrow('RELOCATE_DELIVERY_UNAVAILABLE');
@@ -504,7 +464,7 @@ describe('relocateEntityFile IPC orchestration', () => {
     expect(result.delivery).toMatchObject({ status: 'pending', reason: 'journal_pending' });
     expect(existsSync(oldPath)).toBe(false);
     expect(existsSync(newPath)).toBe(true);
-    expect(catalogPath(testDb, oldPath)).toBe(newPath);
+    expect(catalogFilePath(testDb, oldPath)).toBe(newPath);
     if (result.delivery?.status !== 'pending') throw new Error('Delivery receipt missing');
     await expect(
       retryRelocationDelivery({ receiptId: result.delivery.receiptId }, 999)
@@ -527,7 +487,7 @@ describe('relocateEntityFile IPC orchestration', () => {
     );
     expect(existsSync(oldPath)).toBe(true);
     expect(existsSync(newPath)).toBe(false);
-    expect(catalogPath(testDb, oldPath)).toBe(oldPath);
+    expect(catalogFilePath(testDb, oldPath)).toBe(oldPath);
     const manifest = JSON.parse(readFileSync(join(ws, NATIVE_WORKSPACE_MANIFEST_PATH), 'utf8')) as {
       entities: Array<{ placement: { relativePath: string } }>;
     };
@@ -560,8 +520,8 @@ describe('relocateEntityFile IPC orchestration', () => {
     ).resolves.toMatchObject({ newPath: secondNew, delivery: { status: 'complete' } });
     expect(existsSync(newPath)).toBe(true);
     expect(existsSync(oldPath)).toBe(false);
-    expect(catalogPath(testDb, oldPath)).toBe(newPath);
-    expect(catalogPath(testDb, secondOld)).toBe(secondNew);
+    expect(catalogFilePath(testDb, oldPath)).toBe(newPath);
+    expect(catalogFilePath(testDb, secondOld)).toBe(secondNew);
     expect(existsSync(join(ws, '.dnaforge/migration/native-workspace-manifest-move.v1.json'))).toBe(
       false
     );
@@ -583,14 +543,14 @@ describe('relocateEntityFile IPC orchestration', () => {
     );
     expect(materializeSpy).not.toHaveBeenCalled();
     expect(existsSync(newPath)).toBe(true);
-    expect(catalogPath(testDb, oldPath)).toBe(newPath);
+    expect(catalogFilePath(testDb, oldPath)).toBe(newPath);
   });
 
   it('retries accepted scientific move delivery without another acceptance or identity change', async () => {
     ws = realpathSync(ws);
     testDb.prepare('UPDATE workspaces SET path=?, repo_uuid=? WHERE id=1').run(ws, randomUUID());
     unlinkSync(join(ws, 'old.gb'));
-    const dbPath = join(realpathSync(mkdtempSync(join(tmpdir(), 'reloc-db-'))), 'state.sqlite');
+    const dbPath = join(realpathSync(makeWorkspaceDirectory('reloc-db-')), 'state.sqlite');
     await testDb.backup(dbPath);
     testDb.close();
     testDb = openFileTestDb(dbPath);
@@ -715,7 +675,7 @@ describe('relocateEntityFile IPC orchestration', () => {
         entities: Array<{ placement: { relativePath: string } }>;
       };
       expect(manifest.entities[0]?.placement.relativePath).toBe('moved.gb');
-      expect(catalogPath(testDb, oldPath)).toBe(newPath);
+      expect(catalogFilePath(testDb, oldPath)).toBe(newPath);
     }
   );
 
@@ -822,7 +782,7 @@ describe('relocateEntityFile IPC orchestration', () => {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     writeFileSync(newPath, 'something already here');
 
@@ -844,7 +804,7 @@ describe('relocateEntityFile IPC orchestration', () => {
     );
     expect(readFileSync(newPath)).toEqual(occupant);
     expect(readFileSync(oldPath)).toEqual(original);
-    expect(catalogPath(testDb, oldPath)).toBe(oldPath);
+    expect(catalogFilePath(testDb, oldPath)).toBe(oldPath);
     const parked = join(ws, 'other-writer.gb');
     renameSync(newPath, parked);
     await expect(
@@ -853,7 +813,7 @@ describe('relocateEntityFile IPC orchestration', () => {
     expect(readFileSync(parked)).toEqual(occupant);
     expect(readFileSync(newPath)).toEqual(original);
     expect(existsSync(oldPath)).toBe(false);
-    expect(catalogPath(testDb, oldPath)).toBe(newPath);
+    expect(catalogFilePath(testDb, oldPath)).toBe(newPath);
   });
   it('settles only the unexecuted primer move when its destination is claimed and can retry it', async () => {
     const primer = await savedPrimer({ enroll: false });
@@ -891,14 +851,14 @@ describe('relocateEntityFile IPC orchestration', () => {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'a',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
 
     registerLimsEntityInDb(testDb, {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'b',
-      fields: { sequence: fileSeq(newPath) },
+      fields: { sequence: relocationFileReference(newPath) },
     });
 
     await expect(relocateEntityFile({ workspaceRoot: ws, oldPath, newPath })).rejects.toThrow(
@@ -913,7 +873,7 @@ describe('relocateEntityFile IPC orchestration', () => {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'a',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     seedCatalogFile(testDb, oldPath);
     seedCatalogFile(testDb, newPath);
@@ -929,7 +889,7 @@ describe('relocateEntityFile IPC orchestration', () => {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     seedCatalogFile(testDb, oldPath);
     materializeSpy.mockClear();
@@ -941,8 +901,8 @@ describe('relocateEntityFile IPC orchestration', () => {
 
     expect(existsSync(oldPath)).toBe(true);
     expect(existsSync(newPath)).toBe(false);
-    expect(catalogPath(testDb, oldPath)).toBe(oldPath);
-    expect(limsRelPath(testDb, p.id)).toBe(oldPath);
+    expect(catalogFilePath(testDb, oldPath)).toBe(oldPath);
+    expect(entityFileReferencePath(testDb, p.id)).toBe(oldPath);
     expect(materializeSpy).not.toHaveBeenCalled();
   });
 
@@ -951,7 +911,7 @@ describe('relocateEntityFile IPC orchestration', () => {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     const result = await relocateEntityFile({ workspaceRoot: ws, oldPath, newPath: oldPath });
     expect(result.counts.lims.rebasedEntityIds).toEqual([]);
@@ -963,9 +923,9 @@ describe('relocateEntityFile IPC orchestration', () => {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
-    const otherWs = mkdtempSync(join(tmpdir(), 'reloc-ipc-other-'));
+    const otherWs = makeWorkspaceDirectory('reloc-ipc-other-');
     await expect(
       relocateEntityFile({ workspaceRoot: ws, oldPath, newPath: join(otherWs, 'moved.gb') })
     ).rejects.toThrow(/RELOCATE_CROSS_WORKSPACE/);
@@ -982,13 +942,13 @@ describe('relocateEntityFile IPC orchestration', () => {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'a',
-      fields: { sequence: fileSeq(aOld) },
+      fields: { sequence: relocationFileReference(aOld) },
     });
     registerLimsEntityInDb(testDb, {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'b',
-      fields: { sequence: fileSeq(bOld) },
+      fields: { sequence: relocationFileReference(bOld) },
     });
 
     const results = await Promise.allSettled([
@@ -1010,7 +970,7 @@ describe('relocateEntityFile IPC orchestration', () => {
       workspaceId: 1,
       kind: 'plasmid',
       name: 'x',
-      fields: { sequence: fileSeq(oldPath) },
+      fields: { sequence: relocationFileReference(oldPath) },
     });
     seedCatalogFile(testDb, oldPath);
 
@@ -1035,8 +995,8 @@ describe('relocateEntityFile IPC orchestration', () => {
 
     expect(existsSync(oldPath)).toBe(true);
     expect(existsSync(newPath)).toBe(false);
-    expect(catalogPath(testDb, oldPath)).toBe(oldPath);
-    expect(limsRelPath(testDb, p.id)).toBe(oldPath);
+    expect(catalogFilePath(testDb, oldPath)).toBe(oldPath);
+    expect(entityFileReferencePath(testDb, p.id)).toBe(oldPath);
     expect(materializeSpy).not.toHaveBeenCalled();
   });
 });
