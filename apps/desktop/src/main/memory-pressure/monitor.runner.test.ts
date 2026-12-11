@@ -26,6 +26,7 @@ function startInducers(): ChildProcess[] {
         'sudo',
         [
           '-n',
+          '--preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,DNAFORGE_MEMORY_PRESSURE_RUNNER_PROOF',
           'systemd-run',
           '--scope',
           '--quiet',
@@ -59,7 +60,11 @@ function startInducers(): ChildProcess[] {
 }
 
 function stopInducers(children: ChildProcess[]): void {
-  if (process.platform === 'linux') {
+  if (
+    process.platform === 'linux' &&
+    children[0].exitCode === null &&
+    children[0].signalCode === null
+  ) {
     execFileSync('sudo', ['-n', 'systemctl', 'stop', LINUX_SCOPE], { stdio: 'inherit' });
   }
   for (const child of children) child.kill('SIGKILL');
@@ -107,6 +112,13 @@ describe.skipIf(!ENABLED)('memory pressure on a hosted runner', () => {
       const loaded = await watch(
         monitor,
         (sample) => {
+          const exited = children.find(
+            (child) => child.exitCode !== null || child.signalCode !== null
+          );
+          if (exited)
+            throw new Error(
+              `Memory workload exited early (${exited.exitCode ?? exited.signalCode})`
+            );
           if (RANK[sample.level] > RANK[peak.level]) peak = sample;
           log({ phase: 'loaded', ...sample, freeMb: Math.round(os.freemem() / MIB) });
           reachedCritical ||= sample.level === 'critical';
