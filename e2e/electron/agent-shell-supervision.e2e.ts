@@ -251,12 +251,25 @@ test.describe('default shell supervision', () => {
       .poll(() => existsSync(fakeCli.emptyQueueBlockRecordPath), { timeout: 60_000 })
       .toBe(true);
 
+    // The promotion animation lasts 220 ms, so watch every frame from before the Escape.
+    const promotionWatch = await page.evaluateHandle(() => ({
+      animations: new Promise<number>((resolve) => {
+        const deadline = performance.now() + 60_000;
+        const check = () => {
+          const promoted = Array.from(
+            document.querySelectorAll<HTMLElement>('[data-testid="user-message"]')
+          ).find((element) => element.textContent?.includes('[QUEUE_ONE]'));
+          const count = promoted?.getAnimations().length ?? 0;
+          if (count > 0 || performance.now() > deadline) resolve(count);
+          else requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      }),
+    }));
     await page.keyboard.press('Escape');
     const firstPromoted = page.getByTestId('user-message').filter({ hasText: '[QUEUE_ONE]' });
     await expect(firstPromoted).toHaveCount(1, { timeout: 60_000 });
-    await expect
-      .poll(() => firstPromoted.evaluate((element) => element.getAnimations().length))
-      .toBeGreaterThan(0);
+    expect(await promotionWatch.evaluate((watch) => watch.animations)).toBeGreaterThan(0);
     await expect(queued).toHaveCount(0, { timeout: 60_000 });
     const userMessages = page.getByTestId('user-message');
     await expect(userMessages).toHaveCount(3, { timeout: 60_000 });
