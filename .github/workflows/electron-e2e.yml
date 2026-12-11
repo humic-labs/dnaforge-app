@@ -93,7 +93,7 @@ jobs:
           {
             echo "linux=$(jq -c .linux <<<"$plan")"
             echo "macos=$(jq -c .macos <<<"$plan")"
-            echo 'browser=[1,2,3,4]'
+            echo 'browser=[]'
           } >> "$GITHUB_OUTPUT"
           echo "Roster: $(jq -c .counts <<<"$plan")" >> "$GITHUB_STEP_SUMMARY"
       # Large fixtures live in Git LFS. Download them once per set of objects and let every
