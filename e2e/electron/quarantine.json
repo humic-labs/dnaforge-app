@@ -272,11 +272,6 @@
       "reason": "Needs seedHistoricalUnassignedRegistryPrimer from e2e/electron/helpers/lims-audit-oracle.ts, which a later cleanup removed while no public spec used it (2 of 8 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
       "since": "2026-12-10"
     },
-    "e2e/electron/registry-import-source.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"configured developer source preview stays outside Registry; intentional project import enters automatically\": Error: expect(locator).toBeVisible() failed. Locator: getByText('2,686 bp', { exact: true }) Expected: visible",
-      "since": "2026-12-10"
-    },
     "e2e/electron/registry-review-regressions.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Needs setLimsEntityArtifactSchema from e2e/electron/helpers/lims-audit-oracle.ts, which a later cleanup removed while no public spec used it (1 of 4 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
