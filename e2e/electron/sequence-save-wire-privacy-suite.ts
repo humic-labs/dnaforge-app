@@ -1,3 +1,4 @@
+import { attachJson } from '../helpers/test-attachments';
 import { openNativeSaveDocument } from './helpers/native-save-document';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -157,17 +158,12 @@ export function registerSequenceSaveWirePrivacyTests(
       expect(volume.eventCount).toBeGreaterThan(0);
       expect(volume.rawBytes).toBeGreaterThan(0);
       expect(volume.decodedBytes).toBeGreaterThan(0);
-      await testInfo.attach('native-save-terminal-positive-wire', {
-        body: Buffer.from(
-          JSON.stringify({
-            capturedRevision,
-            oneAcceptedSaveTerminal: true,
-            additionalGitCommits: 1,
-            plainReplayFrameCount: replayFrames.length,
-            volume,
-          })
-        ),
-        contentType: 'application/json',
+      await attachJson(testInfo, 'native-save-terminal-positive-wire', {
+        capturedRevision,
+        oneAcceptedSaveTerminal: true,
+        additionalGitCommits: 1,
+        plainReplayFrameCount: replayFrames.length,
+        volume,
       });
     }
   );
@@ -273,16 +269,11 @@ export function registerSequenceSaveWirePrivacyTests(
         );
         await nativeWorkflowPrivacy(collector, values);
         expect(collector.findLeaks(values, { ignoreReplay: false })).toEqual([]);
-        await testInfo.attach('native-save-failure-positive-wire', {
-          body: Buffer.from(
-            JSON.stringify({
-              kind,
-              capturedRevision,
-              oneAcceptedTerminal: true,
-              volume: collector.volume(),
-            })
-          ),
-          contentType: 'application/json',
+        await attachJson(testInfo, 'native-save-failure-positive-wire', {
+          kind,
+          capturedRevision,
+          oneAcceptedTerminal: true,
+          volume: collector.volume(),
         });
       }
     );
@@ -380,16 +371,11 @@ export function registerSequenceSaveWirePrivacyTests(
       );
       await nativeWorkflowPrivacy(collector, values);
       expect(collector.findLeaks(values, { ignoreReplay: false })).toEqual([]);
-      await testInfo.attach('native-save-git-failure-positive-wire', {
-        body: Buffer.from(
-          JSON.stringify({
-            capturedRevision,
-            fileWritten: true,
-            historyFailed: true,
-            volume: collector.volume(),
-          })
-        ),
-        contentType: 'application/json',
+      await attachJson(testInfo, 'native-save-git-failure-positive-wire', {
+        capturedRevision,
+        fileWritten: true,
+        historyFailed: true,
+        volume: collector.volume(),
       });
     }
   );

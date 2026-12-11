@@ -7,7 +7,7 @@ import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ workspace: TestWorkspace }>({
   // eslint-disable-next-line no-empty-pattern
@@ -54,10 +54,7 @@ test('workspace search sequence inspect returns schema-valid bases', async ({
   await client.connect(await createElectronMcpStdioTransport(page));
   const call = async <T>(name: string, input: Record<string, unknown>): Promise<T> => {
     const response = await client.callTool({ name, arguments: input });
-    await test.info().attach(`${name}-response`, {
-      body: Buffer.from(JSON.stringify(response)),
-      contentType: 'application/json',
-    });
+    await attachJson(test.info(), `${name}-response`, response);
     expect(response.isError, JSON.stringify(response)).not.toBe(true);
     expect(response.structuredContent).toMatchObject({ ok: true });
     return (response.structuredContent as { result: T }).result;

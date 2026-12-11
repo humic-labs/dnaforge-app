@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from './electron-fixtures';
 import { deriveWorkspaceSyncStatus } from '../../apps/desktop/src/shared/cloud-sync-status';
@@ -117,22 +118,18 @@ test('closing cloud backup retires an old reply without releasing the reopened c
       appPath: app.getAppPath(),
       executable: process.execPath,
     }));
-    await info.attach('cloud-command-native-ui-ownership', {
-      body: Buffer.from(
-        JSON.stringify(
-          {
-            runtime,
-            retired: { ...retired, statusReads: retired.statusReads[workspaceUuid] ?? 0 },
-            final: { ...final, statusReads: final.statusReads[workspaceUuid] ?? 0 },
-            scope:
-              'Synthetic renderer identity and task-owned local IPC replies; UI command ownership only',
-          },
-          null,
-          2
-        )
-      ),
-      contentType: 'application/json',
-    });
+    await attachJson(
+      info,
+      'cloud-command-native-ui-ownership',
+      {
+        runtime,
+        retired: { ...retired, statusReads: retired.statusReads[workspaceUuid] ?? 0 },
+        final: { ...final, statusReads: final.statusReads[workspaceUuid] ?? 0 },
+        scope:
+          'Synthetic renderer identity and task-owned local IPC replies; UI command ownership only',
+      },
+      2
+    );
   } finally {
     await page.evaluate(() => window.__test.setAuthState({ status: 'signed-out' }));
     await electronApp.evaluate(({ ipcMain }, channel) => {

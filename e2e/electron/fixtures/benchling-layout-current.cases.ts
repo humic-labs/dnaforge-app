@@ -52,7 +52,7 @@ import {
   writeNativeZip,
   writeNotebookFidelityExport,
 } from './benchling-native-layout';
-import { jsonAttachment, pngAttachment } from '../../helpers/test-attachments';
+import { attachJson, jsonAttachment, pngAttachment } from '../../helpers/test-attachments';
 import {
   mountWorkspaceFolder,
   waitForWorkspaceReconciliation,
@@ -2757,11 +2757,10 @@ workflowTest(
         { after, quietMs: 1500 }
       );
       expect(appLogs.get(app)?.filter((line) => line.startsWith('[renderer-error]'))).toEqual([]);
-      await testInfo.attach('benchling-native-attempt-source-and-wire', {
-        body: Buffer.from(
-          JSON.stringify({ rows: finalRows, delivered, optedOutAttempt: optedOut.attemptId })
-        ),
-        contentType: 'application/json',
+      await attachJson(testInfo, 'benchling-native-attempt-source-and-wire', {
+        rows: finalRows,
+        delivered,
+        optedOutAttempt: optedOut.attemptId,
       });
       passed = true;
     } catch (error) {
@@ -3143,49 +3142,39 @@ for (const restartMode of ['normal', 'revoke', 'stable-crash', 'rotate-context']
             after: beforeRelease,
             quietMs: 1500,
           });
-          await testInfo.attach('benchling-context-rotation-oracle', {
-            body: Buffer.from(
-              JSON.stringify({
-                preservedConsentScope: true,
-                changedContext: true,
-                oldPendingEvents: pending.length,
-                oldPostRotationTraffic: 0,
-                freshAttemptDelivered: true,
-              })
-            ),
-            contentType: 'application/json',
+          await attachJson(testInfo, 'benchling-context-rotation-oracle', {
+            preservedConsentScope: true,
+            changedContext: true,
+            oldPendingEvents: pending.length,
+            oldPostRotationTraffic: 0,
+            freshAttemptDelivered: true,
           });
         }
         expect(appLogs.get(app)?.filter((line) => line.startsWith('[renderer-error]'))).toEqual([]);
-        await testInfo.attach('benchling-pending-restart-source-and-wire', {
-          body: Buffer.from(
-            JSON.stringify({
-              before,
-              nativeBytesBeforeCrash,
-              sourceZipHash,
-              pending,
-              delivered,
-              revokeBeforeDelivery,
-              rotateBeforeDelivery,
-              crashedPid,
-              crashSignal: crashed.signalCode,
-              priorProcessExitCode: crashed.exitCode,
-              restartKind: revokeBeforeDelivery
-                ? 'crash-then-revoke'
-                : abruptSameContext
-                  ? 'crash-same-context'
-                  : 'normal-same-context',
-              ...(abruptSameContext ? { warmedContext } : {}),
-              restartedPid: app.process().pid,
-              restartedAtMs,
-              finalOutbox: await readOutbox(launched.page, accepted.attemptId),
-              requests: workflowCollector.requestsSince(after).map((request) => ({
-                status: request.responseStatus,
-                events: request.events.map(({ value }) => value),
-              })),
-            })
-          ),
-          contentType: 'application/json',
+        await attachJson(testInfo, 'benchling-pending-restart-source-and-wire', {
+          before,
+          nativeBytesBeforeCrash,
+          sourceZipHash,
+          pending,
+          delivered,
+          revokeBeforeDelivery,
+          rotateBeforeDelivery,
+          crashedPid,
+          crashSignal: crashed.signalCode,
+          priorProcessExitCode: crashed.exitCode,
+          restartKind: revokeBeforeDelivery
+            ? 'crash-then-revoke'
+            : abruptSameContext
+              ? 'crash-same-context'
+              : 'normal-same-context',
+          ...(abruptSameContext ? { warmedContext } : {}),
+          restartedPid: app.process().pid,
+          restartedAtMs,
+          finalOutbox: await readOutbox(launched.page, accepted.attemptId),
+          requests: workflowCollector.requestsSince(after).map((request) => ({
+            status: request.responseStatus,
+            events: request.events.map(({ value }) => value),
+          })),
         });
         passed = true;
       } catch (error) {
@@ -3648,37 +3637,32 @@ workflowTest(
         expect(cachedDiff).toBe(stagedFile);
       }
       expect(appLogs.get(app)?.filter((line) => line.startsWith('[renderer-error]'))).toEqual([]);
-      await testInfo.attach('benchling-unfinished-finalization-source-and-wire', {
-        body: Buffer.from(
-          JSON.stringify({
-            runId: run.id,
-            workspaceId,
-            phaseBeforeCrash: run.state,
-            pendingFacts,
-            pendingStart,
-            warmedContext,
-            stagedEntry,
-            stagedBlob,
-            journal,
-            cachedDiff,
-            reconciliation,
-            crashSignal: crashed.signalCode,
-            priorProcessExitCode: crashed.exitCode,
-            crashedPid,
-            restartedPid: app.process().pid,
-            restartedAtMs,
-            completedFacts,
-            finalOutbox,
-            delivered,
-            sourceZipHash: createHash('sha256').update(zipBytes).digest('hex'),
-            nativeBytes,
-            requests: workflowCollector.requestsSince(after).map((request) => ({
-              status: request.responseStatus,
-              events: request.events.map(({ value }) => value),
-            })),
-          })
-        ),
-        contentType: 'application/json',
+      await attachJson(testInfo, 'benchling-unfinished-finalization-source-and-wire', {
+        runId: run.id,
+        workspaceId,
+        phaseBeforeCrash: run.state,
+        pendingFacts,
+        pendingStart,
+        warmedContext,
+        stagedEntry,
+        stagedBlob,
+        journal,
+        cachedDiff,
+        reconciliation,
+        crashSignal: crashed.signalCode,
+        priorProcessExitCode: crashed.exitCode,
+        crashedPid,
+        restartedPid: app.process().pid,
+        restartedAtMs,
+        completedFacts,
+        finalOutbox,
+        delivered,
+        sourceZipHash: createHash('sha256').update(zipBytes).digest('hex'),
+        nativeBytes,
+        requests: workflowCollector.requestsSince(after).map((request) => ({
+          status: request.responseStatus,
+          events: request.events.map(({ value }) => value),
+        })),
       });
       passed = true;
     } catch (error) {

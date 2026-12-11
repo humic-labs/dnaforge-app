@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -173,28 +174,24 @@ test('Find follows the unsaved editor draft and retires its matches on discard',
       appPath: app.getAppPath(),
       executable: process.execPath,
     }));
-    await info.attach('actual-draft-discard-search-authority', {
-      body: Buffer.from(
-        JSON.stringify(
-          {
-            runtime,
-            acknowledgedDraft,
-            discarded,
-            pending,
-            current,
-            savedFileSha256: createHash('sha256').update(diskBefore).digest('hex'),
-            savedLength: saved.length,
-            draftLength: saved.length + motif.length,
-            savedAndDiscardedMatches: 0,
-            draftMatches: 1,
-            nativeDiscardWithoutSave: true,
-          },
-          null,
-          2
-        )
-      ),
-      contentType: 'application/json',
-    });
+    await attachJson(
+      info,
+      'actual-draft-discard-search-authority',
+      {
+        runtime,
+        acknowledgedDraft,
+        discarded,
+        pending,
+        current,
+        savedFileSha256: createHash('sha256').update(diskBefore).digest('hex'),
+        savedLength: saved.length,
+        draftLength: saved.length + motif.length,
+        savedAndDiscardedMatches: 0,
+        draftMatches: 1,
+        nativeDiscardWithoutSave: true,
+      },
+      2
+    );
   } finally {
     await page.clock.resume();
   }

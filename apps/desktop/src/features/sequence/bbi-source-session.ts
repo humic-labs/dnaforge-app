@@ -1,4 +1,5 @@
 import { createReaderLifetime } from './reader-lifetime';
+import { waitForReader } from './wait-for-reader';
 import {
   isIndexedBbiTrackSource,
   isUcscTrackSource,
@@ -239,7 +240,7 @@ export function createBbiSourceSession(input: {
       };
       void pendingRecovery.then(clearPendingRecovery, clearPendingRecovery);
     }
-    await awaitWithSignal(recoveryPromise, callerSignal);
+    await waitForReader(recoveryPromise, callerSignal, abortError);
   };
 
   return {
@@ -313,25 +314,6 @@ function awaitRefCountedOpen(
       }
     );
     if (callerSignal.aborted) onAbort();
-  });
-}
-
-function awaitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return promise;
-  if (signal.aborted) return Promise.reject(abortError());
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => reject(abortError());
-    signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', onAbort);
-        reject(error);
-      }
-    );
   });
 }
 

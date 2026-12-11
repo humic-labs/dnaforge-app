@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -661,10 +662,7 @@ test('cancelling the copy destination keeps a raw sequence edit for Save and Clo
   expect(cancelled.buttons).toEqual([['Cancel', 'Close Without Saving', 'Save and Close']]);
   expect(cancelled.destinations).toEqual(['Save Edited Sequence Package']);
   expect(cancelled.pickerWaitMs).toBeGreaterThan(60_000);
-  await test.info().attach('native-save-as-cancellation', {
-    body: Buffer.from(JSON.stringify(cancelled)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), 'native-save-as-cancellation', cancelled);
   await expect.poll(currentBases).toBe(edited);
   expect(page.isClosed()).toBe(false);
   expect(bytes(raw)).toBe(rawBases + '\n');

@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../shared/publication-queue';
 import { withRetainedSequencePackage, retainSequencePackage } from './retain-sequence-package';
 import { AsyncLocalStorage } from 'node:async_hooks';
 interface PublicationChecks {
@@ -133,7 +134,7 @@ import {
 } from './sequence-package-publication-owner';
 
 const PUBLICATION_SCHEMA = 'waypoint.sequence-revision-publication.v1' as const;
-const packagePublicationTails = new Map<string, Promise<void>>();
+const publishPackage = createPublicationQueue();
 
 type PendingPublication = {
   schema: typeof PUBLICATION_SCHEMA;
@@ -1724,23 +1725,7 @@ async function withPackagePublicationLock<T>(
   packageRoot: string,
   work: () => Promise<T>
 ): Promise<T> {
-  const lockKey = await realpath(packageRoot);
-  const previous = packagePublicationTails.get(lockKey) ?? Promise.resolve();
-  let release!: () => void;
-  const turn = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const tail = previous.then(() => turn);
-  packagePublicationTails.set(lockKey, tail);
-  await previous;
-  try {
-    return await work();
-  } finally {
-    release();
-    if (packagePublicationTails.get(lockKey) === tail) {
-      packagePublicationTails.delete(lockKey);
-    }
-  }
+  return publishPackage(await realpath(packageRoot), work);
 }
 
 async function installPending(

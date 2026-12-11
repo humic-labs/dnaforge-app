@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -100,9 +101,10 @@ test('Find mode replacement retires in-flight Wrap navigation and permits curren
     await expect(rows.first()).toContainText(/1001\s*→\s*1018/);
     await page.clock.runFor(32);
     const inFlight = await viewport();
-    await test.info().attach('actual-wrap-mode-initial-motion', {
-      body: Buffer.from(JSON.stringify({ runtime, initial, inFlight })),
-      contentType: 'application/json',
+    await attachJson(test.info(), 'actual-wrap-mode-initial-motion', {
+      runtime,
+      initial,
+      inFlight,
     });
     expect(inFlight.scrollTop).toBeGreaterThan(initial.scrollTop);
     await page.clock.runFor(16);
@@ -166,23 +168,18 @@ test('Find mode replacement retires in-flight Wrap navigation and permits curren
     expect(stable.currentMatchVisible).toBe(true);
     expect(Math.abs(stable.physicalScrollTop - current.physicalScrollTop)).toBeLessThanOrEqual(0.5);
     expect(Math.abs(stable.scrollTop - current.scrollTop)).toBeLessThanOrEqual(0.5);
-    await test.info().attach('actual-wrap-find-mode-ownership', {
-      body: Buffer.from(
-        JSON.stringify({
-          runtime,
-          sourceSha256: createHash('sha256').update(originalBytes).digest('hex'),
-          initial,
-          inFlight,
-          moving,
-          revoked,
-          pending,
-          settled,
-          recoveryPending,
-          current,
-          stable,
-        })
-      ),
-      contentType: 'application/json',
+    await attachJson(test.info(), 'actual-wrap-find-mode-ownership', {
+      runtime,
+      sourceSha256: createHash('sha256').update(originalBytes).digest('hex'),
+      initial,
+      inFlight,
+      moving,
+      revoked,
+      pending,
+      settled,
+      recoveryPending,
+      current,
+      stable,
     });
   } finally {
     await page.clock.resume();

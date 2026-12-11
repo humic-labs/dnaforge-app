@@ -651,6 +651,20 @@ describe('compact broad interaction app admission', () => {
     expect((read.mock.calls[0]?.[0] as AbortSignal).aborted).toBe(true);
   });
 
+  it('settles a read that fails after its viewer closes during startup', async () => {
+    const controller = new AbortController();
+    const closed = new Error('Viewer closed');
+    const wait = readNullableAuthorityUntilPublishedV1({
+      signal: controller.signal,
+      read: async () => {
+        controller.abort(closed);
+        await Promise.resolve();
+        throw new Error('Read failed after the viewer closed');
+      },
+    });
+    await expect(wait).rejects.toBe(closed);
+  });
+
   it('starts the missing-publication deadline only after its parent session is ready', async () => {
     let publicationReady = false;
     const read = vi.fn(async () => null);

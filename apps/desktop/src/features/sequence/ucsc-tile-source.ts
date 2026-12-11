@@ -1,3 +1,4 @@
+import { waitForReader } from './wait-for-reader';
 import {
   isUcscTrackSource,
   type AdmittedTrackSource,
@@ -141,7 +142,7 @@ export function createUcscRestTileSource(input: {
       let records: UcscRenderableRecord[];
       try {
         if (usesSourceWideSparseSnapshot(input.source)) {
-          const snapshot = await awaitWithAbort(loadSparseSnapshot(), signal);
+          const snapshot = await waitForReader(loadSparseSnapshot(), signal, abortError);
           records = recordsForSegments(snapshot, segments);
         } else if (coversCompleteAssembly(segments, input.assembly)) {
           const whole = await fetchWhole(
@@ -353,24 +354,6 @@ function adaptRegionalResponses(
     records.push(...(adapted.records as ReadonlyArray<UcscRenderableRecord>));
   }
   return records;
-}
-
-function awaitWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(abortError());
-  return new Promise<T>((resolve, reject) => {
-    const abort = (): void => reject(abortError());
-    signal.addEventListener('abort', abort, { once: true });
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', abort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', abort);
-        reject(error);
-      }
-    );
-  });
 }
 
 export function isUcscTilePayload(value: unknown): value is UcscTilePayload {

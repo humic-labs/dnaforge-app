@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
@@ -48,10 +49,7 @@ for (const theme of ['light', 'dark']) {
       appPath: app.getAppPath(),
       executable: process.execPath,
     }));
-    await test.info().attach('actual-find-runtime', {
-      body: Buffer.from(JSON.stringify({ runtime, queryA, queryB, theme })),
-      contentType: 'application/json',
-    });
+    await attachJson(test.info(), 'actual-find-runtime', { runtime, queryA, queryB, theme });
 
     const clockStart = new Date('2026-01-01T00:00:00.000Z');
     await page.clock.install({ time: clockStart });
@@ -162,10 +160,7 @@ test('Find replacement retires an in-flight Wrap navigation before the next quer
     await expect(rows.first()).toContainText(/1001\s*→\s*1018/);
     await page.clock.runFor(32);
     const inFlight = await viewport();
-    await test.info().attach('actual-find-initial-motion', {
-      body: Buffer.from(JSON.stringify({ runtime, initial, inFlight })),
-      contentType: 'application/json',
-    });
+    await attachJson(test.info(), 'actual-find-initial-motion', { runtime, initial, inFlight });
     expect(inFlight.scrollTop).toBeGreaterThan(initial.scrollTop);
     await page.clock.runFor(16);
     const moving = await viewport();
@@ -177,11 +172,13 @@ test('Find replacement retires an in-flight Wrap navigation before the next quer
     await input.press('Enter');
     await page.clock.runFor(80);
     const stillPending = await viewport();
-    await test.info().attach('actual-find-revoked-navigation', {
-      body: Buffer.from(
-        JSON.stringify({ runtime, initial, inFlight, moving, revoked, stillPending })
-      ),
-      contentType: 'application/json',
+    await attachJson(test.info(), 'actual-find-revoked-navigation', {
+      runtime,
+      initial,
+      inFlight,
+      moving,
+      revoked,
+      stillPending,
     });
     await expect(rows).toHaveCount(0);
     await expect(search.getByRole('button', { name: 'Next match', exact: true })).toBeDisabled();
@@ -196,10 +193,7 @@ test('Find replacement retires an in-flight Wrap navigation before the next quer
     expect(acknowledged.currentMatchVisible).toBe(true);
     expect(acknowledged.ackMatchesDisplayedLayout).toBe(true);
     expect(acknowledged.presentationPending).toBe(false);
-    await test.info().attach('actual-find-current-viewport', {
-      body: Buffer.from(JSON.stringify({ runtime, acknowledged })),
-      contentType: 'application/json',
-    });
+    await attachJson(test.info(), 'actual-find-current-viewport', { runtime, acknowledged });
   } finally {
     await page.clock.resume();
   }
@@ -323,20 +317,15 @@ test('Find close and reopen retire an in-flight Wrap navigation before fresh res
     expect(acknowledged.currentMatchVisible).toBe(true);
     expect(acknowledged.ackMatchesDisplayedLayout).toBe(true);
     expect(acknowledged.presentationPending).toBe(false);
-    await test.info().attach('actual-find-close-reopen-ownership', {
-      body: Buffer.from(
-        JSON.stringify({
-          runtime,
-          initial,
-          inFlight,
-          moving,
-          closed,
-          retired,
-          reopenedPending,
-          acknowledged,
-        })
-      ),
-      contentType: 'application/json',
+    await attachJson(test.info(), 'actual-find-close-reopen-ownership', {
+      runtime,
+      initial,
+      inFlight,
+      moving,
+      closed,
+      retired,
+      reopenedPending,
+      acknowledged,
     });
   } finally {
     await page.clock.resume();

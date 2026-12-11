@@ -1,3 +1,4 @@
+import { attachJson } from '../../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -104,18 +105,13 @@ export async function measureSequenceMotion(
       displayClock,
       rawTraceAttachment: traceName,
     };
-    await test.info().attach(`sequence-motion-${id}.json`, {
-      body: Buffer.from(
-        JSON.stringify({
-          ...result,
-          capture,
-          elapsedMs,
-          durationMs,
-          boundaries,
-          target: surface.target,
-        })
-      ),
-      contentType: 'application/json',
+    await attachJson(test.info(), `sequence-motion-${id}.json`, {
+      ...result,
+      capture,
+      elapsedMs,
+      durationMs,
+      boundaries,
+      target: surface.target,
     });
     return result;
   } finally {

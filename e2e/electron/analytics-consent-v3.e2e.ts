@@ -62,7 +62,7 @@ import {
   sequencePackagePaths,
   serializeSequencePackageDocument,
 } from '../../apps/desktop/src/db/sequence-package';
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { attachJson, jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { isWorkspaceMountReady, mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 type F27PreidentityOwner = NonNullable<
@@ -342,14 +342,9 @@ const test = base.extend<{ privacyRuntime: PrivacyRuntime; consentRegime: 'opt_i
       }
       if (cleanupFailures.length) {
         try {
-          await testInfo.attach('consent-transport-cleanup', {
-            body: Buffer.from(
-              JSON.stringify({
-                collectorOwnership,
-                stages: cleanupFailures.map(({ stage }) => stage),
-              })
-            ),
-            contentType: 'application/json',
+          await attachJson(testInfo, 'consent-transport-cleanup', {
+            collectorOwnership,
+            stages: cleanupFailures.map(({ stage }) => stage),
           });
         } catch (error) {
           cleanupFailures.push({ stage: 'cleanup-attachment', error });
@@ -1900,37 +1895,32 @@ test.describe('consent regime boundaries', () => {
             forbiddenAnonymousAnnotationName,
           ])
         ).toEqual([]);
-        await testInfo.attach('native-renderer-crash-telemetry', {
-          body: Buffer.from(
-            JSON.stringify({ rendererPid, mainPid: app.process().pid, mainVersion, nativeEvent })
-          ),
-          contentType: 'application/json',
+        await attachJson(testInfo, 'native-renderer-crash-telemetry', {
+          rendererPid,
+          mainPid: app.process().pid,
+          mainVersion,
+          nativeEvent,
         });
       } catch (error) {
         privacyRuntime.primary ??= { error };
         try {
-          await testInfo.attach('privacy-control-boundaries', {
-            body: Buffer.from(
-              JSON.stringify({
-                events: collector
-                  .eventsSince(startupCursor)
-                  .filter((event) => event.event !== '$snapshot'),
-                requests: collector
-                  .requestsSince(startupCursor)
-                  .map(({ index, responseStatus, decodeError, events }) => ({
-                    index,
-                    responseStatus,
-                    decodeError,
-                    eventNames: events.map(({ value }) => value.event),
-                  })),
-                gitStatus: workspace.git('status --porcelain'),
-                gitCommits: workspace.git('log -3 --format=%h:%s'),
-                annotationReachedFile: readFileSync(forbiddenFilePath, 'utf8').includes(
-                  forbiddenAnonymousAnnotationName
-                ),
-              })
+          await attachJson(testInfo, 'privacy-control-boundaries', {
+            events: collector
+              .eventsSince(startupCursor)
+              .filter((event) => event.event !== '$snapshot'),
+            requests: collector
+              .requestsSince(startupCursor)
+              .map(({ index, responseStatus, decodeError, events }) => ({
+                index,
+                responseStatus,
+                decodeError,
+                eventNames: events.map(({ value }) => value.event),
+              })),
+            gitStatus: workspace.git('status --porcelain'),
+            gitCommits: workspace.git('log -3 --format=%h:%s'),
+            annotationReachedFile: readFileSync(forbiddenFilePath, 'utf8').includes(
+              forbiddenAnonymousAnnotationName
             ),
-            contentType: 'application/json',
           });
         } catch (_error) {
           void _error;
@@ -2124,18 +2114,13 @@ test.describe('native sequence query observation', () => {
       await expect(rows).toHaveCount(2);
       await collector.waitForTrafficQuiet({ quietMs: 1_000, timeoutMs: 10_000 });
       const revokedTraffic = collector.trafficSince(revokedCursor);
-      await testInfo.attach('native-sequence-query-revocation-boundary', {
-        body: Buffer.from(
-          JSON.stringify({
-            events,
-            requestsAfterRevocation: revokedTraffic.map(({ path, category }) => ({
-              path,
-              category,
-            })),
-            replacementBoundary: 'two input events in one renderer task; SDK clocks untouched',
-          })
-        ),
-        contentType: 'application/json',
+      await attachJson(testInfo, 'native-sequence-query-revocation-boundary', {
+        events,
+        requestsAfterRevocation: revokedTraffic.map(({ path, category }) => ({
+          path,
+          category,
+        })),
+        replacementBoundary: 'two input events in one renderer task; SDK clocks untouched',
       });
       expect(revokedTraffic).toHaveLength(0);
       expect(
@@ -2147,9 +2132,11 @@ test.describe('native sequence query observation', () => {
           mainPid: process.pid,
         }))
       );
-      await testInfo.attach('native-sequence-query-generations', {
-        body: Buffer.from(JSON.stringify({ runtime, events, generations: 3, revokedTraffic: 0 })),
-        contentType: 'application/json',
+      await attachJson(testInfo, 'native-sequence-query-generations', {
+        runtime,
+        events,
+        generations: 3,
+        revokedTraffic: 0,
       });
     } catch (error) {
       privacyRuntime.primary ??= { error };
@@ -2299,16 +2286,11 @@ test.describe('native Find target presentation', () => {
       expect(
         collector.findLeaks([PRIVATE_FILE_NAME, PRIVATE_SEQUENCE, 'CCCCCC'], { after: cursor })
       ).toEqual([]);
-      await testInfo.attach('native-find-target-presentation', {
-        body: Buffer.from(
-          JSON.stringify({
-            query,
-            navigation: events,
-            distinctNavigationOwners,
-            canvasVisible: true,
-          })
-        ),
-        contentType: 'application/json',
+      await attachJson(testInfo, 'native-find-target-presentation', {
+        query,
+        navigation: events,
+        distinctNavigationOwners,
+        canvasVisible: true,
       });
       await testInfo.attach(
         'native-find-target-visible-canvas',
@@ -2367,16 +2349,11 @@ test.describe('native Tracks Find target presentation', () => {
           after: cursor,
         })
       ).toEqual([]);
-      await testInfo.attach('native-tracks-find-target-presentation', {
-        body: Buffer.from(
-          JSON.stringify({
-            query,
-            navigation: events,
-            distinctNavigationOwners,
-            tracksVisible: true,
-          })
-        ),
-        contentType: 'application/json',
+      await attachJson(testInfo, 'native-tracks-find-target-presentation', {
+        query,
+        navigation: events,
+        distinctNavigationOwners,
+        tracksVisible: true,
       });
       await testInfo.attach(
         'native-tracks-find-target-visible-canvas',
@@ -2611,21 +2588,16 @@ test.describe('native ORF detection observation', () => {
       const runtime = await withElectronMainContextRetry(() =>
         app.evaluate(({ app }) => ({ version: app.getVersion(), mainPid: process.pid }))
       );
-      await testInfo.attach('native-orf-detection-observation', {
-        body: Buffer.from(
-          JSON.stringify({
-            runtime,
-            events,
-            nativeWorkerUnmodified: true,
-            actualWorkerCompleted: true,
-            cacheReadmissionCompleted: true,
-            physicalResultAfterRevocation: true,
-            requestsAfterRevocation: 0,
-            fileBytesUnchanged: true,
-            displayObservationClaimed: false,
-          })
-        ),
-        contentType: 'application/json',
+      await attachJson(testInfo, 'native-orf-detection-observation', {
+        runtime,
+        events,
+        nativeWorkerUnmodified: true,
+        actualWorkerCompleted: true,
+        cacheReadmissionCompleted: true,
+        physicalResultAfterRevocation: true,
+        requestsAfterRevocation: 0,
+        fileBytesUnchanged: true,
+        displayObservationClaimed: false,
       });
     } catch (error) {
       privacyRuntime.primary ??= { error };
@@ -2796,20 +2768,15 @@ test.describe('native translation copy observation', () => {
       const runtime = await withElectronMainContextRetry(() =>
         app.evaluate(({ app }) => ({ version: app.getVersion(), mainPid: process.pid }))
       );
-      await testInfo.attach('native-translation-copy-observation', {
-        body: Buffer.from(
-          JSON.stringify({
-            runtime,
-            events,
-            physicalReadbackMatched: true,
-            distinctOwnedControlReplaced: true,
-            productionClipboardUnmodified: true,
-            physicalCopyAfterRevocation: true,
-            requestsAfterRevocation: 0,
-            fileBytesUnchanged: true,
-          })
-        ),
-        contentType: 'application/json',
+      await attachJson(testInfo, 'native-translation-copy-observation', {
+        runtime,
+        events,
+        physicalReadbackMatched: true,
+        distinctOwnedControlReplaced: true,
+        productionClipboardUnmodified: true,
+        physicalCopyAfterRevocation: true,
+        requestsAfterRevocation: 0,
+        fileBytesUnchanged: true,
       });
     } catch (error) {
       privacyRuntime.primary ??= { error };
@@ -5202,27 +5169,22 @@ test.describe('native ORF display observation', () => {
         const runtime = await withElectronMainContextRetry(() =>
           app.evaluate(({ app }) => ({ version: app.getVersion(), mainPid: process.pid }))
         );
-        await testInfo.attach('native-orf-display-observation', {
-          body: Buffer.from(
-            JSON.stringify({
-              runtime,
-              surface,
-              events: observed,
-              physical,
-              ...workerReadback,
-              parentChildJoinsVerified: true,
-              cacheReadmissionCompleted: true,
-              validEmptyAndCacheVerified: surface !== 'sequence_tracks',
-              physicalResultAfterRevocation: true,
-              requestsAfterRevocation: 0,
-              fixtureBytesUnchanged: true,
-              softwareWebGLLimit: true,
-              canvasDrawingWorkerQualified: false,
-              controlledOldFrameOrDelayedGenomeNegativeQualified: false,
-              compositorOrScientificUsefulnessQualified: false,
-            })
-          ),
-          contentType: 'application/json',
+        await attachJson(testInfo, 'native-orf-display-observation', {
+          runtime,
+          surface,
+          events: observed,
+          physical,
+          ...workerReadback,
+          parentChildJoinsVerified: true,
+          cacheReadmissionCompleted: true,
+          validEmptyAndCacheVerified: surface !== 'sequence_tracks',
+          physicalResultAfterRevocation: true,
+          requestsAfterRevocation: 0,
+          fixtureBytesUnchanged: true,
+          softwareWebGLLimit: true,
+          canvasDrawingWorkerQualified: false,
+          controlledOldFrameOrDelayedGenomeNegativeQualified: false,
+          compositorOrScientificUsefulnessQualified: false,
         });
       } catch (error) {
         privacyRuntime.primary ??= { error };

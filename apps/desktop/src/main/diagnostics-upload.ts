@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../shared/publication-queue';
 import { app } from 'electron';
 import { isCommunityBuild } from './distribution';
 import { RELEASE_BUILD_IDENTITY } from './release-stamp';
@@ -242,25 +243,8 @@ type QueueClaimResult =
   | { status: 'unavailable' }
   | { status: 'claimed'; items: unknown[] };
 
-const queueMutationTails = new Map<string, Promise<unknown>>();
-const queueFlushTails = new Map<string, Promise<unknown>>();
-
-function serializePerPath<T>(
-  tails: Map<string, Promise<unknown>>,
-  path: string,
-  operation: () => T | Promise<T>
-): Promise<T> {
-  const previous = tails.get(path) ?? Promise.resolve();
-  const current = previous.catch(() => undefined).then(() => operation());
-  tails.set(path, current);
-  return current.finally(() => {
-    if (tails.get(path) === current) tails.delete(path);
-  });
-}
-
-function serializeQueueMutation<T>(appDataPath: string, operation: () => T): Promise<T> {
-  return serializePerPath(queueMutationTails, join(appDataPath, QUEUE_FILE), operation);
-}
+const serializeQueueMutation = createPublicationQueue((appDataPath) => join(appDataPath, QUEUE_FILE));
+const serializeQueueFlush = createPublicationQueue();
 
 function readQueueFile(queuePath: string): QueueReadResult {
   try {
@@ -745,7 +729,7 @@ async function flushPendingDiagnosticsBatch(
     return;
   }
   const queuePath = join(appDataPath, QUEUE_FILE);
-  await serializePerPath(queueFlushTails, queuePath, async () => {
+  await serializeQueueFlush(queuePath, async () => {
     const claim = await claimPendingQueue(appDataPath, includeActiveWithRecoveredClaim);
     if (claim.status !== 'claimed') return;
 
@@ -950,7 +934,7 @@ export async function maybeForceBootFailureAndExit(): Promise<boolean> {
   appendBootLog('forced_boot_failure_inject');
   await persistStartupFailure('forced_boot_failure');
   const pendingFlush =
-    queueFlushTails.get(join(app.getPath('userData'), QUEUE_FILE)) ?? Promise.resolve();
+    serializeQueueFlush.waitForPending(join(app.getPath('userData'), QUEUE_FILE));
   let deadline: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([

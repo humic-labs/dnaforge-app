@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
 import { join } from 'node:path';
@@ -131,11 +132,8 @@ const test = base.extend<{ feedbackTransport: FeedbackTransport }>({
       }
       if (cleanupFailures.length) {
         try {
-          await testInfo.attach('contained-feedback-cleanup', {
-            body: Buffer.from(
-              JSON.stringify({ stages: cleanupFailures.map(({ stage }) => stage) })
-            ),
-            contentType: 'application/json',
+          await attachJson(testInfo, 'contained-feedback-cleanup', {
+            stages: cleanupFailures.map(({ stage }) => stage),
           });
         } catch (error) {
           cleanupFailures.push({ stage: 'cleanup-attachment', error });
@@ -482,10 +480,7 @@ for (const outcome of ['accepted', 'refused'] as const) {
       throw error;
     } finally {
       response.resolve('refused');
-      await testInfo.attach('contained-feedback-response-timing', {
-        body: Buffer.from(JSON.stringify(events)),
-        contentType: 'application/json',
-      });
+      await attachJson(testInfo, 'contained-feedback-response-timing', events);
       await rendererBodyTiming.attach(testInfo);
     }
   });
@@ -722,10 +717,7 @@ for (const outcome of ['accepted', 'refused'] as const) {
         feedbackTransport.primary ??= { error };
         throw error;
       } finally {
-        await testInfo.attach('contained-feedback-startup-response-timing', {
-          body: Buffer.from(JSON.stringify(wire)),
-          contentType: 'application/json',
-        });
+        await attachJson(testInfo, 'contained-feedback-startup-response-timing', wire);
       }
     }
   );
@@ -837,10 +829,7 @@ for (const outcome of ['accepted', 'refused'] as const) {
         throw error;
       } finally {
         outcomeToReturn.resolve('refused');
-        await testInfo.attach('contained-feedback-ready-window-response-timing', {
-          body: Buffer.from(JSON.stringify(wire)),
-          contentType: 'application/json',
-        });
+        await attachJson(testInfo, 'contained-feedback-ready-window-response-timing', wire);
       }
     }
   );

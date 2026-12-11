@@ -11,7 +11,7 @@ import {
   tabCount,
   type AcceptedAssemblyScenarioWindow,
 } from './helpers/accepted-assembly-mcp';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 const recordingDir = join(homedir(), '.waypoint-test', 'e2e-4830-video');
 const identity = 'e2e4830-preview-draft-e2e';
@@ -125,15 +125,10 @@ test('preview leaves the committed assembly draft unmodified', async ({ page, wo
     draft.designId
   );
   const status = workspace.git('status --porcelain');
-  await test.info().attach('draft-git-after-preview', {
-    body: Buffer.from(
-      JSON.stringify({
-        status,
-        diff: workspace.git('diff -- e2e1984-assembly.wpdesign.json'),
-        mirrorPending,
-      })
-    ),
-    contentType: 'application/json',
+  await attachJson(test.info(), 'draft-git-after-preview', {
+    status,
+    diff: workspace.git('diff -- e2e1984-assembly.wpdesign.json'),
+    mirrorPending,
   });
   expect(status).toBe('');
   expect(await tabCount(page)).toBe(tabsBefore);

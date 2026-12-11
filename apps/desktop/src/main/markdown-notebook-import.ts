@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../shared/publication-queue';
 import type Database from 'better-sqlite3';
 import type { JSONContent } from '@tiptap/core';
 import { createHash, randomUUID } from 'node:crypto';
@@ -81,7 +82,7 @@ interface ImportOptions {
 }
 
 export class MarkdownNotebookImporter {
-  private readonly tails = new Map<string, Promise<unknown>>();
+  private readonly publish = createPublicationQueue();
   private readonly watchers = new Map<string, { close(): void }>();
   private readonly scans = new Map<string, Promise<void>>();
   private readonly failures = new Map<string, string>();
@@ -97,16 +98,7 @@ export class MarkdownNotebookImporter {
   ): Promise<MarkdownNotebookAdoption | null> {
     if (this.closed) throw new Error('Markdown notebook importer is closed.');
     const root = workspaceMutationRootIdentity(input.workspaceRoot);
-    const previous = this.tails.get(root) ?? Promise.resolve();
-    const pending = previous
-      .catch(() => {})
-      .then(() => this.adoptWithinRoot(root, input.path, waitForStable));
-    this.tails.set(root, pending);
-    try {
-      return await pending;
-    } finally {
-      if (this.tails.get(root) === pending) this.tails.delete(root);
-    }
+    return this.publish(root, () => this.adoptWithinRoot(root, input.path, waitForStable));
   }
 
   refreshRoots(): void {
@@ -253,7 +245,7 @@ export class MarkdownNotebookImporter {
     for (const watcher of this.watchers.values()) watcher.close();
     this.watchers.clear();
     this.migrationObservations.clear();
-    await Promise.allSettled([...this.scans.values(), ...this.tails.values()]);
+    await Promise.allSettled([...this.scans.values(), this.publish.waitForPending()]);
   }
 
   private isDeveloperImportSource(...paths: string[]): boolean {

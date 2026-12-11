@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../../shared/publication-queue';
 import { createHash, randomUUID } from 'node:crypto';
 import type {
   GoogleSheetsAccount,
@@ -71,7 +72,7 @@ export function createGoogleSheetsController(input: {
 }) {
   const now = input.now ?? Date.now;
   const listeners = new Set<() => void>();
-  const tails = new Map<string, Promise<void>>();
+  const serialized = createPublicationQueue();
   const pending = new Set<Promise<unknown>>();
   const forgetting = new Map<string, Promise<void>>();
   const forgotten = new Set<string>();
@@ -119,20 +120,6 @@ export function createGoogleSheetsController(input: {
       () => pending.delete(operation)
     );
     return operation;
-  }
-  async function serialized<T>(id: string, operation: () => Promise<T>): Promise<T> {
-    const previous = tails.get(id) ?? Promise.resolve();
-    const current = previous.catch(() => {}).then(operation);
-    const tail = current.then(
-      () => {},
-      () => {}
-    );
-    tails.set(id, tail);
-    try {
-      return await current;
-    } finally {
-      if (tails.get(id) === tail) tails.delete(id);
-    }
   }
   function cancelFlow(flow: Flow) {
     if (active !== flow) return;
@@ -446,7 +433,7 @@ export function createGoogleSheetsController(input: {
       if (active) cancelFlow(active);
       for (const abort of reads.keys()) abort.abort();
       listeners.clear();
-      await Promise.allSettled([...pending, ...tails.values()]);
+      await Promise.allSettled([...pending, serialized.waitForPending()]);
     },
   };
 }
