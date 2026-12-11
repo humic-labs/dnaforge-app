@@ -2,8 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
 import {
   NativeNotebookWorkingCopyOwner,
@@ -15,7 +15,7 @@ import type { NativeNotebookTableTransitionSource } from './table-document-comma
 import { createFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { publishNotebookPackageV2InMain } from './notebook-package-authority';
-import { readCanonicalNotebookPackage } from '../db/notebook-package-migration';
+import { inspectNotebookFixture } from './__tests__/notebook-file-fixture';
 import { notebookPackagePaths } from '../db/notebook-package';
 import { contentFingerprint } from '../shared/content-fingerprint';
 import { canonicalNotebookJson } from '../db/notebook-markdown-codec';
@@ -131,33 +131,7 @@ async function fixture(blocks: JSONContent[] = [inlineTable()]) {
     },
   });
   const load = async (): Promise<NativeNotebookSource> => {
-    const readBytes = new Map<string, Buffer>();
-    const current = await readCanonicalNotebookPackage(
-      {
-        async readTextFile(file) {
-          const bytes = await readFile(file);
-          readBytes.set(file, bytes);
-          return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-        },
-        async exists(file) {
-          try {
-            await access(file);
-            return true;
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-            return false;
-          }
-        },
-      },
-      path
-    );
-    const hashes: Record<string, string> = {};
-    for (const [file, bytes] of readBytes) {
-      expect(await readFile(file)).toEqual(bytes);
-      const member = relative(path, file).split(sep).join('/');
-      expect(isAbsolute(member) || member.split('/').includes('..')).toBe(false);
-      hashes[member] = createHash('sha256').update(bytes).digest('hex');
-    }
+    const { current, sourceFileHashes } = await inspectNotebookFixture(path);
     return {
       content: new NotebookDocumentModel(current.parsed.content, current.parsed.title).content,
       title: current.parsed.title,
@@ -166,7 +140,7 @@ async function fixture(blocks: JSONContent[] = [inlineTable()]) {
       preservedPreamble: current.parsed.preservedPreamble,
       preservedTitleProjection: current.parsed.preservedTitleProjection,
       sourceShape: 'v2-package',
-      sourceFileHashes: hashes,
+      sourceFileHashes,
     };
   };
   const options: NativeNotebookOptions = {
