@@ -8,16 +8,25 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/tmp'), getVersion: vi.fn(() => '1.0.0'), exit: vi.fn() },
 }));
 
-let session: ReturnType<typeof createLimsTestBridge>;
+type RegistrySession = ReturnType<typeof createLimsTestBridge>;
+export let db: RegistrySession['db'];
+export let lims: RegistrySession['lims'];
 
 vi.mock('../../platform', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform')>()),
-  platform: () => ({ lims: session.lims }),
+  platform: () => ({ lims }),
 }));
 
 export function createRegistryImportSession() {
-  session = createLimsTestBridge();
+  const session = createLimsTestBridge();
+  ({ db, lims } = session);
   return session;
+}
+
+export async function seedRegistryImportSession(): Promise<void> {
+  vi.clearAllMocks();
+  createRegistryImportSession();
+  await lims.ensureSeeded();
 }
 
 export function activeEntityCount(db: Database.Database): number {

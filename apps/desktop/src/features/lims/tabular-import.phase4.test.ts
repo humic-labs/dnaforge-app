@@ -1,5 +1,7 @@
 import {
-  createRegistryImportSession,
+  seedRegistryImportSession,
+  db,
+  lims,
   linksOfType,
   activeEntityCount,
 } from '../../main/__tests__/registry-import-session';
@@ -8,24 +10,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../main/auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
 }));
-import type Database from 'better-sqlite3';
 import { normalizeInlineDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
-import type { PlatformBridge } from '../../platform/index';
 
 import { createLimsImportPlan, applyAcceptedLimsImportPlan } from './ingress';
 import { reconcileSequenceToRegistry, type ReconcileEntity } from './sequence-reconciliation';
 
 describe(' Phase 4 — scale + reconciliation (real engine)', () => {
-  let db: Database.Database;
-  let lims: PlatformBridge['lims'];
-
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    const bridge = createRegistryImportSession();
-    db = bridge.db;
-    lims = bridge.lims;
-    await lims.ensureSeeded();
-  });
+  beforeEach(seedRegistryImportSession);
 
   it('RECONCILE: exact hash → auto same_as; fuzzy name → suggested associated_with (never auto)', async () => {
     const registry: ReconcileEntity[] = [

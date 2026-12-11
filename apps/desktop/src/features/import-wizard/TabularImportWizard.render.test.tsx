@@ -1,4 +1,4 @@
-import { createRegistryImportSession } from '../../main/__tests__/registry-import-session';
+import { seedRegistryImportSession, lims } from '../../main/__tests__/registry-import-session';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeInlineDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
@@ -16,10 +16,8 @@ describe('TabularImportWizard  Phase 1 tier-2)', () => {
   let entries: TabularImportEntry[];
 
   beforeEach(async () => {
-    vi.clearAllMocks();
-    const bridge = createRegistryImportSession();
-    await bridge.lims.ensureSeeded();
-    await bridge.lims.registerEntity({
+    await seedRegistryImportSession();
+    await lims.registerEntity({
       kind: 'plasmid',
       name: 'pUC19',
       fields: { sequence: normalizeInlineDnaSequenceRef('ACGTACGTACGTACGTACGT') },
