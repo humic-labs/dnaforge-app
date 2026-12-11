@@ -584,82 +584,52 @@ export function VirtualizedTabularGrid({
     };
   }, [displayRowCount, selection, totalColumns]);
 
-  const buildCachedTsv = useCallback((range: GridRange): { complete: boolean; tsv: string } => {
-    const cache = cacheRef.current;
-    if (!cache) return { complete: false, tsv: '' };
-    let complete = true;
-    const lines: string[] = [];
-    for (let r = range.startRow; r <= range.endRow; r++) {
-      const rowSlice = cache.getRow(r);
-      if (!rowSlice) {
-        complete = false;
-        break;
-      }
-      const cols: string[] = [];
-      for (let c = range.startCol; c <= range.endCol; c++) {
-        cols.push(rowSlice.cells[c] ?? '');
-      }
-      lines.push(cols.join('\t'));
-    }
-    return { complete, tsv: lines.join('\n') };
-  }, []);
-
-  const copySelectionAsync = useCallback(async () => {
-    const range = getBoundedSelection();
-    if (!range) return;
-    const cached = buildCachedTsv(range);
-    if (cached.complete) {
-      await navigator.clipboard?.writeText(cached.tsv).catch(() => {});
-      return;
-    }
-
-    const rowCount = range.endRow - range.startRow + 1;
-    const cache = cacheRef.current;
-    const fetchedRows = new Map<number, readonly string[]>();
-    if (rowCount <= MAX_COPY_FETCH_ROWS) {
-      try {
-        const response = await readRows({
-          startRow: range.startRow,
-          count: rowCount,
-          firstRowAsHeader,
-          ...(searchActive && searchId ? { searchId } : {}),
-        });
-        for (let i = 0; i < response.rows.length; i++) {
-          fetchedRows.set(range.startRow + i, response.rows[i].cells);
-        }
-      } catch {
+  const copySelection = useCallback(
+    async (event?: React.ClipboardEvent) => {
+      if (event?.target instanceof HTMLInputElement || event?.target instanceof HTMLTextAreaElement)
         return;
-      }
-    }
-
-    const lines: string[] = [];
-    for (let r = range.startRow; r <= range.endRow; r++) {
-      const cells = cache?.getRow(r)?.cells ?? fetchedRows.get(r);
-      const cols: string[] = [];
-      for (let c = range.startCol; c <= range.endCol; c++) {
-        cols.push(cells?.[c] ?? '');
-      }
-      lines.push(cols.join('\t'));
-    }
-    await navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
-  }, [buildCachedTsv, firstRowAsHeader, getBoundedSelection, readRows, searchActive, searchId]);
-
-  const handleCopyEvent = useCallback(
-    (event: React.ClipboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
-        return;
-      }
       const range = getBoundedSelection();
       if (!range) return;
-      const cached = buildCachedTsv(range);
-      event.preventDefault();
-      if (cached.complete) {
-        event.clipboardData.setData('text/plain', cached.tsv);
-        return;
+      event?.preventDefault();
+
+      const cache = cacheRef.current;
+      const rowCount = range.endRow - range.startRow + 1;
+      const columnCount = range.endCol - range.startCol + 1;
+      const rows = Array.from(
+        { length: rowCount },
+        (_, i) => cache?.getRow(range.startRow + i)?.cells
+      );
+      const complete = rows.every((cells) => cells !== undefined);
+      if (!complete && rowCount <= MAX_COPY_FETCH_ROWS) {
+        const epoch = epochRef.current;
+        try {
+          const response = await readRows({
+            startRow: range.startRow,
+            count: rowCount,
+            firstRowAsHeader,
+            ...(searchActive && searchId ? { searchId } : {}),
+          });
+          for (let i = 0; i < rowCount; i++) {
+            const cached =
+              epoch === epochRef.current ? cache?.getRow(range.startRow + i)?.cells : rows[i];
+            rows[i] = cached ?? response.rows[i]?.cells;
+          }
+        } catch {
+          return;
+        }
       }
-      void copySelectionAsync();
+
+      const tsv = rows
+        .map((cells) =>
+          Array.from({ length: columnCount }, (_, col) => cells?.[range.startCol + col] ?? '').join(
+            '\t'
+          )
+        )
+        .join('\n');
+      if (event && complete) event.clipboardData.setData('text/plain', tsv);
+      else await navigator.clipboard?.writeText(tsv).catch(() => {});
     },
-    [buildCachedTsv, copySelectionAsync, getBoundedSelection]
+    [firstRowAsHeader, getBoundedSelection, readRows, searchActive, searchId]
   );
 
   const handleCloseFind = useCallback(() => {
@@ -714,7 +684,7 @@ export function VirtualizedTabularGrid({
         ) {
           event.preventDefault();
           event.stopPropagation();
-          void copySelectionAsync();
+          void copySelection();
         }
         return;
       }
@@ -794,7 +764,7 @@ export function VirtualizedTabularGrid({
     },
     [
       bodyViewportHeight,
-      copySelectionAsync,
+      copySelection,
       displayRowCount,
       focusedCell,
       handleCloseFind,
@@ -925,7 +895,7 @@ export function VirtualizedTabularGrid({
       ref={rootRef}
       tabIndex={-1}
       onKeyDown={handleRootKeyDown}
-      onCopy={handleCopyEvent}
+      onCopy={copySelection}
       data-ph-no-capture=""
       data-analytics-block="true"
       data-ph-mask="true"
