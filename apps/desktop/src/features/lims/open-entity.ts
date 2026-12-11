@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { PrimerPublicationPendingError } from '../primers/primer-artifact-service';
 import { openDocument } from '../document-opening/open-document';
 import {
@@ -41,14 +42,12 @@ let limsOpenNavSeq = 0;
 
 function applyTabFocus(tabId: string, focus: TabViewState): void {
   const store = useCanvasStore.getState();
-  for (const panel of Object.values(store.panels)) {
-    if (panel.tabs.some((tab) => tab.id === tabId)) {
-      store.setTabViewState(panel.id, tabId, {
-        ...focus,
-        sequenceNavigationRequestId: ++limsOpenNavSeq,
-      });
-      return;
-    }
+  const location = findCanvasTab(store.panels, tabId);
+  if (location) {
+    store.setTabViewState(location.panel.id, tabId, {
+      ...focus,
+      sequenceNavigationRequestId: ++limsOpenNavSeq,
+    });
   }
 }
 

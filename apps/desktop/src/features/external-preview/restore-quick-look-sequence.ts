@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { releasePresentedPreview, syncPreviewTabs } from '../../lib/preview-tab-packages';
 import { platform } from '../../platform';
 import { isPathInsideBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
@@ -34,11 +35,10 @@ export async function restoreQuickLookSequence(tab: Tab) {
     ) {
       const { acquisitionId: _acquisition, ...durable } = adopted;
       const canvas = useCanvasStore.getState();
-      const panel = Object.values(canvas.panels).find((p) =>
-        p.tabs.some(
-          (t) => t.id === tab.id && t.entityId === tab.entityId && t.quickLookSource === previous
-        )
-      );
+      const panel = findCanvasTab(
+        canvas.panels,
+        (t) => t.id === tab.id && t.entityId === tab.entityId && t.quickLookSource === previous
+      )?.panel;
       if (panel)
         canvas.retargetTab(
           panel.id,

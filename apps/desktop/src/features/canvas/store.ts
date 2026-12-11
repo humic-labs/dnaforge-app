@@ -1,3 +1,4 @@
+import { findCanvasTab } from './public/tab-location';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isKnownTabType, TAB_TYPES } from './types';
@@ -1927,14 +1928,11 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
       },
 
       findTab: (type, entityId) => {
-        const { panels } = get();
-        for (const [panelId, panel] of Object.entries(panels)) {
-          const tab = panel.tabs.find((t) => t.type === type && t.entityId === entityId);
-          if (tab) {
-            return { panelId, tabId: tab.id };
-          }
-        }
-        return null;
+        const found = findCanvasTab(
+          get().panels,
+          (tab) => tab.type === type && tab.entityId === entityId
+        );
+        return found ? { panelId: found.panelId, tabId: found.tab.id } : null;
       },
 
       closeTabByTypeAndEntity: (type, entityId) => {

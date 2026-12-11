@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import {
   usePresentationOverlay,
   usePresentationScope,
@@ -330,9 +331,7 @@ async function preparedReferenceNote(
   entryName: string
 ): Promise<string | null> {
   if (reference.kind !== 'workspace-reference') return null;
-  const opened = Object.values(useCanvasStore.getState().panels)
-    .flatMap((panel) => panel.tabs)
-    .find((tab) => tab.id === tabId)?.indexedGenome;
+  const opened = findCanvasTab(useCanvasStore.getState().panels, tabId)?.tab.indexedGenome;
   try {
     const contentFingerprint = await workspaceReferenceContentFingerprint(
       (opened?.assembly?.chromosomes ?? []).map((chromosome) => chromosome.manifest?.faiPath)
@@ -1201,15 +1200,13 @@ export function ReferenceGenomePicker({
       if (managedView) {
         const changedSource =
           reboundReference || admitted.outcomes.some((outcome) => outcome.status !== 'restored');
-        for (const [panelId, panel] of Object.entries(useCanvasStore.getState().panels)) {
-          if (panel.tabs.some((tab) => tab.id === tabId)) {
-            useCanvasStore.getState().updateTab(panelId, tabId, {
-              trackView: managedView,
-              isDirty: changedSource,
-            });
-            break;
-          }
-        }
+        const canvas = useCanvasStore.getState();
+        const location = findCanvasTab(canvas.panels, tabId);
+        if (location)
+          canvas.updateTab(location.panelId, tabId, {
+            trackView: managedView,
+            isDirty: changedSource,
+          });
         await projectSavedTrackView(managedView).catch(() => undefined);
       }
       if (compatibility.annotationsUpdated && prepared.portableView) {
@@ -1307,9 +1304,10 @@ export function ReferenceGenomePicker({
         let managedView = selected.kind === 'track-view' ? selected.saved : undefined;
         if (managedView) {
           const managedViewId = managedView.document.id;
-          const existing = Object.entries(useCanvasStore.getState().panels)
-            .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
-            .find(({ tab }) => tab.entityId === managedViewId);
+          const existing = findCanvasTab(
+            useCanvasStore.getState().panels,
+            (tab) => tab.entityId === managedViewId
+          );
           if (existing) {
             if (activation.isCurrent()) {
               useCanvasStore.getState().setActiveTab(existing.panelId, existing.tab.id);

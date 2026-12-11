@@ -85,8 +85,9 @@ export async function promotePreviewTab(
   }
   const { identity, updates } = await target(tab);
   const current = useCanvasStore.getState();
-  const active = Object.values(current.panels).find((p) =>
-    p.tabs.some((t) => t.id === tabId && t.entityId === tab.entityId)
-  );
+  const active = findCanvasTab(
+    current.panels,
+    (t) => t.id === tabId && t.entityId === tab.entityId
+  )?.panel;
   if (active) current.retargetTab(active.id, tabId, identity, updates);
 }

@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../features/canvas/public/tab-location';
 import {
   usePresentationOverlay,
   PresentationScopeContext,
@@ -146,15 +147,14 @@ export function QuickLookImportHost({
       if (!rememberedResult) rememberPromotion(request, result, requestId);
       if (!current()) return;
       const canvas = useCanvasStore.getState();
-      const sourceTab = Object.entries(canvas.panels)
-        .flatMap(([panelId, panel]) => panel.tabs.map((tab) => ({ panelId, tab })))
-        .find(
-          ({ tab }) =>
-            (!initiatingTabId || tab.id === initiatingTabId) &&
-            tab.type === 'sequence' &&
-            tab.quickLookSource?.sourcePath === request.sourcePath &&
-            tab.quickLookSource.contentHash === request.contentHash
-        );
+      const sourceTab = findCanvasTab(
+        canvas.panels,
+        (tab) =>
+          (!initiatingTabId || tab.id === initiatingTabId) &&
+          tab.type === 'sequence' &&
+          tab.quickLookSource?.sourcePath === request.sourcePath &&
+          tab.quickLookSource.contentHash === request.contentHash
+      );
       if (!sourceTab?.tab.sequenceDocument) {
         throw new Error(
           'The Quick Look tab is no longer open. The imported package was preserved.'

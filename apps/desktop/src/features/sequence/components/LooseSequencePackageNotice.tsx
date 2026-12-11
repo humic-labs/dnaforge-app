@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import { userMessage, userMessageWithValues, userMessageValue } from '@waypoint/user-messages';
 import { useCallback, useEffect, useState } from 'react';
 import type { NucleicAcid } from '@waypoint/sequence-utils';
@@ -249,10 +250,6 @@ export function LooseSequencePackageNotice({
 
 function closeTabById(tabId: string): void {
   const store = useCanvasStore.getState();
-  for (const [panelId, panel] of Object.entries(store.panels)) {
-    if (panel.tabs.some((tab) => tab.id === tabId)) {
-      store.closeTab(panelId, tabId);
-      return;
-    }
-  }
+  const location = findCanvasTab(store.panels, tabId);
+  if (location) store.closeTab(location.panelId, tabId);
 }

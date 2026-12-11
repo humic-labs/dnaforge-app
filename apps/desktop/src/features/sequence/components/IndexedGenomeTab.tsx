@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import { useIndexedSequenceDataLayers } from '../data-layers/useIndexedSequenceDataLayers';
 import { useComparisonProjectionSource } from './useComparisonProjectionSource';
 import type { ComparisonCamera } from '@waypoint/genome-renderer';
@@ -382,10 +383,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     initialIndexedState ?? null
   );
   const storedIndexedState = useCanvasStore(
-    (state) =>
-      Object.values(state.panels)
-        .flatMap((panel) => panel.tabs)
-        .find((candidate) => candidate.id === tab.id)?.indexedGenome
+    (state) => findCanvasTab(state.panels, tab.id)?.tab.indexedGenome
   );
   const indexedState = storedIndexedState ?? localIndexedState;
   const assembly = indexedState?.assembly;
@@ -534,9 +532,10 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
         if (!refreshedTabId) {
           throw new Error('The open reference tab could not be refreshed.');
         }
-        const refreshedState = Object.values(useCanvasStore.getState().panels)
-          .flatMap((panel) => panel.tabs)
-          .find((candidate) => candidate.entityId === tab.entityId)?.indexedGenome;
+        const refreshedState = findCanvasTab(
+          useCanvasStore.getState().panels,
+          (candidate) => candidate.entityId === tab.entityId
+        )?.tab.indexedGenome;
         if (refreshedState) {
           latestAdmittedAssemblyProductRef.current =
             preparedAssemblyProductFromAdmittedTabState(refreshedState);
@@ -1241,9 +1240,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     )
       return;
     const canvas = useCanvasStore.getState();
-    const panel = Object.values(canvas.panels).find((panel) =>
-      panel.tabs.some((t) => t.id === tab.id)
-    );
+    const panel = findCanvasTab(canvas.panels, tab.id)?.panel;
     const current = panel?.tabs.find((t) => t.id === tab.id);
     if (
       !panel ||
@@ -2698,9 +2695,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   const contactProjectionId = contactProjection?.id;
   const handleContactCameraChange = useCallback(
     (camera: ContactCamera) => {
-      const latestTab = Object.values(useCanvasStore.getState().panels)
-        .flatMap((panel) => panel.tabs)
-        .find((candidate) => candidate.id === tab.id);
+      const latestTab = findCanvasTab(useCanvasStore.getState().panels, tab.id)?.tab;
       const current = latestTab?.indexedGenome;
       if (
         !current?.contactProjection ||

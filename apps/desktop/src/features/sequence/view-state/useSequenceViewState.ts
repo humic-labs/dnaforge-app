@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useCanvasStore } from '../../canvas/store';
 import { useTabViewState } from '../../canvas/hooks/useTabViewState';
@@ -38,8 +39,8 @@ function readModelPatchForDocument(documentId: string): SequenceViewStatePatch {
 }
 
 function hasLiveTabForDocument(documentId: string): boolean {
-  return Object.values(useCanvasStore.getState().panels).some((panel) =>
-    panel.tabs.some((tab) => tab.entityId === documentId)
+  return Boolean(
+    findCanvasTab(useCanvasStore.getState().panels, (tab) => tab.entityId === documentId)
   );
 }
 

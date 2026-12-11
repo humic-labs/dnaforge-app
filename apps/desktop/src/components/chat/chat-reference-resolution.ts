@@ -329,9 +329,10 @@ export function openSequenceReference(
       signal: activation.signal,
     });
     if (!tabId || activation.signal.aborted) return null;
-    const tab = Object.values(useCanvasStore.getState().panels)
-      .flatMap((panel) => panel.tabs)
-      .find((candidate) => candidate.id === tabId && candidate.type === 'sequence');
+    const tab = findCanvasTab(
+      useCanvasStore.getState().panels,
+      (candidate) => candidate.id === tabId && candidate.type === 'sequence'
+    )?.tab;
     if (!tab) return null;
     const placedTabId = await openSavedEntityBesideChat(
       'sequence',

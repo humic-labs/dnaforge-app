@@ -506,14 +506,7 @@ function PanelContentInternal({
             throw err;
           }),
       resolveSequenceSource: async (ref) => (await resolveSequenceDocument(ref)).sourcePath,
-      locateTabById: (tabId) => {
-        const state = useCanvasStore.getState();
-        for (const [currentPanelId, panel] of Object.entries(state.panels)) {
-          const currentTabAtId = panel.tabs.find((candidate) => candidate.id === tabId);
-          if (currentTabAtId) return { panelId: currentPanelId, tab: currentTabAtId };
-        }
-        return null;
-      },
+      locateTabById: (tabId) => findCanvasTab(useCanvasStore.getState().panels, tabId) ?? null,
       updateTab: (currentPanelId, tabId, updates) => {
         useCanvasStore.getState().updateTab(currentPanelId, tabId, updates);
       },

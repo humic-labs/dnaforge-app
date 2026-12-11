@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { useEffect, useState } from 'react';
 import { Button } from '../../components/ui';
 import { sourceViewForReceipt, type SourceViewerTab } from '../../lib/open-external-preview';
@@ -25,9 +26,10 @@ export function LegacyExternalPreview({ view, tabId }: { view: SourceViewerTab; 
         if (view.expectedSourceSha256 && view.expectedSourceSha256 !== receipt.contentHash)
           throw new Error('This file differs from the retained preview.');
         const state = useCanvasStore.getState();
-        const panel = Object.values(state.panels).find((p) =>
-          p.tabs.some((t) => t.id === tabId && t.sourceFileView === view)
-        );
+        const panel = findCanvasTab(
+          state.panels,
+          (t) => t.id === tabId && t.sourceFileView === view
+        )?.panel;
         if (!panel) return;
         state.retargetTab(
           panel.id,

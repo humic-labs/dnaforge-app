@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { resolveGenomicMarkup } from '@waypoint/genome-data';
 import {
@@ -141,10 +142,12 @@ export function useSequenceDataLayers({
 }) {
   const sequence = dataLayerSourceSequence ?? displayedSequence;
   const folders = useWorkspaceStore((state) => state.folders);
-  const tab = useCanvasStore((state) =>
-    Object.values(state.panels)
-      .flatMap((panel) => panel.tabs)
-      .find((candidate) => candidate.entityId === documentId && candidate.type === 'sequence')
+  const tab = useCanvasStore(
+    (state) =>
+      findCanvasTab(
+        state.panels,
+        (candidate) => candidate.entityId === documentId && candidate.type === 'sequence'
+      )?.tab
   );
   const project = sequenceDataLayerProject(folders, tab, selection?.project);
   const [fingerprintState, setFingerprintState] = useState<FingerprintState>({ kind: 'checking' });

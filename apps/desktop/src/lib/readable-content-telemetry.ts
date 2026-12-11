@@ -180,9 +180,7 @@ export function registerPendingReadableContent(input: { contentKey: string; tabI
 export function commitReadableContent(contentKey: string): boolean {
   const pending = pendingByContentKey.get(contentKey);
   if (!pending) return false;
-  const tabStillExists = Object.values(useCanvasStore.getState().panels).some((panel) =>
-    panel.tabs.some((tab) => tab.id === pending.tabId)
-  );
+  const tabStillExists = Boolean(findCanvasTab(useCanvasStore.getState().panels, pending.tabId));
   if (!tabStillExists) {
     pendingByContentKey.delete(contentKey);
     return false;

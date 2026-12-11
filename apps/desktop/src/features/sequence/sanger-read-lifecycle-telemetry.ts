@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import type { IndexedPixiLinearRenderer } from '@waypoint/genome-renderer';
 import type { AnnotatedSequence, SequenceFormat } from '@waypoint/sequence-utils';
 import {
@@ -105,9 +106,7 @@ export function claimSangerInitialReadOrigin(
 export function registerSangerDocumentOpen(input: SangerReadOwner & { tabId: string }): void {
   const state = useCanvasStore.getState();
   reconcileSangerDocumentOpens(state);
-  const tab = Object.values(state.panels)
-    .flatMap((panel) => panel.tabs)
-    .find((candidate) => candidate.id === input.tabId);
+  const tab = findCanvasTab(state.panels, input.tabId)?.tab;
   if (!tab || !ownsSangerTab(tab, input)) return;
   const previous = liveDocuments.get(input.documentKey);
   if (previous && previous.sourcePath !== input.sourcePath) {

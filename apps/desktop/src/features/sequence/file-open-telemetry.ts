@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { trackRendererEvent } from '../../lib/analytics';
 import { observeWorkflowAction } from '../../lib/workflow-telemetry';
 import { useCanvasStore } from '../canvas/store';
@@ -42,8 +43,7 @@ const pendingByDocument = new Map<string, PendingFileOpen>();
 
 useCanvasStore.subscribe((state) => {
   reconcileSangerDocumentOpens(state);
-  const tabExists = (tabId: string) =>
-    Object.values(state.panels).some((panel) => panel.tabs.some((tab) => tab.id === tabId));
+  const tabExists = (tabId: string) => Boolean(findCanvasTab(state.panels, tabId));
   cancelUnclaimedIndexedGenomeOpens(tabExists);
   for (const [documentId, pending] of pendingByDocument) {
     if (!tabExists(pending.tabId)) pendingByDocument.delete(documentId);
@@ -95,9 +95,7 @@ export function attachImportOperationToPendingFileOpen(input: {
 function commitPendingFileOpen(documentId: string): boolean {
   const pending = pendingByDocument.get(documentId);
   if (!pending) return false;
-  const tabStillExists = Object.values(useCanvasStore.getState().panels).some((panel) =>
-    panel.tabs.some((tab) => tab.id === pending.tabId)
-  );
+  const tabStillExists = Boolean(findCanvasTab(useCanvasStore.getState().panels, pending.tabId));
   if (!tabStillExists) return false;
 
   pendingByDocument.delete(documentId);

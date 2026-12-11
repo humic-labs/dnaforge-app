@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../../canvas/public/tab-location';
 import {
   ANNOTATION_EVIDENCE_LABELS,
   FEATURE_KINDS,
@@ -54,17 +55,9 @@ export type UpdateSequenceAnnotationTracksResult =
       readonly issues: readonly [SequenceAnnotationTracksIssue, ...SequenceAnnotationTracksIssue[]];
     };
 
-interface OwnedSequenceTab {
-  readonly panelId: string;
-  readonly tab: Tab;
-}
-
-function findSequenceTab(ownerTabId: string): OwnedSequenceTab | null {
-  for (const [panelId, panel] of Object.entries(useCanvasStore.getState().panels)) {
-    const tab = panel.tabs.find((candidate) => candidate.id === ownerTabId);
-    if (tab) return tab.type === 'sequence' ? { panelId, tab } : null;
-  }
-  return null;
+function findSequenceTab(ownerTabId: string) {
+  const found = findCanvasTab(useCanvasStore.getState().panels, ownerTabId);
+  return found?.tab.type === 'sequence' ? found : null;
 }
 
 function currentLayout(tab: Tab): AnnotationTrackLayout | null {
