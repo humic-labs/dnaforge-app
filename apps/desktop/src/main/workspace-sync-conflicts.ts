@@ -1,3 +1,4 @@
+import { storeWorkspaceSyncVersion } from './workspace-sync/version-store';
 import { randomUUID } from 'node:crypto';
 
 import type Database from 'better-sqlite3';
@@ -86,10 +87,6 @@ interface ConflictBindingRow {
   last_acked_local_head_sha: string | null;
   last_downloaded_at: number | null;
   updated_at: number;
-}
-
-interface RemoteVersionRow {
-  workspace_id: number;
 }
 
 export async function resolveWorkspaceSyncConflict(
@@ -483,58 +480,19 @@ function recordRemoteLatestVersion(
     nowMs: number;
   }
 ): void {
-  const collision = selectRemoteVersion(db, input.latest.version.id);
+  const collision = db
+    .prepare('SELECT workspace_id FROM workspace_sync_versions WHERE remote_version_id = ? LIMIT 1')
+    .get(input.latest.version.id) as { workspace_id: number } | undefined;
   if (collision && collision.workspace_id !== input.workspaceId) {
     throw new Error('Remote version is already linked to another local workspace.');
   }
 
-  db.prepare(`UPDATE workspace_sync_versions SET is_latest = 0 WHERE workspace_id = ?`).run(
-    input.workspaceId
-  );
-  db.prepare(
-    `INSERT INTO workspace_sync_versions (
-      id, workspace_id, remote_version_id, version_number, content_sha256,
-      local_head_sha, file_count, size_bytes, status, is_latest, created_at, updated_at
-    ) VALUES (
-      @id, @workspaceId, @remoteVersionId, @versionNumber, @contentSha256,
-      @localHeadSha, @fileCount, @sizeBytes, 'ready', 1, @nowMs, @nowMs
-    )
-    ON CONFLICT(remote_version_id) DO UPDATE SET
-      version_number = excluded.version_number,
-      content_sha256 = excluded.content_sha256,
-      local_head_sha = excluded.local_head_sha,
-      file_count = excluded.file_count,
-      size_bytes = excluded.size_bytes,
-      status = 'ready',
-      is_latest = 1,
-      updated_at = excluded.updated_at,
-      deleted_at = NULL`
-  ).run({
-    id: input.latest.version.id,
+  storeWorkspaceSyncVersion(db, 'replace-latest', {
     workspaceId: input.workspaceId,
-    remoteVersionId: input.latest.version.id,
-    versionNumber: input.latest.version.versionNumber,
-    contentSha256: input.latest.version.contentSha256,
+    version: input.latest.version,
     localHeadSha: input.localHeadSha,
-    fileCount: input.latest.version.fileCount,
-    sizeBytes: input.latest.version.sizeBytes,
     nowMs: input.nowMs,
   });
-}
-
-function selectRemoteVersion(
-  db: Database.Database,
-  remoteVersionId: string
-): RemoteVersionRow | null {
-  const row = db
-    .prepare(
-      `SELECT workspace_id
-       FROM workspace_sync_versions
-       WHERE remote_version_id = ?
-       LIMIT 1`
-    )
-    .get(remoteVersionId) as RemoteVersionRow | undefined;
-  return row ?? null;
 }
 
 function commitUseRemoteCutover(
