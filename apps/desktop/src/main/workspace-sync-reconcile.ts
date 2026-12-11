@@ -8,34 +8,20 @@ import {
 } from '@waypoint/share-bundle';
 import { parseSequencePackageAdmissionDescriptor } from '@waypoint/share-bundle/sequence-package-admission';
 import {
-  applyWorkspaceMutation,
-  createRevisionGraph,
+  WorkspaceSnapshotComparison,
   defineBlob,
   parseBlobHash,
   defineResourceState,
-  inspectWorkspaceResource,
-  listWorkspaceResources,
-  mergeWorkspaceVersions,
   parseMemberId,
-  parseOperationId,
-  parseRefName,
   parseResourceId,
   parseResourcePath,
   parseWorkspaceId,
   parseWorkspacePath,
-  type ApplyMutationResult,
   type Conflict,
-  type ImmutableRecordWrite,
-  type ResourceId,
   type ResourceRevisionId,
   type ResourceState,
   type Result,
-  type RevisionGraph,
-  type WorkspaceMutation,
-  type WorkspacePath,
-  type WorkspaceVersionId,
 } from '@waypoint/workspace-revisions';
-import { importCanonicalRecords } from '@waypoint/workspace-revisions/codec';
 
 export type ReconcileResourceKind = 'file' | 'sequence-package' | 'notebook-package';
 
@@ -93,7 +79,6 @@ export interface ReconcileInput {
   localAuthorLabel?: string | null;
 }
 
-const REF_NAME = must(parseRefName('main'));
 const SENTINEL_ID = '__dnaforge_reconcile_root__';
 const SENTINEL_PATH = '.dnaforge/reconcile-root';
 
@@ -408,70 +393,71 @@ function groupReconciliationInputs(
   }
 }
 
-interface BranchState {
-  graph: RevisionGraph;
-  head: WorkspaceVersionId;
-}
-
-interface ModelContext {
-  workspaceId: ReturnType<typeof mustWorkspaceId>;
-  revisionContent: Map<ResourceRevisionId, ReconcileResource>;
-  recordBatches: (readonly ImmutableRecordWrite[])[];
-  operationCounter: number;
-}
-
 function reconcileResources(sets: ResourceSets): ReconcileOutcome {
   try {
-    const context: ModelContext = {
-      workspaceId: mustWorkspaceId(sets.workspaceId),
-      revisionContent: new Map(),
-      recordBatches: [],
-      operationCounter: 0,
+    must(parseWorkspaceId(sets.workspaceId));
+    const comparison = new WorkspaceSnapshotComparison();
+    const revisionContent = new Map<ResourceRevisionId, ReconcileResource>();
+    const root: ReconcileResource = {
+      id: SENTINEL_ID,
+      kind: 'file',
+      path: SENTINEL_PATH,
+      files: [],
+      contentHash: 'sentinel',
     };
-    const seededBase = seedBothCreated(sets);
-    const baseBranch = buildBase(context, seededBase);
-    const left = applyDifference(context, baseBranch, seededBase, sets.local, 'local');
-    const right = applyDifference(context, baseBranch, seededBase, sets.remote, 'remote');
-
-    const combined = importCanonicalRecords({
-      formatVersion: 1,
-      workspaceId: context.workspaceId,
-      refs: [{ name: REF_NAME, head: left }],
-      records: context.recordBatches.flat(),
-    });
-    if (!combined.ok) {
-      throw new Error(
-        `Could not combine local and shared histories: ${JSON.stringify(combined.error)}`
-      );
+    const seeded = seedBothCreated(sets);
+    let base = comparison.empty();
+    type Indexes = typeof base;
+    function place(
+      indexes: Indexes,
+      previous: ReconcileResource | null,
+      next: ReconcileResource | null,
+      label: string
+    ) {
+      const resourceId = must(parseResourceId((next ?? previous)!.id));
+      const changed = next && previous?.contentHash !== next.contentHash;
+      const createdPath = !previous && next ? must(parseWorkspacePath(next.path)) : null;
+      const state = changed ? resourceState(next) : undefined;
+      const path = next ? (createdPath ?? must(parseWorkspacePath(next.path))) : null;
+      const result = comparison.place(indexes, resourceId, path, state, label);
+      if (next && !revisionContent.has(result.slot.revisionId))
+        revisionContent.set(result.slot.revisionId, next);
+      return result.indexes;
     }
-    const merged = mergeWorkspaceVersions({
-      graph: combined.value,
-      refName: REF_NAME,
-      expectedHead: left,
-      operationId: nextOperationId(context, 'merge'),
-      leftVersionId: left,
-      rightVersionId: right,
-    });
-
-    if (merged.kind === 'conflict') {
-      return { kind: 'conflicts', conflicts: describeConflicts(merged.conflicts, sets) };
+    for (const resource of [
+      root,
+      ...[...seeded.values()].sort((a, b) => a.id.localeCompare(b.id)),
+    ]) {
+      base = place(base, null, resource, `base create ${resource.id}`);
     }
-    if (merged.kind === 'rejected') {
-      return {
-        kind: 'failed',
-        reason: `The revision model refused the merge: ${rejectedReason(merged)}`,
-      };
+    function branch(target: Map<string, ReconcileResource>, label: string) {
+      let indexes = base;
+      const ids = [...new Set([...seeded.keys(), ...target.keys()])].sort();
+      for (const id of ids.filter((id) => !target.has(id))) {
+        indexes = place(indexes, seeded.get(id)!, null, `${label} delete-resource ${id}`);
+      }
+      for (const id of ids.filter((id) => seeded.has(id) && target.has(id))) {
+        const previous = seeded.get(id)!,
+          next = target.get(id)!;
+        const changed = previous.contentHash !== next.contentHash;
+        const moved = previous.path !== next.path;
+        if (!changed && !moved) continue;
+        const kind =
+          changed && moved ? 'edit-and-move-resource' : changed ? 'edit-resource' : 'move-resource';
+        indexes = place(indexes, previous, next, `${label} ${kind} ${id}`);
+      }
+      for (const id of ids.filter((id) => !seeded.has(id))) {
+        indexes = place(indexes, null, target.get(id)!, `${label} create-resource ${id}`);
+      }
+      return indexes;
     }
-    if (merged.kind === 'replay') {
-      return {
-        kind: 'failed',
-        reason: 'The revision model replayed an earlier merge unexpectedly.',
-      };
-    }
-    const graph = merged.graph;
-    const headVersion = merged.kind === 'changed' ? merged.version.id : merged.head;
-    const slots = must(listWorkspaceResources(graph, headVersion));
-
+    const { slots, conflicts } = comparison.merge(
+      base,
+      branch(sets.local, 'local'),
+      branch(sets.remote, 'remote')
+    );
+    if (conflicts.length)
+      return { kind: 'conflicts', conflicts: describeConflicts(conflicts, sets) };
     const files: WorkspaceSyncFile[] = [];
     const summary: ReconcileSummary = {
       takenFromLocal: [],
@@ -488,7 +474,7 @@ function reconcileResources(sets: ResourceSets): ReconcileOutcome {
         );
         continue;
       }
-      const revision = context.revisionContent.get(slot.revisionId);
+      const revision = revisionContent.get(slot.revisionId);
       if (!revision) {
         return {
           kind: 'failed',
@@ -510,11 +496,6 @@ function reconcileResources(sets: ResourceSets): ReconcileOutcome {
       else if (inRemote && sameResource(inRemote, placed))
         summary.takenFromRemote.push(placed.path);
       else summary.takenFromLocal.push(placed.path);
-    }
-    for (const [id, resource] of sets.base) {
-      if (!slots.some((slot) => String(slot.resourceId) === id && !slot.tombstone)) {
-        if (!summary.deleted.includes(resource.path)) summary.deleted.push(resource.path);
-      }
     }
     files.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
     return { kind: 'merged', files, summary };
@@ -540,132 +521,6 @@ function seedBothCreated(sets: ResourceSets): Map<string, ReconcileResource> {
     });
   }
   return seeded;
-}
-
-function buildBase(context: ModelContext, base: Map<string, ReconcileResource>): BranchState {
-  let graph = createRevisionGraph({ workspaceId: context.workspaceId, acceptedRef: REF_NAME });
-  let head: WorkspaceVersionId | null = null;
-  const sentinel: ReconcileResource = {
-    id: SENTINEL_ID,
-    kind: 'file',
-    path: SENTINEL_PATH,
-    files: [],
-    contentHash: 'sentinel',
-  };
-  const ordered = [sentinel, ...[...base.values()].sort((a, b) => a.id.localeCompare(b.id))];
-  for (const resource of ordered) {
-    const result = applyWorkspaceMutation({
-      graph,
-      refName: REF_NAME,
-      expectedHead: head,
-      operationId: nextOperationId(context, 'base-create'),
-      mutation: {
-        kind: 'create-resource',
-        resourceId: mustResourceId(resource.id),
-        path: mustWorkspacePath(resource.path),
-        state: resourceState(resource),
-        origin: { kind: 'created' },
-      },
-    });
-    const changed = recordChange(context, result, `base create ${resource.id}`);
-    graph = changed.graph;
-    head = changed.version.id;
-    rememberRevision(context, graph, head, resource);
-  }
-  if (!head) throw new Error('Reconciliation base could not be created.');
-  return { graph, head };
-}
-
-function applyDifference(
-  context: ModelContext,
-  from: BranchState,
-  base: Map<string, ReconcileResource>,
-  target: Map<string, ReconcileResource>,
-  label: string
-): WorkspaceVersionId {
-  let { graph, head } = from;
-  const ids = [...new Set([...base.keys(), ...target.keys()])].sort((a, b) => {
-    const rank = (id: string): number => {
-      const hasBefore = base.has(id);
-      const hasAfter = target.has(id);
-      if (hasBefore && !hasAfter) return 0;
-      if (hasBefore && hasAfter) return 1;
-      return 2;
-    };
-    const delta = rank(a) - rank(b);
-    return delta !== 0 ? delta : a < b ? -1 : a > b ? 1 : 0;
-  });
-  for (const id of ids) {
-    const before = base.get(id) ?? null;
-    const after = target.get(id) ?? null;
-    if (!before && !after) continue;
-    const resourceId = mustResourceId(id);
-    let mutation: WorkspaceMutation | null = null;
-    if (!before && after) {
-      mutation = {
-        kind: 'create-resource',
-        resourceId,
-        path: mustWorkspacePath(after.path),
-        state: resourceState(after),
-        origin: { kind: 'created' },
-      };
-    } else if (before && !after) {
-      const slot = currentSlot(graph, head, resourceId);
-      mutation = {
-        kind: 'delete-resource',
-        resourceId,
-        expectedRevision: slot.revisionId,
-        expectedPath: mustWorkspacePath(before.path),
-      };
-    } else if (before && after) {
-      const changed = before.contentHash !== after.contentHash;
-      const moved = before.path !== after.path;
-      if (!changed && !moved) continue;
-      const slot = currentSlot(graph, head, resourceId);
-      if (changed && moved) {
-        mutation = {
-          kind: 'edit-and-move-resource',
-          resourceId,
-          expectedRevision: slot.revisionId,
-          expectedPath: mustWorkspacePath(before.path),
-          state: resourceState(after),
-          destination: mustWorkspacePath(after.path),
-        };
-      } else if (changed) {
-        mutation = {
-          kind: 'edit-resource',
-          resourceId,
-          expectedRevision: slot.revisionId,
-          state: resourceState(after),
-        };
-      } else {
-        mutation = {
-          kind: 'move-resource',
-          resourceId,
-          expectedPath: mustWorkspacePath(before.path),
-          destination: mustWorkspacePath(after.path),
-        };
-      }
-    }
-    if (!mutation) continue;
-    const result = applyWorkspaceMutation({
-      graph,
-      refName: REF_NAME,
-      expectedHead: head,
-      operationId: nextOperationId(context, `${label}-${mutation.kind}`),
-      mutation,
-    });
-    if (result.kind === 'no-op') {
-      context.recordBatches.push(result.recordWrites);
-      graph = result.graph;
-      continue;
-    }
-    const changedResult = recordChange(context, result, `${label} ${mutation.kind} ${id}`);
-    graph = changedResult.graph;
-    head = changedResult.version.id;
-    if (after) rememberRevision(context, graph, head, after);
-  }
-  return head;
 }
 
 function describeConflicts(
@@ -810,57 +665,6 @@ function resourceState(resource: ReconcileResource): ResourceState {
   );
 }
 
-function rememberRevision(
-  context: ModelContext,
-  graph: RevisionGraph,
-  head: WorkspaceVersionId,
-  resource: ReconcileResource
-): void {
-  const slot = currentSlot(graph, head, mustResourceId(resource.id));
-  if (!context.revisionContent.has(slot.revisionId)) {
-    context.revisionContent.set(slot.revisionId, resource);
-  }
-}
-
-function currentSlot(graph: RevisionGraph, head: WorkspaceVersionId, resourceId: ResourceId) {
-  const slot = inspectWorkspaceResource(graph, head, resourceId);
-  if (!slot.ok) {
-    throw new Error(`Resource ${resourceId} is not present at ${head}: ${slot.error.kind}`);
-  }
-  return slot.value;
-}
-
-function recordChange(
-  context: ModelContext,
-  result: ApplyMutationResult,
-  label: string
-): Extract<ApplyMutationResult, { kind: 'changed' }> {
-  if (result.kind === 'changed') {
-    context.recordBatches.push(result.publication.recordWrites);
-    return result;
-  }
-  if (result.kind === 'conflict') {
-    throw new Error(
-      `${label} conflicted while building history: ${JSON.stringify(result.conflicts)}`
-    );
-  }
-  if (result.kind === 'rejected') {
-    throw new Error(`${label} was rejected while building history: ${rejectedReason(result)}`);
-  }
-  throw new Error(`${label} produced ${result.kind} while building history.`);
-}
-
-function rejectedReason(result: Extract<ApplyMutationResult, { kind: 'rejected' }>): string {
-  const error = result.error;
-  if ('reason' in error && typeof error.reason === 'string') return error.reason;
-  return error.kind;
-}
-
-function nextOperationId(context: ModelContext, label: string) {
-  context.operationCounter += 1;
-  return must(parseOperationId(`reconcile-${label}-${context.operationCounter}`));
-}
-
 function replaceRelocatedResource(
   resources: Map<string, ReconcileResource>,
   previous: ReconcileResource,
@@ -872,10 +676,7 @@ function replaceRelocatedResource(
   return relocated;
 }
 
-function relocateResource(
-  resource: ReconcileResource,
-  path: WorkspacePath | string
-): ReconcileResource {
+function relocateResource(resource: ReconcileResource, path: string): ReconcileResource {
   const destination = String(path);
   if (resource.kind === 'file') return renameLooseFile(resource, destination);
   const files = resource.files.map((file) => {
@@ -937,18 +738,6 @@ function safeLabel(label: string): string {
 
 function sameResource(a: ReconcileResource, b: ReconcileResource): boolean {
   return a.contentHash === b.contentHash && a.path === b.path;
-}
-
-function mustWorkspaceId(value: string) {
-  return must(parseWorkspaceId(value));
-}
-
-function mustResourceId(value: string): ResourceId {
-  return must(parseResourceId(value));
-}
-
-function mustWorkspacePath(value: string): WorkspacePath {
-  return must(parseWorkspacePath(value));
 }
 
 function must<Value, ErrorValue>(result: Result<Value, ErrorValue>): Value {

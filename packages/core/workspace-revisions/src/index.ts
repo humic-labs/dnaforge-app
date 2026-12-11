@@ -1,3 +1,4 @@
+export { WorkspaceSnapshotComparison } from './snapshot-comparison';
 export { defineBlob } from './hash';
 export {
   createRevisionGraph,
