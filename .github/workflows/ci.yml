@@ -297,6 +297,53 @@ jobs:
       - name: Run the sidecar tests
         working-directory: apps/api
         run: uv run --frozen pytest -n auto --dist loadscope -q
+  # The sidecar's slow tier against the real prepared annotation databases and native
+  # tools. It runs on the daily schedule and on demand, not on every push.
+  sidecar-slow:
+    name: Python sidecar slow tests
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs:
+      - helpers-linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: 0.13.5
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-suffix: dev
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - name: Install the security-patched Python the sidecar pins
+        run: node scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
+      - *helpers
+      - name: Use the built Rust helpers
+        run: |
+          chmod +x apps/desktop/resources/helpers/dna-*
+          echo "DNA_INDEXER_PATH=$PWD/apps/desktop/resources/helpers/dna-indexer-x86_64-unknown-linux-musl" >> "$GITHUB_ENV"
+          echo "DNA_COVERAGE_PATH=$PWD/apps/desktop/resources/helpers/dna-coverage-x86_64-unknown-linux-musl" >> "$GITHUB_ENV"
+      - name: Install samtools for the byte-exact index cross-check
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends samtools
+      - name: Install the sidecar's dependencies
+        working-directory: apps/api
+        run: uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/dnaforge/python-integration
+          key: python-integration-${{ runner.os }}-${{ hashFiles('.ci/release-assets.lock.json', 'scripts/ci/provision-python-integration.sh', 'apps/api/src/annotation/tools.py') }}
+      - name: Prepare the annotation databases and native tools
+        run: scripts/ci/provision-python-integration.sh
+      - name: Run the sidecar's slow tests
+        working-directory: apps/api
+        run: uv run --frozen pytest -m slow -q
   run-from-source:
     name: Run the app from source on macOS
     env:
