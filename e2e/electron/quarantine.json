@@ -50,7 +50,7 @@
     "e2e/electron/notebook-markdown-authority.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
-      "reason": "Third failure in three separate suite runs (https://github.com/humic-labs/dnaforge-app/actions/runs/48693659286, https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409, https://github.com/humic-labs/dnaforge-app/actions/runs/48697049426): after conflict resolution the \"Notebook changes\" dialog still shows \"This notebook changed outside DNAForge. Choose which version to keep.\" It passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214."
+      "reason": "Two causes. (1) Fixed: in three suite runs (https://github.com/humic-labs/dnaforge-app/actions/runs/48693659286, https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409, https://github.com/humic-labs/dnaforge-app/actions/runs/48697049426) \"Keep my edits\" was refused with NOTEBOOK_EXTERNAL_CONFLICT (\"changed again\") because an older outside-change check finished last and replaced the newer conflict fingerprint, so the \"Notebook changes\" dialog stayed open. (2) Open: in 1 of 7 local runs, \"notebook close keeps a refused Save recoverable through Cancel and discard\" saw no conflict after an outside edit to a dirty notebook; the watcher reloaded instead and the reload failed with \"Package members changed while retaining the saved source\"."
     },
     "e2e/electron/plasmid-draft-maturation.e2e.ts": {
       "owner": "@pnciaccia",
