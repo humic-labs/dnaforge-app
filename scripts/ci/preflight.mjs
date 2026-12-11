@@ -413,7 +413,7 @@ export function assessPreflight({ manifest, needs, reports, expectedFiles, skipB
   };
 }
 
-function projects(root) {
+export function workspaceProjects(root) {
   const output = execFileSync('pnpm', ['-r', 'list', '--depth', '-1', '--json'], {
     cwd: root,
     encoding: 'utf8',
@@ -480,7 +480,7 @@ async function main(args) {
       ['draft', 'development'].includes(lane),
       'Preflight is only the development admission lane'
     );
-    const work = selectPreflightWork(changed, projects(root), { root, policy });
+    const work = selectPreflightWork(changed, workspaceProjects(root), { root, policy });
     const manifest = {
       version: 1,
       sourceSha,
@@ -586,7 +586,7 @@ async function main(args) {
   if (command === 'typecheck') {
     assert.equal(manifest.preflight.draft, false, 'Draft does not select typechecks');
     const selected = manifest.preflight.typecheckProjects;
-    const current = selectPreflightWork(manifest.changed, projects(root));
+    const current = selectPreflightWork(manifest.changed, workspaceProjects(root));
     assert.deepEqual(current.typecheckProjects, selected, 'Affected project selection changed');
     const selectedPackages = manifest.preflight.packagesRequired;
     if (Array.isArray(selectedPackages)) {
