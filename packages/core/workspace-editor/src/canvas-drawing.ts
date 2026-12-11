@@ -15,14 +15,12 @@ export {
   drawRecognitionHighlights,
   drawJunctionIndicators,
   drawHoveredRecognitionBorder,
-  hitTestGGProductLabel,
   drawAllGGScarBackgrounds,
   drawGGScarHighlights,
 } from './canvas-drawing-restriction';
 export {
   drawDiffSequenceHighlights,
   drawMutationTrack,
-  getMutationTrackHeight,
   drawMutationTrack1D,
 } from './canvas-drawing-mutation-track';
 import { ANNOTATION_CANVAS_CONSTANTS } from './canvas-constants';
