@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { surfacePaneMetrics } from '../helpers/sequence-view-controls';
 import { basename } from 'node:path';
 import { test, expect, fileTreeItemByName, type Page } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
@@ -67,25 +68,6 @@ async function selectMapPlacement(
     if (arrived) return;
   }
   throw new Error(`could not drive split placement to ${placement}`);
-}
-
-async function surfacePaneMetrics(page: Page): Promise<{
-  sequenceWidth: number;
-  mapWidth: number;
-  mapCanvasWidth: number;
-}> {
-  return page.evaluate(() => {
-    const sequence = document.querySelector<HTMLElement>(
-      '[data-testid="sequence-viewer-container"]'
-    );
-    const map = document.querySelector<HTMLElement>('[data-testid="sequence-minimap"]');
-    const mapCanvas = map?.querySelector<HTMLCanvasElement>('canvas');
-    return {
-      sequenceWidth: sequence?.getBoundingClientRect().width ?? -1,
-      mapWidth: map?.getBoundingClientRect().width ?? -1,
-      mapCanvasWidth: mapCanvas?.clientWidth ?? -1,
-    };
-  });
 }
 
 async function cameraZoom(page: Page): Promise<number> {

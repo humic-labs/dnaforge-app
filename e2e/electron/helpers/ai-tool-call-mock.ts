@@ -1,7 +1,7 @@
-import type { RendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import type { Locator, Page } from '@playwright/test';
 import { userToolLabel } from '../../../packages/core/user-messages/src/index';
 import { expect } from '../electron-fixtures';
+import { relayMainProviderRequestsToRenderer } from './main-provider-relay';
 import { createTextSSE, mockMessageStream } from './mock-message-stream';
 
 import { recordToolRequestBody } from '../../helpers/tool-failure-records';
@@ -30,6 +30,7 @@ export function createToolCallSSE(
 }
 
 export async function applyProviderConfig(page: Page): Promise<void> {
+  await relayMainProviderRequestsToRenderer(page);
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const aiSettingsStore = (window as unknown as DesktopTestWindow).__aiSettingsStore;
@@ -176,30 +177,21 @@ export async function sendWhenReady(
   await send.click();
 }
 
+/**
+ * Direct API turns ask before every workspace-changing tool. Allow each expected
+ * request, in order, from the inline approval card the user sees.
+ */
 export async function approveExpectedToolMutations(page: Page, toolNames: string[]): Promise<void> {
-  const dialog = page.getByTestId('confirm-dialog');
-
   for (const toolName of toolNames) {
-    const required = await page.evaluate(async (name) => {
-      const readPolicy = (window as unknown as RendererTestWindow).__test
-        ?.hostedToolRequiresUserApproval;
-      if (typeof readPolicy !== 'function')
-        throw new Error('The renderer tool approval policy accessor is unavailable.');
-      return readPolicy(name);
-    }, toolName);
-    if (typeof required !== 'boolean')
-      throw new Error(`The renderer tool approval policy returned a nonboolean for ${toolName}.`);
-    if (!required) continue;
-    await expect(dialog).toBeVisible({ timeout: 30_000 });
-    await expect(dialog).toContainText(
-      `The assistant wants to run ${userToolLabel(toolName)}. This can change files or designs in the current project.`
-    );
-    const currentDialog = await dialog.elementHandle();
-    await page.getByTestId('confirm-dialog-confirm').click();
-    await currentDialog?.waitForElementState('hidden', { timeout: 10_000 });
+    const card = page
+      .getByTestId('agent-confirm-inline')
+      .filter({ hasText: `Allow DNAForge AI to run ${userToolLabel(toolName)}` })
+      .first();
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    const answered = await card.elementHandle();
+    await card.getByTestId('agent-confirm-allow').click();
+    await answered?.waitForElementState('hidden', { timeout: 10_000 });
   }
-
-  await expect(dialog).toHaveCount(0);
 }
 
 export async function getCapturedToolRequests(page: Page): Promise<string[]> {

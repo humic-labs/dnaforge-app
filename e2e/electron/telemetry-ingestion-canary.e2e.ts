@@ -1,9 +1,9 @@
 // @electron-lane live-provider: sends a canary event through the real telemetry ingestion service from a packaged app
+import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
 import { basename, dirname, join } from 'path';
-import { pathToFileURL } from 'url';
 import { expect, test } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
@@ -46,12 +46,6 @@ interface LocalPostHogCollector {
   }): Promise<number>;
   close(): Promise<void>;
 }
-
-type StartPostHogTestCollector = (options: { apiKey: string }) => Promise<LocalPostHogCollector>;
-
-const importEsm = new Function('specifier', 'return import(specifier)') as (
-  specifier: string
-) => Promise<{ startPostHogTestCollector: StartPostHogTestCollector }>;
 
 function packagedCanaryEnv(
   proxyUrl: string,
@@ -247,10 +241,7 @@ test('packaged candidate emits identified synthetic workflows without meaningful
 
   try {
     if (loopbackUpstreamRequested) {
-      const { startPostHogTestCollector } = await importEsm(
-        pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs'))
-          .href
-      );
+      const { startPostHogTestCollector } = await loadPostHogTestCollector();
       localCollector = await startPostHogTestCollector({
         apiKey: process.env.POSTHOG_API_KEY,
       });

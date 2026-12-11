@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 
 import { userMessage } from '@waypoint/user-messages';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDesignStore } from '../../design/store';
 import type { SequenceDesign } from '../../design/types';
 import { MocloSchemaSelector } from './MocloSchemaSelector';
@@ -122,8 +122,6 @@ describe('MocloSchemaSelector', () => {
       pendingDispatchId: null,
     });
   });
-
-  afterEach(cleanup);
 
   it('says how many parts a kit has, so an empty kit is obvious before it is chosen', async () => {
     render(<Harness />);

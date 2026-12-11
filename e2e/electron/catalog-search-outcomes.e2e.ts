@@ -1,8 +1,8 @@
 // @electron-lane linux
+import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { basename, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { test, expect } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 
@@ -33,18 +33,7 @@ let collector: Collector;
 let previous: { POSTHOG_HOST?: string; POSTHOG_API_KEY?: string };
 const key = ['phc', 'e2e3354', 'search', 'fixture'].join('_');
 test.beforeAll(async () => {
-  const importEsm = new Function('specifier', 'return import(specifier)') as (
-    specifier: string
-  ) => Promise<{
-    startPostHogTestCollector(options: {
-      apiKey: string;
-      allowedOrigin: string;
-      ledgerPath?: string;
-    }): Promise<Collector>;
-  }>;
-  const { startPostHogTestCollector } = await importEsm(
-    pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs')).href
-  );
+  const { startPostHogTestCollector } = await loadPostHogTestCollector();
   const ledgerPath = `/tmp/e2e3354-loopback-${Date.now()}.jsonl`;
   console.log('[search collector ledger]', ledgerPath);
   collector = await startPostHogTestCollector({

@@ -4,7 +4,6 @@ export {
   getDarkenedColor,
   getLightenedColor,
   getEmphasizedColor,
-  getEmphasizedColorAny,
   getAnnotationDisplayColor,
   clearColorCache,
 } from './color-utils';

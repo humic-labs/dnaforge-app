@@ -3,6 +3,7 @@ import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridg
 import type { Page } from '@playwright/test';
 import { join } from 'node:path';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import type { SqliteIpcValue } from '../../apps/desktop/src/shared/sqlite-ipc';
 import { DEFAULT_PROJECT_DISPLAY_NAME } from '../../apps/desktop/src/shared/first-project';
 import { test, expect, openSequenceDocument } from './electron-fixtures';
 import { jsonAttachment } from '../helpers/test-attachments';
@@ -25,16 +26,11 @@ async function openWorkspaceFolders(page: Page): Promise<FolderShape[]> {
   });
 }
 
-async function dbSelect<T>(page: Page, sql: string, params: unknown[] = []): Promise<T[]> {
-  return page.evaluate(
-    ({ sql, params }) =>
-      (
-        window as unknown as {
-          electronAPI: { db: { select: <R>(sql: string, params?: unknown[]) => Promise<R[]> } };
-        }
-      ).electronAPI.db.select<T>(sql, params),
-    { sql, params }
-  );
+async function dbSelect<T>(page: Page, sql: string, params: SqliteIpcValue[] = []): Promise<T[]> {
+  return page.evaluate(({ sql, params }) => window.electronAPI.db.select<T[]>(sql, params), {
+    sql,
+    params,
+  });
 }
 
 async function managedRows(page: Page): Promise<WorkspaceRow[]> {

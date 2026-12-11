@@ -9,15 +9,3 @@ export function formatRulerLabel(bp: number, step: number): string {
   }
   return bp.toLocaleString('en-US');
 }
-
-export function truncateLabel(
-  name: string,
-  availablePixels: number,
-  charWidth: number = 6.5,
-  minChars: number = 4
-): string | null {
-  const maxChars = Math.floor(availablePixels / charWidth);
-  if (maxChars >= name.length) return name;
-  if (maxChars >= minChars) return name.slice(0, maxChars - 1) + '\u2026';
-  return null;
-}

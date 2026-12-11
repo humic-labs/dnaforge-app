@@ -1,17 +1,11 @@
 // @electron-lane linux
-import {
-  test as base,
-  expect,
-  _electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
   printWebGLElectronDiagnostics,
   prepareWebGLElectron,
@@ -117,17 +111,7 @@ const test = base.extend<{
       const env = createWebGLElectronEnv();
 
       env.WAYPOINT_E2E_REQUIRE_SESSION_MATCH = '1';
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          `--workspace=${workspace.dir}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env,
-        timeout: 30_000,
-      });
+      app = await launchWebGLElectron(userData, workspace.dir, env);
       await prepareWebGLElectron(app, userData);
       await use(app);
     } finally {

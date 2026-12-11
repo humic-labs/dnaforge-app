@@ -1,5 +1,4 @@
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { loadPostHogTestCollector } from './load-posthog-test-collector';
 
 type Event = { event?: string; properties?: Record<string, unknown> };
 export type UpdaterRecoveryCollector = {
@@ -20,17 +19,6 @@ export type UpdaterRecoveryCollector = {
 export async function startUpdaterRecoveryCollector(
   apiKey: string
 ): Promise<UpdaterRecoveryCollector> {
-  const importEsm = new Function('specifier', 'return import(specifier)') as (
-    specifier: string
-  ) => Promise<{
-    startPostHogTestCollector(options: {
-      apiKey: string;
-      allowedOrigin: string;
-    }): Promise<UpdaterRecoveryCollector>;
-  }>;
-  const { startPostHogTestCollector } = await importEsm(
-    pathToFileURL(join(__dirname, '../../../tools/devops/analytics/posthog-test-collector.mjs'))
-      .href
-  );
+  const { startPostHogTestCollector } = await loadPostHogTestCollector();
   return startPostHogTestCollector({ apiKey, allowedOrigin: 'file://' });
 }

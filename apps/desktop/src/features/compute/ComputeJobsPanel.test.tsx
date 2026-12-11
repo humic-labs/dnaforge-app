@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 const importCompletedJob = vi.hoisted(() => vi.fn(async () => true));
 const listJobs = vi.hoisted(() => vi.fn());
@@ -43,8 +43,6 @@ vi.mock('../../stores/workspaceStore', () => ({
 
 import { ComputeJobsPanel } from './ComputeJobsPanel';
 import { useComputeJobsStore } from './jobs-store';
-
-afterEach(cleanup);
 
 function job(patch: Record<string, unknown>) {
   return {

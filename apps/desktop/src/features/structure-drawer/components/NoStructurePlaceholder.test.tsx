@@ -1,9 +1,7 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { NoStructurePlaceholder } from './NoStructurePlaceholder';
-
-afterEach(cleanup);
 
 describe('NoStructurePlaceholder', () => {
   it('offers a structure prediction for a protein when a handler is given', () => {

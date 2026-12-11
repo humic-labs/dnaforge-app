@@ -1,13 +1,11 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 
 import {
   buildQuantitativeAxisTicks,
   QuantitativeTrackAxis,
   quantitativeAxisRangeFromDiagnostics,
 } from './QuantitativeTrackAxis';
-
-afterEach(cleanup);
 
 describe('quantitative track y-axis', () => {
   it('uses evenly spaced raw values for a linear scale', () => {

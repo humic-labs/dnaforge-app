@@ -1,7 +1,7 @@
 import { singlePanelCanvas } from '../../../test/fixtures/single-panel-canvas';
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useCanvasStore } from '../../canvas/store';
 import { referenceAssemblyById } from '../reference-catalog';
@@ -103,8 +103,6 @@ describe('ReferenceGenomePicker cold hosted open', () => {
     referenceAssetCacheRoot.mockReset().mockResolvedValue('/reference-assets');
     queryEntities.mockReset().mockResolvedValue([]);
   });
-
-  afterEach(() => cleanup());
 
   it('closes the picker and opens the 24-chromosome shell while preparation is still running', async () => {
     let finishBackgroundPreparation!: () => void;

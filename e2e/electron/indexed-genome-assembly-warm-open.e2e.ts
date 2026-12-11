@@ -1,11 +1,10 @@
 // @electron-lane manual: needs prepared assembly data and WAYPOINT_ASSEMBLY_E2E=1
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { rmSync } from 'fs';
 import { join } from 'path';
 import {
-  ELECTRON_MAIN,
+  launchWebGLElectron,
   cleanupWebGLElectron,
-  createWebGLElectronEnv,
   createWebGLUserData,
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
@@ -45,17 +44,7 @@ test.describe('assembly unified-overview warm-load HIT gate', () => {
       force: true,
     });
     userData = createWebGLUserData('assembly-warm-open');
-    app = await _electron.launch({
-      args: [
-        ELECTRON_MAIN,
-        `--workspace=${TEST_FIXTURES_ROOT}`,
-        `--user-data-dir=${userData}`,
-        '--e2e',
-        ...(process.env.CI ? ['--no-sandbox'] : []),
-      ],
-      env: createWebGLElectronEnv(),
-      timeout: 30_000,
-    });
+    app = await launchWebGLElectron(userData, TEST_FIXTURES_ROOT);
 
     const page: Page = await app.firstWindow();
     await prepareWebGLPage(page);

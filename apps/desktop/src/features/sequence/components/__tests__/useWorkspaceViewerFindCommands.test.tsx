@@ -1,6 +1,6 @@
 import { singlePanelCanvas } from '../../../../test/fixtures/single-panel-canvas';
-import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { CommandScopeProvider } from '../../../../commands/CommandScopeProvider';
 import { getMountedCommandRegistry } from '../../../../commands/mounted-command-registry';
 import { COMMAND_IDS } from '../../../../commands/types';
@@ -34,8 +34,6 @@ function openTab(type: 'sequence' | 'design', entityId: string) {
 beforeEach(() => {
   useCanvasStore.setState(singlePanelCanvas());
 });
-
-afterEach(cleanup);
 
 it.each(['MacIntel', 'Win32'])('opens Find in the owning assembly via %s keyboard', (platform) => {
   Object.defineProperty(navigator, 'platform', { value: platform, configurable: true });

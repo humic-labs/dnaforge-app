@@ -52,7 +52,7 @@ import { bindSangerReadViewProjection } from '../sanger-read-lifecycle-telemetry
 import type { SharedAlignmentLane } from './shared-sequence-read-model';
 import type { SequenceComparisonInput } from './sequence-comparison-input';
 import type { WebGLMapHandle, BackboneSegment } from '@waypoint/plasmid-viewer';
-import type { BackbonePartHitPayload, BackbonePartReorderPreview } from '@waypoint/genome-renderer';
+import type { BackbonePartHitPayload } from '@waypoint/genome-renderer';
 import { WorkspaceViewerContextMenu } from './WorkspaceViewerContextMenu';
 import {
   WorkspaceViewerEditModeBar,
@@ -242,11 +242,6 @@ interface WorkspaceViewerProps {
   onMapCrossoverBoundaryCommit?: WebglMapCrossoverBoundaryCommit;
   mapSelectedPartRegionId?: string | null;
   onMapPartSelect?: (part: BackbonePartHitPayload) => void;
-  onMapPartReorderPreview?: (
-    part: BackbonePartHitPayload,
-    targetBp: number
-  ) => BackbonePartReorderPreview | null;
-  onMapPartReorderCommit?: (part: BackbonePartHitPayload, targetBp: number) => void;
   onMapPartReverseComplement?: (part: BackbonePartHitPayload) => void;
   onMapKeyDown?: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
   onMapCursorNavigate?: (navigation: WebglMapCursorNavigation) => void;
@@ -404,8 +399,6 @@ function WorkspaceViewerInternal({
   onMapCrossoverBoundaryCommit,
   mapSelectedPartRegionId,
   onMapPartSelect,
-  onMapPartReorderPreview,
-  onMapPartReorderCommit,
   onMapPartReverseComplement,
   onMapKeyDown,
   onMapCursorNavigate,
@@ -2937,8 +2930,6 @@ function WorkspaceViewerInternal({
                     onPrimerPbsEndpointCommit={handleWebglMapPrimerPbsEndpointCommit}
                     onCrossoverBoundaryCommit={handleWebglMapCrossoverBoundaryCommit}
                     onBackbonePartSelect={onMapPartSelect}
-                    onBackbonePartReorderPreview={onMapPartReorderPreview}
-                    onBackbonePartReorderCommit={onMapPartReorderCommit}
                     onMapKeyDown={onMapKeyDown ? handleWebglMapKeyDown : undefined}
                     onSelectionChange={handleWebglMapSelectionChange}
                     onSelectionPreview={handleWebglMapSelectionPreview}

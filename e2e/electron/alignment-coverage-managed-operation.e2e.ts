@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 import {
   createSequenceOnlyNcbiDatasetsReferenceFixture,
@@ -26,13 +26,12 @@ import { readImportedBamLane } from './custom-reference-import/pileup-payload';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import {
+  launchWebGLElectron,
+  prepareWorkspaceJourneyWindow,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
   printWebGLElectronDiagnostics,
-  prepareWebGLElectron,
 } from './fixtures/webgl-electron';
 import { waitForViewerAlive } from './indexed-view/harness';
 
@@ -125,34 +124,19 @@ async function launchJourneyApp(workspace: TestWorkspace): Promise<JourneyApp> {
   });
   let app: ElectronApplication | null = null;
   try {
-    app = await _electron.launch({
-      args: [
-        ELECTRON_MAIN,
-        `--workspace=${workspace.dir}`,
-        `--user-data-dir=${userData}`,
-        '--e2e',
-        ...(process.env.CI ? ['--no-sandbox'] : []),
-      ],
-      env: {
-        ...createWebGLElectronEnv(),
-        DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2794-coverage',
-        DNA_COVERAGE_PATH: controlledCoverage,
-        E2E2794_REAL_COVERAGE: realCoverage,
-        E2E2794_COVERAGE_PROBE_ROOT: probeRoot,
-        WAYPOINT_ALIGNMENT_INDEX_DIR: join(userData, 'alignment-index-cache'),
-        WAYPOINT_COVERAGE_CACHE_DIR: join(userData, 'coverage-cache'),
-        WAYPOINT_COVERAGE_PYRAMID_CACHE_DIR: join(userData, 'coverage-pyramid-cache'),
-        WAYPOINT_COVERAGE_PRECOMPUTE_WORKERS: '1',
-        DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
-      },
-      timeout: 30_000,
+    app = await launchWebGLElectron(userData, workspace.dir, {
+      ...createWebGLElectronEnv(),
+      DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2794-coverage',
+      DNA_COVERAGE_PATH: controlledCoverage,
+      E2E2794_REAL_COVERAGE: realCoverage,
+      E2E2794_COVERAGE_PROBE_ROOT: probeRoot,
+      WAYPOINT_ALIGNMENT_INDEX_DIR: join(userData, 'alignment-index-cache'),
+      WAYPOINT_COVERAGE_CACHE_DIR: join(userData, 'coverage-cache'),
+      WAYPOINT_COVERAGE_PYRAMID_CACHE_DIR: join(userData, 'coverage-pyramid-cache'),
+      WAYPOINT_COVERAGE_PRECOMPUTE_WORKERS: '1',
+      DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
     });
-    await prepareWebGLElectron(app, userData);
-    const page = await app.firstWindow();
-    await prepareWebGLPage(page);
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(1680, 1200);
-    });
+    const page = await prepareWorkspaceJourneyWindow(app, userData);
     await page.waitForFunction(
       () =>
         typeof (

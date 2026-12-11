@@ -1,20 +1,14 @@
 // @electron-lane macos-gpu
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
-import {
-  _electron,
-  expect,
-  test as base,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 import {
@@ -60,17 +54,7 @@ const test = base.extend<{
     try {
       const env = createWebGLElectronEnv();
       delete env.ELECTRON_DISABLE_GPU;
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          `--workspace=${mountedWorkspace.dir}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env,
-        timeout: 30_000,
-      });
+      app = await launchWebGLElectron(userData, mountedWorkspace.dir, env);
       await use(app);
     } finally {
       await cleanupWebGLElectron(app, userData);

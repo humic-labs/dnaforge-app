@@ -117,18 +117,7 @@ test.describe('reference chip durability (Electron)', () => {
       .poll(
         () =>
           page.evaluate(async (conversationId) => {
-            const rows = (await (
-              window as unknown as {
-                electronAPI: {
-                  db: {
-                    select: (
-                      sql: string,
-                      params: unknown[]
-                    ) => Promise<Array<{ referenceId: string }>>;
-                  };
-                };
-              }
-            ).electronAPI.db.select(
+            const rows = (await window.electronAPI.db.select<Array<{ referenceId: string }>>(
               `SELECT mr.reference_id AS referenceId
                  FROM message_references mr
                  JOIN messages m ON m.id = mr.message_id
@@ -144,15 +133,7 @@ test.describe('reference chip durability (Electron)', () => {
       .not.toBeNull();
 
     const durableReferenceId = await page.evaluate(async (conversationId) => {
-      const rows = await (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              select: (sql: string, params: unknown[]) => Promise<Array<{ referenceId: string }>>;
-            };
-          };
-        }
-      ).electronAPI.db.select(
+      const rows = await window.electronAPI.db.select<Array<{ referenceId: string }>>(
         `SELECT mr.reference_id AS referenceId
            FROM message_references mr
            JOIN messages m ON m.id = mr.message_id
@@ -208,18 +189,7 @@ test.describe('reference chip durability (Electron)', () => {
 
     const persistedUserJoin = await page.evaluate(
       async ({ conversationId, refId }) => {
-        return (
-          window as unknown as {
-            electronAPI: {
-              db: {
-                select: (
-                  sql: string,
-                  params: unknown[]
-                ) => Promise<Array<{ referenceId: string; content: string }>>;
-              };
-            };
-          }
-        ).electronAPI.db.select(
+        return window.electronAPI.db.select<Array<{ referenceId: string; content: string }>>(
           `SELECT mr.reference_id AS referenceId, m.content
              FROM message_references mr
              JOIN messages m ON m.id = mr.message_id

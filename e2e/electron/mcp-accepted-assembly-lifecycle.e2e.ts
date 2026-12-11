@@ -5,7 +5,6 @@ import type { SequencePackageDocument } from '../../apps/desktop/src/db/sequence
 import {
   test as base,
   expect,
-  _electron,
   type ElectronApplication,
   type Page,
   type TestInfo,
@@ -16,10 +15,10 @@ import {
   type StdioFixtureObservation,
 } from './helpers/mcp-client-lifecycle';
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 import { createTestWorkspace } from './fixtures/git-workspace';
@@ -89,17 +88,7 @@ const test = base.extend<{
       env.WAYPOINT_E2E_REQUIRE_SESSION_MATCH = '1';
       env.DNAFORGE_MCP_AGENT_IDENTITY = MCP_AGENT_IDENTITY;
       env.DNAFORGE_MCP_GRANT_CAPABILITIES = JSON.stringify(MCP_CAPABILITIES.split(','));
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          `--workspace=${workspace.dir}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env,
-        timeout: 30_000,
-      });
+      app = await launchWebGLElectron(userData, workspace.dir, env);
       await use(app);
     } finally {
       await cleanupWebGLElectron(app, userData);

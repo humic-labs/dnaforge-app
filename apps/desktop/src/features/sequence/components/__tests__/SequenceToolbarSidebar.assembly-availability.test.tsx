@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { SequenceToolbarSidebar } from '../SequenceToolbarSidebar';
 import { DEFAULT_VIEWER_CONFIG } from '../../types';
 
-afterEach(cleanup);
 const defaults = { config: DEFAULT_VIEWER_CONFIG, onConfigChange: vi.fn() };
 
 describe('associated Assembly control availability', () => {

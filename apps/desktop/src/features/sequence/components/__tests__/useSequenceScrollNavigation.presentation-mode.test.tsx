@@ -1,10 +1,8 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import type { SequenceViewMode } from '../SequenceViewerModeToggle';
 import { useSequenceScrollNavigation } from '../useSequenceScrollNavigation';
-
-afterEach(cleanup);
 
 it('retires a held receipt when the live mode changes before the next hook render', () => {
   const mode = { current: '2d' as SequenceViewMode };

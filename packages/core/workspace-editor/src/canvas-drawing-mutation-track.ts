@@ -124,13 +124,6 @@ export function drawMutationTrack(
   ctx.restore();
 }
 
-export function getMutationTrackHeight(
-  mutations: MutationMarker[],
-  config: WorkspaceEditorConfig
-): number {
-  return mutations.length > 0 ? config.rowHeight : 0;
-}
-
 export function drawMutationTrack1D(
   ctx: SequenceDrawingContext,
   params: {

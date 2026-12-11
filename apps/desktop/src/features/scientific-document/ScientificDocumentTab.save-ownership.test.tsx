@@ -1,6 +1,6 @@
 import { heldVoidPromise } from '../../test/fixtures/held-promise';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 
 const h = vi.hoisted(() => ({
@@ -92,7 +92,6 @@ beforeEach(() => {
     },
   }));
 });
-afterEach(cleanup);
 
 describe('scientific draft save ownership', () => {
   it('records the original write failure and retains the unsaved protocol', async () => {

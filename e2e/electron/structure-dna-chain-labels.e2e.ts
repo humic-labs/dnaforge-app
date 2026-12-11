@@ -9,19 +9,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { showStructureSequence } from './helpers/structure-viewer-controls';
 
-import {
-  _electron,
-  expect,
-  test as base,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 import {
@@ -84,17 +78,7 @@ const test = base.extend<{
         env.WAYPOINT_E2E_FORCE_SWIFTSHADER = '1';
         env.LIBGL_ALWAYS_SOFTWARE ??= '1';
       }
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          `--workspace=${mountedWorkspace.dir}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env,
-        timeout: 30_000,
-      });
+      app = await launchWebGLElectron(userData, mountedWorkspace.dir, env);
       await use(app);
     } finally {
       await cleanupWebGLElectron(app, userData);
