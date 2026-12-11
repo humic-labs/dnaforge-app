@@ -8,24 +8,32 @@ export async function wrapNucleotidePoint(page: Page, biologicalPosition: number
       typeof (window as unknown as DesktopTestWindow).__sequenceViewerDiagnostics?.hitTargetAt ===
       'function'
   );
-  const point = await page.evaluate((bp) => {
-    const canvas = document.querySelector<HTMLCanvasElement>(
-      '[data-testid="sequence-canvas-interactive"]'
-    );
-    if (!canvas) throw new Error('Missing Wrap canvas');
-    const rect = canvas.getBoundingClientRect();
-    const diagnostics = (window as unknown as DesktopTestWindow).__sequenceViewerDiagnostics;
-    const ys: number[] = [];
-    for (let y = 4; y < rect.height - 4; y += 4) ys.push(y);
-    ys.sort((a, b) => Math.abs(a - rect.height / 2) - Math.abs(b - rect.height / 2));
-    for (const y of ys) {
-      for (let x = 4; x < rect.width - 4; x += 3) {
-        const hit = diagnostics.hitTargetAt(rect.left + x, rect.top + y);
-        if (hit?.type === 'nucleotide' && hit.position === bp - 1) return { x, y };
-      }
-    }
-    return null;
-  }, biologicalPosition);
+  // Hit targets follow the drawn rows, which catch up with a scroll on the next paint.
+  let point = null as { x: number; y: number } | null;
+  await expect
+    .poll(
+      async () =>
+        (point = await page.evaluate((bp) => {
+          const canvas = document.querySelector<HTMLCanvasElement>(
+            '[data-testid="sequence-canvas-interactive"]'
+          );
+          if (!canvas) throw new Error('Missing Wrap canvas');
+          const rect = canvas.getBoundingClientRect();
+          const diagnostics = (window as unknown as DesktopTestWindow).__sequenceViewerDiagnostics;
+          const ys: number[] = [];
+          for (let y = 4; y < rect.height - 4; y += 4) ys.push(y);
+          ys.sort((a, b) => Math.abs(a - rect.height / 2) - Math.abs(b - rect.height / 2));
+          for (const y of ys) {
+            for (let x = 4; x < rect.width - 4; x += 3) {
+              const hit = diagnostics.hitTargetAt(rect.left + x, rect.top + y);
+              if (hit?.type === 'nucleotide' && hit.position === bp - 1) return { x, y };
+            }
+          }
+          return null;
+        }, biologicalPosition)),
+      { message: `Nucleotide ${biologicalPosition} is not visible in Wrap` }
+    )
+    .not.toBeNull();
   if (!point) throw new Error(`Nucleotide ${biologicalPosition} is not visible in Wrap`);
   return point;
 }
@@ -81,7 +89,7 @@ export async function wrapNucleotidePoints(page: Page, biologicalPositions: numb
         ys.sort((a, b) => Math.abs(a - rect.height / 2) - Math.abs(b - rect.height / 2));
         const found: Array<{ x: number; y: number }> = [];
         for (const bp of positions) {
-          let point: { x: number; y: number } | null = null;
+          let point = null as { x: number; y: number } | null;
           for (const y of ys) {
             for (let x = 4; x < rect.width - 4; x += 3) {
               if (document.elementFromPoint(rect.left + x, rect.top + y) !== canvas) continue;
