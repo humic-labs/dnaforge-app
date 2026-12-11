@@ -57,3 +57,4 @@ test-fixtures/structure-complexes/rcsb/7NBU.cif filter=lfs diff=lfs merge=lfs -t
 test-fixtures/structure-complexes/rcsb/7ZP8.cif filter=lfs diff=lfs merge=lfs -text
 test-fixtures/structure-complexes/rcsb/9Q87.cif filter=lfs diff=lfs merge=lfs -text
 test-fixtures/tabular/ncbi-gene/homo_sapiens.gene_info.tsv filter=lfs diff=lfs merge=lfs -text
+scripts/ci/native-remote-fixture.sh text eol=lf
