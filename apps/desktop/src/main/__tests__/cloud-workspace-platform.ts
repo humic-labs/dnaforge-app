@@ -1,13 +1,15 @@
 import { afterAll, beforeAll, vi } from 'vitest';
-import { createSchemaTestDb } from '../../main/__tests__/schema-test-db';
-import { insertWorkspaceRow } from '../../main/__tests__/test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { insertWorkspaceRow } from './test-db';
 
 export function createCloudWorkspaceTestPlatform() {
   let database: ReturnType<typeof createSchemaTestDb>;
   beforeAll(() => {
     database = createSchemaTestDb();
   });
-  afterAll(() => database.close());
+  afterAll(() => {
+    database.close();
+  });
 
   const db = {
     select: vi.fn(async (sql: string, args: unknown[] = []) => database.prepare(sql).all(...args)),

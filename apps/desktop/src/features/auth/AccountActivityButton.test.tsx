@@ -1,4 +1,4 @@
-import { createCloudWorkspaceTestPlatform } from '../../test/fixtures/cloud-workspace-platform';
+import { createCloudWorkspaceTestPlatform } from '../../main/__tests__/cloud-workspace-platform';
 import { expectToastCall } from '../../test/toast-assertions';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';

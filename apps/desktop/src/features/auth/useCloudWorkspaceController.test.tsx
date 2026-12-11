@@ -1,4 +1,4 @@
-import { createCloudWorkspaceTestPlatform } from '../../test/fixtures/cloud-workspace-platform';
+import { createCloudWorkspaceTestPlatform } from '../../main/__tests__/cloud-workspace-platform';
 import { userMessage } from '@waypoint/user-messages';
 import { expectToastCall, normalizeToastCalls } from '../../test/toast-assertions';
 
