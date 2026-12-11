@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { deliveryFixture, deliveryProvider } from './delivery-fixture.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -14,8 +14,6 @@ const preflight = await subject('preflight.mjs').catch((error) => {
   if (error.code === 'ERR_MODULE_NOT_FOUND') return {};
   throw error;
 });
-const repository = { id: 1454956566, full_name: 'humic-labs/dnaforge-app' };
-const route = `repos/${repository.full_name}`;
 const head = '1'.repeat(40);
 const base = '2'.repeat(40);
 const source = '3'.repeat(40);
@@ -23,222 +21,13 @@ const tree = '4'.repeat(40);
 const merged = '5'.repeat(40);
 const cla = 'Every commit agrees to the CLA';
 const preflightPath = '.github/workflows/pr-preflight.yml';
-const broadPath = '.github/workflows/ci.yml';
-const claPath = '.github/workflows/cla.yml';
-
-function fixture(target = 'dev') {
-  const development = target === 'dev';
-  const names = development
-    ? [cla, 'PR Preflight']
-    : [cla, 'Promotion qualification', 'Electron E2E'];
-  const paths = [claPath, development ? preflightPath : broadPath];
-  const candidate = {
-    number: 99,
-    node_id: 'PR_contract',
-    state: 'open',
-    draft: false,
-    labels: [],
-    auto_merge: null,
-    head: { sha: head, ref: 'feature/example', repo: { id: repository.id } },
-    base: { ref: target, sha: base, repo: { id: repository.id } },
-    expectedHead: head,
-  };
-  const rules = [
-    { type: 'deletion' },
-    { type: 'non_fast_forward' },
-    {
-      type: 'pull_request',
-      parameters: {
-        required_approving_review_count: 0,
-        require_code_owner_review: false,
-        require_last_push_approval: false,
-        require_extra_approval_for_unattributed_changes: false,
-        allowed_merge_methods: [development ? 'squash' : 'merge'],
-      },
-    },
-    {
-      type: 'required_status_checks',
-      parameters: {
-        strict_required_status_checks_policy: false,
-        required_status_checks: names.map((context) => ({
-          context,
-          integration_id: policyModule.policy.externalChecks[context]?.appId ?? 15368,
-        })),
-      },
-    },
-    ...(development
-      ? [
-          {
-            type: 'merge_queue',
-            parameters: { grouping_strategy: 'ALLGREEN', merge_method: 'SQUASH' },
-          },
-        ]
-      : []),
-  ];
-  const runs = paths.map((path, index) => ({
-    id: 10 + index,
-    run_attempt: 2,
-    event: 'pull_request',
-    path,
-    head_sha: head,
-    workflow_url: `https://api.github.com/${route}/actions/workflows/${501 + index}`,
-    check_suite_id: 20 + index,
-    repository,
-    status: 'completed',
-    conclusion: 'success',
-    html_url: `https://github.com/${repository.full_name}/actions/runs/${10 + index}`,
-  }));
-  const checks = names.map((name, index) => ({
-    id: 30 + index,
-    name,
-    head_sha: head,
-    check_suite: { id: index === 0 ? 20 : 21 },
-    app: { id: policyModule.policy.externalChecks[name]?.appId ?? 15368 },
-    status: 'completed',
-    conclusion: 'success',
-    details_url: `https://github.com/${repository.full_name}/actions/runs/${index === 0 ? 10 : 11}/job/${30 + index}`,
-  }));
-  const jobs = Object.fromEntries(
-    runs.map((run) => [
-      run.id,
-      checks
-        .filter((check) => check.check_suite.id === run.check_suite_id)
-        .map((check) => ({
-          name: check.name,
-          check_run_url: `https://api.github.com/check-runs/${check.id}`,
-          status: 'completed',
-          conclusion: 'success',
-        })),
-    ])
-  );
-  const observation = {
-    repository,
-    rules,
-    runs,
-    checks,
-    jobs,
-    errors: [],
-    changedPaths: ['apps/desktop/src/App.tsx'],
-    sourceCommit: {
-      sha: source,
-      commit: { tree: { sha: tree } },
-      parents: [{ sha: base }, { sha: head }],
-    },
-    ancestry: { base: 'identical', control: 'identical' },
-    promotion: {
-      sourceSha: head,
-      sourceTree: tree,
-      headTree: tree,
-      upstreamSha: head,
-      ancestry: 'identical',
-    },
-  };
-  return { candidate, observation };
-}
-
 function assess(f) {
   return policyModule.assessQualification(f.candidate, f.observation);
 }
 
-function apiHarness(target = 'dev') {
-  const f = fixture(target);
-  const writes = [];
-  let queued = false;
-  const api = (path, options = {}) => {
-    const method = options.method ?? 'GET';
-    if (method !== 'GET') writes.push({ path, method, body: options.body });
-    if (path === 'graphql') {
-      const query = options.body?.query ?? '';
-      if (query.includes('markPullRequestReadyForReview')) {
-        f.candidate.draft = false;
-        const previousRun = f.observation.runs.find((run) => run.path === preflightPath);
-        const freshRun = {
-          ...previousRun,
-          id: previousRun.id + 1,
-          check_suite_id: previousRun.check_suite_id + 1,
-          html_url: `https://github.com/${repository.full_name}/actions/runs/${previousRun.id + 1}`,
-        };
-        const previousCheck = f.observation.checks.find((check) => check.name === 'PR Preflight');
-        const freshCheck = {
-          ...previousCheck,
-          id: previousCheck.id + 1,
-          check_suite: { id: freshRun.check_suite_id },
-          details_url: `${freshRun.html_url}/job/${previousCheck.id + 1}`,
-        };
-        f.observation.runs.push(freshRun);
-        f.observation.checks.push(freshCheck);
-        f.observation.jobs[freshRun.id] = [
-          {
-            name: freshCheck.name,
-            check_run_url: `https://api.github.com/check-runs/${freshCheck.id}`,
-            status: 'completed',
-            conclusion: 'success',
-          },
-        ];
-        return {
-          data: {
-            markPullRequestReadyForReview: {
-              pullRequest: { id: f.candidate.node_id, isDraft: false, headRefOid: head },
-            },
-          },
-        };
-      }
-      if (query.includes('enqueuePullRequest')) {
-        queued = true;
-        return {
-          data: {
-            enqueuePullRequest: {
-              mergeQueueEntry: {
-                id: 'QUEUE_contract',
-                state: 'QUEUED',
-                position: 1,
-                enqueuedAt: '2026-01-01T00:00:00Z',
-              },
-            },
-          },
-        };
-      }
-      return {
-        data: {
-          repository: {
-            pullRequest: {
-              state: queued ? 'MERGED' : 'OPEN',
-              headRefOid: head,
-              merged: queued,
-              mergedAt: queued ? '2026-01-01T00:01:00Z' : null,
-              mergeCommit: queued ? { oid: merged } : null,
-              mergeQueueEntry: queued ? { id: 'QUEUE_contract' } : null,
-            },
-          },
-        },
-      };
-    }
-    if (path === route) return f.observation.repository;
-    if (path === `${route}/pulls/99`)
-      return {
-        ...structuredClone(f.candidate),
-        ...(queued ? { state: 'closed', merged: true, merge_commit_sha: merged } : {}),
-      };
-    if (path.startsWith(`${route}/branches/`)) return { commit: { sha: queued ? merged : base } };
-    if (path.startsWith(`${route}/rules/branches/`)) return f.observation.rules;
-    if (path.includes('/files?'))
-      return f.observation.changedPaths.map((filename) => ({ filename }));
-    if (path.includes('/actions/runs?')) return { workflow_runs: f.observation.runs };
-    if (path.includes('/check-runs?')) return { check_runs: f.observation.checks };
-    const job = /\/runs\/(\d+)\/attempts\/2\/jobs\?/u.exec(path);
-    if (job) return { jobs: f.observation.jobs[job[1]] };
-    if (path.includes('/compare/'))
-      return { status: 'identical', merge_base_commit: { sha: merged } };
-    if (path.includes('/commits/')) return f.observation.sourceCommit;
-    throw new Error(`Unexpected provider operation ${method} ${path}`);
-  };
+function apiHarness() {
   return {
-    ...f,
-    api,
-    writes,
-    readArtifact: () => {
-      throw new Error('Development admission must not download broad qualification');
-    },
+    ...deliveryProvider(deliveryFixture(), { retainPreviousRun: true }),
     expectedHead: head,
     localHead: head,
     localStatus: '',
@@ -295,7 +84,7 @@ test('proposed rules require automated checks without any approving-review or by
 });
 
 test('qualified development needs fast checks but no broad report or private tracker', () => {
-  const f = fixture();
+  const f = deliveryFixture();
   assert.equal('qualification' in f.observation, false);
   assert.equal(assess(f).state, 'qualified');
 });
@@ -317,7 +106,8 @@ for (const [name, mutate] of [
   [
     'old attempt without current job',
     (f) => {
-      f.observation.jobs[11] = [];
+      const run = f.observation.runs.find((entry) => entry.path === preflightPath);
+      f.observation.jobs[run.id] = [];
     },
   ],
   [
@@ -347,12 +137,13 @@ for (const [name, mutate] of [
   [
     'new failing run',
     (f) => {
-      f.observation.runs.push({ ...f.observation.runs[1], id: 100, conclusion: 'failure' });
+      const run = f.observation.runs.find((entry) => entry.path === preflightPath);
+      f.observation.runs.push({ ...run, id: 100, conclusion: 'failure' });
     },
   ],
 ]) {
   test(`development refuses ${name}`, () => {
-    const f = fixture();
+    const f = deliveryFixture();
     mutate(f);
     assert.notEqual(assess(f).state, 'qualified');
   });
@@ -434,53 +225,9 @@ for (const [name, change] of [
   });
 }
 
-function promotionFixture(target = 'staging') {
-  const f = fixture(target);
-  f.candidate.expectedSource = head;
-  f.observation.qualification = {
-    version: 1,
-    status: 'passed',
-    runId: '11',
-    attempt: 2,
-    sourceSha: source,
-    sourceTree: tree,
-    baseSha: base,
-    controlSha: base,
-    controlRef: `${repository.full_name}/${broadPath}@refs/heads/dev`,
-    coverage: {
-      kind: 'code',
-      nativeRequired: true,
-      journeys: ['workspace', 'track', 'genome', 'canvas', 'chat', 'palettes'],
-    },
-    desktop: { files: 5, passed: 20 },
-  };
-  const receipt = {
-    schema: 'dnaforge.public-electron-qualification.v2',
-    repository: repository.full_name,
-    repositoryId: repository.id,
-    pullRequest: f.candidate.number,
-    target,
-    headSha: head,
-    baseSha: base,
-    mergeSha: source,
-    treeSha: tree,
-    proofSha256: 'c'.repeat(64),
-    rosterSha256: 'a'.repeat(64),
-    evidenceSha256: 'b'.repeat(64),
-    status: 'passed',
-    counts: { passed: 20, skipped: 0, flaky: 0, failedAttempts: 0, reports: 2 },
-  };
-  const text = JSON.stringify(receipt);
-  const external = f.observation.checks.find((check) => check.name === 'Electron E2E');
-  external.output = { text };
-  external.external_id = `${receipt.schema}:${createHash('sha256').update(text).digest('hex')}`;
-  external.details_url = `https://github.com/humic-labs/dnaforge-app/commit/${head}/checks`;
-  return f;
-}
-
 for (const target of ['staging', 'prod']) {
   test(`${target} qualifies the exact upstream source with broad and external Electron evidence`, () => {
-    assert.equal(assess(promotionFixture(target)).state, 'qualified');
+    assert.equal(assess(deliveryFixture(target)).state, 'qualified');
   });
   for (const [name, mutate] of [
     [
@@ -539,7 +286,7 @@ for (const target of ['staging', 'prod']) {
     ],
   ]) {
     test(`${target} refuses ${name}`, () => {
-      const f = promotionFixture(target);
+      const f = deliveryFixture(target);
       mutate(f);
       assert.notEqual(assess(f).state, 'qualified');
     });
@@ -748,7 +495,7 @@ for (const [name, mutate] of [
 
 test('promotion qualification accepts coverage receipts with runFromSourceRequired enabled', () => {
   for (const target of ['staging', 'prod']) {
-    const f = promotionFixture(target);
+    const f = deliveryFixture(target);
     f.observation.qualification.coverage.runFromSourceRequired = true;
     assert.equal(assess(f).state, 'qualified');
   }
