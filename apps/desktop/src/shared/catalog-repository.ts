@@ -13,7 +13,7 @@ import {
   pathIsAtOrUnder,
   isSafeWorkspaceRelativePath,
 } from '@waypoint/scientific-artifacts/shared/path-boundary';
-import { TEXT_SEQUENCE_FILE_KINDS } from './catalog-file-kind';
+import { isTextSequenceFileKind, TEXT_SEQUENCE_FILE_KINDS } from './catalog-file-kind';
 import { SEQUENCE_PACKAGE_FILE_KIND_ALIASES } from './sequence-package-contract';
 import {
   type CatalogEntityType,
@@ -459,34 +459,68 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
   async function getCurrentSequenceFileForDocumentId(
     documentId: string
   ): Promise<DBCatalogEntityFile | null> {
-    const hosted = dependencies.isHosted();
-    const entityTypes = hosted ? ['sequence', 'trace'] : SEQUENCE_DOCUMENT_ENTITY_TYPES;
-    const files = await getConnection().select<DBCatalogEntityFile[]>(
-      `SELECT f.* FROM (
-         SELECT file.* FROM (
-           SELECT ? AS entity_id
-           UNION SELECT entity_id FROM catalog_entity_files WHERE object_uuid = ?
-             ${hosted ? "AND entity_id <> ''" : ''}
-         ) matches JOIN catalog_entity_files file ON file.entity_id = matches.entity_id
-         WHERE file.status = 'current' ${hosted ? 'GROUP BY file.id' : ''}
-       ) f JOIN catalog_entities e ON e.id = f.entity_id
-       WHERE e.status = 'active'
-         AND (e.type IN (${entityTypes.map(() => '?').join(',')})
+    const files = dependencies.isHosted()
+      ? await getHostedDocumentFiles(documentId)
+      : await getConnection().select<DBCatalogEntityFile[]>(
+          `SELECT f.* FROM catalog_entity_files f
+       JOIN catalog_entities e ON e.id = f.entity_id
+       WHERE f.status = 'current' AND e.status = 'active'
+         AND (e.type IN (${SEQUENCE_DOCUMENT_ENTITY_TYPES.map(() => '?').join(',')})
            OR f.file_kind IN (${SEQUENCE_PACKAGE_FILE_KIND_ALIASES.map(() => '?').join(',')})
            OR (e.type = 'file' AND f.file_kind IN (${TEXT_SEQUENCE_FILE_KINDS.map(() => '?').join(',')})))
+         AND (f.entity_id = ? OR f.entity_id IN
+           (SELECT entity_id FROM catalog_entity_files WHERE object_uuid = ?))
        LIMIT 2`,
-      [
-        documentId,
-        documentId,
-        ...entityTypes,
-        ...SEQUENCE_PACKAGE_FILE_KIND_ALIASES,
-        ...TEXT_SEQUENCE_FILE_KINDS,
-      ]
-    );
+          [
+            ...SEQUENCE_DOCUMENT_ENTITY_TYPES,
+            ...SEQUENCE_PACKAGE_FILE_KIND_ALIASES,
+            ...TEXT_SEQUENCE_FILE_KINDS,
+            documentId,
+            documentId,
+          ]
+        );
     if (files.length > 1) {
       throw new Error(`Ambiguous sequence document identity: ${documentId}.`);
     }
     return files[0] ?? null;
+  }
+
+  async function getHostedDocumentFiles(documentId: string): Promise<DBCatalogEntityFile[]> {
+    const sqlite = getConnection();
+    const candidates = await sqlite.select<DBCatalogEntityFile[]>(
+      'SELECT * FROM catalog_entity_files WHERE entity_id = ? OR object_uuid = ?',
+      [documentId, documentId]
+    );
+    const owners = new Set([documentId]);
+    for (const row of candidates) {
+      if (row.object_uuid === documentId && row.entity_id) owners.add(row.entity_id);
+    }
+    const matching: DBCatalogEntityFile[] = [];
+    const seen = new Set<string>();
+    for (const owner of owners) {
+      const files =
+        owner === documentId
+          ? candidates.filter((row) => row.entity_id === owner && row.status === 'current')
+          : await sqlite.select<DBCatalogEntityFile[]>(
+              'SELECT * FROM catalog_entity_files WHERE status = ? AND entity_id = ?',
+              ['current', owner]
+            );
+      if (!files.length) continue;
+      const entity = await getCatalogEntity(owner);
+      for (const file of files) {
+        if (seen.has(file.id)) continue;
+        seen.add(file.id);
+        if (
+          entity?.status === 'active' &&
+          (entity.type === 'sequence' ||
+            entity.type === 'trace' ||
+            (SEQUENCE_PACKAGE_FILE_KIND_ALIASES as readonly string[]).includes(file.file_kind) ||
+            (entity.type === 'file' && isTextSequenceFileKind(file.file_kind)))
+        )
+          matching.push(file);
+      }
+    }
+    return matching;
   }
 
   function normalizeCatalogSiblingName(displayName: string): string {

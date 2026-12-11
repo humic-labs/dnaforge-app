@@ -140,7 +140,7 @@ describe('hosted catalog sequence identity', () => {
     delete document.documentElement.dataset.dnaforgeRuntime;
   });
 
-  it('resolves a manifest-declared loose FASTA file by catalog identity', async () => {
+  it('resolves a manifest-declared loose FASTA file without SQLite JOINs', async () => {
     const workspaceId = '22222222-2222-4222-8222-222222222222';
     const path = `/hosted/${workspaceId}/inputs/query.fasta`;
     const entity = await registerWorkspaceFile({
@@ -158,7 +158,7 @@ describe('hosted catalog sequence identity', () => {
     });
   });
 
-  it('resolves a registered GenBank file by catalog identity', async () => {
+  it('resolves a registered GenBank file without SQLite JOINs', async () => {
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const path = `/hosted/${workspaceId}/sequences/annotated-hosted-journey.gbk`;
     const entity = await registerWorkspaceFile({
