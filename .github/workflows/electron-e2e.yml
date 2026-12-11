@@ -38,7 +38,7 @@ permissions:
 # One run of the suite at a time per branch. A running suite is never cancelled; a newer
 # dev push replaces only the run still waiting, so runs coalesce onto the latest commit.
 concurrency:
-  group: electron-e2e-${{ github.ref }}-${{ (github.event.schedule == '23 10 * * *' || inputs.sequence_frame_budgets) && 'sequence-frame-budgets' || inputs.spec || 'suite' }}-${{ inputs.references }}
+  group: electron-e2e-${{ github.ref }}-${{ (github.event.schedule == '23 10 * * *' || inputs.sequence_frame_budgets) && 'sequence-frame-budgets' || inputs.spec || (github.event_name == 'schedule' && 'nightly') || 'suite' }}-${{ inputs.references }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Build and test the official distribution, the one releases ship. The specs read this
 # too, so a spec's expectations match the build under test.
