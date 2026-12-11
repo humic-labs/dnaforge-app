@@ -199,28 +199,13 @@
     },
     "e2e/electron/notebook-at-registry-search.e2e.ts": {
       "owner": "@pnciaccia",
-      "reason": "1 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"notebook @ search finds Registry records and project files, and their links open\": TimeoutError: locator.waitFor: Timeout 15000ms exceeded. - waiting for locator('.ProseMirror').first() to be visible",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/notebook-corpus-references.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "4 of 6 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"a reference resolves in its OWN workspace, not a same-named decoy\": Error: the owning workspace must have the real part / expect(received).toBe(expected) // Object.is equality."
+      "since": "2026-12-11",
+      "reason": "With the notebook package fixture fixed, 1 of 2 tests still fails on the official build: typing @ and a registered strain's note text (\"registry search acceptance\") lists no Registry row for that strain, so the expected row \"Atlas BL21 test strain\" with its Registry ID never appears."
     },
     "e2e/electron/notebook-markdown-authority.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "Third failure in three separate suite runs (https://github.com/humic-labs/dnaforge-app/actions/runs/48693659286, https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409, https://github.com/humic-labs/dnaforge-app/actions/runs/48697049426): after conflict resolution the \"Notebook changes\" dialog still shows \"This notebook changed outside DNAForge. Choose which version to keep.\" It passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214."
-    },
-    "e2e/electron/notebook-mention-open.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"notebook @-mention click opens the sequence and the design\": TypeError: Cannot read properties of undefined (reading 'content').",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/notebook-reference-chips.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "7 of 8 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"the flagship notebook renders reference chips as inline node views\": Error: expect(locator).toHaveAttribute(expected) failed. Locator: locator('[data-testid=\"file-tree-item\"]').filter({ hasText: 'MoClo Golden Gate' }).first() Expected pattern: /^(ready|needs-index)",
-      "since": "2026-12-10"
     },
     "e2e/electron/pdf-viewer.e2e.ts": {
       "owner": "@pnciaccia",
