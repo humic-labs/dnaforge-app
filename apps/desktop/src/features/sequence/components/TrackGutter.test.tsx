@@ -1,4 +1,5 @@
-import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { firePointerAt, mockGutterBounds } from '../../../test/fixtures/track-gutter-geometry';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IndexedPixiLinearRenderer } from '@waypoint/genome-renderer';
@@ -54,27 +55,6 @@ describe('trackReorderPlacementFromPointerY', () => {
     expect(trackReorderPlacementFromPointerY(121, 100, 40)).toBe('after');
   });
 });
-
-function firePointerAt(
-  type: 'down' | 'move' | 'up',
-  target: Element | Document,
-  clientY: number,
-  pointerId: number
-): void {
-  const event =
-    type === 'down'
-      ? createEvent.pointerDown(target)
-      : type === 'move'
-        ? createEvent.pointerMove(target)
-        : createEvent.pointerUp(target);
-  Object.defineProperties(event, {
-    button: { value: 0 },
-    clientX: { value: 10 },
-    clientY: { value: clientY },
-    pointerId: { value: pointerId },
-  });
-  fireEvent(target, event);
-}
 
 function renderReferenceAndDataRows() {
   return render(
@@ -714,39 +694,9 @@ describe('TrackGutter', () => {
     const signalRow = screen.getByTestId('track-gutter-row-tab:signal');
     const intervalRow = screen.getByTestId('track-gutter-row-tab:interval');
     const gutter = screen.getByTestId('track-gutter');
-    vi.spyOn(gutter, 'getBoundingClientRect').mockReturnValue({
-      top: 0,
-      bottom: 800,
-      left: 0,
-      right: 220,
-      width: 220,
-      height: 800,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    });
-    vi.spyOn(signalRow, 'getBoundingClientRect').mockReturnValue({
-      top: 100,
-      bottom: 140,
-      left: 0,
-      right: 220,
-      width: 220,
-      height: 40,
-      x: 0,
-      y: 100,
-      toJSON: () => ({}),
-    });
-    vi.spyOn(intervalRow, 'getBoundingClientRect').mockReturnValue({
-      top: 140,
-      bottom: 220,
-      left: 0,
-      right: 220,
-      width: 220,
-      height: 80,
-      x: 0,
-      y: 140,
-      toJSON: () => ({}),
-    });
+    mockGutterBounds(gutter, 0, 800);
+    mockGutterBounds(signalRow, 100, 40);
+    mockGutterBounds(intervalRow, 140, 80);
     const handle = screen.getByRole('button', { name: 'Move CpG Islands' });
 
     firePointerAt('down', handle, 150, 11);
@@ -796,29 +746,9 @@ describe('TrackGutter', () => {
       />
     );
     const signalRow = screen.getByTestId('track-gutter-row-tab:signal');
-    vi.spyOn(signalRow, 'getBoundingClientRect').mockReturnValue({
-      top: 440,
-      bottom: 500,
-      left: 0,
-      right: 220,
-      width: 220,
-      height: 60,
-      x: 0,
-      y: 440,
-      toJSON: () => ({}),
-    });
+    mockGutterBounds(signalRow, 440, 60);
     const sourceRow = screen.getByTestId('track-gutter-row-tab:interval');
-    vi.spyOn(sourceRow, 'getBoundingClientRect').mockReturnValue({
-      top: 500,
-      bottom: 560,
-      left: 0,
-      right: 220,
-      width: 220,
-      height: 60,
-      x: 0,
-      y: 500,
-      toJSON: () => ({}),
-    });
+    mockGutterBounds(sourceRow, 500, 60);
     const handle = screen.getByRole('button', { name: 'Move CpG Islands' });
     firePointerAt('down', handle, 510, 12);
     firePointerAt('move', document, 450, 12);
@@ -934,26 +864,9 @@ describe('TrackGutter', () => {
         />
       );
       const gutter = screen.getByTestId('track-gutter');
-      const rectangle = (top: number, height: number) => ({
-        top,
-        bottom: top + height,
-        left: 0,
-        right: 220,
-        width: 220,
-        height,
-        x: 0,
-        y: top,
-        toJSON: () => ({}),
-      });
-      vi.spyOn(gutter, 'getBoundingClientRect').mockReturnValue(rectangle(0, 800));
-      vi.spyOn(
-        screen.getByTestId('track-gutter-row-tab:signal'),
-        'getBoundingClientRect'
-      ).mockReturnValue(rectangle(100, 40));
-      vi.spyOn(
-        screen.getByTestId('track-gutter-row-tab:interval'),
-        'getBoundingClientRect'
-      ).mockReturnValue(rectangle(140, 80));
+      mockGutterBounds(gutter, 0, 800);
+      mockGutterBounds(screen.getByTestId('track-gutter-row-tab:signal'), 100, 40);
+      mockGutterBounds(screen.getByTestId('track-gutter-row-tab:interval'), 140, 80);
       const captured = new Set<number>();
       const setPointerCapture = vi.fn((id: number) => captured.add(id));
       const releasePointerCapture = vi.fn((id: number) => captured.delete(id));
@@ -1026,28 +939,11 @@ describe('TrackGutter', () => {
         onCancelDataRowOrder={onCancelDataRowOrder}
       />
     );
-    const rectangle = (top: number, height: number) => ({
-      top,
-      bottom: top + height,
-      left: 0,
-      right: 220,
-      width: 220,
-      height,
-      x: 0,
-      y: top,
-      toJSON: () => ({}),
-    });
     for (const id of ['track-gutter', 'track-gutter-row-container']) {
-      vi.spyOn(screen.getByTestId(id), 'getBoundingClientRect').mockReturnValue(rectangle(0, 800));
+      mockGutterBounds(screen.getByTestId(id), 0, 800);
     }
-    vi.spyOn(
-      screen.getByTestId('track-gutter-row-tab:signal'),
-      'getBoundingClientRect'
-    ).mockReturnValue(rectangle(100, 40));
-    vi.spyOn(
-      screen.getByTestId('track-gutter-row-tab:interval'),
-      'getBoundingClientRect'
-    ).mockReturnValue(rectangle(140, 80));
+    mockGutterBounds(screen.getByTestId('track-gutter-row-tab:signal'), 100, 40);
+    mockGutterBounds(screen.getByTestId('track-gutter-row-tab:interval'), 140, 80);
     const handle = screen.getByRole('button', { name: 'Move CpG Islands' });
     firePointerAt('down', handle, 150, 31);
     firePointerAt('move', document, 181, 31);
