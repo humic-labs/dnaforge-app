@@ -4,20 +4,23 @@ import { DocumentReadError } from '../../shared/document-read-failure';
 import type { TabularParseResult, TabularPreview } from '../../shared/tabular-file';
 import type { PdfLoadTask } from '../pdf/runtime';
 import { createImageFileUrl, decodeImageFileUrl, readImageFileBytes } from './image-file-content';
-import type { LiteralDocumentKind, LiteralOpenSnapshot } from './literal-open-snapshot';
+import type { LiteralDocumentKind } from '../../shared/document-availability';
+import type { LiteralOpenSnapshot } from './literal-open-snapshot';
 
-export type { LiteralDocumentKind, LiteralOpenSnapshot } from './literal-open-snapshot';
+export type { LiteralDocumentKind } from '../../shared/document-availability';
+export type { LiteralOpenSnapshot } from './literal-open-snapshot';
 
 export async function inspectLiteralDocument(
   kind: LiteralDocumentKind,
   path: string
 ): Promise<void> {
+  if (kind === 'image') return inspectImage(path);
   if (kind === 'pdf') return inspectPdfBytes(await platform().fs.readFile(path));
   await readLiteralDocument(kind, path);
 }
 
 export async function readLiteralDocument(
-  kind: LiteralDocumentKind,
+  kind: LiteralOpenSnapshot['kind'],
   path: string
 ): Promise<LiteralOpenSnapshot> {
   switch (kind) {
@@ -27,8 +30,6 @@ export async function readLiteralDocument(
       await inspectPdfBytes(new Uint8Array(bytes));
       return { kind, bytes };
     }
-    case 'image':
-      return { kind, bytes: await readImage(path) };
     case 'table':
       return readTable(resolveFilePathWithFallback(path));
     case 'html':
@@ -75,7 +76,7 @@ async function inspectPdfBytes(bytes: Uint8Array): Promise<void> {
   }
 }
 
-async function readImage(path: string): Promise<Uint8Array> {
+async function inspectImage(path: string): Promise<void> {
   const bytes = await readImageFileBytes(path);
   let url: string | undefined;
   let decoded: Awaited<ReturnType<typeof decodeImageFileUrl>>;
@@ -87,7 +88,7 @@ async function readImage(path: string): Promise<Uint8Array> {
   } finally {
     if (url) URL.revokeObjectURL(url);
   }
-  if (decoded === 'decoded') return bytes;
+  if (decoded === 'decoded') return;
   if (decoded === 'invalid-size') throw new DocumentReadError('malformed', true);
   if (hasTiffDirectory(bytes)) throw new DocumentReadError('unsupported-format', true);
   if (bytes.byteLength < 8) throw new DocumentReadError('malformed');

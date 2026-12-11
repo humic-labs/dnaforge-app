@@ -24,12 +24,11 @@ type DelimitedSnapshot = {
 
 export type LiteralOpenSnapshot =
   | { kind: 'pdf'; bytes: Uint8Array }
-  | { kind: 'image'; bytes: Uint8Array }
   | { kind: 'html'; text: string }
   | WorkbookSnapshot
   | DelimitedSnapshot;
-export type LiteralDocumentKind = LiteralOpenSnapshot['kind'];
-type SnapshotOf<K extends LiteralDocumentKind> = Extract<LiteralOpenSnapshot, { kind: K }>;
+type SnapshotKind = LiteralOpenSnapshot['kind'];
+type SnapshotOf<K extends SnapshotKind> = Extract<LiteralOpenSnapshot, { kind: K }>;
 
 type PendingSnapshot = {
   snapshot: LiteralOpenSnapshot;
@@ -64,7 +63,7 @@ export function stageLiteralOpenSnapshot(path: string, snapshot: LiteralOpenSnap
   return () => releaseSnapshot(path, entry);
 }
 
-export function takeLiteralOpenSnapshot<K extends LiteralDocumentKind>(
+export function takeLiteralOpenSnapshot<K extends SnapshotKind>(
   path: string,
   kind: K
 ): SnapshotOf<K> | undefined {
@@ -74,7 +73,7 @@ export function takeLiteralOpenSnapshot<K extends LiteralDocumentKind>(
   return entry.snapshot as SnapshotOf<K>;
 }
 
-export function useInitialLiteralOpenSnapshot<K extends LiteralDocumentKind>(
+export function useInitialLiteralOpenSnapshot<K extends SnapshotKind>(
   path: string,
   kind: K
 ) {
@@ -102,7 +101,7 @@ function releaseSnapshot(path: string, entry: PendingSnapshot): void {
 }
 
 function snapshotSize(snapshot: LiteralOpenSnapshot): number {
-  if (snapshot.kind === 'pdf' || snapshot.kind === 'image') return snapshot.bytes.buffer.byteLength;
+  if (snapshot.kind === 'pdf') return snapshot.bytes.buffer.byteLength;
   if (snapshot.kind === 'html') return snapshot.text.length * 2;
   let bytes = snapshot.format === 'delimited' ? snapshot.preview.text.length * 2 : 0;
   for (const row of snapshot.preview.parsed.sourceRows) {
