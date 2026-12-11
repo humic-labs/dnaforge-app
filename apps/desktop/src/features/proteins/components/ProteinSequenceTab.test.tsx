@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { userMessage } from '@waypoint/user-messages';
 
 const opsMock = vi.hoisted(() => ({ queryLimsEntities: vi.fn() }));
@@ -50,8 +50,6 @@ vi.stubGlobal('navigator', {
 import { ProteinSequenceTab } from './ProteinSequenceTab';
 import { usePredictStructureStore } from '../../compute/public/predict-structure';
 import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
-
-afterEach(cleanup);
 
 function makeEntity(overrides: Partial<LimsEntity> = {}): LimsEntity {
   return {

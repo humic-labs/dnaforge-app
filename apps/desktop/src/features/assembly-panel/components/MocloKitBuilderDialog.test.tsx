@@ -1,8 +1,8 @@
 import { withUserMessage } from '@waypoint/user-messages';
 /** @vitest-environment jsdom */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseMocloKitDefinition } from '../../design/moclo-kit-definition';
 import { MocloKitBuilderDialog } from './MocloKitBuilderDialog';
 
@@ -147,8 +147,6 @@ describe('MocloKitBuilderDialog', () => {
       },
     ]);
   });
-
-  afterEach(cleanup);
 
   it('disables unchanged kit metadata, including after reverting a field', () => {
     renderDialogWithUnmount(existingKit);

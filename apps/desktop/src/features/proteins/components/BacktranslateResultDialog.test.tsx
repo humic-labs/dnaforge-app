@@ -1,13 +1,11 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { BacktranslateResultDialog } from './BacktranslateResultDialog';
 
 vi.stubGlobal('navigator', {
   clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
 });
-
-afterEach(cleanup);
 
 const SEQ = 'MSKGEELFTGVVPILVELDGDVNGHKFSVSGEG';
 

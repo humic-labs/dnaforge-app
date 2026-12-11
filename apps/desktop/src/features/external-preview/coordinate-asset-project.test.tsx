@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { openExternalPreview } from '../../lib/open-external-preview';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useCanvasStore } from '../canvas/store';
@@ -55,7 +55,6 @@ beforeEach(() => {
     folders: [{ path: '/project', name: 'Existing project', pinned: false, addedAt: 0 }],
   });
 });
-afterEach(cleanup);
 
 it.each([
   { kind: 'existing', format: 'pdb' },

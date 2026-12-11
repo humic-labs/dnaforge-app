@@ -1,10 +1,8 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ProteinSequenceContextMenu } from './ProteinSequenceContextMenu';
-
-afterEach(cleanup);
 
 function renderMenu(overrides: Partial<ComponentProps<typeof ProteinSequenceContextMenu>> = {}) {
   const props = {

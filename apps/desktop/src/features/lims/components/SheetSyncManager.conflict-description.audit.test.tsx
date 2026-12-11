@@ -1,9 +1,8 @@
 import { mocks, connection, open } from './SheetSyncManager.test-harness';
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { expect, it } from 'vitest';
 import { SheetSyncManagerButton } from './SheetSyncManager';
 
-afterEach(cleanup);
 it.each(['missing-target', 'archived-target', 'entity-kind-changed', 'missing-target-version'])(
   'does not describe %s as edits in both places',
   async (reason) => {

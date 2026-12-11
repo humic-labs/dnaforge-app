@@ -1,9 +1,7 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { SequenceToolbarSidebar } from '../SequenceToolbarSidebar';
 import { DEFAULT_VIEWER_CONFIG } from '../../types';
-
-afterEach(cleanup);
 
 it('names the sequence toolbar and its controls for masked analytics', () => {
   render(

@@ -1,9 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AnnotationTypePicker } from './AnnotationTypePicker';
-
-afterEach(cleanup);
 
 const REGISTRY = [
   { trackId: 'gene', label: 'gene', order: 0, visible: true },
