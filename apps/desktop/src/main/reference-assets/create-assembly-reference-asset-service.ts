@@ -6,7 +6,7 @@ import type {
 import { open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ASSEMBLY_COMPILED_BROAD_RASTER_WIRE_V1 } from '../../shared/indexed-genome';
-import { deriveAssemblyPrepackedAnnotationSceneDescriptor } from '../../features/sequence/assembly-annotation-product-descriptor';
+import { deriveAssemblyPrepackedAnnotationSceneDescriptor } from '../../shared/genome/assembly-annotation-product-descriptor';
 import {
   readAssemblyAnnotationSearchCacheIndex,
   readAssemblyAnnotationSearchCacheResource,

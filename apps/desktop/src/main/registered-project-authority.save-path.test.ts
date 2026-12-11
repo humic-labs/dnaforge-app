@@ -23,7 +23,7 @@ vi.mock('node:fs', async (original) => {
   );
   return { ...fs, realpathSync: wrapped };
 });
-const fixtures: ReturnType<typeof fixture>[] = [];
+const fixtures: Array<{ root: string; db: ReturnType<typeof createSchemaTestDb> }> = [];
 afterEach(() => {
   for (const f of fixtures.splice(0)) {
     f.db.close();

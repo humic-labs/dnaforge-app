@@ -1,8 +1,8 @@
 import type { GenomeFeature, ResolvedAnnotation } from '@waypoint/genome-data';
 
-import { markUnresolvedParents } from '../../features/sequence/components/orphan-parent-rescue';
-import { uniqueAnnotationLayerTypes } from '../../features/sequence/annotation-layer-identity';
-import { resolveTranscripts } from '../../features/sequence/components/spliced-feature-resolver';
+import { markUnresolvedParents } from '../../shared/genome/orphan-parent-rescue';
+import { uniqueAnnotationLayerTypes } from '../../shared/annotation-layer-identity';
+import { resolveTranscripts } from '../../shared/spliced-feature-resolver';
 
 export interface ViewportAnnotationTilePayload {
   features: ResolvedAnnotation[];

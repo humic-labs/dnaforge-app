@@ -14,7 +14,7 @@ import {
   extensionForPath,
   isAnnotationBearingExtension,
   type IndexedGenomePathInput,
-} from '../../features/sequence/indexed-genome-paths';
+} from '../../shared/indexed-genome-paths';
 import type { GenomeSourceStat } from './genome-session';
 import {
   bgzfFastaProductPaths,

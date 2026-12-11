@@ -408,7 +408,7 @@ describe('workspace-sync mutation leases, database fence, and write admission pr
                 fenced: false,
                 trackedMutations: 0,
                 inTxOwner: null,
-              },
+              } satisfies LeaseModel,
               real,
             }),
             cmds

@@ -10,8 +10,8 @@ import type { AssemblyAnnotationSceneReadRequest } from '../../shared/indexed-ge
 import {
   rendererAnnotationIdentityProjection,
   transcriptCarrierFeatureForRendererIdentity,
-} from '../../features/sequence/components/indexed-genome-legacy-adapter';
-import { resolveTranscripts } from '../../features/sequence/components/spliced-feature-resolver';
+} from '../../shared/genome/indexed-genome-legacy-adapter';
+import { resolveTranscripts } from '../../shared/spliced-feature-resolver';
 import {
   assemblyAnnotationSearchPlacement,
   packAssemblyAnnotationSearchCachePayload,

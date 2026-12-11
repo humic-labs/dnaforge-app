@@ -24,7 +24,6 @@ import {
   listSavedEntityRowVersions,
   recoverSavedEntityRowVersion,
 } from './saved-entity-row-recovery';
-import { openFileTestDb } from './__tests__/test-db';
 vi.mock('electron', () => ({
   app: { getVersion: () => '1.0.0', getPath: () => join(tmpdir(), 'dnaforge-work-reminder-test') },
   dialog: { showErrorBox: vi.fn() },

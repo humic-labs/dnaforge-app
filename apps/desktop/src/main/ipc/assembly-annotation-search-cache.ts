@@ -14,11 +14,11 @@ import {
   type PrepackedAnnotationSearchPackProgressV1,
 } from '@waypoint/genome-data';
 
-import { joinPath } from '../../features/sequence/indexed-genome-paths';
+import { joinPath } from '../../shared/indexed-genome-paths';
 import {
   ANNOTATION_TRACK_IDENTITY_CONTRACT_TOKEN,
   ANNOTATION_TRACK_IDENTITY_PREVIOUS_CONTRACT_TOKENS,
-} from '../../features/sequence/annotation-layer-identity';
+} from '../../shared/annotation-layer-identity';
 import {
   ASSEMBLY_ANNOTATION_SCENE_IPC_CONTRACT,
   ASSEMBLY_ANNOTATION_SEARCH_TRACK_TYPE,

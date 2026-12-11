@@ -7,7 +7,7 @@ import { app } from 'electron';
 import {
   buildIndexedGenomePaths,
   extensionForPath,
-} from '../features/sequence/indexed-genome-paths';
+} from '../shared/indexed-genome-paths';
 import { DocumentReadError, documentReadError } from '../shared/document-read-failure';
 import type { IndexedGenomeManifest } from '../shared/indexed-genome';
 import { isBinaryContent } from '../utils/fileTypes';

@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { copyFile, mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
-import type { ReferenceAssemblyEntry } from '../../features/sequence/reference-catalog';
+import type { ReferenceAssemblyEntry } from '../../shared/genome/reference-catalog';
 import {
   LOCAL_PREPARED_REFERENCE_SOURCE_RECEIPT_FILE,
   localPreparedSourceReceiptMatches,

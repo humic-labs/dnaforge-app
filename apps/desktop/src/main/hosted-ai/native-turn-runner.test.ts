@@ -1460,7 +1460,14 @@ describe('HostedTurnRunner', () => {
           seq: 2,
           event: 'finish',
           outcome: 'completed',
-          usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+          usage: {
+            status: 'reported',
+            inputTokens: 10,
+            outputTokens: 5,
+            cacheReadTokens: null,
+            cacheWriteTokens: null,
+            reasoningTokens: null,
+          },
           finishReason: { unified: 'stop', raw: 'stop' },
         };
       },
@@ -1485,7 +1492,7 @@ describe('HostedTurnRunner', () => {
     expect(result).toEqual({ outcome: 'completed', text: 'Checked attachment.' });
     expect(capturedRequests).toHaveLength(1);
     const request = capturedRequests[0]!;
-    const toolNames = request.tools.map((tool) => tool.name);
+    const toolNames = (request.tools ?? []).map((tool) => tool.name);
     expect(toolNames).not.toContain('Delete');
     expect(toolNames).not.toContain('Bash');
     expect(toolNames).toContain('Read');

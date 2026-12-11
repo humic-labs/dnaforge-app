@@ -13,11 +13,11 @@ import { Buffer } from 'node:buffer';
 import {
   ANNOTATION_TRACK_IDENTITY_CONTRACT_TOKEN,
   ANNOTATION_TRACK_IDENTITY_PREVIOUS_CONTRACT_TOKENS,
-} from '../../features/sequence/annotation-layer-identity';
+} from '../../shared/annotation-layer-identity';
 import {
   rendererAnnotationIdentityProjection,
   transcriptCarrierFeatureForRendererIdentity,
-} from '../../features/sequence/components/indexed-genome-legacy-adapter';
+} from '../../shared/genome/indexed-genome-legacy-adapter';
 
 const CODON_BASES = 'TCAG';
 const CODON_TABLE_AA_BY_NCBI_ID: Readonly<Record<number, string>> = {

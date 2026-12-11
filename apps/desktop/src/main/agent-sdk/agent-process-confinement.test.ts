@@ -119,15 +119,17 @@ describe.skipIf(process.platform !== 'darwin')('agent process project authority'
             signal: new AbortController().signal,
           });
           let stdout = '';
-          child.stdout.on('data', (chunk) => {
-            stdout += String(chunk);
-          });
-          await new Promise<void>((resolve, reject) => {
-            child.on('error', reject);
-            child.on('close', (code) =>
-              code === 0 ? resolve() : reject(new Error(`SDK callback exited ${code}`))
-            );
-          });
+          await Promise.all([
+            (async () => {
+              for await (const chunk of child.stdout) stdout += String(chunk);
+            })(),
+            new Promise<void>((resolve, reject) => {
+              child.on('error', reject);
+              child.on('exit', (code) =>
+                code === 0 ? resolve() : reject(new Error(`SDK callback exited ${code}`))
+              );
+            }),
+          ]);
           expect(stdout).toBe('SDK_READY');
         }
       } finally {

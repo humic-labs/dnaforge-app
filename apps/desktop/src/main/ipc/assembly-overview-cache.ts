@@ -5,7 +5,7 @@ import type {
   AssemblyOverviewResult,
   IndexedGenomeManifest,
 } from '../../shared/indexed-genome';
-import { buildIndexedGenomePaths } from '../../features/sequence/indexed-genome-paths';
+import { buildIndexedGenomePaths } from '../../shared/indexed-genome-paths';
 import { getCachedAnnotationOverviewTile } from './genome-overview-tile-cache';
 
 export type { AssemblyOverviewChromInput } from '../../shared/indexed-genome';

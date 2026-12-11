@@ -2,7 +2,7 @@ import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
-import type { ReferenceAssemblyEntry } from '../../features/sequence/reference-catalog';
+import type { ReferenceAssemblyEntry } from '../../shared/genome/reference-catalog';
 import { resolveCurrentReferenceAssetPublicationV1 } from '../../features/sequence/reference-asset-publication';
 import {
   parsePreparedReferenceDefinition,

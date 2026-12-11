@@ -180,7 +180,7 @@ describe.skipIf(!ENABLED)('manifest-driven reference preparation lifecycle', () 
       indexerBinary: INDEXER_PATH,
       runCompilersDirectly: true,
     });
-    expect(inherited.status, inherited.message).toBe('ready');
+    expect(inherited.status, 'message' in inherited ? inherited.message : undefined).toBe('ready');
     expect(inherited.publication?.publicationId).not.toBe(publication.publicationId);
     expect(inherited.publication?.productLayout?.storage).toBe('publication-generation-root.v1');
     expect(

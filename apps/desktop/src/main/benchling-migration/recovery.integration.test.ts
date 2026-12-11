@@ -296,6 +296,9 @@ describe('migration recovery authority', () => {
       globalDb,
       managedRootDir: root,
       openStore,
+      discardWorkspace: async () => {
+        throw new Error('Unexpected discard during recovery');
+      },
       renderValidator: async ({ selectedSourceObjectIds }) =>
         selectedSourceObjectIds.map((sourceObjectId) => ({ sourceObjectId, passed: true })),
       now: () => NOW,
@@ -305,7 +308,9 @@ describe('migration recovery authority', () => {
         runs: Map<string, { operations: { running: Promise<MigrationRun> | null } }>;
       };
       await Promise.all(
-        [...runs.values()].flatMap((state) => (state.operations.running ? [state.operations.running] : []))
+        [...runs.values()].flatMap((state) =>
+          state.operations.running ? [state.operations.running] : []
+        )
       );
     });
     await coordinator.resume(failed.id);

@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises';
 import type { AssemblyOverviewChromInput } from '../../shared/indexed-genome';
-import { joinPath } from '../../features/sequence/indexed-genome-paths';
+import { joinPath } from '../../shared/indexed-genome-paths';
 import {
   ASSEMBLY_OVERVIEW_CACHE_CONTRACT_TOKEN,
   computeAssemblyTextureFingerprint,

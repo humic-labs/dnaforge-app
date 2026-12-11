@@ -52,9 +52,9 @@ import {
   type AssemblyOverviewTextureManifest as AssemblyTextureManifest,
   type AssemblyOverviewTextureReadResult as AssemblyTextureReadResult,
 } from '../../shared/indexed-genome';
-import { ANNOTATION_TRACK_IDENTITY_CONTRACT_TOKEN } from '../../features/sequence/annotation-layer-identity';
-import { TRANSCRIPT_RESOLUTION_CONTRACT_TOKEN } from '../../features/sequence/components/spliced-feature-resolver';
-import { joinPath } from '../../features/sequence/indexed-genome-paths';
+import { ANNOTATION_TRACK_IDENTITY_CONTRACT_TOKEN } from '../../shared/annotation-layer-identity';
+import { TRANSCRIPT_RESOLUTION_CONTRACT_TOKEN } from '../../shared/spliced-feature-resolver';
+import { joinPath } from '../../shared/indexed-genome-paths';
 import { sha256BoundedNodeV1 } from './bounded-binary-sha256';
 import {
   ASSEMBLY_ANNOTATION_SCENE_CACHE_VERSION,
@@ -968,7 +968,7 @@ async function validateAnnotationRasterSourceManifestV2(
   deps: AssemblyTextureCacheDeps
 ): Promise<AssemblyAnnotationRasterDiskManifestV2 | null> {
   if (!isExactObjectWithFields(value, ANNOTATION_RASTER_SOURCE_MANIFEST_FIELDS_V2)) return null;
-  const manifest = value as unknown as AssemblyAnnotationRasterDiskManifestV2;
+  const manifest = value as AssemblyAnnotationRasterDiskManifestV2;
   if (
     manifest.version !== ASSEMBLY_ANNOTATION_RASTER_MANIFEST_V2 ||
     manifest.assemblyId !== request.assemblyId ||
@@ -1150,8 +1150,8 @@ export function validateAssemblyAnnotationRasterProjectionArtifactV2(input: {
   ) {
     return false;
   }
-  const source = sourceValue as unknown as AssemblyAnnotationRasterDiskManifestV2;
-  const manifest = projectionValue as unknown as AssemblyAnnotationRasterDiskManifestV2;
+  const source = sourceValue as AssemblyAnnotationRasterDiskManifestV2;
+  const manifest = projectionValue as AssemblyAnnotationRasterDiskManifestV2;
   const projectionLane = manifest.laneProjection;
   if (
     !isValidAnnotationRasterSourceIdentity(source, projectionLane, input.expectedLaneProjection)
