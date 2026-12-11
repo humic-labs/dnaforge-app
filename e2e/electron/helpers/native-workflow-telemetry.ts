@@ -1,5 +1,5 @@
 import { attachJson } from '../../helpers/test-attachments';
-import { loadPostHogTestCollector } from './load-posthog-test-collector';
+import { loadPostHogTestCollector, type PostHogTestCollector } from './load-posthog-test-collector';
 import type { InstalledRendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -7,13 +7,14 @@ import { test as base, expect, assertFixtureLaunchCustody } from '../electron-fi
 import {
   registerNativeWorkflowPrivacyValues,
   runNativeWorkflowPrivacyLifecycle,
-  type NativeWorkflowPrivacyCollector,
 } from './native-workflow-privacy-lifecycle';
 import type {
   ScientificWorkflow,
   ScientificWorkflowAction,
   WorkflowOutcomeKind,
 } from '../../../apps/desktop/src/shared/scientific-workflow-vocab';
+
+export type WorkflowCollector = PostHogTestCollector;
 
 export { expect };
 
@@ -22,27 +23,6 @@ export type WorkflowEvent = {
   properties?: Record<string, unknown>;
   timestamp?: string;
 };
-export interface WorkflowCollector extends NativeWorkflowPrivacyCollector {
-  url: string;
-  cursor(): number;
-  holdRateLimit(): () => void;
-  requestsSince(after?: number): Array<{
-    responseStatus: number;
-    events: Array<{ value: WorkflowEvent }>;
-  }>;
-  eventsSince(after?: number): WorkflowEvent[];
-  waitForAcceptedEvent(
-    predicate: (event: WorkflowEvent) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<WorkflowEvent>;
-  expectNoEvent(
-    predicate: (event: WorkflowEvent) => boolean,
-    options?: { after?: number; quietMs?: number }
-  ): Promise<void>;
-  waitForTrafficQuiet(options?: { quietMs?: number; timeoutMs?: number }): Promise<number>;
-  findLeaks(values: string[], options?: { ignoreReplay?: boolean }): unknown[];
-  close(): Promise<void>;
-}
 
 export const test = base.extend<{
   workflowCollector: WorkflowCollector;

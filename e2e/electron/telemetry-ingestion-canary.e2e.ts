@@ -1,5 +1,5 @@
 // @electron-lane live-provider: sends a canary event through the real telemetry ingestion service from a packaged app
-import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
+import { loadPostHogTestCollector, type PostHogTestCollector as LocalPostHogCollector } from './helpers/load-posthog-test-collector';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
@@ -19,11 +19,6 @@ const forwardedRequestsPath = process.env.DNAFORGE_TELEMETRY_FORWARDED_REQUESTS;
 const CANARY_EMAIL = 'telemetry-canary@example.invalid';
 const CANARY_EMAIL_CODE = '176500';
 
-interface CapturedPostHogEvent {
-  event?: string;
-  distinct_id?: string;
-  properties?: Record<string, unknown>;
-}
 
 interface ForwardedIngestion {
   search: string;
@@ -31,21 +26,6 @@ interface ForwardedIngestion {
   body: Buffer;
 }
 
-interface LocalPostHogCollector {
-  url: string;
-  cursor(): number;
-  eventsSince(after?: number): CapturedPostHogEvent[];
-  waitForAcceptedEvent(
-    eventOrPredicate: string | ((event: CapturedPostHogEvent) => boolean),
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<CapturedPostHogEvent>;
-  waitForTrafficQuiet(options?: {
-    after?: number;
-    quietMs?: number;
-    timeoutMs?: number;
-  }): Promise<number>;
-  close(): Promise<void>;
-}
 
 function packagedCanaryEnv(
   proxyUrl: string,

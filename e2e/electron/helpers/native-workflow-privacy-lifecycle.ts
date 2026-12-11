@@ -1,25 +1,11 @@
-export type NativeWorkflowPrivacyEvent = {
-  event?: string;
-  properties?: Record<string, unknown>;
-};
+import type { CapturedPostHogEvent, PostHogTestCollector } from './load-posthog-test-collector';
 
-export interface NativeWorkflowPrivacyCollector {
-  waitForAcceptedEvent(
-    predicate: (event: NativeWorkflowPrivacyEvent) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<NativeWorkflowPrivacyEvent>;
-  waitForTrafficQuiet(options?: { quietMs?: number; timeoutMs?: number }): Promise<number>;
-  findLeaks(values: string[], options?: { ignoreReplay?: boolean }): unknown[];
-  volume(): {
-    requestCount: number;
-    eventCount: number;
-    replayRequestCount: number;
-    rawBytes: number;
-    decodedBytes: number;
-    replayDecodedBytes: number;
-  };
-  close(): Promise<void>;
-}
+export type NativeWorkflowPrivacyEvent = Partial<Pick<CapturedPostHogEvent, 'event' | 'properties'>>;
+
+export type NativeWorkflowPrivacyCollector = Pick<
+  PostHogTestCollector,
+  'waitForAcceptedEvent' | 'waitForTrafficQuiet' | 'findLeaks' | 'volume' | 'close'
+>;
 
 type LifecycleCallbacks = {
   use(): Promise<void>;

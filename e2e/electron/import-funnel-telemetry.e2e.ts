@@ -1,6 +1,6 @@
 // @electron-lane linux
 import { openImportFilesMenu } from './helpers/application-menu';
-import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
+import { loadPostHogTestCollector, type PostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { _electron, type ElectronApplication } from '@playwright/test';
 import {
@@ -24,26 +24,7 @@ import {
 } from './custom-reference-import/native-open-dialog';
 import { readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
-interface CapturedPostHogEvent {
-  event?: string;
-  properties?: Record<string, unknown>;
-}
 
-interface PostHogTestCollector {
-  url: string;
-  cursor(): number;
-  eventsSince(after?: number): CapturedPostHogEvent[];
-  waitForAcceptedEvent(
-    eventOrPredicate: string | ((event: CapturedPostHogEvent) => boolean),
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<CapturedPostHogEvent>;
-  expectNoEvent(
-    eventOrPredicate: string | ((event: CapturedPostHogEvent) => boolean),
-    options?: { after?: number; quietMs?: number }
-  ): Promise<void>;
-  findLeaks(sentinels: string[]): unknown[];
-  close(): Promise<void>;
-}
 
 const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
 const POSTHOG_API_KEY = ['phc', 'e2e2045', 'import', 'e2e'].join('_');

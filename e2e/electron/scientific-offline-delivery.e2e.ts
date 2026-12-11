@@ -16,16 +16,6 @@ import { isQualifyingMeaningfulActivity } from '../../apps/desktop/src/shared/me
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import { jsonAttachment } from '../helpers/test-attachments';
 
-type WireEvent = WorkflowEvent & Record<string, unknown>;
-type WireRequest = { responseStatus: number; events: Array<{ value: WireEvent }> };
-type Receiver = WorkflowCollector & {
-  rateLimitNext(count: number): void;
-  waitForEvent(
-    predicate: (event: WireEvent) => boolean,
-    options: { after: number; timeoutMs: number }
-  ): Promise<WireEvent>;
-  requestsSince(after: number): WireRequest[];
-};
 type Outage = { offline: boolean; pending: number; requests: unknown[]; protocolErrors: string[] };
 const outages = new WeakMap<WorkflowCollector, Outage>();
 const ingestionPaths = new Set(['/e/', '/i/v0/e/', '/s/', '/batch/']);
@@ -33,7 +23,7 @@ const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest(
 
 const test = base.extend<{ ingestionOutage: Outage }>({
   workflowCollector: async ({ workflowCollector }, use, testInfo) => {
-    const receiver = workflowCollector as Receiver;
+    const receiver = workflowCollector;
     const upstream = new URL(receiver.url);
     const state: Outage = { offline: false, pending: 0, requests: [], protocolErrors: [] };
     const sockets = new Set<import('node:net').Socket>();
@@ -178,7 +168,7 @@ test('a saved annotation completion survives unavailable ingestion and a native 
   userDataProfile,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const receiver = workflowCollector as Receiver;
+  const receiver = workflowCollector;
   const pageErrors: string[] = [];
   const observe = (page: Page) => page.on('pageerror', (error) => pageErrors.push(error.message));
   const receipt: Record<string, unknown> = { synthetic: true, shippedArtifact: false };

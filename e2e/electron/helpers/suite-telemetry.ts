@@ -1,20 +1,6 @@
-import { loadPostHogTestCollector } from './load-posthog-test-collector';
+import { loadPostHogTestCollector, type PostHogTestCollector as SuiteCollector } from './load-posthog-test-collector';
 import { writeFileSync } from 'node:fs';
 import type { TestInfo } from '@playwright/test';
-
-type TelemetryEvent = { event: string; properties?: Record<string, unknown> };
-interface SuiteCollector {
-  url: string;
-  cursor(): number;
-  trafficCursor(): number;
-  eventsSince(after?: number): TelemetryEvent[];
-  waitForAcceptedEvent(
-    predicate: (row: TelemetryEvent) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<TelemetryEvent>;
-  findLeaks(values: string[], options?: { after?: number; trafficAfter?: number }): unknown[];
-  close(): Promise<void>;
-}
 
 export function createSuiteTelemetry(apiKey: string, canaryId: string) {
   let collector: SuiteCollector;

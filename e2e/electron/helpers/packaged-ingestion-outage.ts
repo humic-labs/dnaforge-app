@@ -1,4 +1,4 @@
-import { loadPostHogTestCollector } from './load-posthog-test-collector';
+import { loadPostHogTestCollector, type PostHogTestCollector as Observer } from './load-posthog-test-collector';
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { appendFileSync } from 'node:fs';
 
@@ -9,17 +9,6 @@ export interface ObservedWorkflowEvent {
   [key: string]: unknown;
 }
 
-interface Observer {
-  url: string;
-  cursor(): number;
-  rateLimitNext(count: number): void;
-  eventsSince(cursor: number): ObservedWorkflowEvent[];
-  waitForEvent(
-    predicate: (event: ObservedWorkflowEvent) => boolean,
-    options: { after: number; timeoutMs: number }
-  ): Promise<ObservedWorkflowEvent>;
-  close(): Promise<void>;
-}
 
 export interface OutageRequest {
   offline: boolean;

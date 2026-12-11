@@ -1,24 +1,11 @@
 // @electron-lane linux
-import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
+import { loadPostHogTestCollector, type PostHogTestCollector as Collector } from './helpers/load-posthog-test-collector';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { basename, join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 
-type Event = { event?: string; properties?: Record<string, unknown> };
-type Collector = {
-  url: string;
-  cursor(): number;
-  eventsSince(after?: number): Event[];
-  waitForAcceptedEvent(
-    predicate: (event: Event) => boolean,
-    options?: { after?: number }
-  ): Promise<Event>;
-  waitForTrafficQuiet(): Promise<number>;
-  findLeaks(values: string[], options?: { ignoreReplay?: boolean }): unknown[];
-  close(): Promise<void>;
-};
 type Bridge = {
   setAnalyticsConsent(value: boolean): Promise<void>;
   setWorkspaceFoldersForTest(roots: string[]): Promise<void>;

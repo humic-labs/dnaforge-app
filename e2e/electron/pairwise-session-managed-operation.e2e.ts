@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { loadPostHogTestCollector, type PostHogTestCollector as Collector } from './helpers/load-posthog-test-collector';
 
 import { expect, test, type Page } from '@playwright/test';
 import { parseGenBankFull } from '../../packages/core/sequence-utils/src/parsers';
@@ -25,36 +25,10 @@ import {
   printWebGLElectronDiagnostics,
 } from './fixtures/webgl-electron';
 
-type WorkflowEvent = { event?: string; properties?: Record<string, unknown> };
-type Collector = {
-  url: string;
-  cursor(): number;
-  eventsSince(after?: number): WorkflowEvent[];
-  waitForAcceptedEvent(
-    predicate: (event: WorkflowEvent) => boolean,
-    options?: { after?: number }
-  ): Promise<WorkflowEvent>;
-  expectNoEvent(
-    predicate: (event: WorkflowEvent) => boolean,
-    options?: { after?: number; quietMs?: number }
-  ): Promise<void>;
-  close(): Promise<void>;
-};
 let collector: Collector;
 let previousAnalytics: { POSTHOG_HOST?: string; POSTHOG_API_KEY?: string };
 test.beforeAll(async () => {
-  const importEsm = new Function('specifier', 'return import(specifier)') as (
-    specifier: string
-  ) => Promise<{
-    startPostHogTestCollector(options: {
-      apiKey: string;
-      allowedOrigin: string;
-      ledgerPath: string;
-    }): Promise<Collector>;
-  }>;
-  const { startPostHogTestCollector } = await importEsm(
-    pathToFileURL(resolve('tools/devops/analytics/posthog-test-collector.mjs')).href
-  );
+  const { startPostHogTestCollector } = await loadPostHogTestCollector();
   const apiKey = ['phc', 'e2e3360', 'alignment', 'fixture'].join('_');
   const ledgerPath = `/tmp/e2e3360-loopback-${Date.now()}.jsonl`;
   console.log('[alignment collector ledger]', ledgerPath);

@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
+import { loadPostHogTestCollector, type PostHogTestCollector as Collector } from './helpers/load-posthog-test-collector';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -17,18 +17,6 @@ import {
   waitForWorkspaceReconciliation,
 } from './helpers/renderer-workspace-mount';
 
-type EventReceipt = { event?: string; properties?: Record<string, unknown> };
-type Collector = {
-  url: string;
-  cursor(): number;
-  eventsSince(after?: number): EventReceipt[];
-  waitForAcceptedEvent(
-    predicate: (event: EventReceipt) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<EventReceipt>;
-  waitForTrafficQuiet(options?: { quietMs?: number; timeoutMs?: number }): Promise<number>;
-  close(): Promise<void>;
-};
 type F22Primary = { value: unknown };
 type F22CleanupStage =
   | 'restore native fault'

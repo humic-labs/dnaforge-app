@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
+import { loadPostHogTestCollector, type PostHogTestCollector as LocalCollector } from './helpers/load-posthog-test-collector';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
@@ -17,7 +17,6 @@ import { sequenceDocumentKey } from '../../apps/desktop/src/shared/managed-seque
 import {
   registerNativeWorkflowPrivacyValues,
   runNativeWorkflowPrivacyLifecycle,
-  type NativeWorkflowPrivacyCollector,
 } from './helpers/native-workflow-privacy-lifecycle';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
@@ -25,22 +24,6 @@ import type { ClipboardPreservation } from './helpers/terminal-clipboard-snapsho
 import { pngAttachment } from '../helpers/test-attachments';
 
 type Receipt = { event?: string; properties?: Record<string, unknown> };
-interface LocalCollector extends NativeWorkflowPrivacyCollector {
-  url: string;
-  cursor(): number;
-  eventsSince(after?: number): Receipt[];
-  waitForAcceptedEvent(
-    predicate: (event: Receipt) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<Receipt>;
-  expectNoEvent(
-    predicate: (event: Receipt) => boolean,
-    options?: { after?: number; quietMs?: number }
-  ): Promise<void>;
-  waitForTrafficQuiet(options?: { quietMs?: number; timeoutMs?: number }): Promise<number>;
-  findLeaks(sentinels: string[], options?: { ignoreReplay?: boolean }): unknown[];
-  close(): Promise<void>;
-}
 interface ReadBridge {
   setAnalyticsConsent(enabled: boolean): Promise<boolean>;
   mountFolderInPlace(path: string): Promise<void>;
