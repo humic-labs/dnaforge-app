@@ -1,34 +1,20 @@
 // @electron-lane live-provider: packaged normal quit during held startup reporting and original-event production replay
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { createPackagedBootFixture } from './helpers/packaged-boot-fixture';
+import { enableUsageAnalyticsInSettings } from './helpers/usage-analytics-settings';
 import { startPackagedDiagnosticsProxy } from './helpers/packaged-diagnostics-proxy';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 
 test('normal quit during a held startup report preserves boot success for the next launch', async () => {
   test.setTimeout(240_000);
-  const executablePath = process.env.DNAFORGE_PACKAGED_APP_EXECUTABLE;
-  const authorityPath = process.env.DNAFORGE_PACKAGED_REPLAY_AUTHORITY;
-  const source = process.env.DNAFORGE_EXPECTED_APPLICATION_SOURCE;
-  const version = process.env.DNAFORGE_EXPECTED_PACKAGED_VERSION;
-  if (!executablePath || !existsSync(executablePath) || !authorityPath || !source || !version)
-    throw new Error('Exact packaged executable, source, version and scoped authority are required');
-  expect(source).toMatch(/^[0-9a-f]{40}$/);
-  const authority: NodeJS.ProcessEnv = JSON.parse(readFileSync(authorityPath, 'utf8'));
-  expect(authority.DNAFORGE_TELEMETRY_ACTOR).toBe('maintainer');
-  expect(authority.TELEMETRY_ACTOR_ASSERTION_PRIVATE_KEY).toBeUndefined();
-  expect(authority.DNAFORGE_TELEMETRY_CANARY_ID).toBeUndefined();
-  const root = join(homedir(), '.waypoint-test');
-  mkdirSync(root, { recursive: true });
-  const profile = mkdtempSync(join(root, 'packaged-boot-success-'));
-  writeFileSync(join(profile, '.welcome-seen'), new Date().toISOString());
-  const workspace = createTestWorkspace({
-    name: 'packaged-boot-success',
-    fixture: 'smallCircular',
-  });
+  const fixture = createPackagedBootFixture(
+    'packaged-boot-success',
+    'dnaforge.packaged-boot-success-early-quit/v1',
+    true
+  );
+  const { report, version } = fixture;
   const accepted: Array<{ eventId: string; timestamp: string; status: number; files: unknown[] }> =
     [];
   const rendererErrors: string[] = [];
@@ -67,42 +53,13 @@ test('normal quit during a held startup report preserves boot success for the ne
     }
     response.writeHead(upstream.status, { 'Content-Type': 'application/json' }).end(result);
   });
-  const env = {
-    ...authority,
-    DNAFORGE_BACKGROUND_WINDOW: '1',
-    DIAGNOSTICS_URL: proxy.url,
-  };
-  const args = [`--workspace=${workspace.dir}`, `--user-data-dir=${profile}`];
-  const pending = (): Array<Record<string, unknown>> =>
-    ['pending-diagnostics.json', 'pending-diagnostics.inflight.json'].flatMap((name) => {
-      try {
-        const value: unknown = JSON.parse(readFileSync(join(profile, name), 'utf8'));
-        if (!Array.isArray(value)) throw new Error('Diagnostic queue is not an array');
-        return value as Array<Record<string, unknown>>;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-        throw error;
-      }
-    });
-  const report: Record<string, unknown> = {
-    schema: 'dnaforge.packaged-boot-success-early-quit/v1',
-    verdict: 'pending',
-    applicationSource: source,
-    appVersion: version,
-    platformFamily: (
-      { darwin: 'macos', win32: 'windows', linux: 'linux' } as Record<string, string>
-    )[process.platform],
-    actor: 'maintainer',
-  };
+  const options = fixture.launchOptions(proxy.url);
   let session: Awaited<ReturnType<typeof launchPackagedElectronOverCdp>> | undefined;
   let launchNumber = 0;
   const launch = async () => {
     launchNumber += 1;
     const opened = await launchPackagedElectronOverCdp({
-      executablePath,
-      args,
-      env,
-      timeoutMs: 60_000,
+      ...options,
       logPath: test.info().outputPath(`boot-success-native-${launchNumber}.log`),
     });
     opened.page.on('pageerror', (error) => rendererErrors.push(error.message));
@@ -123,17 +80,9 @@ test('normal quit during a held startup report preserves boot success for the ne
   try {
     session = await launch();
     await session.page.getByTestId('files-button').waitFor({ timeout: 30_000 });
-    await session.page.getByTestId('settings-button').click();
-    await session.page.getByTestId('settings-nav-about').click();
-    const privacy = session.page.getByTestId('settings-section-privacy');
-    await privacy.scrollIntoViewIfNeeded();
-    const consent = privacy.getByRole('switch', {
-      name: 'Share usage analytics and crash reports',
-    });
-    if (!(await consent.isChecked())) await consent.click();
-    await expect(consent).toBeChecked();
+    await enableUsageAnalyticsInSettings(session.page);
     await expect.poll(() => accepted.length, { timeout: 30_000 }).toBeGreaterThan(0);
-    await expect.poll(() => pending().length).toBe(0);
+    await expect.poll(() => fixture.pending(true).length).toBe(0);
     report.consentAllowedViaSettings = true;
     const initialIds = new Set(accepted.map((item) => item.eventId));
     await closeNormally();
@@ -142,9 +91,9 @@ test('normal quit during a held startup report preserves boot success for the ne
     await session.page.getByTestId('files-button').waitFor({ timeout: 30_000 });
     await expect.poll(() => heldBootRequests, { timeout: 20_000 }).toBeGreaterThan(0);
     const normalExit = await closeNormally();
-    const retained = pending().filter(
-      (item) => item.kind === 'boot_ok' && !initialIds.has(String(item.event_id))
-    );
+    const retained = fixture
+      .pending(true)
+      .filter((item) => item.kind === 'boot_ok' && !initialIds.has(String(item.event_id)));
     report.pendingBootCountAfterQuit = retained.length;
     expect(retained).toHaveLength(1);
     const boot = retained[0];
@@ -173,7 +122,7 @@ test('normal quit during a held startup report preserves boot success for the ne
       })
       .toBe(1);
     await expect
-      .poll(() => pending().filter((item) => item.event_id === boot.event_id).length)
+      .poll(() => fixture.pending(true).filter((item) => item.event_id === boot.event_id).length)
       .toBe(0);
     const replay = accepted.find((item) => item.eventId === boot.event_id);
     if (!replay) throw new Error('Accepted original boot success is missing');
@@ -202,7 +151,6 @@ test('normal quit during a held startup report preserves boot success for the ne
       `${JSON.stringify(report, null, 2)}\n`
     );
     await proxy.close();
-    workspace.cleanup();
-    rmSync(profile, { recursive: true, force: true });
+    fixture.cleanup();
   }
 });

@@ -2,6 +2,7 @@
 import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { randomUUID } from 'node:crypto';
 import { expect, test as base } from './electron-fixtures';
+import { enableUsageAnalyticsInSettings } from './helpers/usage-analytics-settings';
 import type { startPostHogTestCollector } from '../../tools/devops/analytics/posthog-test-collector.mjs';
 
 const test = base.extend<{
@@ -47,13 +48,7 @@ test('main and renderer unhandled exceptions reach the SDK wire without private 
 }) => {
   const page = await electronApp.firstWindow();
   await expect(page.getByTestId('files-button')).toBeVisible();
-  await page.getByTestId('settings-button').click();
-  await page.getByTestId('settings-nav-about').click();
-  const privacy = page.getByTestId('settings-section-privacy');
-  await privacy.scrollIntoViewIfNeeded();
-  const consent = privacy.getByRole('switch', { name: 'Share usage analytics and crash reports' });
-  if (!(await consent.isChecked())) await consent.click();
-  await expect(consent).toBeChecked();
+  await enableUsageAnalyticsInSettings(page);
   await page.getByTestId('files-button').click();
   await exceptionCollector.waitForAcceptedEvent('app_session_started', { timeoutMs: 20_000 });
   const cursor = exceptionCollector.cursor();
