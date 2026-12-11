@@ -159,6 +159,45 @@ export async function inspectNativeExportArchive(
   };
 }
 
+async function visitInspectedEntries(
+  archive: ValidatedNativeExportArchive,
+  phase: 'walk' | 'control' | 'entry_preview',
+  expectedByPath: ReadonlyMap<string, NativeExportArchiveEntry>,
+  visit: (
+    entry: NativeExportArchiveEntry,
+    read: (capture: NativeExportEntryCapture) => ReturnType<typeof consumeEntry>,
+    ordinal: number
+  ) => Promise<void>
+): Promise<void> {
+  const zipFile = await openZip(archive.source);
+  try {
+    await iterateZip(zipFile, phase, async (rawEntry, ordinal) => {
+      const entry = semanticEntryForPhysicalOrdinal(archive, rawEntry, ordinal);
+      if (!entry) return;
+      const expected = expectedByPath.get(entry.path);
+      if (!expected && phase !== 'walk') return;
+      if (!expected || stableEntryIdentity(expected) !== stableEntryIdentity(entry)) {
+        const label = { walk: 'ZIP', control: 'Control', entry_preview: 'Source' }[phase];
+        throw new NativeExportArchiveError(
+          'native_export_archive_changed_during_parse',
+          `${label} entry ${entry.path} changed after inspection.`,
+          entry.path
+        );
+      }
+      const read = async (capture: NativeExportEntryCapture) => {
+        const stream = await openZipEntryStream(zipFile, rawEntry);
+        if (phase === 'walk') traceNativeExportStage('walk_entry_stream_open', { ordinal });
+        const result = await consumeEntry(stream, entry, capture, archive.limits);
+        if (phase === 'walk') traceNativeExportStage('walk_entry_stream_complete', { ordinal });
+        return result;
+      };
+      await visit(entry, read, ordinal);
+    });
+  } finally {
+    closeZip(zipFile);
+  }
+}
+
 export async function walkNativeExportArchive(
   archive: ValidatedNativeExportArchive,
   captureFor: (entry: NativeExportArchiveEntry) => NativeExportEntryCapture,
@@ -169,51 +208,28 @@ export async function walkNativeExportArchive(
 ): Promise<void> {
   const expectedByPath = new Map(archive.entries.map((entry) => [entry.path, entry]));
   const visited = new Set<string>();
-  const zipFile = await openZip(archive.source);
-  try {
-    await iterateZip(zipFile, 'walk', async (rawEntry, ordinal) => {
-      const entry = semanticEntryForPhysicalOrdinal(archive, rawEntry, ordinal);
-      if (!entry) return;
-      const expected = expectedByPath.get(entry.path);
-      if (!expected || stableEntryIdentity(expected) !== stableEntryIdentity(entry)) {
-        throw new NativeExportArchiveError(
-          'native_export_archive_changed_during_parse',
-          `ZIP entry ${entry.path} changed after inspection.`,
-          entry.path
-        );
-      }
-      if (entry.isDirectory) return;
-      if (visited.has(entry.path)) return;
-      if (isBenchlingRootSupportStylesheet(archive.source, entry)) {
-        const stream = await openZipEntryStream(zipFile, rawEntry);
-        traceNativeExportStage('walk_entry_stream_open', { ordinal });
-        await consumeEntry(stream, entry, { kind: 'none' }, archive.limits);
-        traceNativeExportStage('walk_entry_stream_complete', { ordinal });
-        visited.add(entry.path);
-        return;
-      }
-      const capture = validateCapture(captureFor(entry));
-      if (capture.kind === 'full' && entry.uncompressedSize > capture.maxBytes) {
-        throw new NativeExportArchiveError(
-          'native_export_entry_capture_limit',
-          `Entry ${entry.path} is ${entry.uncompressedSize} bytes; parser capture limit is ${capture.maxBytes}.`,
-          entry.path
-        );
-      }
-      const stream = await openZipEntryStream(zipFile, rawEntry);
-      traceNativeExportStage('walk_entry_stream_open', { ordinal });
-      const consumed = await consumeEntry(stream, entry, capture, archive.limits);
-      traceNativeExportStage('walk_entry_stream_complete', { ordinal });
-      visited.add(entry.path);
-      await onEntry(
-        { ...entry, sha256: consumed.sha256, actualSize: consumed.actualSize },
-        consumed.captured
+  await visitInspectedEntries(archive, 'walk', expectedByPath, async (entry, read, ordinal) => {
+    if (entry.isDirectory || visited.has(entry.path)) return;
+    const supportStylesheet = isBenchlingRootSupportStylesheet(archive.source, entry);
+    const capture: NativeExportEntryCapture = supportStylesheet
+      ? { kind: 'none' }
+      : validateCapture(captureFor(entry));
+    if (capture.kind === 'full' && entry.uncompressedSize > capture.maxBytes) {
+      throw new NativeExportArchiveError(
+        'native_export_entry_capture_limit',
+        `Entry ${entry.path} is ${entry.uncompressedSize} bytes; parser capture limit is ${capture.maxBytes}.`,
+        entry.path
       );
-      traceNativeExportStage('walk_entry_semantic_complete', { ordinal });
-    });
-  } finally {
-    closeZip(zipFile);
-  }
+    }
+    const consumed = await read(capture);
+    visited.add(entry.path);
+    if (supportStylesheet) return;
+    await onEntry(
+      { ...entry, sha256: consumed.sha256, actualSize: consumed.actualSize },
+      consumed.captured
+    );
+    traceNativeExportStage('walk_entry_semantic_complete', { ordinal });
+  });
   traceNativeExportStage('walk_complete', { count: visited.size });
   const expectedFiles = archive.entries.filter((entry) => !entry.isDirectory);
   if (visited.size !== expectedFiles.length) {
@@ -238,7 +254,9 @@ export async function readNativeExportArchiveEntries(
     traceNativeExportStage('empty_control_pass_complete', { count: 0, empty: true });
     return new Map();
   }
-  const expectedByPath = new Map(archive.entries.map((entry) => [entry.path, entry]));
+  const expectedByPath = new Map(
+    archive.entries.filter((entry) => requested.has(entry.path)).map((entry) => [entry.path, entry])
+  );
   for (const entryPath of requested) {
     const expected = expectedByPath.get(entryPath);
     if (!expected || expected.isDirectory) {
@@ -273,45 +291,24 @@ export async function readNativeExportArchiveEntries(
   const result = new Map<string, Uint8Array>();
   let total = 0;
   traceNativeExportStage('control_pass_start', { count: requested.size, empty: false });
-  const zipFile = await openZip(archive.source);
-  try {
-    await iterateZip(zipFile, 'control', async (rawEntry, ordinal) => {
-      const entry = semanticEntryForPhysicalOrdinal(archive, rawEntry, ordinal);
-      if (!entry || !requested.has(entry.path)) return;
-      const expected = expectedByPath.get(entry.path);
-      if (!expected || stableEntryIdentity(expected) !== stableEntryIdentity(entry)) {
-        throw new NativeExportArchiveError(
-          'native_export_archive_changed_during_parse',
-          `Control entry ${entry.path} changed after inspection.`,
-          entry.path
-        );
-      }
-      total += entry.uncompressedSize;
-      if (total > maxTotalBytes) {
-        throw new NativeExportArchiveError(
-          'native_export_control_entries_too_large',
-          `Control entries exceed ${maxTotalBytes} bytes.`
-        );
-      }
-      const stream = await openZipEntryStream(zipFile, rawEntry);
-      const consumed = await consumeEntry(
-        stream,
-        entry,
-        { kind: 'full', maxBytes: maxEntryBytes },
-        archive.limits
+  await visitInspectedEntries(archive, 'control', expectedByPath, async (entry, read) => {
+    total += entry.uncompressedSize;
+    if (total > maxTotalBytes) {
+      throw new NativeExportArchiveError(
+        'native_export_control_entries_too_large',
+        `Control entries exceed ${maxTotalBytes} bytes.`
       );
-      if (!consumed.captured) {
-        throw new NativeExportArchiveError(
-          'native_export_control_entry_missing',
-          `Control entry ${entry.path} could not be captured.`,
-          entry.path
-        );
-      }
-      result.set(entry.path, consumed.captured);
-    });
-  } finally {
-    closeZip(zipFile);
-  }
+    }
+    const consumed = await read({ kind: 'full', maxBytes: maxEntryBytes });
+    if (!consumed.captured) {
+      throw new NativeExportArchiveError(
+        'native_export_control_entry_missing',
+        `Control entry ${entry.path} could not be captured.`,
+        entry.path
+      );
+    }
+    result.set(entry.path, consumed.captured);
+  });
   traceNativeExportStage('control_pass_complete', { count: result.size, empty: false });
   if (result.size !== requested.size) {
     throw new NativeExportArchiveError(
@@ -343,25 +340,12 @@ export async function readNativeExportArchiveEntryPreview(
     );
   }
   let result: NativeExportArchiveEntryPreview | null = null;
-  const zipFile = await openZip(archive.source);
-  try {
-    await iterateZip(zipFile, 'entry_preview', async (rawEntry, ordinal) => {
-      const entry = semanticEntryForPhysicalOrdinal(archive, rawEntry, ordinal);
-      if (!entry || entry.path !== entryPath) return;
-      if (stableEntryIdentity(expected) !== stableEntryIdentity(entry)) {
-        throw new NativeExportArchiveError(
-          'native_export_archive_changed_during_parse',
-          `Source entry ${entry.path} changed after inspection.`,
-          entry.path
-        );
-      }
-      const stream = await openZipEntryStream(zipFile, rawEntry);
-      const consumed = await consumeEntry(
-        stream,
-        entry,
-        { kind: 'prefix', maxBytes },
-        archive.limits
-      );
+  await visitInspectedEntries(
+    archive,
+    'entry_preview',
+    new Map([[entryPath, expected]]),
+    async (entry, read) => {
+      const consumed = await read({ kind: 'prefix', maxBytes });
       if (!consumed.captured) {
         throw new NativeExportArchiveError(
           'native_export_control_entry_missing',
@@ -374,10 +358,8 @@ export async function readNativeExportArchiveEntryPreview(
         bytes: consumed.captured,
         truncated: consumed.actualSize > consumed.captured.byteLength,
       };
-    });
-  } finally {
-    closeZip(zipFile);
-  }
+    }
+  );
   if (!result) {
     throw new NativeExportArchiveError(
       'native_export_control_entry_missing',
