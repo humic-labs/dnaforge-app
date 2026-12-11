@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
 import { createDevMcpStdioTransport } from './helpers/mcp-stdio-launch';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 test.use({ sidecarOwnership: 'electron' });
 const inheritedReferenceRoot = process.env.DNAFORGE_REFERENCE_ASSET_ROOT;
@@ -66,7 +67,7 @@ test('MCP opens the first terminal, independent app tabs, subtabs and splits wit
     })
   );
   try {
-    const catalog = await client.listTools();
+    const catalog = await listAllTools(client);
     expect(catalog.tools.find((tool) => tool.name === 'open_terminal')?.outputSchema).toBeDefined();
     const open = async (args: Record<string, unknown>) => {
       const result = await client.callTool({ name: 'open_terminal', arguments: args });

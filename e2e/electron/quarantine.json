@@ -22,20 +22,10 @@
       "reason": "Loads apps/desktop/scripts/lib/agent-control-scorer.cjs, which this repository does not have.",
       "since": "2026-12-10"
     },
-    "e2e/electron/agent-feedback.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"external agent reports a telemetry-free bug, retrieves its receipt, and retries safely\": Error: expect(received).toContain(expected) // indexOf / Expected value: \"report_app_feedback\" / the catalog lacks the expected tools."
-    },
     "e2e/electron/agent-model-recovery.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 3 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"Stop retains partial text and joins one content-free terminal to the exact persisted turn\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('full-chat-view') / Expected substring: \"Stop was requested. The assistant did not confirm it.\"",
       "since": "2026-12-10"
-    },
-    "e2e/electron/agent-scientific-authoring.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"@tripwire external agents preserve native drafts, exact oligos, notebook tables and scoped links\": Error: expect(received).toContain(expected) // indexOf / Matcher error: received value must not be null nor undefined."
     },
     "e2e/electron/agent-shell-supervision.e2e.ts": {
       "owner": "@pnciaccia",
@@ -81,11 +71,6 @@
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"reviewing and applying a mutation updates the real GenBank reference and marks alignments\": the Review button never became visible.",
       "since": "2026-12-09"
-    },
-    "e2e/electron/annotation-managed-mcp.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"an authorized agent inspects and saves a retained result with all sequence views closed (legacy storage)\": Error: expect(received).toContain(expected) // indexOf. Expected value: \"operations.annotation.inspect\" Received array: [\"add_design_region\", \"add_indexed_bigwig_url\", \"add_primer_binding\", \"admi",
-      "since": "2026-12-10"
     },
     "e2e/electron/app-owned-ngs-tools.e2e.ts": {
       "owner": "@pnciaccia",
@@ -267,35 +252,10 @@
       "reason": "7 of 23 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"startup clears a deleted-project safety candidate and repairs an exact package-backed Registry row\": TypeError: The \"path\" argument must be of type string or an instance of Buffer or URL. Received undefined.",
       "since": "2026-12-10"
     },
-    "e2e/electron/mcp-accepted-assembly-lifecycle.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"previews, finalizes, reads, retries, and reopens without duplicate writes\": Error: expect(received).toEqual(expected) // deep equality / Expected: ArrayContaining [\"preview_finalize_design_assembly\", \"get_construct_lineage\", \"get_accepted_assembly\"] / the catalog lacks the expected tools."
-    },
     "e2e/electron/mcp-accepted-reopen-retry.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"an exact reopen retry preserves the edited draft warm, stale, restarted, unloaded, and refuses resur\": Error: a tool call returned an error result."
-    },
-    "e2e/electron/mcp-assembly-spacers-digest.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 6 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"builds a Gibson assembly with a spacer, and the SPACER REACHES THE PRODUCT\": Error: expect(received).toEqual(expected) // deep equality. Expected: ArrayContaining [\"get_design\", \"set_junction_spacer\", \"virtual_digest\", \"place_digest_fragment\", \"remove_design_region\", \"reorder",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/mcp-indexed-current-view.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48562621329). The MCP tool list does not contain inspect_indexed_current_view, set_indexed_current_view and inspect_reference_interval together, the same tool-catalog failure as the other quarantined MCP specs.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/mcp-primer-lifecycle.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"@tripwire designs, persists, binds, updates, reads, and refreshes one visible primer pair\": Error: expect(received).toEqual(expected) // deep equality / Expected: ArrayContaining [\"design_primers\", \"list_oligo_modifications\", \"create_primer\", \"save_designed_primer\", \"update_primer\", \"add_primer_binding\", \"updat."
-    },
-    "e2e/electron/mcp-reference-interval.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48562621329). First: \"@tripwire reads exact workspace FASTA bases with provenance\": Error: expect(received).toContain(expected). Expected value: \"inspect_reference_interval\" is missing from the MCP tool list, the same tool-catalog failure as the other quarantined MCP specs.",
-      "since": "2026-12-10"
     },
     "e2e/electron/molstar-clear-cross-surface.e2e.ts": {
       "owner": "@pnciaccia",
@@ -305,11 +265,6 @@
     "e2e/electron/molstar-command-cross-surface.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG MolStar canvas Cmd-click selects the source sequence codon\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/molstar-mcp-tools.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 15 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"renders and reopens source-known glycan attachments through MCP\": Error: expect(received).toMatchObject(expected) / Matcher error: received value must be a non-null object",
       "since": "2026-12-10"
     },
     "e2e/electron/msa-managed-operation.e2e.ts": {
@@ -407,11 +362,6 @@
       "reason": "Needs setLimsEntityArtifactSchema from e2e/electron/helpers/lims-audit-oracle.ts, which a later cleanup removed while no public spec used it (1 of 4 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
       "since": "2026-12-10"
     },
-    "e2e/electron/renderer-layer-capability.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"reports the connected renderer data layer capability through real MCP\": Error: expect(received).toBe(expected) // Object.is equality. Expected: true Received: false",
-      "since": "2026-12-10"
-    },
     "e2e/electron/save-primer-ownership.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Needs seedLegacySequencePrimerBinding from e2e/electron/helpers/search-native-fixture-oracles.ts, which a later cleanup removed while no public spec used it (1 of 4 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
@@ -470,11 +420,6 @@
     "e2e/electron/sidebar-workspace-entity-search.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Needs removeLegacyPuc19SearchProjection from e2e/electron/helpers/search-native-fixture-oracles.ts, which a later cleanup removed while no public spec used it (1 of 1 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/sidecar-supervisor.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "3 of 12 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"default-deny auth stays automatic and rotates across a managed restart\": Error: the MCP tool list did not include the expected tool. Expected: true Received: false",
       "since": "2026-12-10"
     },
     "e2e/electron/sleep-wake-recovery.e2e.ts": {

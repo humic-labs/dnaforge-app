@@ -8,6 +8,7 @@ import { setImmediate } from 'node:timers/promises';
 import { createMcpTestClient } from './helpers/mcp-client-lifecycle';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, test as base } from './electron-fixtures';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 const test = base;
 test.use({
@@ -88,7 +89,7 @@ test('an external agent can discover and read an enabled global skill without a 
         requestInit: { headers: { Authorization: `Bearer ${apiKey}` } },
       })
     );
-    catalog = await test.step('Discover public tools', () => client!.listTools());
+    catalog = await test.step('Discover public tools', () => listAllTools(client!));
     const observation = await test.step('Observe project-free app', () =>
       client!.callTool({ name: 'observe_app_state', arguments: {} }));
     expect(observation.isError, JSON.stringify(observation)).not.toBe(true);

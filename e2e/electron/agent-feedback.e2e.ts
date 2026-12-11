@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test as base } from './electron-fixtures';
 import { resolveDevMcpStdioEntrypoint } from './helpers/mcp-stdio-launch';
 import { createMcpTestClient } from './helpers/mcp-client-lifecycle';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 type FeedbackIntake = {
   intake: string;
@@ -136,7 +137,7 @@ test('external agent reports a telemetry-free bug, retrieves its receipt, and re
         env: { DNAFORGE_OPERATION_RUNTIME_DIR: runtime },
       })
     );
-    expect((await client.listTools()).tools.map((tool) => tool.name)).toContain(
+    expect((await listAllTools(client)).tools.map((tool) => tool.name)).toContain(
       'report_app_feedback'
     );
     const input = {

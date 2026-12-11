@@ -2,6 +2,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { expect, test } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 test('reports the connected renderer data layer capability through real MCP', async ({
   page,
@@ -15,7 +16,7 @@ test('reports the connected renderer data layer capability through real MCP', as
   const client = new Client({ name: 'renderer-layer-capability', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   try {
-    const tools = await client.listTools();
+    const tools = await listAllTools(client);
     expect(tools.tools.some((tool) => tool.name === 'sequence_data_layers')).toBe(true);
     const response = await client.callTool({
       name: 'sequence_data_layers',

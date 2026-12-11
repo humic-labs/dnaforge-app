@@ -23,6 +23,7 @@ import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { openQualificationMutationTarget } from './helpers/hosted-qualification-target';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import { sequenceFixtureCatalogPath } from './helpers/workspace-file-tree-readiness';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 const PDB_3OAA = readFileSync(
   join(__dirname, '../../test-fixtures/structure-complexes/rcsb/3OAA.pdb'),
@@ -653,7 +654,7 @@ test.describe('AI chat live-model qualification collector', () => {
     const client = new Client({ name: 'e2e2307-reference-identity-e2e', version: '0.0.0' });
     await client.connect(await createElectronMcpStdioTransport(page));
     try {
-      const tools = await client.listTools();
+      const tools = await listAllTools(client);
       const createReference = tools.tools.find((tool) => tool.name === 'create_reference');
       const inputProperties = createReference?.inputSchema.properties as
         | Record<string, { properties?: Record<string, unknown> }>
