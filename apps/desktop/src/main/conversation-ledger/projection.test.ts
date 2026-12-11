@@ -185,15 +185,25 @@ describe('projectConversationLedgerEvents', () => {
         },
       });
 
-    const projection = projectConversationLedgerEvents([
-      materialized(1, stale),
-      materialized(2, current),
-    ]);
+    const history = [materialized(1, stale), materialized(2, current)];
+    const projection = projectConversationLedgerEvents(history);
 
     expect(projection[0].entity_references).toEqual([current]);
     expect(projection[0].messages).toMatchObject([
       { message_id: 'assistant-2', reference_ids: [current.id] },
     ]);
+    expect(
+      projectConversationLedgerEvents([
+        ...history,
+        materialized(3, stale),
+        event({
+          event_seq: 4,
+          source: 'system',
+          stream_event_type: 'message.retracted',
+          payload: { retracted_event_seqs: [3] },
+        }),
+      ])
+    ).toEqual(projection);
   });
 
   it('projects CLI assistant text and chat-visible activity while dropping diagnostics', () => {

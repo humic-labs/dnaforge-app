@@ -1,3 +1,4 @@
+import { groupBy } from '../../shared/workspace-package-folders';
 import { isUnknownRecord as isRecord } from '../../shared/unknown-record';
 import type { ConversationLedgerEvent } from './envelope';
 import type { JsonSafeValue } from './serialize';
@@ -43,10 +44,14 @@ export interface ProjectionParityResult {
   mismatches: string[];
 }
 
-interface TurnAccumulator {
+interface TurnProjection {
   conversationId: string;
   turnId: string | null;
   messages: ProjectedLedgerMessage[];
+  entityReferences: Map<string, ChatEntityReferenceIpcRow>;
+}
+
+interface TurnAccumulator extends TurnProjection {
   pendingProviderText: string;
   pendingProviderTextStartSeq: number | null;
   pendingProviderTextLastSeq: number | null;
@@ -58,8 +63,6 @@ interface TurnAccumulator {
     { name: string; input: unknown; providerItemId: string | null; firstEventSeq: number }
   >;
   cliCompletedHistoryCalls: Set<string>;
-  materialized: boolean;
-  entityReferences: Map<string, ChatEntityReferenceIpcRow>;
 }
 
 const DIAGNOSTIC_TRACE_KINDS = new Set(['assistant_text', 'lifecycle', 'result', 'unknown']);
@@ -95,17 +98,9 @@ function turnKey(event: ConversationLedgerEvent): string {
   return `${event.conversation_id}\u0000${event.turn_id ?? ''}`;
 }
 
-function getTurn(
-  turns: Map<string, TurnAccumulator>,
-  event: ConversationLedgerEvent
-): TurnAccumulator {
-  const key = turnKey(event);
-  const existing = turns.get(key);
-  if (existing) return existing;
-  const created: TurnAccumulator = {
-    conversationId: event.conversation_id,
-    turnId: event.turn_id,
-    messages: [],
+function createStreamingTurn(projection: TurnProjection): TurnAccumulator {
+  return {
+    ...projection,
     pendingProviderText: '',
     pendingProviderTextStartSeq: null,
     pendingProviderTextLastSeq: null,
@@ -114,20 +109,12 @@ function getTurn(
     cliTracePayloads: new Map(),
     cliToolRequests: new Map(),
     cliCompletedHistoryCalls: new Set(),
-    materialized: false,
-    entityReferences: new Map(),
   };
-  turns.set(key, created);
-  return created;
-}
-
-function pushMessage(turn: TurnAccumulator, message: ProjectedLedgerMessage): void {
-  turn.messages.push(message);
 }
 
 function flushProviderText(turn: TurnAccumulator, eventSeq: number): void {
   if (!turn.pendingProviderText) return;
-  pushMessage(turn, {
+  turn.messages.push({
     conversation_id: turn.conversationId,
     turn_id: turn.turnId,
     role: 'assistant',
@@ -142,12 +129,12 @@ function flushProviderText(turn: TurnAccumulator, eventSeq: number): void {
   turn.pendingProviderTextLastSeq = null;
 }
 
-function projectUserMessage(event: ConversationLedgerEvent, turn: TurnAccumulator): void {
+function projectUserMessage(event: ConversationLedgerEvent, turn: TurnProjection): void {
   const payload = asRecord(event.payload);
   const message = asRecord(payload?.message as JsonSafeValue | undefined);
   const content = asString(message?.content);
   if (content === null) return;
-  pushMessage(turn, {
+  turn.messages.push({
     conversation_id: event.conversation_id,
     turn_id: event.turn_id,
     role: 'user',
@@ -201,22 +188,24 @@ function parseEntityReference(value: unknown): ChatEntityReferenceIpcRow | null 
   };
 }
 
-function projectMaterializedTurn(event: ConversationLedgerEvent, turn: TurnAccumulator): void {
-  const payload = asRecord(event.payload);
-  if (!payload || payload.schema_version !== 1 || !Array.isArray(payload.messages)) return;
+function lastSavedTurn(events: ConversationLedgerEvent[]) {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index];
+    if (event.source !== 'app:chat' || event.stream_event_type !== CHAT_TURN_MATERIALIZED_EVENT)
+      continue;
+    const payload = asRecord(event.payload);
+    if (payload?.schema_version === 1 && Array.isArray(payload.messages)) {
+      return { index, messages: payload.messages, references: payload.entity_references };
+    }
+  }
+}
 
-  turn.pendingProviderText = '';
-  turn.pendingProviderTextStartSeq = null;
-  turn.pendingProviderTextLastSeq = null;
-  turn.messages = turn.messages.filter((message) => message.role === 'user');
-  turn.cliAssistantIndexes.clear();
-  turn.cliActivityIndexes.clear();
-  turn.cliTracePayloads.clear();
-  turn.cliToolRequests.clear();
-  turn.cliCompletedHistoryCalls.clear();
-  turn.entityReferences.clear();
-
-  for (const value of payload.messages) {
+function projectMaterializedTurn(
+  event: ConversationLedgerEvent,
+  turn: TurnProjection,
+  saved: NonNullable<ReturnType<typeof lastSavedTurn>>
+): void {
+  for (const value of saved.messages) {
     const entry = asRecord(value as JsonSafeValue);
     const message = asRecord(entry?.message as JsonSafeValue | undefined);
     const messageId = asString(message?.id);
@@ -230,7 +219,7 @@ function projectMaterializedTurn(event: ConversationLedgerEvent, turn: TurnAccum
     ) {
       continue;
     }
-    pushMessage(turn, {
+    turn.messages.push({
       conversation_id: event.conversation_id,
       turn_id: event.turn_id,
       role: role as ProjectedLedgerRole,
@@ -244,17 +233,15 @@ function projectMaterializedTurn(event: ConversationLedgerEvent, turn: TurnAccum
     });
   }
 
-  if (Array.isArray(payload.entity_references)) {
-    for (const value of payload.entity_references) {
+  if (Array.isArray(saved.references)) {
+    for (const value of saved.references) {
       const reference = parseEntityReference(value);
       if (reference) turn.entityReferences.set(reference.id, reference);
     }
   }
-  turn.materialized = true;
 }
 
 function projectProviderEvent(event: ConversationLedgerEvent, turn: TurnAccumulator): void {
-  if (turn.materialized) return;
   const payload = asRecord(event.payload);
   if (!payload) return;
 
@@ -274,7 +261,7 @@ function projectProviderEvent(event: ConversationLedgerEvent, turn: TurnAccumula
     const toolName = asString(payload.toolName);
     const toolCallId = asString(payload.toolCallId) ?? asString(payload.id);
     if (!toolName || !toolCallId) return;
-    pushMessage(turn, {
+    turn.messages.push({
       conversation_id: event.conversation_id,
       turn_id: event.turn_id,
       role: 'tool',
@@ -384,7 +371,7 @@ function projectCliHistoryTools(
       providerItemId && request?.providerItemId === providerItemId
         ? request.firstEventSeq
         : event.event_seq;
-    pushMessage(turn, {
+    turn.messages.push({
       conversation_id: event.conversation_id,
       turn_id: event.turn_id,
       role: 'tool',
@@ -402,7 +389,6 @@ function projectCliHistoryTools(
 }
 
 function projectCliEvent(event: ConversationLedgerEvent, turn: TurnAccumulator): void {
-  if (turn.materialized) return;
   const rawPayload = asRecord(event.payload);
   if (!rawPayload) return;
 
@@ -415,7 +401,7 @@ function projectCliEvent(event: ConversationLedgerEvent, turn: TurnAccumulator):
     const existingIndex = turn.cliAssistantIndexes.get(key);
     if (existingIndex === undefined) {
       turn.cliAssistantIndexes.set(key, turn.messages.length);
-      pushMessage(turn, {
+      turn.messages.push({
         conversation_id: event.conversation_id,
         turn_id: event.turn_id,
         role: 'assistant',
@@ -481,7 +467,7 @@ function projectCliEvent(event: ConversationLedgerEvent, turn: TurnAccumulator):
     const existingIndex = key ? turn.cliActivityIndexes.get(key) : undefined;
     if (existingIndex === undefined) {
       if (key) turn.cliActivityIndexes.set(key, turn.messages.length);
-      pushMessage(turn, next);
+      turn.messages.push(next);
     } else {
       const previous = turn.messages[existingIndex];
       turn.messages[existingIndex] = {
@@ -527,65 +513,60 @@ function collectSupersededRefs(events: ConversationLedgerEvent[]): {
   return { eventIds, eventSeqs };
 }
 
+function projectTurn(events: ConversationLedgerEvent[]): TurnProjection {
+  const projection: TurnProjection = {
+    conversationId: events[0].conversation_id,
+    turnId: events[0].turn_id,
+    messages: [],
+    entityReferences: new Map(),
+  };
+  const saved = lastSavedTurn(events);
+  const stream = saved ? null : createStreamingTurn(projection);
+  for (const [index, event] of events.entries()) {
+    if (event.source === 'app:chat' && event.stream_event_type === 'user-message') {
+      projectUserMessage(event, projection);
+    } else if (saved && index === saved.index) {
+      projectMaterializedTurn(event, projection, saved);
+    } else if (stream) {
+      if (event.source === 'provider:vercel' || event.source === 'hosted:router') {
+        projectProviderEvent(event, stream);
+      } else if (
+        event.source === 'cli:codex' ||
+        event.source === 'cli:claude-agent' ||
+        event.source === 'cli:grok'
+      ) {
+        projectCliEvent(event, stream);
+      }
+    }
+  }
+  if (stream) flushProviderText(stream, stream.pendingProviderTextLastSeq ?? 0);
+  return projection;
+}
+
 export function projectConversationLedgerEvents(
   events: ConversationLedgerEvent[]
 ): ProjectedLedgerConversation[] {
-  const sorted = [...events].sort((a, b) => a.event_seq - b.event_seq);
-  const superseded = collectSupersededRefs(sorted);
-  const turns = new Map<string, TurnAccumulator>();
-
-  for (const event of sorted) {
-    if (superseded.eventIds.has(event.event_id) || superseded.eventSeqs.has(event.event_seq)) {
-      continue;
+  const superseded = collectSupersededRefs(events);
+  const visible = events
+    .filter(
+      (event) =>
+        !superseded.eventIds.has(event.event_id) && !superseded.eventSeqs.has(event.event_seq)
+    )
+    .sort((a, b) => a.event_seq - b.event_seq);
+  const turns = Array.from(groupBy(visible, turnKey).values(), projectTurn);
+  return Array.from(
+    groupBy(turns, (turn) => turn.conversationId),
+    ([conversation_id, group]) => {
+      const references = new Map(group.flatMap((turn) => Array.from(turn.entityReferences)));
+      return {
+        conversation_id,
+        messages: group
+          .flatMap((turn) => turn.messages)
+          .sort((a, b) => a.first_event_seq - b.first_event_seq),
+        ...(references.size ? { entity_references: Array.from(references.values()) } : {}),
+      };
     }
-    const turn = getTurn(turns, event);
-    if (event.source === 'app:chat' && event.stream_event_type === 'user-message') {
-      projectUserMessage(event, turn);
-    } else if (
-      event.source === 'app:chat' &&
-      event.stream_event_type === CHAT_TURN_MATERIALIZED_EVENT
-    ) {
-      projectMaterializedTurn(event, turn);
-    } else if (event.source === 'provider:vercel' || event.source === 'hosted:router') {
-      projectProviderEvent(event, turn);
-    } else if (
-      event.source === 'cli:codex' ||
-      event.source === 'cli:claude-agent' ||
-      event.source === 'cli:grok'
-    ) {
-      projectCliEvent(event, turn);
-    }
-  }
-
-  const byConversation = new Map<
-    string,
-    { messages: ProjectedLedgerMessage[]; entityReferences: Map<string, ChatEntityReferenceIpcRow> }
-  >();
-  for (const turn of turns.values()) {
-    flushProviderText(turn, turn.pendingProviderTextLastSeq ?? 0);
-    const existing: {
-      messages: ProjectedLedgerMessage[];
-      entityReferences: Map<string, ChatEntityReferenceIpcRow>;
-    } = byConversation.get(turn.conversationId) ?? {
-      messages: [],
-      entityReferences: new Map(),
-    };
-    existing.messages.push(...turn.messages);
-    for (const [id, reference] of turn.entityReferences) {
-      existing.entityReferences.set(id, reference);
-    }
-    byConversation.set(turn.conversationId, existing);
-  }
-
-  return [...byConversation.entries()]
-    .map(([conversation_id, projection]) => ({
-      conversation_id,
-      messages: projection.messages.sort((a, b) => a.first_event_seq - b.first_event_seq),
-      ...(projection.entityReferences.size > 0
-        ? { entity_references: [...projection.entityReferences.values()] }
-        : {}),
-    }))
-    .sort((a, b) => a.conversation_id.localeCompare(b.conversation_id));
+  ).sort((a, b) => a.conversation_id.localeCompare(b.conversation_id));
 }
 
 export function compareProjectedMessagesToLive(
