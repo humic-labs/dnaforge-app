@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { runInRecoveryRenderer, clickRecoveryButton } from './helpers/recovery-renderer';
 import type { ElectronApplication } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
@@ -11,41 +12,6 @@ const HOLD_MS = 3000;
 const test = testWithWorkspace({ name: 'e2e3326-journey' });
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function run<T>(app: ElectronApplication, source: string): Promise<T> {
-  return app.evaluate(
-    ({ BrowserWindow }, script) =>
-      Promise.race([
-        BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(script),
-        new Promise((_resolve, reject) =>
-          setTimeout(() => reject(new Error('Renderer did not answer')), 5000)
-        ),
-      ]),
-    source
-  ) as Promise<T>;
-}
-
-async function clickButton(app: ElectronApplication, label: string): Promise<void> {
-  const rect = await run<{ x: number; y: number } | null>(
-    app,
-    `(() => {
-      const b = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === ${JSON.stringify(label)});
-      if (!b) return null;
-      const r = b.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    })()`
-  );
-  if (!rect) throw new Error(`Button not found: ${label}`);
-  await app.evaluate(({ BrowserWindow }, point) => {
-    const contents = BrowserWindow.getAllWindows()[0].webContents;
-    const zoom = contents.getZoomFactor();
-    const x = Math.round(point.x * zoom);
-    const y = Math.round(point.y * zoom);
-    contents.sendInputEvent({ type: 'mouseMove', x, y });
-    contents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
-    contents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
-  }, rect);
-}
 
 async function presentDialogs(app: ElectronApplication, answers: number[], holdMs: number) {
   await app.evaluate(
@@ -103,7 +69,7 @@ async function workspaceFault(app: ElectronApplication, on: boolean) {
 }
 
 const seq = (app: ElectronApplication, id: string) =>
-  run<string | undefined>(
+  runInRecoveryRenderer<string | undefined>(
     app,
     `window.__test.getSequenceStore().sequences[${JSON.stringify(id)}]?.sequence`
   );
@@ -212,7 +178,7 @@ test('recovery journey', async ({ electronApp, page, workspace }) => {
   await expect
     .poll(
       () =>
-        run<boolean>(
+        runInRecoveryRenderer<boolean>(
           app,
           `!!document.querySelector('[data-testid="sequence-viewer-container"]')`
         ).catch(() => false),
@@ -224,7 +190,7 @@ test('recovery journey', async ({ electronApp, page, workspace }) => {
   await pause(HOLD_MS);
   await expect.poll(() => seq(app, documentId)).toBe(edited);
   expect(
-    await run<boolean>(
+    await runInRecoveryRenderer<boolean>(
       app,
       `document.body.textContent.includes('has unsaved changes from a window that closed unexpectedly')`
     )
@@ -232,14 +198,14 @@ test('recovery journey', async ({ electronApp, page, workspace }) => {
   expect(readFileSync(workspace.gbFile, 'utf8')).toBe(diskBefore);
   await pause(HOLD_MS);
 
-  await run(app, `document.getElementById('root').replaceChildren(); true`);
+  await runInRecoveryRenderer(app, `document.getElementById('root').replaceChildren(); true`);
   await expect
     .poll(() =>
-      run<boolean>(app, `!!document.querySelector('[data-testid="blank-window-fallback"]')`)
+      runInRecoveryRenderer<boolean>(app, `!!document.querySelector('[data-testid="blank-window-fallback"]')`)
     )
     .toBe(true);
   await pause(HOLD_MS);
-  await clickButton(app, 'Save and Reload');
+  await clickRecoveryButton(app, 'Save and Reload');
   await expect
     .poll(() => parseGenBankFull(readFileSync(workspace.gbFile, 'utf8')).sequence.toUpperCase(), {
       timeout: 60_000,
@@ -248,7 +214,7 @@ test('recovery journey', async ({ electronApp, page, workspace }) => {
   await expect
     .poll(
       () =>
-        run<boolean>(app, `!!document.querySelector('[data-testid="sequence-viewer-container"]')`),
+        runInRecoveryRenderer<boolean>(app, `!!document.querySelector('[data-testid="sequence-viewer-container"]')`),
       {
         timeout: 60_000,
       }
@@ -256,7 +222,7 @@ test('recovery journey', async ({ electronApp, page, workspace }) => {
     .toBe(true);
   await pause(HOLD_MS);
 
-  await run(
+  await runInRecoveryRenderer(
     app,
     `(() => { const s = window.__test.getSequenceStore(); s.dispatchEdit(${JSON.stringify(documentId)}, { type: 'SET_CURSOR', position: 0 }); s.dispatchEdit(${JSON.stringify(documentId)}, { type: 'INSERT', text: 'CC' }); return true; })()`
   );
