@@ -908,7 +908,10 @@ test.describe('WebGL map interaction fixtures', () => {
       };
       w.__webglFrameProbeEntries ??= () => w.__webglFrameProbe ?? [];
       const waitFrame = () => new Promise((res) => requestAnimationFrame(() => res(null)));
+      // The render loop idles until something requests a frame; the product's highlight path
+      // requests one after it changes the range.
       s.highlightRange = null;
+      w.__webglRequestRender();
       await waitFrame();
       await waitFrame();
       const geometryRebuildsBefore =
@@ -916,6 +919,7 @@ test.describe('WebGL map interaction fixtures', () => {
         null;
       w.__webglFrameProbeClear();
       s.highlightRange = [500_000, 700_000];
+      w.__webglRequestRender();
       const deadline = performance.now() + 5_000;
       let samples = w.__webglFrameProbeEntries() ?? [];
       while (samples.length === 0 && performance.now() < deadline) {
