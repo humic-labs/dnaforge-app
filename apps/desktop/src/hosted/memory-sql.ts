@@ -377,6 +377,12 @@ function tokenizeSql(sql: string): Token[] {
   return tokens;
 }
 
+const arithmeticPrecedence = new Map<BinaryOp, number>([
+  ['||', 1],
+  ['+', 2], ['-', 2],
+  ['*', 3], ['/', 3], ['%', 3],
+]);
+
 class SqlParser {
   private pos = 0;
 
@@ -441,6 +447,19 @@ class SqlParser {
     return { value: token.value, quoted: token.quoted };
   }
 
+  private parseList<T>(item: () => T): T[] {
+    const items = [item()];
+    while (this.matchPunct(',')) items.push(item());
+    return items;
+  }
+
+  private parseExpressionListEnd(): Expr[] {
+    if (this.matchPunct(')')) return [];
+    const values = this.parseList(() => this.parseExpr());
+    this.expectPunct(')');
+    return values;
+  }
+
   private parseTableIdentifier(): { schema?: string; name: string } {
     const first = this.expectIdent().value;
     if (this.matchPunct('.')) {
@@ -497,12 +516,11 @@ class SqlParser {
     const distinct = this.matchKeyword('DISTINCT');
     if (!distinct) this.matchKeyword('ALL');
 
-    const columns: SelectItem[] = [];
-    do {
+    const columns = this.parseList<SelectItem>(() => {
       const nextOne = this.peek(1);
       const nextTwo = this.peek(2);
       if (this.matchOp('*')) {
-        columns.push({ kind: 'star' });
+        return { kind: 'star' };
       } else if (
         this.peek().kind === 'ident' &&
         nextOne.kind === 'punct' &&
@@ -513,17 +531,13 @@ class SqlParser {
         const table = this.expectIdent().value;
         this.expectPunct('.');
         this.matchOp('*');
-        columns.push({ kind: 'star', table });
+        return { kind: 'star', table };
       } else {
         const expr = this.parseExpr();
         const alias = this.parseOptionalAlias();
-        columns.push({
-          kind: 'expr',
-          expr,
-          outputName: alias ?? defaultOutputName(expr),
-        });
+        return { kind: 'expr', expr, outputName: alias ?? defaultOutputName(expr) };
       }
-    } while (this.matchPunct(','));
+    });
 
     let from: TableRef | null = null;
     const joins: JoinClause[] = [];
@@ -563,12 +577,10 @@ class SqlParser {
 
     const where = this.matchKeyword('WHERE') ? this.parseExpr() : undefined;
 
-    const groupBy: Expr[] = [];
+    let groupBy: Expr[] = [];
     if (this.matchKeyword('GROUP')) {
       this.expectKeyword('BY');
-      do {
-        groupBy.push(this.parseExpr());
-      } while (this.matchPunct(','));
+      groupBy = this.parseList(() => this.parseExpr());
     }
 
     const having = this.matchKeyword('HAVING') ? this.parseExpr() : undefined;
@@ -602,10 +614,10 @@ class SqlParser {
       compounds.push({ op, query: this.parseSelectCore() });
     }
 
-    const orderBy: OrderByItem[] = [];
+    let orderBy: OrderByItem[] = [];
     if (this.matchKeyword('ORDER')) {
       this.expectKeyword('BY');
-      do {
+      orderBy = this.parseList(() => {
         const expr = this.parseExpr();
         let direction: 'ASC' | 'DESC' = 'ASC';
         if (this.matchKeyword('DESC')) {
@@ -619,8 +631,8 @@ class SqlParser {
           else if (this.matchKeyword('LAST')) nulls = 'LAST';
           else throw new HostedCapabilityError('db.sql-syntax:expected-nulls-order');
         }
-        orderBy.push({ expr, direction, nulls });
-      } while (this.matchPunct(','));
+        return { expr, direction, nulls };
+      });
     }
 
     let limit: Expr | undefined;
@@ -668,27 +680,20 @@ class SqlParser {
     const { schema, name: table } = this.parseTableIdentifier();
 
     this.expectPunct('(');
-    const columns: string[] = [];
-    do {
-      columns.push(this.expectIdent().value);
-    } while (this.matchPunct(','));
+    const columns = this.parseList(() => this.expectIdent().value);
     this.expectPunct(')');
 
     let source: InsertStmt['source'];
     if (this.matchKeyword('VALUES')) {
-      const rows: Expr[][] = [];
-      do {
+      const rows = this.parseList(() => {
         this.expectPunct('(');
-        const values: Expr[] = [];
-        do {
-          values.push(this.parseExpr());
-        } while (this.matchPunct(','));
+        const values = this.parseList(() => this.parseExpr());
         this.expectPunct(')');
         if (values.length !== columns.length) {
           throw new HostedCapabilityError('db.insert-value-count');
         }
-        rows.push(values);
-      } while (this.matchPunct(','));
+        return values;
+      });
       source = { kind: 'values', rows };
     } else if (this.isKeyword('SELECT')) {
       source = { kind: 'select', query: this.parseSelect() };
@@ -699,13 +704,9 @@ class SqlParser {
     let onConflict: InsertStmt['onConflict'];
     if (this.matchKeyword('ON')) {
       this.expectKeyword('CONFLICT');
-      const conflictColumns: string[] = [];
+      let conflictColumns: string[] = [];
       if (this.matchPunct('(')) {
-        do {
-          const first = this.expectIdent().value;
-          const col = this.matchPunct('.') ? this.expectIdent().value : first;
-          conflictColumns.push(col);
-        } while (this.matchPunct(','));
+        conflictColumns = this.parseList(() => this.parseTableIdentifier().name);
         this.expectPunct(')');
       }
       this.expectKeyword('DO');
@@ -736,17 +737,13 @@ class SqlParser {
   }
 
   private parseAssignments(): Assignment[] {
-    const assignments: Assignment[] = [];
-    do {
-      const first = this.expectIdent().value;
-      const column = this.matchPunct('.') ? this.expectIdent().value : first;
+    return this.parseList(() => {
+      const { name: column } = this.parseTableIdentifier();
       if (!this.matchOp('=')) {
         throw new HostedCapabilityError('db.upsert-assignment');
       }
-      const value = this.parseExpr();
-      assignments.push({ column, value });
-    } while (this.matchPunct(','));
-    return assignments;
+      return { column, value: this.parseExpr() };
+    });
   }
 
   private parseUpdate(): UpdateStmt {
@@ -834,12 +831,13 @@ class SqlParser {
       this.parseTableIdentifier();
       this.expectKeyword('ON');
       const { name: tableName } = this.parseTableIdentifier();
-      const columns: string[] = [];
+      let columns: string[] = [];
       if (this.matchPunct('(')) {
-        do {
-          columns.push(this.expectIdent().value);
+        columns = this.parseList(() => {
+          const column = this.expectIdent().value;
           this.matchKeyword('ASC') || this.matchKeyword('DESC');
-        } while (this.matchPunct(','));
+          return column;
+        });
         this.expectPunct(')');
       }
       const constraints: TableConstraintSpec[] =
@@ -886,7 +884,7 @@ class SqlParser {
   }
 
   private parseComparison(): Expr {
-    let left = this.parseConcat();
+    let left = this.parseArithmetic();
     for (;;) {
       if (this.matchKeyword('IS')) {
         const negated = this.matchKeyword('NOT');
@@ -894,7 +892,7 @@ class SqlParser {
           left = { kind: 'is_null', expr: left, negated };
           continue;
         }
-        const right = this.parseConcat();
+        const right = this.parseArithmetic();
         left = { kind: 'binary', op: negated ? 'IS NOT' : 'IS', left, right };
         continue;
       }
@@ -907,27 +905,21 @@ class SqlParser {
           this.expectPunct(')');
           left = { kind: 'in_subquery', expr: left, query, negated };
         } else {
-          const values: Expr[] = [];
-          if (!this.matchPunct(')')) {
-            do {
-              values.push(this.parseExpr());
-            } while (this.matchPunct(','));
-            this.expectPunct(')');
-          }
+          const values = this.parseExpressionListEnd();
           left = { kind: 'in_list', expr: left, values, negated };
         }
         continue;
       }
       if (this.matchKeyword('LIKE')) {
-        const pattern = this.parseConcat();
-        const escape = this.matchKeyword('ESCAPE') ? this.parseConcat() : undefined;
+        const pattern = this.parseArithmetic();
+        const escape = this.matchKeyword('ESCAPE') ? this.parseArithmetic() : undefined;
         left = { kind: 'like', expr: left, pattern, escape, negated };
         continue;
       }
       if (this.matchKeyword('BETWEEN')) {
-        const low = this.parseConcat();
+        const low = this.parseArithmetic();
         this.expectKeyword('AND');
-        const high = this.parseConcat();
+        const high = this.parseArithmetic();
         left = { kind: 'between', expr: left, low, high, negated };
         continue;
       }
@@ -946,7 +938,7 @@ class SqlParser {
           kind: 'binary',
           op: token.value as BinaryOp,
           left,
-          right: this.parseConcat(),
+          right: this.parseArithmetic(),
         };
         continue;
       }
@@ -955,42 +947,18 @@ class SqlParser {
     return left;
   }
 
-  private parseConcat(): Expr {
-    let left = this.parseAdditive();
-    while (this.matchOp('||')) {
-      left = { kind: 'binary', op: '||', left, right: this.parseAdditive() };
-    }
-    return left;
-  }
-
-  private parseAdditive(): Expr {
-    let left = this.parseMultiplicative();
-    for (;;) {
-      if (this.matchOp('+')) {
-        left = { kind: 'binary', op: '+', left, right: this.parseMultiplicative() };
-      } else if (this.matchOp('-')) {
-        left = { kind: 'binary', op: '-', left, right: this.parseMultiplicative() };
-      } else {
-        break;
-      }
-    }
-    return left;
-  }
-
-  private parseMultiplicative(): Expr {
+  private parseArithmetic(minPrecedence = 1): Expr {
     let left = this.parseUnary();
     for (;;) {
-      if (this.matchOp('*')) {
-        left = { kind: 'binary', op: '*', left, right: this.parseUnary() };
-      } else if (this.matchOp('/')) {
-        left = { kind: 'binary', op: '/', left, right: this.parseUnary() };
-      } else if (this.matchOp('%')) {
-        left = { kind: 'binary', op: '%', left, right: this.parseUnary() };
-      } else {
-        break;
-      }
+      const token = this.peek();
+      if (token.kind !== 'op') return left;
+      const op = token.value as BinaryOp;
+      const precedence = arithmeticPrecedence.get(op);
+      if (precedence === undefined || precedence < minPrecedence) return left;
+      this.next();
+      const right = this.parseArithmetic(precedence + 1);
+      left = { kind: 'binary', op, left, right };
     }
-    return left;
   }
 
   private parseUnary(): Expr {
@@ -1013,11 +981,7 @@ class SqlParser {
       this.next();
       return { kind: 'param', index: token.index };
     }
-    if (token.kind === 'string') {
-      this.next();
-      return { kind: 'literal', value: token.value };
-    }
-    if (token.kind === 'number') {
+    if (token.kind === 'string' || token.kind === 'number') {
       this.next();
       return { kind: 'literal', value: token.value };
     }
@@ -1079,13 +1043,7 @@ class SqlParser {
           return { kind: 'call', name, distinct: false, args: [], star: true };
         }
         const distinct = this.matchKeyword('DISTINCT');
-        const args: Expr[] = [];
-        if (!this.matchPunct(')')) {
-          do {
-            args.push(this.parseExpr());
-          } while (this.matchPunct(','));
-          this.expectPunct(')');
-        }
+        const args = this.parseExpressionListEnd();
         return { kind: 'call', name, distinct, args, star: false };
       }
       if (this.matchPunct('.')) {
