@@ -564,12 +564,10 @@ export class NativeNotebookWorkingCopyOwner {
       content !== previousContent &&
       canonicalNotebookJson(content) !== canonicalNotebookJson(previousContent)
     ) {
-      const legacy =
-        normalizeNotebookReferenceOccurrences(previousContent, { documentId: scope.documentId }) !==
-        previousContent;
       content = normalizeNotebookReferenceOccurrences(content, {
         documentId: scope.documentId,
-        ...(legacy ? {} : { createId: randomUUID }),
+        previousContent,
+        createId: randomUUID,
       });
     }
     if (this.options.prepareResourceReferences)
@@ -1476,11 +1474,8 @@ export class NativeNotebookWorkingCopyOwner {
       return Promise.resolve(this.snapshot(copy));
     const normalized = normalizeNotebookReferenceOccurrences(copy.model.content, {
       documentId: copy.scope.documentId,
-      ...(normalizeNotebookReferenceOccurrences(copy.source.content, {
-        documentId: copy.scope.documentId,
-      }) === copy.source.content
-        ? { createId: randomUUID }
-        : {}),
+      previousContent: copy.source.content,
+      createId: randomUUID,
     });
     if (normalized !== copy.model.content) {
       copy.model.applySteps([], undefined, false, undefined, false, normalized);

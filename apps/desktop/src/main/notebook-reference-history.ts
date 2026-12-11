@@ -1,8 +1,8 @@
 import type { JSONContent } from '@tiptap/core';
 import { canonicalJson } from '../shared/canonical-json';
 import {
-  extractNotebookReferenceOccurrences,
   mapNotebookReferenceNodes,
+  notebookMentionOccurrence,
 } from '../shared/notebook-reference-occurrences';
 
 export class NativeNotebookReferenceHistory {
@@ -12,7 +12,7 @@ export class NativeNotebookReferenceHistory {
 
   remember(content: JSONContent): void {
     mapNotebookReferenceNodes(content, (node) => {
-      const occurrence = extractNotebookReferenceOccurrences(node)[0];
+      const occurrence = notebookMentionOccurrence(node);
       if (!occurrence) return node;
       const key = canonicalJson(occurrence);
       const prior = this.entries.get(key);

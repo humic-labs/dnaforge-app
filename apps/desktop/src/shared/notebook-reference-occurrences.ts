@@ -70,10 +70,10 @@ function targetFor(node: JSONContent): Omit<NotebookReferenceOccurrence, 'occurr
   };
 }
 
-function mapReferenceNodes(
+export function mapNotebookReferenceNodes(
   node: JSONContent,
-  path: string,
-  visit: (node: JSONContent, path: string) => JSONContent
+  visit: (node: JSONContent, path: string) => JSONContent,
+  path = ''
 ): JSONContent {
   if (node.type === 'mention') return visit(node, path);
   if (node.type === 'codeBlock' || node.type === 'rawMarkdown') return node;
@@ -114,7 +114,7 @@ function mapReferenceNodes(
         if (isTableCellContent(value.content)) {
           const previousContent = value.content;
           const content = previousContent.map((child, index) =>
-            mapReferenceNodes(child, `${path}/cells/${rowIndex}/${columnIndex}/${index}`, visit)
+            mapNotebookReferenceNodes(child, visit, `${path}/cells/${rowIndex}/${columnIndex}/${index}`)
           );
           if (!content.every((child, index) => child === previousContent[index]))
             next = { ...next, content };
@@ -129,18 +129,28 @@ function mapReferenceNodes(
   }
   if (!Array.isArray(node.content)) return node;
   const content = node.content.map((child, index) =>
-    mapReferenceNodes(child, `${path}/content/${index}`, visit)
+    mapNotebookReferenceNodes(child, visit, `${path}/content/${index}`)
   );
   return content.every((child, index) => child === node.content![index])
     ? node
     : { ...node, content };
 }
 
-export function mapNotebookReferenceNodes(
-  content: JSONContent,
-  visit: (node: JSONContent, path: string) => JSONContent
-): JSONContent {
-  return mapReferenceNodes(content, '', visit);
+export function notebookMentionOccurrence(node: JSONContent): NotebookReferenceOccurrence | null {
+  const occurrenceId = identity(node.attrs?.occurrenceId);
+  return node.type === 'mention' && occurrenceId ? { occurrenceId, ...targetFor(node) } : null;
+}
+
+export function notebookReferenceIds(content: JSONContent) {
+  const ids = new Set<string>();
+  let needsId = false;
+  mapNotebookReferenceNodes(content, (node) => {
+    const id = identity(node.attrs?.occurrenceId);
+    if (!id || ids.has(id)) needsId = true;
+    if (id) ids.add(id);
+    return node;
+  });
+  return { ids, needsId };
 }
 
 export function inspectNotebookReferenceOccurrences(
@@ -149,14 +159,14 @@ export function inspectNotebookReferenceOccurrences(
   const occurrences: NotebookReferenceOccurrence[] = [];
   const seen = new Set<string>();
   let missingOccurrenceCount = 0;
-  mapReferenceNodes(content, '', (node) => {
-    const occurrenceId = identity(node.attrs?.occurrenceId);
-    if (!occurrenceId) missingOccurrenceCount++;
+  mapNotebookReferenceNodes(content, (node) => {
+    const occurrence = notebookMentionOccurrence(node);
+    if (!occurrence) missingOccurrenceCount++;
     else {
-      if (seen.has(occurrenceId))
+      if (seen.has(occurrence.occurrenceId))
         throw new Error('Notebook reference occurrence IDs must be unique.');
-      seen.add(occurrenceId);
-      occurrences.push({ occurrenceId, ...targetFor(node) });
+      seen.add(occurrence.occurrenceId);
+      occurrences.push(occurrence);
     }
     return node;
   });
@@ -171,17 +181,21 @@ export function extractNotebookReferenceOccurrences(
 
 export function normalizeNotebookReferenceOccurrences(
   content: JSONContent,
-  options: { documentId: string; createId?: () => string; reassign?: boolean }
+  options: {
+    documentId: string;
+    createId?: () => string;
+    reassign?: boolean;
+    previousContent?: JSONContent;
+  }
 ): JSONContent {
   if (!identity(options.documentId)) throw new Error('Notebook occurrence owner is invalid.');
-  const reserved = new Set<string>();
-  mapReferenceNodes(content, '', (node) => {
-    const id = identity(node.attrs?.occurrenceId);
-    if (id) reserved.add(id);
-    return node;
-  });
+  const { ids: reserved, needsId } = notebookReferenceIds(content);
+  if (!needsId && !options.reassign) return content;
+  const createId = options.previousContent && notebookReferenceIds(options.previousContent).needsId
+    ? undefined
+    : options.createId;
   const seen = new Set<string>();
-  return mapReferenceNodes(content, '', (node, path) => {
+  return mapNotebookReferenceNodes(content, (node, path) => {
     const current = identity(node.attrs?.occurrenceId);
     if (!options.reassign && current && !seen.has(current)) {
       seen.add(current);
@@ -190,12 +204,11 @@ export function normalizeNotebookReferenceOccurrences(
     const base = `legacy-${contentFingerprint(
       JSON.stringify([options.documentId, path, targetFor(node)])
     )}`;
-    let next = options.createId?.() ?? (options.reassign ? crypto.randomUUID() : base);
+    let next = createId?.() ?? (options.reassign ? crypto.randomUUID() : base);
     if (!identity(next)) throw new Error('Notebook reference occurrence identity is invalid.');
-    if (options.createId && (reserved.has(next) || seen.has(next)))
+    if (createId && reserved.has(next))
       throw new Error('Notebook reference occurrence identity generator returned a duplicate.');
-    for (let suffix = 1; reserved.has(next) || seen.has(next); suffix++) next = `${base}-${suffix}`;
-    seen.add(next);
+    for (let suffix = 1; reserved.has(next); suffix++) next = `${base}-${suffix}`;
     reserved.add(next);
     return { ...node, attrs: { ...node.attrs, occurrenceId: next } };
   });
