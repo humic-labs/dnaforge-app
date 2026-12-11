@@ -8,7 +8,7 @@ import { syncDirectory, writeSyncedPrivateFile } from '../fs-durability';
 import type Database from 'better-sqlite3';
 
 import {
-  advanceBenchlingMigrationAllocations,
+  nextImportAllocationState,
   parseBenchlingMigrationActionJournal,
   type BenchlingMigrationActionJournal,
   type BenchlingMigrationActionAllocation,
@@ -41,12 +41,12 @@ import { readNativeSourceFolderMemberships } from './native-source-memberships';
 export const BENCHLING_MIGRATION_ACTIONS_RELATIVE_PATH = '.dnaforge/migration/actions' as const;
 const actionJournalMutationMutex = createKeyedMutex();
 type AllocationCheckpoint = Parameters<typeof advancePersistedBenchlingMigrationAllocation>[0];
-type PendingCheckpoint = {
-  input: AllocationCheckpoint;
-  resolve(journal: BenchlingMigrationActionJournal): void;
-  reject(error: unknown): void;
-};
-const installationCheckpointQueues = new Map<string, PendingCheckpoint[]>();
+interface InstallationBatch {
+  requests: AllocationCheckpoint[];
+  started: boolean;
+  result: Promise<BenchlingMigrationActionJournal>;
+}
+const installationBatches = new Map<string, InstallationBatch>();
 let journalObserverForTest:
   | ((workspacePath: string, journal: BenchlingMigrationActionJournal) => Promise<void>)
   | undefined;
@@ -148,16 +148,36 @@ export async function advancePersistedBenchlingMigrationAllocation(input: {
 }): Promise<BenchlingMigrationActionJournal> {
   if (input.nextState === 'staged' || input.nextState === 'installed') {
     const key = JSON.stringify([resolve(input.workspacePath), input.actionId]);
-    return new Promise((resolveCheckpoint, reject) => {
-      const request = { input, resolve: resolveCheckpoint, reject };
-      const pending = installationCheckpointQueues.get(key);
-      if (pending) pending.push(request);
-      else {
-        const queue = [request];
-        installationCheckpointQueues.set(key, queue);
-        void flushInstallationCheckpoints(key, queue);
-      }
-    });
+    const previous = installationBatches.get(key);
+    if (previous && !previous.started) {
+      previous.requests.push(input);
+      return previous.result;
+    }
+    const requests = [input];
+    const start = async () => {
+      await new Promise<void>((ready) => setImmediate(ready));
+      return actionJournalMutationMutex(resolve(input.workspacePath), async () => {
+        batch.started = true;
+        const current = await readBenchlingMigrationActionJournal(
+          input.workspacePath,
+          input.actionId
+        );
+        if (!current) throw new Error('Migration action journal is missing.');
+        const latest = requests.reduce(
+          (time, request) => (request.updatedAt > time ? request.updatedAt : time),
+          current.updatedAt
+        );
+        return persistAllocationCheckpoints(input.workspacePath, current, requests, latest);
+      });
+    };
+    const result = previous ? previous.result.then(start, start) : start();
+    const batch: InstallationBatch = { requests, started: false, result };
+    installationBatches.set(key, batch);
+    try {
+      return await result;
+    } finally {
+      if (installationBatches.get(key) === batch) installationBatches.delete(key);
+    }
   }
   return advancePersistedBenchlingMigrationAllocations({
     workspacePath: input.workspacePath,
@@ -168,60 +188,31 @@ export async function advancePersistedBenchlingMigrationAllocation(input: {
   });
 }
 
-async function flushInstallationCheckpoints(
-  key: string,
-  queue: PendingCheckpoint[]
-): Promise<void> {
-  try {
-    while (queue.length > 0) {
-      await new Promise<void>((resolveFlush) => setImmediate(resolveFlush));
-      const first = queue[0];
-      if (!first) break;
-      await actionJournalMutationMutex(resolve(first.input.workspacePath), async () => {
-        const batch = queue.splice(0);
-        try {
-          const { workspacePath, actionId } = first.input;
-          let journal = await readBenchlingMigrationActionJournal(workspacePath, actionId);
-          if (!journal) throw new Error('Migration action journal is missing.');
-          const currentStates = new Map(
-            journal.allocations.map((a) => [a.sourceObjectId, a.installState])
-          );
-          const requestedStates = new Map<string, BenchlingMigrationInstallState>();
-          const groups = new Map<BenchlingMigrationInstallState, string[]>();
-          for (const { input } of batch) {
-            const requested = requestedStates.get(input.sourceObjectId);
-            if (requested && requested !== input.nextState) {
-              throw new Error('Migration checkpoints must await the preceding durable state.');
-            }
-            requestedStates.set(input.sourceObjectId, input.nextState);
-            if (!currentStates.has(input.sourceObjectId))
-              throw new Error('Migration action allocation is missing.');
-            if (currentStates.get(input.sourceObjectId) === input.nextState) continue;
-            const ids = groups.get(input.nextState) ?? [];
-            ids.push(input.sourceObjectId);
-            groups.set(input.nextState, ids);
-          }
-          const updatedAt = batch.reduce(
-            (latest, request) =>
-              request.input.updatedAt > latest ? request.input.updatedAt : latest,
-            journal.updatedAt
-          );
-          for (const [state, ids] of groups) {
-            journal = advanceBenchlingMigrationAllocations(journal, ids, state, updatedAt);
-          }
-          if (groups.size > 0)
-            journal = await writeBenchlingMigrationActionJournal(workspacePath, journal);
-          for (const request of batch) request.resolve(journal);
-        } catch (error) {
-          for (const request of batch) request.reject(error);
-        }
-      });
-    }
-  } catch (error) {
-    for (const request of queue.splice(0)) request.reject(error);
-  } finally {
-    installationCheckpointQueues.delete(key);
+async function persistAllocationCheckpoints(
+  workspacePath: string,
+  current: BenchlingMigrationActionJournal,
+  requests: readonly Pick<AllocationCheckpoint, 'sourceObjectId' | 'nextState'>[],
+  updatedAt: string
+): Promise<BenchlingMigrationActionJournal> {
+  const states = new Map(current.allocations.map((a) => [a.sourceObjectId, a.installState]));
+  const requested = new Map<string, BenchlingMigrationInstallState>();
+  const groups = new Map<BenchlingMigrationInstallState, Set<string>>();
+  for (const { sourceObjectId, nextState } of requests) {
+    const prior = requested.get(sourceObjectId);
+    if (prior && prior !== nextState)
+      throw new Error('Migration checkpoints must await the preceding durable state.');
+    requested.set(sourceObjectId, nextState);
+    const state = states.get(sourceObjectId);
+    if (state === undefined) throw new Error('Migration action allocation is missing.');
+    if (state === nextState) continue;
+    const ids = groups.get(nextState) ?? new Set<string>();
+    ids.add(sourceObjectId);
+    groups.set(nextState, ids);
   }
+  if (!groups.size) return current;
+  let next = current;
+  for (const [state, ids] of groups) next = nextImportAllocationState(next, ids, state, updatedAt);
+  return writeBenchlingMigrationActionJournal(workspacePath, next);
 }
 
 export async function advancePersistedBenchlingMigrationAllocations(input: {
@@ -234,22 +225,15 @@ export async function advancePersistedBenchlingMigrationAllocations(input: {
   return actionJournalMutationMutex(resolve(input.workspacePath), async () => {
     const current = await readBenchlingMigrationActionJournal(input.workspacePath, input.actionId);
     if (!current) throw new Error('Migration action journal is missing.');
-    const bySourceId = new Map(
-      current.allocations.map((allocation) => [allocation.sourceObjectId, allocation])
-    );
-    const pending = [...new Set(input.sourceObjectIds)].filter((sourceObjectId) => {
-      const allocation = bySourceId.get(sourceObjectId);
-      if (!allocation) throw new Error('Migration action allocation is missing.');
-      return allocation.installState !== input.nextState;
-    });
-    if (pending.length === 0) return current;
-    const next = advanceBenchlingMigrationAllocations(
+    return persistAllocationCheckpoints(
+      input.workspacePath,
       current,
-      pending,
-      input.nextState,
+      input.sourceObjectIds.map((sourceObjectId) => ({
+        sourceObjectId,
+        nextState: input.nextState,
+      })),
       input.updatedAt
     );
-    return writeBenchlingMigrationActionJournal(input.workspacePath, next);
   });
 }
 
@@ -666,35 +650,21 @@ function assertImmutableJournalIdentity(
     existing.collectionCaptureSha256 !== next.collectionCaptureSha256
   )
     throw new Error('Migration collection capture changed.');
-  const immutableExisting = {
-    schema: existing.schema,
-    actionId: existing.actionId,
-    runId: existing.runId,
-    workspace: existing.workspace,
+  const identity = (journal: BenchlingMigrationActionJournal) => ({
+    schema: journal.schema,
+    actionId: journal.actionId,
+    runId: journal.runId,
+    workspace: journal.workspace,
     durability:
-      existing.durability.kind === 'managed_git'
-        ? { kind: 'managed_git', preActionHead: existing.durability.preActionHead }
-        : existing.durability,
-    externalSource: existing.externalSource,
-    createdAt: existing.createdAt,
-    effectsCaptureSha256: existing.effectsCaptureSha256,
-    retainedClaims: existing.retainedClaims,
-  };
-  const immutableNext = {
-    schema: next.schema,
-    actionId: next.actionId,
-    runId: next.runId,
-    workspace: next.workspace,
-    durability:
-      next.durability.kind === 'managed_git'
-        ? { kind: 'managed_git', preActionHead: next.durability.preActionHead }
-        : next.durability,
-    externalSource: next.externalSource,
-    createdAt: next.createdAt,
-    effectsCaptureSha256: next.effectsCaptureSha256,
-    retainedClaims: next.retainedClaims,
-  };
-  if (JSON.stringify(immutableExisting) !== JSON.stringify(immutableNext)) {
+      journal.durability.kind === 'managed_git'
+        ? { kind: 'managed_git', preActionHead: journal.durability.preActionHead }
+        : journal.durability,
+    externalSource: journal.externalSource,
+    createdAt: journal.createdAt,
+    effectsCaptureSha256: journal.effectsCaptureSha256,
+    retainedClaims: journal.retainedClaims,
+  });
+  if (JSON.stringify(identity(existing)) !== JSON.stringify(identity(next))) {
     throw new Error('Migration action journal immutable identity changed.');
   }
   const existingAllocationBySource = new Map(

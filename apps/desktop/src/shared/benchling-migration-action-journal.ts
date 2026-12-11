@@ -132,12 +132,11 @@ export function parseBenchlingMigrationActionJournal(
   const allocations = parseAllocations(record.allocations);
   const retainedClaims =
     'retainedClaims' in record ? parseRetainedClaims(record.retainedClaims) : undefined;
-  if (
-    retainedClaims?.some((claim) =>
-      allocations.some((a) => a.destinationEntityId === claim.destinationEntityId)
-    )
-  )
-    throw new Error('A retained claim duplicates an allocation.');
+  if (retainedClaims?.length) {
+    const allocated = new Set(allocations.map((allocation) => allocation.destinationEntityId));
+    if (retainedClaims.some((claim) => allocated.has(claim.destinationEntityId)))
+      throw new Error('A retained claim duplicates an allocation.');
+  }
   const createdAt = requireTimestamp(record.createdAt, 'created timestamp');
   const updatedAt = requireTimestamp(record.updatedAt, 'updated timestamp');
   if (Date.parse(updatedAt) < Date.parse(createdAt)) {
@@ -240,20 +239,21 @@ export function advanceBenchlingMigrationAllocation(
   nextState: BenchlingMigrationInstallState,
   updatedAt: string
 ): BenchlingMigrationActionJournal {
-  return advanceBenchlingMigrationAllocations(journal, [sourceObjectId], nextState, updatedAt);
+  const normalized = parseBenchlingMigrationActionJournal(journal);
+  return parseBenchlingMigrationActionJournal(
+    nextImportAllocationState(normalized, new Set([sourceObjectId]), nextState, updatedAt)
+  );
 }
 
-export function advanceBenchlingMigrationAllocations(
-  journal: BenchlingMigrationActionJournal,
-  sourceObjectIds: readonly string[],
+export function nextImportAllocationState(
+  current: BenchlingMigrationActionJournal,
+  selected: ReadonlySet<string>,
   nextState: BenchlingMigrationInstallState,
   updatedAt: string
 ): BenchlingMigrationActionJournal {
-  const normalized = parseBenchlingMigrationActionJournal(journal);
-  const selected = new Set(sourceObjectIds);
   const missing = new Set(selected);
   const nextIndex = INSTALL_STATE_INDEX.get(nextState);
-  const allocations = normalized.allocations.map((allocation) => {
+  const allocations = current.allocations.map((allocation) => {
     if (!selected.has(allocation.sourceObjectId)) return allocation;
     missing.delete(allocation.sourceObjectId);
     const currentIndex = INSTALL_STATE_INDEX.get(allocation.installState);
@@ -266,11 +266,10 @@ export function advanceBenchlingMigrationAllocations(
   });
   if (missing.size > 0)
     throw new Error(`Migration action allocation is missing: ${[...missing].join(', ')}`);
-  return parseBenchlingMigrationActionJournal({
-    ...normalized,
-    allocations,
-    updatedAt: requireTimestamp(updatedAt, 'updated timestamp'),
-  });
+  const timestamp = requireTimestamp(updatedAt, 'updated timestamp');
+  if (Date.parse(timestamp) < Date.parse(current.createdAt))
+    throw new Error('Migration action journal update precedes its creation.');
+  return { ...current, allocations, updatedAt: timestamp };
 }
 
 function parseWorkspace(value: unknown): BenchlingMigrationActionJournal['workspace'] {
