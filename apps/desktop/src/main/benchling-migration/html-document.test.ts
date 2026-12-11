@@ -5,7 +5,6 @@ import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-
 import { buildNotebookHtmlProjection } from './notebook-html-projection';
 import {
   decodeBenchlingNativeExport,
-  decodeSyntheticReplayBytes,
   relationshipsFromStandaloneBenchlingHtml,
 } from './native-export-decoder';
 
@@ -46,10 +45,7 @@ function projectNotebook(html: string) {
   });
 }
 
-async function decodeZipEntries(
-  entries: Array<{ path: string; bytes: string }>,
-  replayRegistrySchema = false
-) {
+async function decodeZipEntries(entries: Array<{ path: string; bytes: string }>) {
   const fixture = buildSyntheticNativeExportZip(entries);
   const input = {
     source: {
@@ -72,9 +68,7 @@ async function decodeZipEntries(
       },
     },
   };
-  return replayRegistrySchema
-    ? decodeSyntheticReplayBytes(input)
-    : decodeBenchlingNativeExport({ ...input, controlMetadata: { source: 'none' } });
+  return decodeBenchlingNativeExport({ ...input, controlMetadata: { source: 'none' } });
 }
 
 describe('Benchling HTML, CSV, and FASTA parsing', () => {
@@ -185,43 +179,6 @@ describe('Benchling HTML, CSV, and FASTA parsing', () => {
       'Buffer 10μL – 37°C',
       'Plasmid α stock',
     ]);
-  });
-
-  it('preserves CR-only rows, duplicate headers, and extra columns in delimited registry tables', async () => {
-    const schemaJson = JSON.stringify({
-      schema: 'benchling.registry-schema.v1',
-      sourceSchemaId: 'ts_TESTSCHEMA',
-      sourceRevisionId: 'ts_TESTSCHEMA_v1',
-      name: 'reagent',
-      displayName: 'Reagent',
-      recordPaths: ['Registry/Reagents.csv'],
-      fields: [
-        {
-          sourceFieldId: 'notes',
-          definition: { key: 'notes', label: 'Notes', type: 'text' },
-        },
-      ],
-    });
-    const csv =
-      'id,Name,Notes,Notes\rbfi_ROW001,Alpha,Primary note,Secondary note,Extra trailing value';
-
-    const decoded = await decodeZipEntries(
-      [
-        { path: 'Registry/reagents.schema.json', bytes: schemaJson },
-        { path: 'Registry/Reagents.csv', bytes: csv },
-      ],
-      true
-    );
-    const record = decoded.sourceObjects.find((object) => object.stableId === 'bfi_ROW001');
-    expect(record?.sourceType).toBe('registry_record');
-    const content = record?.content as { originalRow: Record<string, unknown> };
-    expect(content.originalRow).toMatchObject({
-      id: 'bfi_ROW001',
-      Name: 'Alpha',
-      Notes: 'Primary note',
-      'Notes (2)': 'Secondary note',
-      'Column 5': 'Extra trailing value',
-    });
   });
 
   it('records gap provenance and warning when aligned FASTA sequences contain gap characters', async () => {

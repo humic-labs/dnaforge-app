@@ -19,6 +19,18 @@ describe('normalized registry table data', () => {
     ]);
   });
 
+  it('reads CR-only rows and rejects ambiguous columns before mapping a registry record', () => {
+    expect(parseRegistryTable('id,Name,Notes\rbfi_ROW001,Alpha,Primary note', '.csv')).toEqual([
+      { id: 'bfi_ROW001', Name: 'Alpha', Notes: 'Primary note' },
+    ]);
+    expect(() =>
+      parseRegistryTable('id,Name,Notes,Notes\rbfi_ROW001,Alpha,Primary,Secondary', '.csv')
+    ).toThrow(/duplicate/);
+    expect(() =>
+      parseRegistryTable('id,Name,Notes\rbfi_ROW001,Alpha,Primary,Extra trailing value', '.csv')
+    ).toThrow(/4 cells/);
+  });
+
   it('does not interpret TSV source formulas', () => {
     expect(parseRegistryTable('id\tresult\nbfi_RECORD01\t=1+2\n', '.tsv')).toEqual([
       { id: 'bfi_RECORD01', result: '=1+2' },

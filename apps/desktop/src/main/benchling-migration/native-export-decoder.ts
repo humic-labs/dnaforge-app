@@ -6,7 +6,6 @@ import { isExactProviderStableId } from '@waypoint/scientific-artifacts/shared/p
 import { canonicalExportSuffixSourceId } from './benchling-canonical-filename';
 import {
   inspectNativeExportArchive,
-  readNativeExportArchiveEntries,
   walkNativeExportArchive,
   type NativeExportArchiveEntry,
   type NativeExportArchiveEntryEvidence,
@@ -21,7 +20,6 @@ import {
 } from './native-record-classifier';
 import { traceNativeExportStage } from './native-export-stage-trace';
 import { extractOligoClassificationEvidence } from './oligo-classification-evidence';
-import { buildProtocolRunProjection, type ProtocolRunDocument } from './protocol-run-projection';
 import { EMBEDDED_ENTRY_REFERENCE_RELATION_TYPE } from './relationship-resolver';
 import {
   decodeHtmlEntities,
@@ -30,23 +28,10 @@ import {
   type LinkedomElement,
   type LinkedomNode,
 } from './html-document';
-import { sortJson } from '../../shared/sorted-json';
 
 export const BENCHLING_NATIVE_EXPORT_DECODER_VERSION = 'benchling-native-export-decoder.v3';
-const MANIFEST_SCHEMA = 'benchling.native-export-manifest.v1';
-const REGISTRY_SCHEMA = 'benchling.registry-schema.v1';
-const REGISTRY_METADATA_KEY = 'benchlingRegistry';
-const CONTROL_ENTRY_LIMIT = 8 * 1024 * 1024;
-const CONTROL_TOTAL_LIMIT = 32 * 1024 * 1024;
 const STRUCTURED_ENTRY_LIMIT = 16 * 1024 * 1024;
 const GENERIC_PREVIEW_LIMIT = 2_000;
-const FILE_LOCAL_DECODE_FAILURES = new Set([
-  'native_export_text_not_utf8',
-  'native_export_protocol_execution_too_large',
-  'native_export_protocol_execution_format_unsupported',
-  'native_export_protocol_execution_json_malformed',
-  'native_export_protocol_execution_invalid',
-]);
 const BENCHLING_ID = /\b(?:seq|etr|prt|prtn|ent|lib|bfi|efl|run)_[A-Za-z0-9]+\b/;
 const BENCHLING_FOLDER_ID_PREFIXES = new Set(['lib']);
 const BENCHLING_INTERNAL_LINK_ATTRIBUTE = 'data-internal-link';
@@ -102,7 +87,7 @@ export async function verifiedStrainCompanionKeys(
       if (!key || !bytes) return;
       let text: string;
       try {
-        text = decodeUtf8(bytes, entry.path, false);
+        text = decodeUtf8(bytes, entry.path);
       } catch (error) {
         if (
           error instanceof NativeExportDecodeError &&
@@ -153,10 +138,6 @@ export type NativeExportUnsupportedEvidence = {
   preservedSourceObjectId: string;
 };
 
-export type NativeExportControlMetadata =
-  | { source: 'none' }
-  | { source: 'archive'; trust: 'synthetic_replay_fixture' };
-
 export type DecodedLocalNativeExportEvidence = {
   snapshotId: string;
   capturedAt: string;
@@ -200,40 +181,6 @@ type NativeExportPackageLinkEvidence = {
   attachmentReferences: ReadonlySet<string>;
 };
 
-type ManifestObject = {
-  id: string;
-  type: string;
-  name: string;
-  path: string;
-  sourceUrl?: string;
-  schemaId?: string;
-  registryId?: string;
-  aliases: string[];
-  memberships: string[];
-  createdAt?: string;
-  modifiedAt?: string;
-  versionId?: string;
-  metadata: Record<string, unknown>;
-  attachments: Array<{ path: string; sourceRef: string; mediaType?: string }>;
-  relationships: SourceRelationship[];
-};
-
-type RegistrySchemaSidecar = {
-  sourceSchemaId: string;
-  sourceRevisionId: string;
-  sourceRevisionNumber?: number | string;
-  name: string;
-  displayName: string;
-  description?: string | null;
-  fields: Array<{
-    sourceFieldId: string;
-    definition: Record<string, unknown>;
-    rules?: Record<string, unknown>;
-  }>;
-  rules?: Record<string, unknown>;
-  recordPaths: string[];
-};
-
 type AttachmentOwner = {
   ownerPath: string;
   sourceRef: string;
@@ -251,42 +198,18 @@ export class NativeExportDecodeError extends Error {
   }
 }
 
-export function decodeBenchlingNativeExport(
+export async function decodeBenchlingNativeExport(
   input: DecodeLocalBenchlingNativeExportInput,
-  onProgress?: NativeExportDecodeProgressListener
-): Promise<DecodedLocalNativeExportEvidence> {
-  return decodeNativeExport(input, onProgress);
-}
-
-export function decodeSyntheticReplayBytes(
-  input: Omit<
-    DecodeLocalBenchlingNativeExportInput,
-    'source' | 'controlMetadata' | 'inspectedArchive'
-  > & {
-    source: Extract<NativeExportArchiveSource, { kind: 'bytes' }>;
-  }
-): Promise<DecodedLocalNativeExportEvidence> {
-  if (process.env.NODE_ENV !== 'test' || input.source.kind !== 'bytes') {
-    throw new Error('Synthetic replay requires test archive bytes.');
-  }
-  return decodeNativeExport({
-    source: input.source,
-    context: input.context,
-    archiveLimits: input.archiveLimits,
-    controlMetadata: { source: 'archive', trust: 'synthetic_replay_fixture' },
-  });
-}
-
-async function decodeNativeExport(
-  input: Omit<DecodeLocalBenchlingNativeExportInput, 'controlMetadata'> & {
-    controlMetadata: NativeExportControlMetadata;
-  },
   onProgress?: NativeExportDecodeProgressListener
 ): Promise<DecodedLocalNativeExportEvidence> {
   const context = validateContext(input.context);
   const localBundleAuthority = context.localBundleAuthority;
-  const controlMetadata = validateControlMetadata(input.controlMetadata);
-  const contentFamily = 'notebook';
+  if (input.controlMetadata?.source !== 'none') {
+    throw new NativeExportDecodeError(
+      'native_export_control_metadata_invalid',
+      'The local archive decoder requires the source-only metadata policy.'
+    );
+  }
   traceNativeExportStage('decode_first_inspect_start');
   const archive = input.inspectedArchive
     ? matchingInspectedLocalArchive(input.source, input.inspectedArchive, input.archiveLimits)
@@ -302,30 +225,7 @@ async function decodeNativeExport(
     );
   }
   const catalogByPath = new Map(archive.entries.map((entry) => [entry.path, entry]));
-  const archiveControlPaths = archive.entries
-    .filter((entry) => !entry.isDirectory && isControlPath(entry.path))
-    .map((entry) => entry.path);
-  const archiveControlPathSet = new Set(archiveControlPaths);
-  const trustedControlPaths = controlMetadata.source === 'archive' ? archiveControlPaths : [];
-  traceNativeExportStage('decode_control_read_start', {
-    count: trustedControlPaths.length,
-    empty: trustedControlPaths.length === 0,
-  });
-  const controlBytes = await readNativeExportArchiveEntries(
-    archive,
-    trustedControlPaths,
-    CONTROL_ENTRY_LIMIT,
-    CONTROL_TOTAL_LIMIT
-  );
-  traceNativeExportStage('decode_control_read_complete', {
-    count: controlBytes.size,
-    empty: trustedControlPaths.length === 0,
-  });
-  const manifest = parseManifest(controlBytes, catalogByPath);
-  const manifestByPath = new Map(manifest.map((object) => [object.path, object]));
-  const registrySchemas = parseRegistrySchemas(controlBytes, catalogByPath);
-  const schemaByRecordPath = indexRegistrySchemas(registrySchemas);
-  const attachmentOwners = planAttachmentOwners(archive.entries, manifest, manifestByPath);
+  const attachmentOwners = planAttachmentOwners(archive.entries);
   const selectedLocalEntryPaths = context.selectedEntryPaths
     ? new Set(context.selectedEntryPaths)
     : null;
@@ -385,19 +285,13 @@ async function decodeNativeExport(
   await walkNativeExportArchive(
     archive,
     (entry) =>
-      archiveControlPathSet.has(entry.path)
+      isControlPath(entry.path)
         ? { kind: 'none' }
         : selectedLocalEntryPaths &&
             !selectedLocalEntryPaths.has(entry.path) &&
             !attachmentPaths.has(entry.path)
           ? { kind: 'none' }
-          : capturePolicy(
-              entry,
-              contentFamily,
-              manifestByPath.has(entry.path),
-              schemaByRecordPath.has(entry.path),
-              attachmentPaths.has(entry.path)
-            ),
+          : capturePolicy(entry, attachmentPaths.has(entry.path)),
     (evidence, captured) => {
       entryEvidence.push(evidence);
       if (selectedLocalEntryPaths?.has(evidence.path) && !progressedEntryPaths.has(evidence.path)) {
@@ -407,7 +301,7 @@ async function decodeNativeExport(
           onProgress?.({ completed: progressCompleted, total: progressTotal });
         }
       }
-      if (archiveControlPathSet.has(evidence.path)) return;
+      if (isControlPath(evidence.path)) return;
       const owners = (attachmentOwners.get(evidence.path) ?? []).filter(
         (owner) => !selectedLocalEntryPaths || selectedLocalEntryPaths.has(owner.ownerPath)
       );
@@ -427,14 +321,9 @@ async function decodeNativeExport(
       }
       if (selectedLocalEntryPaths && !selectedLocalEntryPaths.has(evidence.path)) return;
 
-      const spec = manifestByPath.get(evidence.path);
-      const schema = schemaByRecordPath.get(evidence.path);
       const decodeInput = {
         evidence,
         captured,
-        spec,
-        schema,
-        family: contentFamily,
         context,
         archiveSha256: archive.sha256,
         packageLinkEvidence,
@@ -449,7 +338,7 @@ async function decodeNativeExport(
           if (
             !(error instanceof NativeExportDecodeError) ||
             error.entryPath !== evidence.path ||
-            !FILE_LOCAL_DECODE_FAILURES.has(error.code)
+            error.code !== 'native_export_text_not_utf8'
           ) {
             throw error;
           }
@@ -534,7 +423,7 @@ function forcedFileFallback(
     reasonCode === 'best_effort_fallback'
       ? 'The editable record did not pass import validation.'
       : `This file could not become an editable record (${reasonCode}).`;
-  const object = genericObject(input, null, reason, true);
+  const object = genericObject(input, null, reason);
   return {
     objects: [object],
     unsupported: [unsupportedEvidence(object, input.evidence.path, reasonCode)],
@@ -589,44 +478,23 @@ function scopedSourceObjectsByEntry(
 function decodeEntry(input: {
   evidence: NativeExportArchiveEntryEvidence;
   captured: Uint8Array | null;
-  spec?: ManifestObject;
-  schema?: RegistrySchemaSidecar;
-  family: string;
   context: LocalNativeExportDecodeContext;
   archiveSha256: string;
   packageLinkEvidence: NativeExportPackageLinkEvidence;
 }): { objects: SourceObject[]; unsupported: NativeExportUnsupportedEvidence[] } {
-  const { evidence, spec, schema } = input;
+  const { evidence } = input;
   const extension = path.posix.extname(evidence.path).toLowerCase();
-  const sourceType = normalizeType(spec?.type ?? input.family);
   if (!input.captured) {
-    if (isProtocolExecutionSourceType(sourceType)) {
-      throw new NativeExportDecodeError(
-        'native_export_protocol_execution_too_large',
-        `Protocol execution ${evidence.path} exceeds the bounded canonical decoder limit.`,
-        evidence.path
-      );
-    }
     const generic = genericObject(input, null, 'Entry exceeded the structured parser subset.');
     return {
       objects: [generic],
       unsupported: [unsupportedEvidence(generic, evidence.path, 'structured_entry_too_large')],
     };
   }
-  const text = decodeUtf8(input.captured, evidence.path, false);
-  if (isProtocolExecutionSourceType(sourceType)) {
-    if (extension !== '.json') {
-      throw new NativeExportDecodeError(
-        'native_export_protocol_execution_format_unsupported',
-        `Protocol execution ${evidence.path} must use the canonical JSON representation.`,
-        evidence.path
-      );
-    }
-    return { objects: [decodeProtocolExecution(input, text)], unsupported: [] };
-  }
+  const text = decodeUtf8(input.captured, evidence.path);
   const classifierBase = sourceObjectBase(
     input,
-    input.spec?.name ?? path.posix.basename(input.evidence.path, extension)
+    path.posix.basename(input.evidence.path, extension)
   );
   const classification = classifyNativeRecord({
     sourceObject: classifierBase,
@@ -676,27 +544,13 @@ function decodeEntry(input: {
   }
   try {
     if (extension === '.gb' || extension === '.gbk' || extension === '.genbank') {
-      return { objects: [decodeGenBank(input, text, sourceType)], unsupported: [] };
+      return { objects: [decodeGenBank(input, text)], unsupported: [] };
     }
     if (['.fa', '.fasta', '.fna', '.ffn', '.faa'].includes(extension)) {
-      return { objects: decodeFasta(input, text, sourceType, extension), unsupported: [] };
+      return { objects: decodeFasta(input, text, extension), unsupported: [] };
     }
     if (extension === '.html' || extension === '.htm') {
-      return { objects: [decodeHtml(input, text, sourceType)], unsupported: [] };
-    }
-    if (schema && ['.csv', '.tsv', '.json', '.jsonl'].includes(extension)) {
-      return { objects: decodeRegistryTable(input, text, schema, extension), unsupported: [] };
-    }
-    if (isRegistryFamily(sourceType) && ['.csv', '.tsv', '.json', '.jsonl'].includes(extension)) {
-      const generic = genericObject(
-        input,
-        text,
-        'Registry table has no supported normalized schema sidecar.'
-      );
-      return {
-        objects: [generic],
-        unsupported: [unsupportedEvidence(generic, evidence.path, 'registry_schema_missing')],
-      };
+      return { objects: [decodeHtml(input, text)], unsupported: [] };
     }
     const generic = genericObject(input, text, 'No supported native parser matched this entry.');
     return {
@@ -744,83 +598,10 @@ function classifiedNativeRecord(
   };
 }
 
-function decodeProtocolExecution(
-  input: Parameters<typeof decodeEntry>[0],
-  text: string
-): SourceObject {
-  let content: unknown;
-  try {
-    content = JSON.parse(text);
-  } catch {
-    throw new NativeExportDecodeError(
-      'native_export_protocol_execution_json_malformed',
-      `Protocol execution ${input.evidence.path} is not valid JSON.`,
-      input.evidence.path
-    );
-  }
-
-  const base = sourceObjectBase(
-    input,
-    input.spec?.name ?? path.posix.basename(input.evidence.path, '.json')
-  );
-  const candidate: SourceObject = {
-    ...base,
-    sourceType: 'protocol_execution',
-    content,
-  };
-  let document: ProtocolRunDocument;
-  try {
-    document = buildProtocolRunProjection(candidate, {
-      capturedAt: input.context.capturedAt,
-      converterVersion: BENCHLING_NATIVE_EXPORT_DECODER_VERSION,
-    }).document;
-  } catch {
-    throw new NativeExportDecodeError(
-      'native_export_protocol_execution_invalid',
-      `Protocol execution ${input.evidence.path} failed canonical validation.`,
-      input.evidence.path
-    );
-  }
-
-  return {
-    ...candidate,
-    content: protocolExecutionContent(document),
-  };
-}
-
-function protocolExecutionContent(document: ProtocolRunDocument): Record<string, unknown> {
-  return {
-    status: document.status,
-    protocol: {
-      sourceId: document.protocol.sourceId,
-      destinationId: document.protocol.destinationId,
-      name: document.protocol.name,
-      versionId: document.protocol.pinnedVersionId,
-      versionHash: document.protocol.pinnedVersionHash,
-    },
-    inputs: document.inputs,
-    outputs: document.outputs,
-    measurements: document.measurements,
-    tables: document.tables.map((table) => ({
-      id: table.id,
-      name: table.name,
-      cells: table.cells,
-    })),
-    links: document.links,
-    startedAt: document.startedAt,
-    completedAt: document.completedAt,
-  };
-}
-
-function decodeGenBank(
-  input: Parameters<typeof decodeEntry>[0],
-  text: string,
-  sourceType: string
-): SourceObject {
+function decodeGenBank(input: Parameters<typeof decodeEntry>[0], text: string): SourceObject {
   const parsed = parseGenBankFull(text, { featurePolicy: 'preserve' });
   if (!parsed.sequence) throw new Error('GenBank record has no sequence.');
-  const moleculeType =
-    isExplicitRnaSourceType(sourceType) || /^LOCUS\s+.*\bbp\s+RNA\b/im.test(text) ? 'RNA' : 'DNA';
+  const moleculeType = /^LOCUS\s+.*\bbp\s+RNA\b/im.test(text) ? 'RNA' : 'DNA';
   const base = sourceObjectBase(
     input,
     humanReadableSequenceName(input.evidence.path, parsed.name, parsed.description)
@@ -877,20 +658,15 @@ function humanReadableSequenceName(
 function decodeFasta(
   input: Parameters<typeof decodeEntry>[0],
   text: string,
-  sourceType: string,
   extension: string
 ): SourceObject[] {
   const records = parseFasta(text);
-  if (input.spec && records.length !== 1) {
-    throw new Error('Manifest-mapped FASTA must contain exactly one record.');
-  }
   return records.map((record, index) => {
     const recordInput =
       index === 0
         ? input
         : {
             ...input,
-            spec: undefined,
             evidence: { ...input.evidence, path: `${input.evidence.path}#${index + 1}` },
           };
     const base = sourceObjectBase(recordInput, record.name);
@@ -905,32 +681,25 @@ function decodeFasta(
       };
     }
     const benchlingProteinIdentity = /^(?:prt|prtn)_[A-Za-z0-9]+$/u.test(base.stableId);
-    const protein =
-      extension === '.faa' || sourceType.includes('protein') || benchlingProteinIdentity;
+    const protein = extension === '.faa' || benchlingProteinIdentity;
     if (protein) {
       return {
         ...base,
-        id:
-          input.spec || benchlingProteinIdentity
-            ? base.id
-            : stableIdFrom(record.id, recordInput.evidence.path, input.evidence.sha256),
-        stableId:
-          input.spec || benchlingProteinIdentity
-            ? base.stableId
-            : stableIdFrom(record.id, recordInput.evidence.path, input.evidence.sha256),
+        id: benchlingProteinIdentity
+          ? base.id
+          : stableIdFrom(record.id, recordInput.evidence.path, input.evidence.sha256),
+        stableId: benchlingProteinIdentity
+          ? base.stableId
+          : stableIdFrom(record.id, recordInput.evidence.path, input.evidence.sha256),
         sourceType: 'protein',
         content: { aminoAcids: record.sequence.toUpperCase(), description: record.description },
       };
     }
-    const rna = isExplicitRnaSourceType(sourceType) || /U/i.test(record.sequence);
+    const rna = /U/i.test(record.sequence);
     return {
       ...base,
-      id: input.spec
-        ? base.id
-        : stableIdFrom(record.id, recordInput.evidence.path, input.evidence.sha256),
-      stableId: input.spec
-        ? base.stableId
-        : stableIdFrom(record.id, recordInput.evidence.path, input.evidence.sha256),
+      id: stableIdFrom(record.id, recordInput.evidence.path, input.evidence.sha256),
+      stableId: stableIdFrom(record.id, recordInput.evidence.path, input.evidence.sha256),
       sourceType: rna ? 'rna_sequence' : 'dna_sequence',
       content: {
         moleculeType: rna ? 'RNA' : 'DNA',
@@ -943,17 +712,8 @@ function decodeFasta(
   });
 }
 
-function isExplicitRnaSourceType(sourceType: string): boolean {
-  return ['rna', 'rna_oligo', 'rna_sequence'].includes(sourceType);
-}
-
-function decodeHtml(
-  input: Parameters<typeof decodeEntry>[0],
-  html: string,
-  sourceType: string
-): SourceObject {
-  const name =
-    input.spec?.name ?? firstHtmlHeading(html) ?? path.posix.basename(input.evidence.path);
+function decodeHtml(input: Parameters<typeof decodeEntry>[0], html: string): SourceObject {
+  const name = firstHtmlHeading(html) ?? path.posix.basename(input.evidence.path);
   const base = sourceObjectBase(input, name);
   base.metadata.classificationEvidence = extractOligoClassificationEvidence({
     html,
@@ -969,14 +729,14 @@ function decodeHtml(
       packageLinkEvidence: input.packageLinkEvidence,
     })
   );
-  if (sourceType.includes('protocol') || /^prt_/.test(base.id)) {
+  if (/^prt_/.test(base.id)) {
     const steps = protocolStepsFromHtml(html, input.evidence.sha256);
     return {
       ...base,
       sourceType: 'protocol',
       relationships,
       content: {
-        versionId: input.spec?.versionId ?? `native-export:${input.evidence.sha256}`,
+        versionId: `native-export:${input.evidence.sha256}`,
         overviewHtml: protocolOverviewFromHtml(html),
         steps,
         inputs: [],
@@ -993,87 +753,15 @@ function decodeHtml(
   };
 }
 
-function decodeRegistryTable(
-  input: Parameters<typeof decodeEntry>[0],
-  text: string,
-  schema: RegistrySchemaSidecar,
-  extension: string
-): SourceObject[] {
-  const rows =
-    extension === '.csv' || extension === '.tsv'
-      ? parseDelimited(text, extension === '.tsv' ? '\t' : ',')
-      : parseJsonRows(text, extension);
-  return rows.map((row, index) => {
-    const idValue = firstRowValue(row, ['objectid', 'benchlingid', 'entityid', 'id']);
-    const registryId = firstRowValue(row, ['registryid', 'registryidentifier']);
-    const name = firstRowValue(row, ['name', 'displayname', 'label']) ?? registryId ?? idValue;
-    const stableId = stableIdFrom(
-      idValue,
-      `${input.evidence.path}#row-${index + 1}`,
-      input.evidence.sha256
-    );
-    const fieldValues = Object.fromEntries(
-      schema.fields.map((field) => {
-        const key = requiredText(field.definition.key, 'registry field key');
-        const value = rowValueForField(row, field, key);
-        return [key, value];
-      })
-    );
-    const base = sourceObjectBase(
-      {
-        ...input,
-        spec: undefined,
-        evidence: { ...input.evidence, path: `${input.evidence.path}#row-${index + 1}` },
-      },
-      name ?? stableId
-    );
-    return {
-      ...base,
-      id: stableId,
-      stableId,
-      sourceType: 'registry_record',
-      schemaId: schema.sourceSchemaId,
-      ...(registryId ? { registryId } : {}),
-      metadata: {
-        ...base.metadata,
-        [REGISTRY_METADATA_KEY]: {
-          version: 1,
-          schemaRevision: {
-            sourceSchemaId: schema.sourceSchemaId,
-            sourceRevisionId: schema.sourceRevisionId,
-            ...(schema.sourceRevisionNumber === undefined
-              ? {}
-              : { sourceRevisionNumber: schema.sourceRevisionNumber }),
-            name: schema.name,
-            displayName: schema.displayName,
-            ...(schema.description === undefined ? {} : { description: schema.description }),
-            fields: schema.fields,
-            ...(schema.rules === undefined ? {} : { rules: schema.rules }),
-          },
-          fieldValues,
-          relationshipFields: [],
-        },
-      },
-      content: { fieldValues, originalRow: sortJson(row) },
-    };
-  });
-}
-
 function genericObject(
   input: Parameters<typeof decodeEntry>[0],
   text: string | null,
-  reason: string,
-  forceFallback = false
+  reason: string
 ): SourceObject {
-  const base = sourceObjectBase(
-    input,
-    input.spec?.name ?? path.posix.basename(input.evidence.path)
-  );
+  const base = sourceObjectBase(input, path.posix.basename(input.evidence.path));
   return {
     ...base,
-    sourceType: forceFallback
-      ? 'unsupported_object'
-      : normalizeType(input.spec?.type ?? 'unsupported_object'),
+    sourceType: 'unsupported_object',
     metadata: {
       ...base.metadata,
       nativeParseException: reason,
@@ -1095,35 +783,28 @@ function sourceObjectBase(
   input: Parameters<typeof decodeEntry>[0],
   inferredName: string
 ): SourceObject {
-  const spec = input.spec;
-  const stableId = stableIdFrom(spec?.id, input.evidence.path, input.evidence.sha256);
-  const memberships = sortedUnique(spec?.memberships ?? []);
+  const stableId = stableIdFrom(undefined, input.evidence.path, input.evidence.sha256);
   const localBundleAuthority = input.context.localBundleAuthority;
   return {
     id: stableId,
     stableId,
-    sourceType: normalizeType((spec?.type ?? input.family) || 'unsupported_object'),
-    ...(spec?.schemaId ? { schemaId: spec.schemaId } : {}),
-    name: spec?.name ?? inferredName,
-    ...(spec?.registryId ? { registryId: spec.registryId } : {}),
-    aliases: sortedUnique(spec?.aliases ?? []),
-    sourceUrl: decodedSourceUrl(input.context, stableId, spec?.sourceUrl),
+    sourceType: 'notebook',
+    name: inferredName,
+    aliases: [],
+    sourceUrl: localBundleProvenanceUrn(localBundleAuthority.sha256, stableId),
     sourcePath: input.evidence.path,
     attachmentHashes: [],
-    memberships,
-    ...(spec?.createdAt ? { createdAt: spec.createdAt } : {}),
-    ...(spec?.modifiedAt ? { modifiedAt: spec.modifiedAt } : {}),
+    memberships: [],
     metadata: {
-      ...(spec?.metadata ?? {}),
       nativeExport: {
         decoderVersion: BENCHLING_NATIVE_EXPORT_DECODER_VERSION,
-        contentFamily: input.family,
+        contentFamily: 'notebook',
         archiveSha256: input.archiveSha256,
         entryPath: input.evidence.path,
         entrySha256: input.evidence.sha256,
         entrySizeBytes: input.evidence.actualSize,
-        identityMethod: spec ? 'manifest' : 'entry_evidence',
-        sourceUrlMethod: spec?.sourceUrl ? 'manifest' : 'local_export_provenance_urn',
+        identityMethod: 'entry_evidence',
+        sourceUrlMethod: 'local_export_provenance_urn',
         localBundleProvenance: {
           schema: localBundleAuthority.schema,
           logicalFilename: localBundleAuthority.logicalFilename,
@@ -1132,7 +813,7 @@ function sourceObjectBase(
       },
     },
     content: null,
-    relationships: spec?.relationships ?? [],
+    relationships: [],
   };
 }
 
@@ -1170,175 +851,15 @@ function bindAttachments(
   }
 }
 
-function parseManifest(
-  controls: ReadonlyMap<string, Uint8Array>,
-  catalog: ReadonlyMap<string, NativeExportArchiveEntry>
-): ManifestObject[] {
-  const paths = [...controls.keys()].filter((entryPath) =>
-    /(^|\/)benchling-export-manifest\.json$/i.test(entryPath)
-  );
-  if (paths.length === 0) return [];
-  if (paths.length > 1) {
-    throw new NativeExportDecodeError(
-      'native_export_manifest_ambiguous',
-      'Archive contains more than one Benchling export manifest.'
-    );
-  }
-  const raw = parseJsonObject(controls.get(paths[0]), paths[0]);
-  if (raw.schema !== MANIFEST_SCHEMA || !Array.isArray(raw.objects)) {
-    throw new NativeExportDecodeError(
-      'native_export_manifest_unsupported',
-      `Manifest must use ${MANIFEST_SCHEMA}.`,
-      paths[0]
-    );
-  }
-  const seenIds = new Set<string>();
-  const seenPaths = new Set<string>();
-  return raw.objects.map((value, index) => {
-    const object = requireRecord(value, `manifest object ${index + 1}`);
-    const id = requiredText(object.id, `manifest object ${index + 1} ID`);
-    const entryPath = requiredText(object.path, `manifest object ${index + 1} path`);
-    if (!catalog.has(entryPath)) {
-      throw new NativeExportDecodeError(
-        'native_export_manifest_path_missing',
-        `Manifest object ${id} references missing ${entryPath}.`,
-        entryPath
-      );
-    }
-    if (seenIds.has(id) || seenPaths.has(entryPath)) {
-      throw new NativeExportDecodeError(
-        'native_export_manifest_duplicate',
-        `Manifest object ID or path is duplicated: ${id}.`,
-        entryPath
-      );
-    }
-    seenIds.add(id);
-    seenPaths.add(entryPath);
-    const attachments = parseManifestAttachments(object.attachments, catalog, id);
-    return {
-      id,
-      type: requiredText(object.type, `manifest object ${id} type`),
-      name: requiredText(object.name, `manifest object ${id} name`),
-      path: entryPath,
-      ...optionalTextProperty(object.sourceUrl, 'sourceUrl'),
-      ...optionalTextProperty(object.schemaId, 'schemaId'),
-      ...optionalTextProperty(object.registryId, 'registryId'),
-      aliases: textArray(object.aliases, `manifest object ${id} aliases`),
-      memberships: textArray(object.memberships, `manifest object ${id} memberships`),
-      ...optionalTimestampProperty(object.createdAt, 'createdAt'),
-      ...optionalTimestampProperty(object.modifiedAt, 'modifiedAt'),
-      ...optionalTextProperty(object.versionId, 'versionId'),
-      metadata: object.metadata === undefined ? {} : requireRecord(object.metadata, 'metadata'),
-      attachments,
-      relationships: parseManifestRelationships(object.relationships, id),
-    };
-  });
-}
-
-function parseRegistrySchemas(
-  controls: ReadonlyMap<string, Uint8Array>,
-  catalog: ReadonlyMap<string, NativeExportArchiveEntry>
-): RegistrySchemaSidecar[] {
-  const result: RegistrySchemaSidecar[] = [];
-  for (const [entryPath, bytes] of controls) {
-    if (!/(^|\/)(?:schema|[^/]+\.schema)\.json$/i.test(entryPath)) continue;
-    const raw = parseJsonObject(bytes, entryPath);
-    if (raw.schema !== REGISTRY_SCHEMA) continue;
-    const fields = Array.isArray(raw.fields)
-      ? raw.fields.map((value, index) => {
-          const field = requireRecord(value, `registry schema field ${index + 1}`);
-          return {
-            sourceFieldId: requiredText(field.sourceFieldId, 'registry source field ID'),
-            definition: requireRecord(field.definition, 'registry field definition'),
-            ...(field.rules === undefined
-              ? {}
-              : { rules: requireRecord(field.rules, 'registry field rules') }),
-          };
-        })
-      : [];
-    if (fields.length === 0) {
-      throw new NativeExportDecodeError(
-        'native_export_registry_schema_empty',
-        `Registry schema ${entryPath} has no fields.`,
-        entryPath
-      );
-    }
-    const recordPaths = textArray(raw.recordPaths, 'registry schema recordPaths');
-    if (recordPaths.length === 0 || recordPaths.some((recordPath) => !catalog.has(recordPath))) {
-      throw new NativeExportDecodeError(
-        'native_export_registry_table_missing',
-        `Registry schema ${entryPath} must reference existing record paths.`,
-        entryPath
-      );
-    }
-    result.push({
-      sourceSchemaId: requiredText(raw.sourceSchemaId, 'registry source schema ID'),
-      sourceRevisionId: requiredText(raw.sourceRevisionId, 'registry source revision ID'),
-      ...(typeof raw.sourceRevisionNumber === 'number' ||
-      typeof raw.sourceRevisionNumber === 'string'
-        ? { sourceRevisionNumber: raw.sourceRevisionNumber }
-        : {}),
-      name: requiredText(raw.name, 'registry schema name'),
-      displayName: requiredText(raw.displayName, 'registry schema display name'),
-      ...(raw.description === undefined || raw.description === null
-        ? {}
-        : { description: requiredText(raw.description, 'registry schema description') }),
-      fields,
-      ...(raw.rules === undefined ? {} : { rules: requireRecord(raw.rules, 'registry rules') }),
-      recordPaths,
-    });
-  }
-  return result;
-}
-
-function indexRegistrySchemas(
-  schemas: RegistrySchemaSidecar[]
-): Map<string, RegistrySchemaSidecar> {
-  const result = new Map<string, RegistrySchemaSidecar>();
-  for (const schema of schemas) {
-    for (const recordPath of schema.recordPaths) {
-      if (result.has(recordPath)) {
-        throw new NativeExportDecodeError(
-          'native_export_registry_schema_ambiguous',
-          `Registry table ${recordPath} is claimed by multiple schema revisions.`,
-          recordPath
-        );
-      }
-      result.set(recordPath, schema);
-    }
-  }
-  return result;
-}
-
-function planAttachmentOwners(
-  entries: NativeExportArchiveEntry[],
-  manifest: ManifestObject[],
-  manifestByPath: ReadonlyMap<string, ManifestObject>
-): Map<string, AttachmentOwner[]> {
+function planAttachmentOwners(entries: NativeExportArchiveEntry[]): Map<string, AttachmentOwner[]> {
   const result = new Map<string, AttachmentOwner[]>();
-  for (const object of manifest) {
-    for (const attachment of object.attachments) {
-      if (manifestByPath.has(attachment.path)) {
-        throw new NativeExportDecodeError(
-          'native_export_manifest_path_conflict',
-          `Manifest path ${attachment.path} cannot be both an object and an attachment.`,
-          attachment.path
-        );
-      }
-      addAttachmentOwner(result, attachment.path, {
-        ownerPath: object.path,
-        sourceRef: attachment.sourceRef,
-        ...(attachment.mediaType ? { mediaType: attachment.mediaType } : {}),
-      });
-    }
-  }
   const htmlEntries = entries.filter((entry) => !entry.isDirectory && /\.html?$/i.test(entry.path));
   for (const html of htmlEntries) {
     const directory = path.posix.dirname(html.path);
     const stem = path.posix.basename(html.path, path.posix.extname(html.path));
     const prefixes = [`${directory}/attachments/`, `${directory}/${stem}_attachments/`];
     for (const entry of entries) {
-      if (entry.isDirectory || manifestByPath.has(entry.path)) continue;
+      if (entry.isDirectory) continue;
       if (prefixes.some((prefix) => entry.path.startsWith(prefix))) {
         addAttachmentOwner(result, entry.path, {
           ownerPath: html.path,
@@ -1356,7 +877,6 @@ function planAttachmentOwners(
     for (const entry of entries) {
       if (
         entry.isDirectory ||
-        manifestByPath.has(entry.path) ||
         result.has(entry.path) ||
         path.posix.dirname(entry.path) !== directory ||
         !isInlineNotebookImagePath(entry.path) ||
@@ -1451,22 +971,22 @@ function addAttachmentOwner(
 
 function capturePolicy(
   entry: NativeExportArchiveEntry,
-  family: string,
-  manifestMapped: boolean,
-  registryMapped: boolean,
   attachment: boolean
 ): { kind: 'none' } | { kind: 'prefix' | 'full'; maxBytes: number } {
   if (attachment) return { kind: 'none' };
   const extension = path.posix.extname(entry.path).toLowerCase();
-  const structured =
-    manifestMapped ||
-    registryMapped ||
-    ['.gb', '.gbk', '.genbank', '.fa', '.fasta', '.fna', '.ffn', '.faa', '.html', '.htm'].includes(
-      extension
-    ) ||
-    (isProtocolExecutionSourceType(normalizeType(family)) && extension === '.json') ||
-    (isRegistryFamily(normalizeType(family)) &&
-      ['.csv', '.tsv', '.json', '.jsonl'].includes(extension));
+  const structured = [
+    '.gb',
+    '.gbk',
+    '.genbank',
+    '.fa',
+    '.fasta',
+    '.fna',
+    '.ffn',
+    '.faa',
+    '.html',
+    '.htm',
+  ].includes(extension);
   if (structured) {
     return entry.uncompressedSize <= STRUCTURED_ENTRY_LIMIT
       ? { kind: 'full', maxBytes: STRUCTURED_ENTRY_LIMIT }
@@ -1912,181 +1432,6 @@ function parseFasta(text: string): Array<{
   return records;
 }
 
-function parseDelimited(text: string, delimiter: string): Record<string, unknown>[] {
-  const records: string[][] = [];
-  let record: string[] = [];
-  let field = '';
-  let quoted = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index];
-    if (quoted) {
-      if (character === '"') {
-        if (text[index + 1] === '"') {
-          field += '"';
-          index += 1;
-        } else quoted = false;
-      } else field += character;
-      continue;
-    }
-    if (character === '"' && field.length === 0) quoted = true;
-    else if (character === delimiter) {
-      record.push(field);
-      field = '';
-    } else if (character === '\r' || character === '\n') {
-      if (character === '\r' && text[index + 1] === '\n') index += 1;
-      record.push(field);
-      if (record.some((value) => value.trim())) records.push(record);
-      record = [];
-      field = '';
-    } else field += character;
-  }
-  if (quoted) throw new Error('Delimited registry table has an unterminated quote.');
-  if (field || record.length > 0) {
-    record.push(field);
-    if (record.some((value) => value.trim())) records.push(record);
-  }
-  const rawHeaders = records.shift()?.map((header) => header.replace(/^\uFEFF/, '').trim()) ?? [];
-  if (rawHeaders.length === 0 || rawHeaders.every((header) => !header))
-    throw new Error('Registry table has no header.');
-  const maxColumns = records.reduce(
-    (max, values) => Math.max(max, values.length),
-    rawHeaders.length
-  );
-  const headers = disambiguateDelimitedHeaders(rawHeaders, maxColumns);
-  return records.map((values) => {
-    const row: Record<string, unknown> = {};
-    for (let index = 0; index < headers.length; index += 1) {
-      if (index < rawHeaders.length || index < values.length) {
-        row[headers[index]] = values[index] ?? '';
-      }
-    }
-    return row;
-  });
-}
-
-function disambiguateDelimitedHeaders(
-  rawHeaders: readonly string[],
-  columnCount: number
-): string[] {
-  const used = new Set<string>();
-  const resolved: string[] = [];
-  for (let index = 0; index < columnCount; index += 1) {
-    const base = rawHeaders[index]?.trim() || `Column ${index + 1}`;
-    let candidate = base;
-    let suffix = 2;
-    while (used.has(candidate)) {
-      candidate = `${base} (${suffix})`;
-      suffix += 1;
-    }
-    used.add(candidate);
-    resolved.push(candidate);
-  }
-  return resolved;
-}
-
-function parseJsonRows(text: string, extension: string): Record<string, unknown>[] {
-  if (extension === '.jsonl') {
-    return text
-      .split(/\r?\n/)
-      .filter((line) => line.trim())
-      .map((line, index) => requireRecord(JSON.parse(line), `JSONL row ${index + 1}`));
-  }
-  const parsed: unknown = JSON.parse(text);
-  const values = Array.isArray(parsed)
-    ? parsed
-    : Array.isArray((parsed as Record<string, unknown>)?.records)
-      ? ((parsed as Record<string, unknown>).records as unknown[])
-      : [parsed];
-  return values.map((value, index) => requireRecord(value, `JSON row ${index + 1}`));
-}
-
-function parseManifestAttachments(
-  value: unknown,
-  catalog: ReadonlyMap<string, NativeExportArchiveEntry>,
-  objectId: string
-): ManifestObject['attachments'] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value))
-    throw new NativeExportDecodeError(
-      'native_export_manifest_invalid',
-      `Attachments for ${objectId} must be an array.`
-    );
-  return value.map((entry, index) => {
-    const attachment = requireRecord(entry, `attachment ${index + 1}`);
-    const entryPath = requiredText(attachment.path, `attachment ${index + 1} path`);
-    if (!catalog.has(entryPath))
-      throw new NativeExportDecodeError(
-        'native_export_manifest_path_missing',
-        `Attachment ${entryPath} is absent.`,
-        entryPath
-      );
-    return {
-      path: entryPath,
-      sourceRef: requiredText(
-        attachment.sourceRef ?? attachment.path,
-        'attachment source reference'
-      ),
-      ...optionalTextProperty(attachment.mediaType, 'mediaType'),
-    };
-  });
-}
-
-function parseManifestRelationships(value: unknown, sourceObjectId: string): SourceRelationship[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value))
-    throw new NativeExportDecodeError(
-      'native_export_manifest_invalid',
-      'Manifest relationships must be an array.'
-    );
-  return value.map((entry, index) => {
-    const relationship = requireRecord(entry, `relationship ${index + 1}`);
-    const targetSourceId =
-      typeof relationship.targetSourceId === 'string' && relationship.targetSourceId.trim()
-        ? relationship.targetSourceId.trim()
-        : undefined;
-    const targetUrl =
-      typeof relationship.targetUrl === 'string' && relationship.targetUrl.trim()
-        ? relationship.targetUrl.trim()
-        : undefined;
-    if (!targetSourceId && !targetUrl)
-      throw new NativeExportDecodeError(
-        'native_export_manifest_invalid',
-        'Relationship requires a target.'
-      );
-    return {
-      id: requiredText(relationship.id, 'relationship ID'),
-      sourceObjectId,
-      ...(targetSourceId ? { targetSourceId } : {}),
-      ...(targetUrl ? { targetUrl } : {}),
-      ...(typeof relationship.relationType === 'string' && relationship.relationType.trim()
-        ? { relationType: relationship.relationType.trim() }
-        : {}),
-      direction: 'outbound',
-      ...(relationship.sourceBroken === true ? { sourceBroken: true } : {}),
-      evidence: targetSourceId
-        ? [{ kind: 'stable_id', value: targetSourceId }]
-        : [{ kind: 'url', value: requiredText(targetUrl, 'relationship target URL') }],
-    };
-  });
-}
-
-function validateControlMetadata(value: unknown): NativeExportControlMetadata {
-  if (!isRecord(value)) {
-    throw new NativeExportDecodeError(
-      'native_export_control_metadata_invalid',
-      'Native export control-metadata policy is required.'
-    );
-  }
-  if (value.source === 'none') return { source: 'none' };
-  if (value.source === 'archive' && value.trust === 'synthetic_replay_fixture') {
-    return { source: 'archive', trust: 'synthetic_replay_fixture' };
-  }
-  throw new NativeExportDecodeError(
-    'native_export_control_metadata_invalid',
-    'Archive control metadata is permitted only for explicitly trusted synthetic replay fixtures.'
-  );
-}
-
 function validateContext(context: LocalNativeExportDecodeContext): LocalNativeExportDecodeContext {
   requiredText(context.snapshotId, 'snapshot ID');
   requiredText(context.archivePartId, 'archive part ID');
@@ -2163,14 +1508,6 @@ function isControlPath(entryPath: string): boolean {
   );
 }
 
-function isRegistryFamily(value: string): boolean {
-  return value.includes('registry') || value.includes('entity');
-}
-
-function isProtocolExecutionSourceType(value: string): boolean {
-  return ['protocol_execution', 'protocol_run', 'execution'].includes(value);
-}
-
 function isTextPath(entryPath: string): boolean {
   return /\.(?:txt|csv|tsv|json|jsonl|html?|gbk?|genbank|fa|fasta|fna|ffn|faa|md|xml)$/i.test(
     entryPath
@@ -2194,40 +1531,10 @@ function artifactIdentity(entryPath: string, entryHash: string): string {
   return `artifact_${sha256(`${entryPath}\0${entryHash}`).slice(0, 24)}`;
 }
 
-function decodedSourceUrl(
-  context: LocalNativeExportDecodeContext,
-  stableId: string,
-  explicitSourceUrl: string | undefined
-): string {
-  if (explicitSourceUrl) return sanitizeSourceObjectUrl(explicitSourceUrl);
-  return localBundleProvenanceUrn(context.localBundleAuthority.sha256, stableId);
-}
-
 export function localBundleProvenanceUrn(sha256: string, sourceObjectId: string): string {
   const digest = requiredSha256(sha256, 'local export SHA-256').slice('sha256:'.length);
   const objectId = requiredText(sourceObjectId, 'local source object ID');
   return `urn:dnaforge:benchling-local-export:sha256:${digest}#${encodeURIComponent(objectId)}`;
-}
-
-function sanitizeSourceObjectUrl(value: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new NativeExportDecodeError(
-      'native_export_source_url_invalid',
-      'Manifest source URL is invalid.'
-    );
-  }
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
-    throw new NativeExportDecodeError(
-      'native_export_source_url_invalid',
-      'Manifest source URL must use credential-free HTTPS.'
-    );
-  }
-  parsed.search = '';
-  parsed.hash = '';
-  return parsed.toString();
 }
 
 function firstHeadingInContainer(container: LinkedomDocument | LinkedomElement): string | null {
@@ -2267,39 +1574,6 @@ function mediaTypeForPath(entryPath: string): string {
   );
 }
 
-function firstRowValue(row: Record<string, unknown>, keys: string[]): string | null {
-  const desired = new Set(keys);
-  for (const [key, value] of Object.entries(row)) {
-    if (desired.has(normalizeColumn(key)) && String(value ?? '').trim())
-      return String(value).trim();
-  }
-  return null;
-}
-
-function rowValueForField(
-  row: Record<string, unknown>,
-  field: RegistrySchemaSidecar['fields'][number],
-  key: string
-): unknown {
-  const candidates = new Set([
-    normalizeColumn(key),
-    normalizeColumn(field.sourceFieldId),
-    normalizeColumn(String(field.definition.label ?? '')),
-  ]);
-  for (const [column, value] of Object.entries(row))
-    if (candidates.has(normalizeColumn(column))) return value;
-  return null;
-}
-
-function normalizeColumn(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-function normalizeType(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[\s-]+/g, '_');
-}
 function compareSourceObjects(left: SourceObject, right: SourceObject): number {
   return (
     left.stableId.localeCompare(right.stableId) ||
@@ -2329,15 +1603,7 @@ function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
-function decodeUtf8(value: Uint8Array | undefined, entryPath: string, optional: boolean): string {
-  if (!value) {
-    if (optional) return '';
-    throw new NativeExportDecodeError(
-      'native_export_entry_missing_bytes',
-      `Entry ${entryPath} was not captured.`,
-      entryPath
-    );
-  }
+function decodeUtf8(value: Uint8Array, entryPath: string): string {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(value).replace(/^\uFEFF/, '');
   } catch {
@@ -2347,31 +1613,6 @@ function decodeUtf8(value: Uint8Array | undefined, entryPath: string, optional: 
       entryPath
     );
   }
-}
-
-function parseJsonObject(
-  value: Uint8Array | undefined,
-  entryPath: string
-): Record<string, unknown> {
-  try {
-    return requireRecord(JSON.parse(decodeUtf8(value, entryPath, false)), entryPath);
-  } catch (error) {
-    if (error instanceof NativeExportDecodeError) throw error;
-    throw new NativeExportDecodeError(
-      'native_export_json_malformed',
-      `Entry ${entryPath} is malformed JSON.`,
-      entryPath
-    );
-  }
-}
-
-function requireRecord(value: unknown, label: string): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new NativeExportDecodeError(
-      'native_export_record_invalid',
-      `${label} must be an object.`
-    );
-  return value as Record<string, unknown>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -2398,23 +1639,6 @@ function requiredSha256(value: unknown, label: string): string {
     throw new NativeExportDecodeError('native_export_hash_invalid', `${label} must be SHA-256.`);
   return normalized;
 }
-function textArray(value: unknown, label: string): string[] {
-  if (value === undefined) return [];
-  if (!Array.isArray(value))
-    throw new NativeExportDecodeError('native_export_array_invalid', `${label} must be an array.`);
-  return sortedUnique(value.map((entry) => requiredText(entry, label)));
-}
-function optionalTextProperty(value: unknown, key: string): Record<string, string> {
-  return value === undefined || value === null || value === ''
-    ? {}
-    : { [key]: requiredText(value, key) };
-}
-function optionalTimestampProperty(value: unknown, key: string): Record<string, string> {
-  return value === undefined || value === null || value === ''
-    ? {}
-    : { [key]: requiredTimestamp(value, key) };
-}
-
 function assertUniqueSourceObjects(objects: SourceObject[]): void {
   const ids = new Set<string>();
   for (const object of objects) {
