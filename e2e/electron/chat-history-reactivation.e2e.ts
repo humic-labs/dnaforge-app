@@ -165,9 +165,7 @@ test.describe('chat history view reactivation', () => {
     const target = await page.evaluate(
       async ({ requestContent, completionContent }) => {
         const app = window as unknown as {
-          electronAPI: {
-            db: { execute: (sql: string, params: unknown[]) => Promise<unknown> };
-          };
+          electronAPI: Window['electronAPI'];
           __chatStore: {
             getState: () => {
               newConversation: (

@@ -231,7 +231,7 @@ test('native action details identify the task and survive conversation reload', 
         __workspaceStore: {
           getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
         };
-        electronAPI: { db: { execute: (sql: string, params: unknown[]) => Promise<unknown> } };
+        electronAPI: Window['electronAPI'];
       };
       const workspacePath = app.__workspaceStore
         .getState()

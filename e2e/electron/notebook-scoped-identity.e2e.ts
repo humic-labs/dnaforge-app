@@ -37,10 +37,8 @@ interface EntityRow {
 
 async function notebookEntities(page: Page): Promise<EntityRow[]> {
   return page.evaluate(async () => {
-    const api = (
-      window as unknown as { electronAPI: { db: { select: (s: string) => Promise<unknown> } } }
-    ).electronAPI;
-    return (await api.db.select(
+    const api = window.electronAPI;
+    return (await api.db.select<unknown>(
       `SELECT id, type FROM catalog_entities WHERE type = 'notebook' ORDER BY id`
     )) as EntityRow[];
   });
@@ -48,22 +46,16 @@ async function notebookEntities(page: Page): Promise<EntityRow[]> {
 
 async function pageIds(page: Page): Promise<string[]> {
   const rows = await page.evaluate(async () => {
-    const api = (
-      window as unknown as { electronAPI: { db: { select: (s: string) => Promise<unknown> } } }
-    ).electronAPI;
-    return (await api.db.select(`SELECT id FROM pages ORDER BY id`)) as { id: string }[];
+    const api = window.electronAPI;
+    return (await api.db.select<unknown>(`SELECT id FROM pages ORDER BY id`)) as { id: string }[];
   });
   return rows.map((r) => r.id);
 }
 
 async function currentBindingsFor(page: Page, entityId: string): Promise<number> {
   const rows = await page.evaluate(async (id) => {
-    const api = (
-      window as unknown as {
-        electronAPI: { db: { select: (s: string, p: unknown[]) => Promise<unknown> } };
-      }
-    ).electronAPI;
-    return (await api.db.select(
+    const api = window.electronAPI;
+    return (await api.db.select<unknown>(
       `SELECT id FROM catalog_entity_files WHERE entity_id = ? AND status = 'current'`,
       [id]
     )) as { id: string }[];

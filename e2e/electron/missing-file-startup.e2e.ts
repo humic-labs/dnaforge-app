@@ -211,15 +211,7 @@ test('persisted relative table tab resolves against the SQLite workspace on cold
 
     await phase1Page.evaluate(
       async ({ entityId, root }) => {
-        const api = (
-          window as unknown as {
-            electronAPI: {
-              db: {
-                execute: (sql: string, params?: unknown[]) => Promise<{ changes: number }>;
-              };
-            };
-          }
-        ).electronAPI;
+        const api = window.electronAPI;
         await api.db.execute(
           `INSERT OR REPLACE INTO settings (key, value, updated_at)
            VALUES ('current_workspace_path', ?, ?)`,

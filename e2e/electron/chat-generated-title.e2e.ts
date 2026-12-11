@@ -85,15 +85,7 @@ test('a new chat gets a descriptive history title while its first answer is stil
   await expect(row).not.toContainText(prompt.slice(0, 50));
 
   const pending = await page.evaluate(async () => {
-    const api = (
-      window as unknown as {
-        electronAPI: {
-          db: {
-            select: <T>(sql: string, params?: unknown[]) => Promise<T>;
-          };
-        };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     return api.db.select<Array<{ title: string; status: string }>>(
       `SELECT c.title, t.status FROM conversations c
        JOIN chat_turns t ON t.conversation_id = c.id
@@ -250,11 +242,7 @@ test('Codex chat naming does not wait for its first agent turn to finish', async
   const pending = await page.evaluate(async () => {
     const testWindow = window as unknown as {
       __titleCliRequests: Array<{ conversationId: string | null; toolExposure?: string }>;
-      electronAPI: {
-        db: {
-          select: <T>(sql: string, params?: unknown[]) => Promise<T>;
-        };
-      };
+      electronAPI: Window['electronAPI'];
     };
     const rows = await testWindow.electronAPI.db.select<Array<{ title: string; status: string }>>(
       `SELECT c.title, t.status FROM conversations c

@@ -20,7 +20,7 @@ test('conversation history searches, renames, pins, switches, and deletes one sa
         __workspaceStore: {
           getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
         };
-        electronAPI: { db: { execute: (sql: string, params: unknown[]) => Promise<unknown> } };
+        electronAPI: Window['electronAPI'];
       };
       const workspacePath =
         app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
@@ -69,19 +69,11 @@ test('conversation history searches, renames, pins, switches, and deletes one sa
   await expect(renamedRow.getByTitle('Unpin conversation')).toBeVisible();
 
   const saved = await page.evaluate(async (conversationId) => {
-    const app = window as unknown as {
-      electronAPI: {
-        db: {
-          select: (
-            sql: string,
-            params: unknown[]
-          ) => Promise<Array<{ title: string; pinned: number }>>;
-        };
-      };
-    };
-    return app.electronAPI.db.select('SELECT title, pinned FROM conversations WHERE id = ?', [
-      conversationId,
-    ]);
+    const app = window;
+    return app.electronAPI.db.select<Array<{ title: string; pinned: number }>>(
+      'SELECT title, pinned FROM conversations WHERE id = ?',
+      [conversationId]
+    );
   }, id);
   expect(saved).toEqual([{ title: renamed, pinned: 1 }]);
 
@@ -103,14 +95,14 @@ test('conversation history searches, renames, pins, switches, and deletes one sa
             };
           };
           __test: { getCanvasStore: () => { panels: Record<string, { tabs: unknown[] }> } };
-          electronAPI: { db: { select: (sql: string, params: unknown[]) => Promise<unknown[]> } };
+          electronAPI: Window['electronAPI'];
         };
         const chat = app.__chatStore.getState();
         return {
           selectedConversationId: chat.currentConversationId,
           keyedState: chat._convStates.get(conversationId) ?? null,
           selectedMessages: chat.messages,
-          nativeMessages: await app.electronAPI.db.select(
+          nativeMessages: await app.electronAPI.db.select<unknown[]>(
             'SELECT id, role, content FROM messages WHERE conversation_id = ? ORDER BY created_at',
             [conversationId]
           ),
@@ -133,10 +125,10 @@ test('conversation history searches, renames, pins, switches, and deletes one sa
   await activeRow.getByTitle('Delete conversation').click();
   await expect(page.getByRole('button', { name: `Open conversation: ${renamed}` })).toHaveCount(0);
   const remaining = await page.evaluate(async (conversationId) => {
-    const app = window as unknown as {
-      electronAPI: { db: { select: (sql: string, params: unknown[]) => Promise<unknown[]> } };
-    };
-    return app.electronAPI.db.select('SELECT id FROM conversations WHERE id = ?', [conversationId]);
+    const app = window;
+    return app.electronAPI.db.select<unknown[]>('SELECT id FROM conversations WHERE id = ?', [
+      conversationId,
+    ]);
   }, id);
   expect(remaining).toEqual([]);
 });
