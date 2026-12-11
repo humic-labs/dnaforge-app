@@ -71,7 +71,7 @@ jobs:
           cp apps/desktop/resources/helpers/coverage-build-provenance.json "dist/coverage-build-$TARGET.json"
           node scripts/coverage-helper-artifact.mjs verify "$TARGET" "dist/dna-coverage-$TARGET" "dist/coverage-build-$TARGET.json"
       - if: runner.os == 'Linux'
-        uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           version: 0.13.5
       - if: runner.os == 'Linux'
