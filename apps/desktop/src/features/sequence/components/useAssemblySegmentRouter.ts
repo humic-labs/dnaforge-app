@@ -65,7 +65,6 @@ const LANE_STACKING: AnnotationLaneStackingOptions = {
   groupByType: true,
   typeOrder: DEFAULT_TRACK_ORDER,
 };
-const EMPTY_EXPANDED: ReadonlySet<string> = new Set<string>();
 const TILE_POLL_MS = 200;
 const TILE_MAX_ATTEMPTS = 30;
 const SUMMARY_TILE_BYTE_BUDGET = 4_000_000;
@@ -901,7 +900,6 @@ export function useAssemblySegmentRouter(
           globalStart,
           glyphV2Enabled: summaryGlyphV2Enabled,
           transcriptDisplayMode: displayModeRef.current,
-          expandedGeneIds: EMPTY_EXPANDED,
           laneStacking: LANE_STACKING,
           maxAttempts: TILE_MAX_ATTEMPTS,
           pollMs: TILE_POLL_MS,
@@ -1145,7 +1143,6 @@ export function useAssemblySegmentRouter(
             globalStart,
             glyphV2Enabled: detailGlyphV2Enabled,
             transcriptDisplayMode: 'expanded',
-            expandedGeneIds: EMPTY_EXPANDED,
             laneStacking: LANE_STACKING,
             maxAttempts: TILE_MAX_ATTEMPTS,
             pollMs: TILE_POLL_MS,
@@ -1474,7 +1471,6 @@ export function useAssemblySegmentRouter(
               globalStart: segment.globalStart,
               glyphV2Enabled: glyphV2EnabledRef.current,
               transcriptDisplayMode: 'expanded',
-              expandedGeneIds: EMPTY_EXPANDED,
               laneStacking: LANE_STACKING,
               maxAttempts: TILE_MAX_ATTEMPTS,
               pollMs: TILE_POLL_MS,

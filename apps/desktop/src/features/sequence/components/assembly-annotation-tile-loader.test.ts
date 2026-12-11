@@ -69,7 +69,6 @@ function load(
     globalStart: 0,
     glyphV2Enabled: false,
     transcriptDisplayMode: mode,
-    expandedGeneIds: new Set(),
     laneStacking: { groupByType: true, typeOrder: ['mRNA'] },
     maxAttempts: 1,
     pollMs: 0,

@@ -120,7 +120,6 @@ export type IndexedGenomeCompatibilitySceneProps = {
   rendererEffectiveVisibleLayerTypes: string[];
   laneLimit: LaneLimit;
   transcriptDisplayMode: TranscriptDisplayMode;
-  expandedGeneIds: ReadonlySet<string>;
   annotationViewportTiles: readonly AnnotationViewportTileState[];
   annotationViewportTile: AnnotationViewportTileState | null;
   pendingAnnotationViewportTile: AnnotationTilePending | null;
@@ -152,7 +151,6 @@ export function IndexedGenomeCompatibilityScene({
   rendererEffectiveVisibleLayerTypes,
   laneLimit,
   transcriptDisplayMode,
-  expandedGeneIds,
   annotationViewportTiles,
   annotationViewportTile,
   pendingAnnotationViewportTile,
@@ -268,13 +266,9 @@ export function IndexedGenomeCompatibilityScene({
     if (!resolverOutput) return null;
     return collapseToCanonicalIsoforms(
       resolverOutput.resolvedFeatures as TranscriptCarrierFeature[],
-      { mode: transcriptDisplayMode, expandedGeneIds }
+      { mode: transcriptDisplayMode }
     );
-  }, [rendererAssembly, resolverOutput, transcriptDisplayMode, expandedGeneIds]);
-  const expandedGeneIdsKey = useMemo(() => {
-    if (expandedGeneIds.size === 0) return '';
-    return [...expandedGeneIds].sort().join(',');
-  }, [expandedGeneIds]);
+  }, [rendererAssembly, resolverOutput, transcriptDisplayMode]);
 
   const annotationViewportResolvedFeaturesByGeneration = useMemo<
     Map<number, GenomeFeature[]>
@@ -290,14 +284,12 @@ export function IndexedGenomeCompatibilityScene({
       );
       const collapsed = collapseToCanonicalIsoforms(resolved as TranscriptCarrierFeature[], {
         mode: transcriptDisplayMode,
-        expandedGeneIds,
       });
       byGeneration.set(tile.generation, collapsed);
     }
     return byGeneration;
   }, [
     annotationViewportTiles,
-    expandedGeneIds,
     glyphV2Enabled,
     rendererAssembly,
     state.kind,
@@ -343,7 +335,6 @@ export function IndexedGenomeCompatibilityScene({
     length,
     rendererAssembly,
     transcriptDisplayMode,
-    expandedGeneIdsKey,
     recordEvent,
   ]);
 
@@ -625,7 +616,7 @@ export function IndexedGenomeCompatibilityScene({
     const v = checkAnnotationRenderingInvariants(
       tileNativeRendererGenome,
       activeFilteredRendererFeatures,
-      { transcriptDisplayMode, expandedGeneIdsKey }
+      { transcriptDisplayMode, expandedGeneIdsKey: '' }
     );
     if (v.length > 0) reportInvariantViolations(v);
     return v;
@@ -633,7 +624,6 @@ export function IndexedGenomeCompatibilityScene({
     tileNativeRendererGenome,
     activeFilteredRendererFeatures,
     transcriptDisplayMode,
-    expandedGeneIdsKey,
   ]);
 
   useEffect(() => {
@@ -671,7 +661,7 @@ export function IndexedGenomeCompatibilityScene({
 
   useEffect(() => {
     dispatchTransition({ type: 'filter-reset' });
-  }, [transcriptDisplayMode, expandedGeneIdsKey, rendererEffectiveVisibleTypesKey, laneLimit]);
+  }, [transcriptDisplayMode, rendererEffectiveVisibleTypesKey, laneLimit]);
 
   const projection = useMemo<IndexedGenomeCompatibilityProjection>(
     () => ({

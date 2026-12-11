@@ -327,7 +327,6 @@ function renderGutter(
       onChangeLaneLimit={vi.fn()}
       transcriptDisplayMode="canonical"
       onToggleTranscriptDisplayMode={vi.fn()}
-      expandedGeneCount={0}
       rendererReadyEpoch={rendererReadyEpoch}
       ucscTrackErrors={ucscTrackErrors}
       ucscTrackOriginHealth={ucscTrackOriginHealth}

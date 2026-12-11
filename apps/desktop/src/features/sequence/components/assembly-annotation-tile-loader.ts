@@ -58,7 +58,7 @@ export interface AssemblyAnnotationTileFeatureLoadInput {
   globalStart: number;
   glyphV2Enabled: boolean;
   transcriptDisplayMode: TranscriptDisplayMode;
-  expandedGeneIds: ReadonlySet<string>;
+  expandedGeneIds?: ReadonlySet<string>;
   laneStacking: AnnotationLaneStackingOptions;
   maxAttempts: number;
   pollMs: number;

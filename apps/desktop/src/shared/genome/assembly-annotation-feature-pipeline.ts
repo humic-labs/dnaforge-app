@@ -21,7 +21,6 @@ const ASSEMBLY_OVERVIEW_LANE_STACKING: AnnotationLaneStackingOptions = {
   groupByType: true,
   typeOrder: ASSEMBLY_ANNOTATION_TYPE_ORDER,
 };
-const EMPTY_EXPANDED_GENE_IDS: ReadonlySet<string> = new Set<string>();
 
 export interface ProcessAssemblyOverviewChromosomeFeaturesInput {
   chrom: string;
@@ -46,7 +45,6 @@ export function processAssemblyOverviewChromosomeFeatures(
   );
   const collapsed = collapseToCanonicalIsoforms(resolved as TranscriptCarrierFeature[], {
     mode: input.isoformMode,
-    expandedGeneIds: EMPTY_EXPANDED_GENE_IDS,
   });
   const presentTypes = new Set(collapsed.map((feature) => annotationLayerType(feature)));
   const { features: localFeatures } = applyDensityControls(

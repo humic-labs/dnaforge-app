@@ -1343,10 +1343,6 @@ export function IndexedGenomeViewer({
     useState<AnnotationTilePending | null>(null);
   const debugInstanceIdRef = useRef(createIndexedGenomeViewerInstanceId());
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const [expandedGeneIds, _setExpandedGeneIds] = useState<ReadonlySet<string>>(
-    () => new Set<string>()
-  );
   const toggleTranscriptDisplayMode = useCallback(() => {
     requestAnnotationMapperPolicy({
       ...annotationMapperPolicy,
@@ -3619,7 +3615,6 @@ export function IndexedGenomeViewer({
       rendererEffectiveVisibleLayerTypes={rendererEffectiveVisibleLayerTypes}
       laneLimit={laneLimit}
       transcriptDisplayMode={transcriptDisplayMode}
-      expandedGeneIds={expandedGeneIds}
       annotationViewportTiles={annotationViewportTiles}
       annotationViewportTile={annotationViewportTile ?? null}
       pendingAnnotationViewportTile={pendingAnnotationViewportTile}
@@ -3749,7 +3744,6 @@ export function IndexedGenomeViewer({
             maxSupportedFiniteLaneLimit={maxSupportedFiniteLaneLimit ?? undefined}
             transcriptDisplayMode={transcriptDisplayMode}
             onToggleTranscriptDisplayMode={toggleTranscriptDisplayMode}
-            expandedGeneCount={expandedGeneIds.size}
             annotationPreparationState={annotationPreparationState}
             rendererReadyEpoch={rendererReadyEpoch}
             ucscTrackErrors={ucscStreaming.trackErrors}

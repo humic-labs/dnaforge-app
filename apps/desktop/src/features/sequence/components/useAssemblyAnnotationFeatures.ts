@@ -29,7 +29,6 @@ const LANE_STACKING: AnnotationLaneStackingOptions = {
   groupByType: true,
   typeOrder: ['gene', 'mRNA', 'lncRNA', 'ncRNA', 'miRNA', 'snoRNA', 'tRNA'],
 };
-const EMPTY_EXPANDED: ReadonlySet<string> = new Set<string>();
 const TILE_POLL_MS_MIN = 25;
 const TILE_POLL_MS_MAX = 400;
 const TILE_POLL_BACKOFF = 1.8;
@@ -169,7 +168,6 @@ export function useAssemblyAnnotationFeatures(
       );
       const collapsed = collapseToCanonicalIsoforms(resolved as TranscriptCarrierFeature[], {
         mode: overviewMode,
-        expandedGeneIds: EMPTY_EXPANDED,
       });
       const presentTypes = new Set(
         collapsed.map((f) => annotationLayerType(f as Parameters<typeof annotationLayerType>[0]))

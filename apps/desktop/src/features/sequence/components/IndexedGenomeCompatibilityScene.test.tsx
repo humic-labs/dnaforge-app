@@ -72,7 +72,6 @@ function sceneProps(
     rendererEffectiveVisibleLayerTypes: ['gene', 'mRNA'],
     laneLimit: 2,
     transcriptDisplayMode: 'canonical',
-    expandedGeneIds: new Set(),
     annotationViewportTiles: [],
     annotationViewportTile: null,
     pendingAnnotationViewportTile: null,
