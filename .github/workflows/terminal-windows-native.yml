@@ -1,0 +1,104 @@
+name: Terminal Windows Native
+
+on:
+  workflow_dispatch:
+    inputs:
+      proof_scope:
+        description: 'Native Windows owner to exercise'
+        type: choice
+        required: false
+        default: terminal
+        options:
+          - all
+          - terminal
+          - titlebar
+          - updater-recovery
+          - updater-dirty-work
+          - updater-denied-write
+          - updater-install-intent-lineage
+          - translation-clipboard
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - prod
+    paths:
+      - '.github/workflows/terminal-windows-native.yml'
+      - 'scripts/ci/run-terminal-windows-native.ps1'
+      - 'e2e/electron/integrated-terminal-windows.e2e.ts'
+      - 'e2e/electron/playwright.terminal-windows.config.ts'
+      - 'e2e/electron/fixtures/git-workspace.ts'
+      - 'apps/desktop/src/main/notebook-document-owner.ts'
+      - 'apps/desktop/src/main/native-notebook-working-copies.ts'
+      - 'apps/desktop/src/features/page/notebook-document-client.ts'
+      - 'apps/desktop/src/features/page/hooks/useNotebookFileWatcher.ts'
+      - 'apps/desktop/src/features/page/components/PageEditor.tsx'
+      - 'apps/desktop/src/shared/notebook-document.ts'
+      - 'apps/desktop/src/shared/notebook-model/document.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terminal-windows-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terminal:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: '.python-version'
+      - name: Install source API runtime
+        shell: pwsh
+        run: |
+          python -m venv apps/api/.venv
+          apps/api/.venv/Scripts/python.exe -m pip install -e packages/annotation -e apps/api
+      - run: pnpm install --frozen-lockfile
+      - name: Build Windows process guardian
+        working-directory: apps/desktop
+        run: node scripts/build-helpers.cjs dna-process-guardian
+      - name: Rebuild Electron native modules
+        working-directory: apps/desktop
+        env:
+          EXPLICIT_REBUILD: '1'
+        run: node scripts/rebuild-native.cjs
+      - name: Build current-source desktop
+        working-directory: apps/desktop
+        env:
+          NODE_OPTIONS: '--max-old-space-size=8192'
+        run: pnpm run build:e2e
+      - name: Exercise selected native Windows owner
+        shell: pwsh
+        env:
+          SELECTED_SCOPE: ${{ inputs.proof_scope || 'all' }}
+        run: |
+          $scopes = if ($env:SELECTED_SCOPE -eq 'all') {
+            'terminal', 'titlebar', 'updater-recovery', 'updater-dirty-work', 'updater-denied-write', 'updater-install-intent-lineage', 'translation-clipboard'
+          } else { @($env:SELECTED_SCOPE) }
+          $failed = @()
+          foreach ($scope in $scopes) {
+            $env:DNAFORGE_WINDOWS_PROOF_SCOPE = $scope
+            Remove-Item Env:PLAYWRIGHT_JSON_OUTPUT_FILE -ErrorAction SilentlyContinue
+            pwsh -NoProfile -File ./scripts/ci/run-terminal-windows-native.ps1
+            if ($LASTEXITCODE -ne 0) { $failed += $scope }
+          }
+          if ($failed) { throw "Failed Windows scenarios: $($failed -join ', ')" }
+      - name: Upload exact-source native Windows evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ inputs.proof_scope || 'all' }}-windows-native-${{ github.sha }}
+          path: test-results/*-windows/
+          if-no-files-found: error
+          retention-days: 14
