@@ -243,7 +243,7 @@ export function AlignmentDrawerContent({
     [activeSession, documentId, setSessionViewPreferences, clearFocusedPosition]
   );
 
-  const alignmentHidden = !!preferences?.viewMode && preferences.alignmentVisible === false;
+  const activeSessionPrefs = preferences?.viewMode ? preferences : undefined;
 
   const handleSetActive = useCallback(
     (sessionId: string) => {
@@ -335,17 +335,17 @@ export function AlignmentDrawerContent({
             <button
               onClick={() => toggleAlignmentVisibility(documentId, activeSession.id)}
               className={`p-1.5 rounded transition-colors ${
-                alignmentHidden
+                activeSessionPrefs?.alignmentVisible === false
                   ? 'text-fg-muted wp-interactive bg-bg-subtle'
                   : 'text-accent hover:text-accent/80'
               }`}
               title={
-                alignmentHidden
+                activeSessionPrefs?.alignmentVisible === false
                   ? 'Show alignment in viewer'
                   : 'Hide alignment from viewer'
               }
             >
-              {alignmentHidden ? <EyeOffIcon /> : <EyeIcon />}
+              {activeSessionPrefs?.alignmentVisible === false ? <EyeOffIcon /> : <EyeIcon />}
             </button>
           )}
         </div>
