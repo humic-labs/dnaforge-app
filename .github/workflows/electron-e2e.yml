@@ -289,8 +289,6 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --dir apps/desktop rebuild electron dugite
           node node_modules/electron/install.js
-          # Copy Node's SQLite binding for the specs that open databases from the test
-          # process, then switch the package to Electron's ABI for the app itself.
           node apps/desktop/scripts/install-test-sqlite.cjs
           EXPLICIT_REBUILD=1 REQUIRE_ELECTRON_ABI_VERIFY=1 node apps/desktop/scripts/rebuild-native.cjs
       - name: Install Chromium's system libraries
