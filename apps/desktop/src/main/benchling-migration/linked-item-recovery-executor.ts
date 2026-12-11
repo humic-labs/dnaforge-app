@@ -2,7 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { readCurrentImportMaterialization } from './current-import-materialization';
 import { readNativeSourceFolderMemberships } from './native-source-memberships';
-import { sourceObjectMaterializationView } from './source-object-materialization-view';
+import {
+  catalogRecordSourceIds,
+  sourceObjectMaterializationView,
+} from './source-object-materialization-view';
 import { sourceObjectValidationView } from './source-object-validation-view';
 import { assertReviewedTableArchiveSelection } from './reviewed-table-source';
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -605,30 +608,16 @@ export async function runLocalExportAttempt(
       const corroboratedExistingStableIds = new Set<string>();
       const corroboratedPriorStableIds = new Set<string>();
       const historicalSources = await deps.store.listSourceObjectsCooperatively(run.id);
-      const priorSourceObjects = (
+      const { sources: priorSourceObjects, installedSourceIds } =
         await readCurrentImportMaterialization({
           db: deps.destinationDb,
           run,
           store: deps.store,
           sources: historicalSources,
-        })
-      ).sources;
+        });
       const priorSourcesByStableId = new Map(
         priorSourceObjects.map((sourceObject) => [sourceObject.stableId, sourceObject] as const)
       );
-      const completedActionIds = new Set(
-        deps.store
-          .listLinkedItemRecoveryAttempts(run.id)
-          .filter((previous) => previous.state === 'completed')
-          .map((previous) => previous.id)
-      );
-      const installedReceiptSourceIds = new Set([
-        ...(deps.store.getSourceSnapshot(run.id)?.initialSourceObjectIds ?? []),
-        ...deps.store
-          .listLinkedItemRecoveryCaptures(run.id)
-          .filter((capture) => completedActionIds.has(capture.attemptId))
-          .map((capture) => capture.sourceObjectId),
-      ]);
       const priorFingerprints = new Map<string, `sha256:${string}`>(
         priorSourceObjects.map(
           (sourceObject) =>
@@ -734,7 +723,7 @@ export async function runLocalExportAttempt(
           }
           const replacesFailedCapture =
             run.baseline?.kind !== 'adopted_workspace' &&
-            !installedReceiptSourceIds.has(recovered.sourceObject.id) &&
+            !installedSourceIds.has(recovered.sourceObject.id) &&
             attempt.bestEffortFallback?.sources.some(
               (source) =>
                 source.zipSha256 === linkedItemRecoveryArtifactSha256(artifactRecord) &&
@@ -1042,12 +1031,10 @@ export async function runLocalExportAttempt(
         resolutions,
         receipts
       );
-      const existingBySourceId = new Map(
+      const historicalHeadBySourceId = new Map(
         receipts.map((receipt) => [receipt.sourceObjectId, receipt])
       );
-      const historicalHeadBySourceId = new Map(
-        currentMaterialization.historicalHeads.map((receipt) => [receipt.sourceObjectId, receipt])
-      );
+      const existingBySourceId = new Map(historicalHeadBySourceId);
       const fixedDestinations = new Map<
         string,
         {
@@ -1973,6 +1960,7 @@ async function validateAndCompleteAttempt(
           false
         );
       }
+      const retainContentForSourceObjectIds = catalogRecordSourceIds(receipts);
       const materializationSourceObjects = sortedSourceObjects(
         (
           await readCurrentImportMaterialization({
@@ -1981,19 +1969,11 @@ async function validateAndCompleteAttempt(
             store: deps.store,
             actionId: attempt.id,
             mapSource: (source) =>
-              receipts.some(
-                (receipt) =>
-                  receipt.sourceObjectId === source.id &&
-                  receipt.destination?.kind === 'catalog-record'
-              )
+              retainContentForSourceObjectIds.has(source.id)
                 ? source
                 : sourceObjectMaterializationView(source),
             sources: await deps.store.listSourceObjectMaterializationViewsCooperatively(run.id, {
-              retainContentForSourceObjectIds: new Set(
-                receipts
-                  .filter((receipt) => receipt.destination?.kind === 'catalog-record')
-                  .map((receipt) => receipt.sourceObjectId)
-              ),
+              retainContentForSourceObjectIds,
             }),
           })
         ).sources

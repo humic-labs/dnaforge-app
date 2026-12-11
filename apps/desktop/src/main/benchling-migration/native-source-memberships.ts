@@ -29,6 +29,31 @@ export function captureNativeSourceFolderMemberships(
     });
 }
 
+export function nativeManifestLinkKey(
+  sourceId: string,
+  relation: string,
+  targetId: string
+): string {
+  return `${sourceId}\u0000${relation}\u0000${targetId}`;
+}
+
+export function folderMembershipAppender(
+  links: NativeWorkspaceMaterializationPlan['links'],
+  existing: NativeWorkspaceManifest['links'] = []
+) {
+  const keys = new Set(
+    links.map((link) => nativeManifestLinkKey(link.sourceRawId, link.relation, link.targetRawId))
+  );
+  for (const link of existing)
+    keys.add(nativeManifestLinkKey(link.sourceId, link.relation, link.targetId));
+  return (sourceRawId: string, targetRawId: string, kind: string) => {
+    const key = nativeManifestLinkKey(sourceRawId, 'contains', targetRawId);
+    if (keys.has(key)) return;
+    links.push({ sourceRawId, relation: 'contains', targetRawId, evidence: { kind } });
+    keys.add(key);
+  };
+}
+
 export function addNativeSourceFolderMemberships(input: {
   scopeId: string;
   plan: NativeWorkspaceMaterializationPlan;
@@ -112,24 +137,7 @@ export function addNativeSourceFolderMemberships(input: {
       }
     }
   }
-  const linkKeys = new Set([
-    ...links.map((link) => `${link.sourceRawId}\0${link.relation}\0${link.targetRawId}`),
-    ...input.currentManifest.links.map(
-      (link) => `${link.sourceId}\0${link.relation}\0${link.targetId}`
-    ),
-  ]);
-  const addLink = (source: string, target: string, kind: string): void => {
-    if (kind === 'folder_hierarchy' && !mayAddHierarchy(source, target)) return;
-    const key = `${source}\0contains\0${target}`;
-    if (linkKeys.has(key)) return;
-    links.push({
-      sourceRawId: source,
-      relation: 'contains',
-      targetRawId: target,
-      evidence: { kind },
-    });
-    linkKeys.add(key);
-  };
+  const addLink = folderMembershipAppender(links, input.currentManifest.links);
   const ensureFolder = (originalPath: string): string => {
     const segments = originalPath.split('/');
     let physical = '';
@@ -159,7 +167,7 @@ export function addNativeSourceFolderMemberships(input: {
         });
         folderIdByPath.set(physical, id);
       }
-      if (parentId) addLink(parentId, id, 'folder_hierarchy');
+      if (parentId && mayAddHierarchy(parentId, id)) addLink(parentId, id, 'folder_hierarchy');
       parentId = id;
     }
     if (!parentId) throw new Error('Native source membership has no folder.');
