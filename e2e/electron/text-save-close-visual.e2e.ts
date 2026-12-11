@@ -15,8 +15,7 @@ const test = base.extend<{ workspace: TestWorkspace }>({
     const workspace = createTestWorkspace({ name: 'P11 visual save and close' });
     writeFileSync(join(workspace.dir, 'P11 notes.txt'), 'P11 saved baseline.\n');
     writeFileSync(join(workspace.dir, 'P11 samples.csv'), 'sample,condition\nA1,control\n');
-    workspace.git('add .');
-    workspace.git('commit -m "Add P11 visual fixtures"');
+    workspace.commit('Add P11 visual fixtures');
     try {
       await use(workspace);
     } finally {

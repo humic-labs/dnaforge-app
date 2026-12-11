@@ -54,8 +54,7 @@ const test = testWithWorkspace({ name: 'notebook-mention' }, (ws) => {
   });
   writeFileSync(nbPath, JSON.stringify(notebook, null, 2));
 
-  ws.git('add .');
-  ws.git('commit -m "add notebook, design, sequences"');
+  ws.commit('add notebook, design, sequences');
 });
 
 test('notebook @-mention click opens the sequence and the design', async ({ page }) => {

@@ -12,7 +12,7 @@ import {
   parsePrimerArtifact,
 } from '../../apps/desktop/src/features/primers/public/primer-artifact';
 import { parseIdtOligoNotation } from '../../apps/desktop/src/features/primers/public/oligo-modifications';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 import { restoreCapturedScientificWorkspace } from './fixtures/captured-scientific-workspace';
 import { standaloneGenBankTest } from './fixtures/standalone-genbank';
 
@@ -231,8 +231,7 @@ savedProjectTest(
   'ordinary primer Save on a saved scientific project preserves other records and historical bytes',
   async ({ page, workspace }, testInfo) => {
     savedProjectTest.setTimeout(180_000);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
 
     await expect
       .poll(() =>

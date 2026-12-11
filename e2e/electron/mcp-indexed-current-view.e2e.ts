@@ -75,8 +75,7 @@ const test = testWithWorkspace({ name: 'indexed-current-view' }, (workspace) => 
   for (const fileName of ['chrIV.fa', 'chrIV.fa.fai', 'chrIV.gff3.gz', 'chrIV.gff3.gz.tbi']) {
     copyFileSync(join(indexedFixture, fileName), join(workspace.dir, fileName));
   }
-  workspace.git('add chrIV.fa chrIV.fa.fai chrIV.gff3.gz chrIV.gff3.gz.tbi');
-  workspace.git('commit -m "Add indexed chrIV fixture"');
+  workspace.commit('Add indexed chrIV fixture', 'chrIV.fa', 'chrIV.fa.fai', 'chrIV.gff3.gz', 'chrIV.gff3.gz.tbi');
 });
 
 test.describe('indexed current view over real MCP', () => {

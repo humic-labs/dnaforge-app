@@ -16,8 +16,7 @@ export async function stageSequenceFixtureInProject(
   stagedProjects.push(project);
   const stagedPath = join(project.dir, basename(sourcePath));
   copyFileSync(sourcePath, stagedPath);
-  project.git('add -A');
-  project.git('commit -m "Add sequence fixture"');
+  project.commit('Add sequence fixture', '-A');
   await mountRendererWorkspace(page, project.dir);
   await page.evaluate(async (root) => {
     await (window as unknown as DesktopTestWindow).__test.waitForWorkspaceReconcileIdle(root);

@@ -367,8 +367,7 @@ const test = base.extend<{
       ),
       'utf8'
     );
-    workspace.git('add .');
-    workspace.git('commit -m "Add structure drop regression notebook"');
+    workspace.commit('Add structure drop regression notebook');
     try {
       await use({ ...workspace, originalNotebook: readFileSync(legacyNotebookPath) });
     } finally {

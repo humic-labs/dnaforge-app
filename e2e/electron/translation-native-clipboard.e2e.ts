@@ -24,8 +24,7 @@ const test = testWithWorkspace({ name: 'translation-native-clipboard' }, (worksp
       '',
     ].join('\n')
   );
-  workspace.git('add -A');
-  workspace.git('commit -m "Add native translation clipboard fixture"');
+  workspace.commit('Add native translation clipboard fixture', '-A');
 });
 
 test.use({ sidecarOwnership: 'electron' });

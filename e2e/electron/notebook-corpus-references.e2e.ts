@@ -117,8 +117,7 @@ function stageCorpus(root: string): void {
 const test = base.extend<{ decoy: { dir: string } }>({
   workspace: workspaceFixture({ name: 'corpus-owner' }, (ws) => {
     stageCorpus(ws.dir);
-    ws.git('add .');
-    ws.git('commit -m "notebook corpus + referenced parts"');
+    ws.commit('notebook corpus + referenced parts');
   }),
 });
 

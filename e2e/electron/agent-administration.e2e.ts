@@ -1,7 +1,7 @@
 // @electron-lane linux
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { test, expect, selectSettingsSection } from './electron-fixtures';
+import { collectPageErrors, test, expect, selectSettingsSection } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import type {
   AdministrationRequest,
@@ -11,8 +11,7 @@ import type {
 test('agent and human appearance commands share native settings, stale refusal and reload persistence', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const client = new Client({ name: 'e2e3215-administration-proof', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   async function call(operation: AdministrationRequest['operation']) {

@@ -2,7 +2,7 @@
 import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 
 async function draftName(page: Page, id: string): Promise<string | undefined> {
   return page.evaluate((id) => window.__test!.getDesignStore().designs[id]?.name, id);
@@ -15,8 +15,7 @@ test('closing an assembly whose save is failing asks first and discarding restor
   electronApp,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.evaluate(async (workspaceRoot) => {
     await window.__test!.createAssemblyArtifact({
       workspaceRoot,
@@ -270,8 +269,7 @@ test('failed local recovery shows one unsaved status without throwing away the i
   electronApp,
 }) => {
   const { path, id } = await createDraft(page, workspace.dir, 'Memory A');
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const mode = statSync(workspace.dir).mode;
   chmodSync(workspace.dir, 0o500);
   await page.evaluate(() => {

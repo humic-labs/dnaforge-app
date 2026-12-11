@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { expect, testWithWorkspace } from './electron-fixtures';
+import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import type {
   ProjectHistoryOperation,
@@ -16,8 +16,7 @@ const second = 'Agent staged.txt';
 const test = testWithWorkspace({ name: 'agent-project-history' }, (workspace) => {
   writeFileSync(join(workspace.dir, first), 'initial first\r\n');
   writeFileSync(join(workspace.dir, second), 'initial second\n');
-  workspace.git('add .');
-  workspace.git('commit -m "Project history fixtures"');
+  workspace.commit('Project history fixtures');
 });
 
 test.use({ sidecarOwnership: 'electron' });
@@ -27,8 +26,7 @@ test('human and agent source control share the native index and exact commit sel
   workspace,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   writeFileSync(join(workspace.dir, first), 'human first change\r\n');
   writeFileSync(join(workspace.dir, second), 'agent second change\n');
   await page.getByTestId('source-control-button').click();

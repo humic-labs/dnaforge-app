@@ -16,7 +16,7 @@ import {
   type TrackViewDocument,
 } from '../../../apps/desktop/src/shared/track-view';
 import { DEFAULT_PROJECT_DISPLAY_NAME } from '../../../apps/desktop/src/shared/first-project';
-import { expect, test as base } from '../electron-fixtures';
+import { collectPageErrors, expect, test as base } from '../electron-fixtures';
 import { assertCanvasHasContentEventually } from '../../helpers/canvas-pixel-assertions';
 import { readLimsEntityProjectionById } from '../helpers/lims-audit-oracle';
 import { openHostedReferenceFromLibrary } from '../fixtures/reference-library';
@@ -47,8 +47,7 @@ test.describe('saved Track views', () => {
     const directory = join(workspace.dir, 'Saved views');
     mkdirSync(directory);
     const path = join(directory, 'Instant genes.dnaforge-track-view.json');
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
 
     await references(page);
     const reference = page.getByTestId(`reference-hosted-${referenceId}`);
@@ -282,8 +281,7 @@ test.describe('saved Track views', () => {
     mkdirSync(directory);
     const collision = join(directory, 'Existing.dnaforge-track-view.json');
     writeFileSync(collision, 'unrelated file: must remain unchanged');
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     await electronApp.evaluate(({ dialog }) => {
       const scope = globalThis as typeof globalThis & {
         __viewSaveDialogCalls: number;

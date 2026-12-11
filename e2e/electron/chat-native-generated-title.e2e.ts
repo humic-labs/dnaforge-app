@@ -1,6 +1,6 @@
 // @electron-lane macos-gpu
 
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 
 const title = 'RNA Sequencing vs qPCR';
@@ -33,8 +33,7 @@ test('native Codex names a new conversation with an inherited DNAForge server an
   page,
 }) => {
   test.setTimeout(120_000);
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   page.on('console', (message) => {
     if (message.text().includes('Automatic conversation title was unavailable'))
       failures.push(message.text());

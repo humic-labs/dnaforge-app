@@ -8,7 +8,7 @@ import {
   type AnimationFrameObservation,
   type WheelSubmissionLedger,
 } from '../helpers/sequence-wheel-submissions';
-import { expect, test as base } from './electron-fixtures';
+import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { usePublishedGrch38 } from './fixtures/prepared-grch38';
 import { frameBudget } from '../helpers/frame-budget';
 import { createNativeWheelInput, type NativeWheelPacket } from './fixtures/native-wheel-input';
@@ -172,8 +172,7 @@ test('native Command and Control wheel zoom and scrolling preserve the complete 
     themeMode: 'light',
   });
   try {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     page.on('console', (message) => {
       if (
         message.type() === 'error' &&

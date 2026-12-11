@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { createServer, type Server } from 'node:http';
 import type { Locator } from '@playwright/test';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import { setWorkspaceIdentityFixture } from './helpers/workspace-identity-fixture';
 
@@ -270,8 +270,7 @@ test('shared settings profile removes a saved crop through native IPC without re
   isolatedElectronApp,
 }) => {
   const page = await isolatedElectronApp.firstWindow();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const previous = startedFlowNonces.length;
   await startSignIn(page);
   const nonce = await waitForNewFlowNonce(previous);
@@ -327,8 +326,7 @@ test('shared settings form saves through native IPC, retains failed drafts, and 
   organizationUpdates.length = 0;
   rejectOrganizationUpdate = false;
   const page = await isolatedElectronApp.firstWindow();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const previous = startedFlowNonces.length;
   await startSignIn(page);
   const nonce = await waitForNewFlowNonce(previous);

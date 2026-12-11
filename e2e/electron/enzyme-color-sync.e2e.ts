@@ -43,8 +43,7 @@ const originCutTest = testWithWorkspace({ name: 'e2e-origin-cut-site' }, (ws) =>
       '',
     ].join('\n')
   );
-  ws.git('add .');
-  ws.git('commit -m "Origin-spanning BsaI fixture"');
+  ws.commit('Origin-spanning BsaI fixture');
 });
 
 test.describe('Enzyme color authority — 2D + WebGL match live', () => {

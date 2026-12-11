@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, testWithWorkspace } from './electron-fixtures';
+import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
 
 const folders = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
 const test = testWithWorkspace({ name: 'expanded-refresh' }, (workspace) => {
@@ -11,16 +11,14 @@ const test = testWithWorkspace({ name: 'expanded-refresh' }, (workspace) => {
   }
   mkdirSync(join(workspace.dir, 'alpha', 'nested'));
   writeFileSync(join(workspace.dir, 'alpha', 'nested', 'deep.txt'), 'deep\n');
-  workspace.git('add .');
-  workspace.git('commit -m "Seed expanded directories"');
+  workspace.commit('Seed expanded directories');
 });
 
 test('creating a folder refreshes every expanded directory and retains nested children', async ({
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (
       message.type() === 'error' &&
