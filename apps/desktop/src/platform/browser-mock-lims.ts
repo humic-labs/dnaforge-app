@@ -8,17 +8,28 @@ import {
   type LimsQueryRegistrySummariesInput,
   type LimsRegisterEntityInput,
   type LimsRegistryLinkedEntitySummary,
-  type LimsRegistryOpenTarget,
   type LimsRegistryPreview,
   type LimsRegistryPreviewInput,
   type LimsRegistrySummary,
   type LimsRegistrySummaryPage,
   type ProteinSequenceRef,
 } from '@waypoint/scientific-artifacts/shared/lims';
-import { LIMS_ENTITY_QUERY_HARD_MAX, compareRegistrySummaries } from '../shared/lims-registry';
+import {
+  LIMS_ENTITY_QUERY_HARD_MAX,
+  compareRegistrySummaries,
+  registryProjectFacets,
+  registrySequenceSummary,
+  registryLinkSummary,
+  linkedEntitySummary,
+} from '../shared/lims-registry';
 import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
 import { resolveEntityRecordFieldValues } from '../shared/entity-record';
 import { createRegistryQuery } from '../shared/registry-query';
+import {
+  registryProteinRepresentation,
+  registryDetailRepresentation,
+  registryFileSequenceMetadata,
+} from '../shared/registry-entity-opening';
 import type { PlatformBridge } from './types';
 import { createUnavailablePort } from './unavailable-bridge';
 
@@ -99,19 +110,6 @@ function buildSchemaSnapshot(entity: LimsEntity): ProjectableEntitySchemaRevisio
   };
 }
 
-function buildRecordDetailOpenTarget(
-  entity: LimsEntity,
-  reason: Extract<LimsRegistryOpenTarget, { kind: 'record_detail' }>['reason']
-): LimsRegistryOpenTarget {
-  return {
-    kind: 'record_detail',
-    entityId: entity.id,
-    entityKind: entity.kind,
-    label: entity.name,
-    reason,
-  };
-}
-
 function buildRegistryRepresentation(
   entity: LimsEntity,
   sequence: DnaSequenceRef | undefined
@@ -119,18 +117,7 @@ function buildRegistryRepresentation(
   if (entity.kind === 'protein') {
     const proteinSequence = entity.fields.sequence as ProteinSequenceRef | undefined;
     if (proteinSequence?.mode === 'inline') {
-      return {
-        kind: 'protein_sequence',
-        label: 'Protein sequence',
-        canOpen: true,
-        openTarget: {
-          kind: 'protein_sequence',
-          entityId: entity.id,
-          entityKind: entity.kind,
-          label: entity.name,
-          registrationStatus: entity.registrationStatus,
-        },
-      };
+      return registryProteinRepresentation(entity, proteinSequence);
     }
   }
   if (sequence?.mode === 'file') {
@@ -145,109 +132,34 @@ function buildRegistryRepresentation(
         label: entity.name,
         documentId: sequence.documentId,
         registrationStatus: entity.registrationStatus,
-        sequence: {
-          topology: sequence.topology,
-          length: sequence.length,
-          contentHash: sequence.contentHash,
-          fileContentHash: sequence.fileContentHash,
-          normalizedSequenceHash: sequence.normalizedSequenceHash,
-          sourceFormat: sequence.sourceFormat,
-          sequenceId: sequence.sequenceId,
-          sizeBytes: sequence.sizeBytes,
-          modifiedAt: sequence.modifiedAt,
-        },
+        sequence: registryFileSequenceMetadata(sequence),
         source: typeof entity.fields.source === 'string' ? entity.fields.source : undefined,
       },
     };
   }
-  if (sequence?.mode === 'inline') {
-    return {
-      kind: 'inline_sequence',
-      label: entity.kind === 'oligo' ? 'Oligo sequence' : 'Stored sequence',
-      canOpen: false,
-      openTarget: {
-        kind: 'record_detail',
-        entityId: entity.id,
-        entityKind: entity.kind,
-        label: entity.name,
-        reason: 'inline_sequence',
-        inlineSequence: {
-          length: sequence.length,
-          topology: sequence.topology,
-          contentHash: sequence.contentHash,
-        },
-      },
-    };
-  }
-  if (sequence?.mode === 'unresolved') {
-    return {
-      kind: 'unresolved',
-      label: 'Unresolved sequence',
-      canOpen: false,
-      openTarget: buildRecordDetailOpenTarget(entity, 'unresolved_sequence'),
-    };
-  }
-  if (entity.kind === 'strain') {
-    return {
-      kind: 'strain_evidence',
-      label: 'Strain evidence',
-      canOpen: false,
-      openTarget: buildRecordDetailOpenTarget(entity, 'strain_evidence'),
-    };
-  }
-  if (entity.kind === 'organism') {
-    return {
-      kind: 'organism_record',
-      label: 'Organism record',
-      canOpen: false,
-      openTarget: buildRecordDetailOpenTarget(entity, 'organism_record'),
-    };
-  }
-  return {
-    kind: 'none',
-    label: 'Record metadata',
-    canOpen: false,
-    openTarget: buildRecordDetailOpenTarget(entity, 'no_primary_representation'),
-  };
+  return registryDetailRepresentation(entity, sequence);
 }
 
 function buildLinkSummary(entityId: string): LimsRegistrySummary['linkSummary'] {
-  const outgoing = mockLimsLinks.filter((link) => link.fromEntityId === entityId && !link.tombstone);
+  const outgoing = mockLimsLinks.filter(
+    (link) => link.fromEntityId === entityId && !link.tombstone
+  );
   const incoming = mockLimsLinks.filter((link) => link.toEntityId === entityId && !link.tombstone);
   const nameOf = (id: string) => mockLimsEntities.find((row) => row.id === id)?.name ?? id;
-  const notable = [
-    ...incoming.map((link) => ({
-      type: link.type,
-      label: nameOf(link.fromEntityId),
-      entityId: link.fromEntityId,
-    })),
-    ...outgoing.map((link) => ({
-      type: link.type,
-      label: nameOf(link.toEntityId),
-      entityId: link.toEntityId,
-    })),
-  ]
-    .sort((a, b) => a.type.localeCompare(b.type) || a.label.localeCompare(b.label))
-    .slice(0, 8);
-  return {
-    outgoingCount: outgoing.length,
-    incomingCount: incoming.length,
-    notable,
-  };
+  return registryLinkSummary({ incoming, outgoing }, nameOf);
 }
 
 function buildRegistrySummary(entity: LimsEntity): LimsRegistrySummary {
   const sequence = entity.fields.sequence as DnaSequenceRef | undefined;
   const schemaSnapshot = buildSchemaSnapshot(entity);
+  const sequenceSummary = registrySequenceSummary(sequence);
   return {
     id: entity.id,
     kind: entity.kind,
     schemaSnapshot,
     fieldValues: resolveEntityRecordFieldValues(schemaSnapshot, entity.fields, {
-      length:
-        sequence?.mode === 'file' || sequence?.mode === 'inline' ? sequence.length : undefined,
-      topology:
-        sequence?.mode === 'file' || sequence?.mode === 'inline' ? sequence.topology : undefined,
+      length: sequenceSummary?.length,
+      topology: sequenceSummary?.topology,
     }),
     schemaDisplayName: persistedSchemaEntityTypeLabel(schemaSnapshot),
     name: entity.name,
@@ -263,24 +175,7 @@ function buildRegistrySummary(entity: LimsEntity): LimsRegistrySummary {
             ? 'Oligo sequence'
             : 'Stored sequence'
           : `${entity.kind} record`,
-    sequenceSummary:
-      sequence?.mode === 'file'
-        ? {
-            topology: sequence.topology,
-            length: sequence.length,
-            sourceFormat: sequence.sourceFormat,
-            contentHash: sequence.contentHash,
-            fileContentHash: sequence.fileContentHash,
-            normalizedSequenceHash: sequence.normalizedSequenceHash,
-          }
-        : sequence?.mode === 'inline'
-          ? {
-              topology: sequence.topology,
-              length: sequence.length,
-              inlineBases: sequence.bases,
-              contentHash: sequence.contentHash,
-            }
-          : undefined,
+    sequenceSummary,
     linkSummary: buildLinkSummary(entity.id),
     searchableText: [entity.id, entity.kind, entity.name, entity.registrationStatus]
       .filter(Boolean)
@@ -297,13 +192,7 @@ function buildLinkedRegistryEntitySummary(
   const entity = requireMockEntity(entityId);
   return {
     link,
-    entity: {
-      id: entity.id,
-      kind: entity.kind,
-      name: entity.name,
-      registrationStatus: entity.registrationStatus,
-      domainStatus: entity.domainStatus,
-    },
+    entity: linkedEntitySummary(entity),
     summary: buildRegistrySummary(entity),
   };
 }
@@ -434,26 +323,13 @@ export function createBrowserMockLimsBridge(
           })
           .sort((a, b) => compareRegistrySummaries(a, b, input.sort ?? 'updated_desc'));
         const projects = await listWorkspaces();
-        const projectCounts = new Map<number, number>();
-        for (const entity of candidates) {
-          if (entity.workspaceId !== null) {
-            projectCounts.set(entity.workspaceId, (projectCounts.get(entity.workspaceId) ?? 0) + 1);
-          }
-        }
         return {
           summaries: summaries.slice(offset, offset + limit),
           availableKinds: createRegistryQuery(input)(candidates).availableKinds,
           totalCount: summaries.length,
           limit,
           offset,
-          availableProjects: projects
-            .filter((project) => projectCounts.has(project.id))
-            .map((project) => ({
-              workspaceId: project.id,
-              name: project.name,
-              count: projectCounts.get(project.id) ?? 0,
-            }))
-            .sort((a, b) => a.name.localeCompare(b.name) || a.workspaceId - b.workspaceId),
+          availableProjects: registryProjectFacets(candidates, projects),
         };
       },
       getRegistryPreview: async (input) => buildRegistryPreview(input),

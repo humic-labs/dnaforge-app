@@ -1,4 +1,11 @@
-import type { DnaSequenceRef, LimsEntity, LimsRegistrySort } from '@waypoint/scientific-artifacts/shared/lims';
+import type {
+  DnaSequenceRef,
+  LimsEntity,
+  LimsLink,
+  LimsRegistryLinkedEntitySummary,
+  LimsRegistrySort,
+  LimsRegistrySummary,
+} from '@waypoint/scientific-artifacts/shared/lims';
 
 export const LIMS_ENTITY_QUERY_HARD_MAX = 50_000;
 
@@ -78,4 +85,82 @@ export function entitySequenceSearchText(entity: LimsEntity): string {
     return [sequence.sourceFormat, sequence.topology].filter(Boolean).join(' ');
   }
   return '';
+}
+
+export function registrySequenceSummary(
+  sequence: DnaSequenceRef | undefined
+): LimsRegistrySummary['sequenceSummary'] {
+  return sequence?.mode === 'file'
+    ? {
+        topology: sequence.topology,
+        length: sequence.length,
+        sourceFormat: sequence.sourceFormat,
+        contentHash: sequence.contentHash,
+        fileContentHash: sequence.fileContentHash,
+        normalizedSequenceHash: sequence.normalizedSequenceHash,
+      }
+    : sequence?.mode === 'inline'
+      ? {
+          topology: sequence.topology,
+          length: sequence.length,
+          inlineBases: sequence.bases,
+          contentHash: sequence.contentHash,
+        }
+      : undefined;
+}
+
+export function registryLinkSummary(
+  links: { outgoing: LimsLink[]; incoming: LimsLink[] },
+  nameOf: (entityId: string) => string
+): LimsRegistrySummary['linkSummary'] {
+  const notable = [
+    ...links.incoming.map((link) => ({
+      type: link.type,
+      label: nameOf(link.fromEntityId),
+      entityId: link.fromEntityId,
+    })),
+    ...links.outgoing.map((link) => ({
+      type: link.type,
+      label: nameOf(link.toEntityId),
+      entityId: link.toEntityId,
+    })),
+  ]
+    .sort((a, b) => a.type.localeCompare(b.type) || a.label.localeCompare(b.label))
+    .slice(0, 8);
+
+  return {
+    outgoingCount: links.outgoing.length,
+    incomingCount: links.incoming.length,
+    notable,
+  };
+}
+
+export function linkedEntitySummary(entity: LimsEntity): LimsRegistryLinkedEntitySummary['entity'] {
+  return {
+    id: entity.id,
+    kind: entity.kind,
+    name: entity.name,
+    registrationStatus: entity.registrationStatus,
+    domainStatus: entity.domainStatus,
+  };
+}
+
+export function registryProjectFacets(
+  entities: readonly LimsEntity[],
+  projects: readonly { id: number; name: string }[]
+) {
+  const projectCounts = new Map<number, number>();
+  for (const entity of entities) {
+    if (entity.workspaceId !== null) {
+      projectCounts.set(entity.workspaceId, (projectCounts.get(entity.workspaceId) ?? 0) + 1);
+    }
+  }
+  return projects
+    .filter((project) => projectCounts.has(project.id))
+    .map((project) => ({
+      workspaceId: project.id,
+      name: project.name,
+      count: projectCounts.get(project.id) ?? 0,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.workspaceId - b.workspaceId);
 }
