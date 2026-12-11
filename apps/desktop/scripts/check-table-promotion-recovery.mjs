@@ -141,7 +141,9 @@ async function checkTablePromotionRecovery(journey) {
     assert.equal(source.dirty, false);
     const reference = refs(source.copy.content)[0];
     assert.equal(reference.documentId, prior.tableId);
-    const headBytes = readFileSync(join(prior.packageRoot, '.forge', 'table.json'), 'utf8');
+    const readHead = () => readFileSync(join(prior.packageRoot, '.forge', 'table.json'), 'utf8');
+    await expect.poll(() => JSON.parse(readHead()).status).toBe('active');
+    const headBytes = readHead();
     const head = JSON.parse(headBytes);
     assert.equal(head.id, prior.tableId);
     assert.equal(head.status, 'active');

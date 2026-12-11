@@ -25,11 +25,9 @@ if (receipt.error) console.error(receipt.error);
 
 async function checkTableReferences(journey) {
   const { page, capture, receipt, modifier } = journey;
-  const { pageId, notebook, inspect } = await createSavedInlineTable(
-    journey,
-    workspaceRoot,
-    { recordSaveTiming: true }
-  );
+  const { pageId, notebook, inspect } = await createSavedInlineTable(journey, workspaceRoot, {
+    recordSaveTiming: true,
+  });
   const tabs = () =>
     page.evaluate(() =>
       Object.entries(window.__test.getCanvasStore().panels).flatMap(([panelId, panel]) =>
