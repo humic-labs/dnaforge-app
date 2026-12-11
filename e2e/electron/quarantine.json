@@ -12,6 +12,11 @@
       "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpD command-click preserves 6OQR beta-chain register across D/E/F protomers\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"rendering\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
       "since": "2026-12-10"
     },
+    "e2e/electron/atpe-multimer-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Third intermittent failure of \"real MG1655 atpE sequence residue selection selects every linked 6OQR c-ring protomer\" on the macOS runner: https://github.com/humic-labs/dnaforge-app/actions/runs/48764310706, https://github.com/humic-labs/dnaforge-app/actions/runs/48804070226 and https://github.com/humic-labs/dnaforge-app/actions/runs/48808350880 (the codon target never became visible). In the last run the window was 1024 x 677 and the sequence viewport only 292 x 165 px, so the target codon's lane was clipped. The macOS runner's screen is smaller than the 1200 x 800 window the app asks for.",
+      "since": "2026-12-11"
+    },
     "e2e/electron/create-primer-viewport-stability.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "2 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"pBR322 Forward primer keeps the selected nucleotide at its screen Y\": Error: Nucleotide 327 is not visible in Wrap",
