@@ -1,3 +1,4 @@
+import { sha256Hex } from '../shared/sha256';
 import { createPublicationQueue } from '../shared/publication-queue';
 import type { JSONContent } from '@tiptap/core';
 import type {
@@ -493,11 +494,6 @@ function journalBytes(journal: NotebookMigrationJournal): string {
   return `${JSON.stringify(journal, null, 2)}\n`;
 }
 
-async function sha256Text(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
 async function removeFileIfPresent(ops: NotebookPackageFileOps, path: string): Promise<void> {
   if (!ops.removeFile || !(await ops.exists(path))) return;
   await ops.removeFile(path);
@@ -535,7 +531,7 @@ async function writePackageMetadata(
         path,
         content,
         mode: 'replace',
-        expectedContentHash: await sha256Text(expectedV1),
+        expectedContentHash: await sha256Hex(expectedV1),
         artifactNoun: 'notebook metadata',
         mutationToken: input.mutationToken,
       });
@@ -624,7 +620,7 @@ async function publishNotebookPackageV2Unlocked(
   const paths = notebookPackagePaths(input.packageRoot);
   const now = input.now ?? (() => new Date());
   const existingRecord = parseRecord(input.existingMetadataRaw);
-  const archiveRelativePath = `migrations/v1-notebook-${await sha256Text(input.id)}.json`;
+  const archiveRelativePath = `migrations/v1-notebook-${await sha256Hex(input.id)}.json`;
   const archivePath = joinPath(paths.metaDir, archiveRelativePath);
   assertPathWithinDirectory(paths.migrationsDir, archivePath);
   const startedAt = now().toISOString();
@@ -819,7 +815,7 @@ async function publishNotebookPackageV2Unlocked(
           mode: canonicalBefore === null ? 'create' : 'replace',
           ...(canonicalBefore === null
             ? {}
-            : { expectedContentHash: await sha256Text(canonicalBefore) }),
+            : { expectedContentHash: await sha256Hex(canonicalBefore) }),
           artifactNoun: 'notebook',
           mutationToken: input.mutationToken,
         });

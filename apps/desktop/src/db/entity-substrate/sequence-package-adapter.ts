@@ -1,3 +1,4 @@
+import { sha256Hex } from '../../shared/sha256';
 import { sortJson } from '../../shared/sorted-json';
 import { platform } from '../../platform';
 import { readSequenceProductSummaryOffThread } from './sequence-product-summary-client';
@@ -49,11 +50,6 @@ const markerContentByDocument = new WeakMap<SequencePackageDocument, string>();
 const packageContentHashByDocument = new WeakMap<SequencePackageDocument, string>();
 const productContentHashByDocument = new WeakMap<SequencePackageDocument, string>();
 
-async function sha256Text(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
 async function packageProjectionFingerprint(doc: SequencePackageDocument): Promise<string> {
   const projection = await projectManagedSequenceRegistry(
     doc,
@@ -90,7 +86,7 @@ async function parsePackageSource(
     document,
     managedSequenceProjectionVersionForExistingRecord(existing?.fields ?? {})
   );
-  packageContentHashByDocument.set(document, await sha256Text(bytes));
+  packageContentHashByDocument.set(document, await sha256Hex(bytes));
   const packageRoot = sequencePackageRootForMetaPath(path);
   if (!packageRoot)
     throw new Error(`Cannot derive sequence package root from metadata path: ${path}`);
@@ -107,7 +103,7 @@ async function parsePackageSource(
   const summary = await readSequenceProductSummaryOffThread(content);
   productSummaryByDocument.set(document, summary);
   if (isLegacyAcceptedPlasmidPackage(document))
-    productContentHashByDocument.set(document, await sha256Text(content));
+    productContentHashByDocument.set(document, await sha256Hex(content));
   const productMtime =
     stat.mtime instanceof Date
       ? stat.mtime.getTime()
@@ -169,8 +165,8 @@ async function reconstructLegacyAcceptedPlasmidSource(
     platform().fs.readTextFile(fromPackageRelative(doc.product.file, packageRoot)),
   ]);
   if (
-    (await sha256Text(metadata)) !== result.metadataSha256 ||
-    (await sha256Text(product)) !== expectedProductSha256
+    (await sha256Hex(metadata)) !== result.metadataSha256 ||
+    (await sha256Hex(product)) !== expectedProductSha256
   )
     throw new Error('The reconstructed Plasmid source changed before its Registry projection.');
   const adopted = parseSequencePackageDocument(metadata);

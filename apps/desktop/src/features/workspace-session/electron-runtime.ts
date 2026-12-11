@@ -1,3 +1,4 @@
+import { sha256BufferHex, sha256Hex } from '../../shared/sha256';
 import {
   mergeWorkspaceSessionFiles,
   type WorkspaceSessionAdapter,
@@ -159,7 +160,7 @@ export function createElectronWorkspaceRuntime(
         ) {
           throw new Error(`LOCAL_WORKSPACE_CONFLICT: ${write.path} changed after it was opened.`);
         }
-        expectedHashes.set(write.path, await sha256Hex(currentBytes));
+        expectedHashes.set(write.path, await sha256BufferHex(currentBytes));
       }
       let sentBytes = 0;
       const token = await dependencies.beginMutation(rootPath);
@@ -350,21 +351,19 @@ async function snapshotFingerprint(
   files: readonly WorkspaceSessionFile[]
 ): Promise<string> {
   return sha256Hex(
-    new TextEncoder().encode(
-      JSON.stringify({
-        headCommit,
-        files: files.map(
-          ({ resourceId, path, contentRevision, contentSha256, sizeBytes, contentType }) => ({
-            resourceId,
-            path,
-            contentRevision,
-            contentSha256,
-            sizeBytes,
-            contentType,
-          })
-        ),
-      })
-    )
+    JSON.stringify({
+      headCommit,
+      files: files.map(
+        ({ resourceId, path, contentRevision, contentSha256, sizeBytes, contentType }) => ({
+          resourceId,
+          path,
+          contentRevision,
+          contentSha256,
+          sizeBytes,
+          contentType,
+        })
+      ),
+    })
   );
 }
 
@@ -374,10 +373,5 @@ async function gitBlobOid(bytes: Uint8Array): Promise<string> {
   framed.set(header);
   framed.set(bytes, header.byteLength);
   const digest = await crypto.subtle.digest('SHA-1', framed);
-  return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
-}
-
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
 }
