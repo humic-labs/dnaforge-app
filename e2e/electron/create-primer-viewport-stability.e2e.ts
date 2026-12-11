@@ -450,10 +450,11 @@ test.describe('Create primer viewport stability', () => {
       await page.waitForFunction(
         () => !!(window as unknown as DesktopTestWindow).__sequenceViewerDiagnostics
       );
+      // Keeps base 326 on screen but off centre in the 1024 x 677 window of a standard macOS runner.
       await page.evaluate(() => {
         (
           window as unknown as DesktopTestWindow
-        ).__sequenceViewerDiagnostics.scrollToBiologicalPosition(400, {
+        ).__sequenceViewerDiagnostics.scrollToBiologicalPosition(365, {
           animate: false,
         });
       });
@@ -463,7 +464,7 @@ test.describe('Create primer viewport stability', () => {
             const center = (
               window as unknown as DesktopTestWindow
             ).__sequenceViewerDiagnostics.viewportAnchor().centerBp;
-            return center == null ? Infinity : Math.abs(center - 399);
+            return center == null ? Infinity : Math.abs(center - 364);
           })
         )
         .toBeLessThan(60);
