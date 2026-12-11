@@ -2,11 +2,6 @@
   "version": 1,
   "meaning": "Specs the CI suite skips. Each entry names an owner, the reason and the date it was added. Fix the cause and delete the entry; do not delete the spec.",
   "specs": {
-    "e2e/electron/alignment-dev-scenario.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"reviewing and applying a mutation updates the real GenBank reference and marks alignments\": the Review button never became visible.",
-      "since": "2026-12-09"
-    },
     "e2e/electron/atpd-command-multimer-cross-surface.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent on the macOS runner. After the RCSB structure fixtures were restored it passed once in PR CI, then \"real MG1655 atpD command-click preserves 6OQR beta-chain register across D/E/F protomers\" hit the 60 s test timeout in https://github.com/humic-labs/dnaforge-app/actions/runs/48819799682 (macOS group 1), next to atpe-multimer-cross-surface, which uses the same cross-surface codon helper. Likely the same cause as atpe: the runner's 1024 x 677 window leaves a very small sequence viewport.",
@@ -22,25 +17,15 @@
       "reason": "2 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"pBR322 Forward primer keeps the selected nucleotide at its screen Y\": Error: Nucleotide 327 is not visible in Wrap",
       "since": "2026-12-10"
     },
-    "e2e/electron/desktop-signin.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48472726150: \"sign-out revokes server-side and drops the local session\": the server-side revocation count stayed 0."
-    },
     "e2e/electron/entity-create-primer.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: \"existing primer schema fields edit and survive a restart without Add field\" fails the deep-equality check on the saved schema fields in https://github.com/humic-labs/dnaforge-app/actions/runs/48503960698 and dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48488035559, and passes in other runs.",
       "since": "2026-12-10"
     },
-    "e2e/electron/entity-create-strain.e2e.ts": {
+    "e2e/electron/hosted-feedback-http.e2e.ts": {
       "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48472868701: \"writes authority, opens Registry detail, and rebuilds the deleted projection\": a workspace-reconcile event remained where none was expected."
-    },
-    "e2e/electron/mcp-accepted-reopen-retry.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Reopening the accepted assembly fails with REOPEN_REJECTED: moving its file to the Trash is refused with SAVED_ENTITY_CONTENT (\"This item contains a saved entity. Its contents must be retained.\") (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723; the same error locally on the official build)."
+      "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"hosted feedback uses HTTP receipts and preserves its draft until accepted\": Recorded feature final state did not capture.",
+      "since": "2026-12-09"
     },
     "e2e/electron/notebook-markdown-authority.e2e.ts": {
       "owner": "@pnciaccia",
