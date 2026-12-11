@@ -63,6 +63,8 @@ import {
   type DevScenarioPreset,
 } from './dev-presets';
 import type { AppScenario } from './types';
+
+export { getDevScenarioPresetById };
 import { settleMarkdownScenarioBaseline } from './settle-markdown-baseline';
 import {
   OPEN_FILE_HANDLING_SETTINGS_EVENT,
@@ -1225,7 +1227,12 @@ async function applyMaterializedScenario(
         },
         { inPlace: true }
       );
-      await reconcileWorkspaceAfterFilesChanged({ workspaceRoot: folder.path, strict: true });
+      // Automatic migration refuses read-only reference folders, so only writable folders heal.
+      await reconcileWorkspaceAfterFilesChanged({
+        workspaceRoot: folder.path,
+        strict: true,
+        ...(folder.pinned ? { healManagedHead: false } : {}),
+      });
     }
     if (runtimeScenario.workspace?.selectedPath) {
       useWorkspaceStore.getState().revealPath(runtimeScenario.workspace.selectedPath);
@@ -1330,7 +1337,10 @@ async function registerScenarioSequenceSources(scenario: AppScenario): Promise<v
   if (!scenario.sequenceSources) return;
 
   const [{ bindCatalogEntityToFile, registerCatalogEntity }, { findContainingPathBoundary }] =
-    await Promise.all([import('../../db/workspace-catalog'), import('@waypoint/scientific-artifacts/shared/path-boundary')]);
+    await Promise.all([
+      import('../../db/workspace-catalog'),
+      import('@waypoint/scientific-artifacts/shared/path-boundary'),
+    ]);
 
   for (const [documentId, source] of Object.entries(scenario.sequenceSources)) {
     if (source.sequenceDocument?.kind === 'managed-sequence') continue;

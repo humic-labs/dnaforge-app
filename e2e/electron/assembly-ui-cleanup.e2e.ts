@@ -3097,6 +3097,8 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
           const maxZoom = renderer?.getMaxZoom?.(state);
           if (typeof maxZoom === 'number' && Number.isFinite(maxZoom)) {
             window.__webglSetZoom?.(maxZoom);
+            // The hook only sets the camera; the primer snapshot is refreshed by the next frame.
+            window.__webglRequestRender?.();
           }
           const snapshot = renderer?.getPrimerDebugSnapshot?.();
           return {
