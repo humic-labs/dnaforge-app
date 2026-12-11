@@ -22,16 +22,30 @@
   This exercises Squirrel.Mac's signature check without the release certificate.
 - A Linux job first drives real Chromium transport failures (refused, reset,
   HTTP 503, unresolvable host) through the production updater fallback.
+- Before packaging, each macOS lane builds the shipping AppKit update-status
+  helper and runs `apps/desktop/scripts/__tests__/update-status-native.test.mjs`
+  against it. The window must appear without the system icon service or the
+  bundled icon, and it must stay below ordinary windows in background mode. It
+  stays open through stale boot evidence, a stopped or still-starting analysis
+  service, a renderer reload and a renderer crash. After 90 seconds it reports a
+  stalled relaunch and becomes dismissible. It closes only when the new
+  version's current renderer and service are both ready.
+- Before packaging, the Windows lane parses both Windows update scripts in
+  `apps/desktop/scripts` and runs the update outage policy tests in
+  `scripts/release/update-acceptance-outage.test.mjs`.
 - A night whose `dev` head already passed this proof runs nothing.
 - Pull requests into `dev` that change the proof's own files (the workflow,
-  fixture, driver, signing helper, receipt checks and network probe) run every
-  lane.
+  fixture, driver, signing helper, receipt checks and network probe), the
+  update-status helper and its packaging, the Windows update scripts or the
+  outage policy run every lane.
 
 ## How to get to it (user POV)
 
 Open the `Tiny native update proof` runs. Each platform is one job named
 `<lane> N-1 -> N native replacement`, and its receipt, timings and updater log
-are the artifact `tiny-native-updater-<lane>-<sha>-<attempt>`.
+are the artifact `tiny-native-updater-<lane>-<sha>-<attempt>`. When the macOS
+update-status suite fails, its window receipts and logs are the artifact
+`update-status-native-<lane>-<sha>-<attempt>`.
 
 ## Driving it with GitHub
 
