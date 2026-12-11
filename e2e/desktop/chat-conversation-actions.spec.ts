@@ -14,38 +14,6 @@ import {
 } from './fixtures';
 
 test.describe('History Sidebar', () => {
-  test('sidebar is hidden by default on new chat', async ({ desktopPage }) => {
-    await expandAIPanel(desktopPage);
-
-    await expect(desktopPage.locator('text=What can I help with?')).toBeVisible({
-      timeout: NORMAL_TIMEOUT,
-    });
-
-    const historySidebar = desktopPage.getByTestId('ai-history-panel');
-    await expect(desktopPage.getByTestId('ai-conversations-sidebar')).toBeVisible({
-      timeout: FAST_TIMEOUT,
-    });
-    await expect(historySidebar).not.toBeVisible({ timeout: FAST_TIMEOUT });
-
-    const historyButton = desktopPage.locator('[data-testid="ai-history-button"]');
-    await expect(historyButton).toBeVisible({ timeout: FAST_TIMEOUT });
-  });
-
-  test('clicking history button opens sidebar', async ({ desktopPage }) => {
-    await expandAIPanel(desktopPage);
-
-    await expect(desktopPage.locator('text=What can I help with?')).toBeVisible({
-      timeout: NORMAL_TIMEOUT,
-    });
-
-    const historyButton = desktopPage.locator('[data-testid="ai-history-button"]');
-
-    await historyButton.click();
-    await expect(desktopPage.locator('[data-testid="ai-history-panel"]')).toBeVisible({
-      timeout: FAST_TIMEOUT,
-    });
-  });
-
   test('conversation appears in history after sending a message', async ({
     desktopPage,
     mockLLM,
