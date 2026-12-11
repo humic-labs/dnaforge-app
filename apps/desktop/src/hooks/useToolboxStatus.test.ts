@@ -175,30 +175,22 @@ describe('useToolboxBadge', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('waits for main to publish a ready sidecar generation before issuing a protected request', async () => {
+  it('does not restart polling when the last subscriber leaves during a request', async () => {
     vi.useFakeTimers();
-    let sidecarStatus = 'starting';
-    stubElectronRenderer(async () => sidecarStatus);
-    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
-    fetchMock.mockResolvedValue({
-      ok: true,
-      json: async () => ({ capabilities: [] }),
-    });
-
-    const { result } = renderHook(() => useToolboxStatus());
+    const readiness = Promise.withResolvers<string>();
+    const readStatus = vi.fn(() => readiness.promise);
+    stubElectronRenderer(readStatus);
+    const panel = renderHook(() => useToolboxStatus());
+    const badge = renderHook(() => useToolboxBadge());
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(3_000);
     });
-    expect(result.current.loadState).toBe('loading');
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    sidecarStatus = 'ready';
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-
-    expect(result.current.loadState).toBe('loaded');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(readStatus).toHaveBeenCalledTimes(1);
+    panel.unmount();
+    expect(vi.getTimerCount()).toBe(1);
+    badge.unmount();
+    await act(async () => readiness.resolve('starting'));
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('contains a rejected action request and still refetches status', async () => {
