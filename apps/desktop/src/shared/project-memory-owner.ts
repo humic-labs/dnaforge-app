@@ -293,12 +293,27 @@ function fileFromPayload(event: ProjectMemoryEvent): {
 export function replayProjectMemoryEvents(
   rawEvents: ProjectMemoryEvent[]
 ): ProjectMemoryReplayResult {
-  const events = rawEvents.map(validateProjectMemoryEvent);
+  return replayValidatedEvents(rawEvents.map(validateProjectMemoryEvent));
+}
+
+function replayValidatedEvents(events: ProjectMemoryEvent[]): ProjectMemoryReplayResult {
   const seenIdempotency = new Map<string, ProjectMemoryEvent>();
   const entities = new Map<string, ProjectMemoryEntity>();
   const files = new Map<string, ProjectMemoryFile>();
   const links = new Map<string, ProjectMemoryLink>();
   const conflicts: string[] = [];
+  const currentFiles = new Map<string, Set<ProjectMemoryFile>>();
+  function storeFile(file: ProjectMemoryFile): void {
+    const key = `${file.entityId}:${file.path}`;
+    const previous = files.get(key);
+    if (previous?.status === 'current') currentFiles.get(previous.entityId)?.delete(previous);
+    files.set(key, file);
+    if (file.status === 'current') {
+      const current = currentFiles.get(file.entityId) ?? new Set<ProjectMemoryFile>();
+      current.add(file);
+      currentFiles.set(file.entityId, current);
+    }
+  }
   function markEntityConflict(entityId: string, eventId: string): void {
     const existing = entities.get(entityId);
     if (existing) {
@@ -344,35 +359,26 @@ export function replayProjectMemoryEvents(
           updatedByEventId: event.eventId,
         });
       }
-      const currentFilesForEntity = Array.from(files.values()).filter(
-        (candidate) => candidate.entityId === file.entityId && candidate.status === 'current'
-      );
-      if (
-        currentFilesForEntity.length > 0 &&
-        currentFilesForEntity.every((candidate) => candidate.path !== file.path)
-      ) {
+      const priorBindings = currentFiles.get(file.entityId);
+      const existingFile = files.get(`${file.entityId}:${file.path}`);
+      const hasCurrentBindingConflict =
+        Boolean(priorBindings?.size) &&
+        !(existingFile?.entityId === file.entityId && existingFile.status === 'current');
+      if (priorBindings && hasCurrentBindingConflict) {
         conflicts.push(`Entity ${file.entityId} has multiple current file bindings`);
         markEntityConflict(file.entityId, event.eventId);
-        for (const candidate of currentFilesForEntity) {
-          files.set(`${candidate.entityId}:${candidate.path}`, {
-            ...candidate,
-            status: 'conflict',
-            updatedByEventId: event.eventId,
-          });
+        for (const candidate of priorBindings) {
+          storeFile({ ...candidate, status: 'conflict', updatedByEventId: event.eventId });
         }
       }
-      const hasCurrentBindingConflict =
-        currentFilesForEntity.length > 0 &&
-        currentFilesForEntity.every((candidate) => candidate.path !== file.path);
-      files.set(`${file.entityId}:${file.path}`, {
+      storeFile({
         schema: PROJECT_MEMORY_SCHEMA.file,
         entityId: file.entityId,
         path: file.path,
         fileKind: file.fileKind,
         status: hasCurrentBindingConflict ? 'conflict' : 'current',
         ...(file.sizeBytes !== undefined ? { sizeBytes: file.sizeBytes } : {}),
-        createdByEventId:
-          files.get(`${file.entityId}:${file.path}`)?.createdByEventId ?? event.eventId,
+        createdByEventId: existingFile?.createdByEventId ?? event.eventId,
         updatedByEventId: event.eventId,
       });
       if (event.eventType !== 'design_graduated_to_sequence') continue;
@@ -391,13 +397,13 @@ export function replayProjectMemoryEvents(
       const previousKey = `${entityId}:${pathRef.before}`;
       const previous = files.get(previousKey);
       if (previous) {
-        files.set(previousKey, {
+        storeFile({
           ...previous,
           status: 'historical',
           updatedByEventId: event.eventId,
         });
       }
-      files.set(`${entityId}:${pathRef.after}`, {
+      storeFile({
         schema: PROJECT_MEMORY_SCHEMA.file,
         entityId,
         path: pathRef.after,
@@ -645,29 +651,21 @@ export interface AppendProjectMemoryEventInput {
 const runProjectMemoryMutation = createPublicationQueue(stripTrailingSlash);
 
 export function createProjectMemoryOwner(files: () => ProjectMemoryFiles) {
-  async function ensureProjectMemoryDirectory(
-    workspaceRoot: string,
-    mutationToken?: string
-  ): Promise<void> {
-    const paths = projectMemoryPaths(workspaceRoot);
-    await files().mkdir(paths.waypointDir, { recursive: true }, mutationToken);
-    await files().mkdir(paths.dir, { recursive: true }, mutationToken);
-  }
   async function readTextIfExists(path: string): Promise<string | null> {
     if (!(await files().exists(path))) return null;
     return files().readTextFile(path);
   }
-  async function readJsonl<T>(path: string, validator: (value: unknown) => T): Promise<T[]> {
+  async function readEvents(path: string): Promise<ProjectMemoryEvent[]> {
     const content = await readTextIfExists(path);
     if (!content) return [];
     return content
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)
-      .map((line) => validator(JSON.parse(line)));
+      .map((line) => validateProjectMemoryEvent(JSON.parse(line)));
   }
-  async function readManifest(workspaceRoot: string): Promise<ProjectMemoryManifest | null> {
-    const content = await readTextIfExists(projectMemoryPaths(workspaceRoot).manifest);
+  async function readManifest(path: string): Promise<ProjectMemoryManifest | null> {
+    const content = await readTextIfExists(path);
     if (!content) return null;
     const parsed = objectValue(JSON.parse(content));
     if (!parsed || parsed.schema !== PROJECT_MEMORY_SCHEMA.manifest) {
@@ -681,53 +679,14 @@ export function createProjectMemoryOwner(files: () => ProjectMemoryFiles) {
       appVersion: stringValue(parsed.appVersion) ?? 'unknown',
     };
   }
-  async function writeMaterializedState(input: {
-    workspaceRoot: string;
-    manifest: ProjectMemoryManifest;
-    events: ProjectMemoryEvent[];
-    replay: ProjectMemoryReplayResult;
-    mutationToken?: string;
-  }): Promise<void> {
-    const paths = projectMemoryPaths(input.workspaceRoot);
-    await files().writeTextFile(
-      paths.manifest,
-      `${JSON.stringify(input.manifest, null, 2)}\n`,
-      undefined,
-      input.mutationToken
-    );
-    await files().writeTextFile(
-      paths.events,
-      serializeJsonl(input.events),
-      undefined,
-      input.mutationToken
-    );
-    await files().writeTextFile(
-      paths.entities,
-      serializeJsonl(input.replay.entities),
-      undefined,
-      input.mutationToken
-    );
-    await files().writeTextFile(
-      paths.files,
-      serializeJsonl(input.replay.files),
-      undefined,
-      input.mutationToken
-    );
-    await files().writeTextFile(
-      paths.links,
-      serializeJsonl(input.replay.links),
-      undefined,
-      input.mutationToken
-    );
-  }
   async function readProjectMemory(workspaceRoot: string): Promise<ProjectMemorySnapshot> {
     const paths = projectMemoryPaths(workspaceRoot);
-    const manifest = await readManifest(workspaceRoot);
-    const events = await readJsonl(paths.events, validateProjectMemoryEvent);
+    const manifest = await readManifest(paths.manifest);
+    const events = await readEvents(paths.events);
     return {
       manifest,
       events,
-      ...replayProjectMemoryEvents(events),
+      ...replayValidatedEvents(events),
     };
   }
   async function appendProjectMemoryEvent(input: {
@@ -744,10 +703,11 @@ export function createProjectMemoryOwner(files: () => ProjectMemoryFiles) {
   async function appendUnlocked(
     input: AppendProjectMemoryEventInput
   ): Promise<ProjectMemorySnapshot> {
-    await ensureProjectMemoryDirectory(input.workspaceRoot, input.mutationToken);
-    const existingManifest = await readManifest(input.workspaceRoot);
     const paths = projectMemoryPaths(input.workspaceRoot);
-    const existingEvents = await readJsonl(paths.events, validateProjectMemoryEvent);
+    await files().mkdir(paths.waypointDir, { recursive: true }, input.mutationToken);
+    await files().mkdir(paths.dir, { recursive: true }, input.mutationToken);
+    const existingManifest = await readManifest(paths.manifest);
+    const existingEvents = await readEvents(paths.events);
     const event = validateProjectMemoryEvent(input.event);
     const duplicate = existingEvents.find(
       (existing) => existing.idempotencyKey === event.idempotencyKey
@@ -761,14 +721,21 @@ export function createProjectMemoryOwner(files: () => ProjectMemoryFiles) {
       events = [...existingEvents, event];
     }
     const manifest = createManifest(existingManifest);
-    const replay = replayProjectMemoryEvents(events);
-    await writeMaterializedState({
-      workspaceRoot: input.workspaceRoot,
-      manifest,
-      events,
-      replay,
-      mutationToken: input.mutationToken,
-    });
+    const replay = replayValidatedEvents(events);
+    await files().writeTextFile(
+      paths.manifest,
+      `${JSON.stringify(manifest, null, 2)}\n`,
+      undefined,
+      input.mutationToken
+    );
+    for (const [path, records] of [
+      [paths.events, events],
+      [paths.entities, replay.entities],
+      [paths.files, replay.files],
+      [paths.links, replay.links],
+    ] as const) {
+      await files().writeTextFile(path, serializeJsonl(records), undefined, input.mutationToken);
+    }
     return {
       manifest,
       events,
