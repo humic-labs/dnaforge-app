@@ -6,7 +6,11 @@ import {
 import { toUserMessage } from '@waypoint/user-messages';
 import { useCanvasStore } from '../store';
 import { useCommandRegistry, COMMAND_IDS } from '../../../commands';
-import { resolveTabWorkspacePath, useTabMenuPanels } from '../tab-menu-presentation';
+import {
+  resolveTabWorkspacePath,
+  useMergePaneAction,
+  usePanelMenuTabs,
+} from '../tab-menu-presentation';
 import {
   requestTabsClose,
   tabsForGroupClose,
@@ -36,22 +40,15 @@ export function TabContextMenu({
 }: TabContextMenuProps) {
   const registry = useTabRegistryNavigation(panelId, tabId);
 
-  const panels = useTabMenuPanels();
+  const tabs = usePanelMenuTabs(panelId);
+  const merge = useMergePaneAction(panelId, 'Merge pane with...');
   const joinAllPanels = useCanvasStore((s) => s.joinAllPanels);
-  const mergePanels = useCanvasStore((s) => s.mergePanels);
   const splitAndMoveTab = useCanvasStore((s) => s.splitAndMoveTab);
 
   const { dispatchCommand } = useCommandRegistry();
 
-  const panel = panels[panelId];
-  const tabs = panel?.tabs ?? [];
   const tabIndex = tabs.findIndex((t) => t.id === tabId);
   const tab = tabs[tabIndex];
-  const panelCount = Object.keys(panels).length;
-
-  const otherPanels = Object.entries(panels).filter(([id]) => id !== panelId);
-  const hasOtherPanels = otherPanels.length > 0;
-
   if (!tab) return null;
 
   function closeGroup(group: TabCloseGroup, label: string): ActionMenuEntry {
@@ -68,12 +65,6 @@ export function TabContextMenu({
     };
   }
   const canShowInWorkspace = tab.canRevealInWorkspace;
-
-  const getPanelLabel = (p: (typeof panels)[string]): string => {
-    if (p.tabs.length === 0) return 'Empty pane';
-    if (p.tabs.length === 1) return p.tabs[0].label;
-    return `${p.tabs[0].label} (+${p.tabs.length - 1})`;
-  };
 
   const canRenameInline = tab.type === 'page' && !!onStartRename;
   const canRenameInMetadata = tab.canRenameManagedSequence && !!onRenameManagedSequence;
@@ -183,18 +174,9 @@ export function TabContextMenu({
       onSelect: () => {
         joinAllPanels();
       },
-      disabled: panelCount <= 1,
+      disabled: merge.disabled,
     },
-    {
-      id: 'merge-pane',
-      label: 'Merge pane with...',
-      disabled: !hasOtherPanels,
-      children: otherPanels.map(([id, panel]) => ({
-        id,
-        label: getPanelLabel(panel),
-        onSelect: () => mergePanels(panelId, id),
-      })),
-    },
+    merge,
   ];
 
   return (

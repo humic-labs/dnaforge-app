@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
-  projectTabMenuPanels,
+  projectTabMenuTab,
   projectTabStripTab,
   type TabMenuPresentation,
   type TabStripPresentation,
@@ -99,36 +99,26 @@ describe('tab menu projection', () => {
   });
 
   it('projects names and capabilities without giving the menu any source filename, receipt or path', () => {
-    const panels = projectTabMenuPanels({
-      main: {
-        id: 'main',
-        activeTabId: 'sequence-tab',
-        tabs: [
-          {
-            id: 'sequence-tab',
-            type: 'sequence',
-            entityId: 'logical-sequence-id',
-            label: 'pBR322 Follow-up.gb',
-            sourceFileName: 'unrelated-raw-product.gb',
-            sequenceDocument: {
-              kind: 'managed-sequence',
-              packageId: 'logical-sequence-id',
-              packageRoot: '/private/raw-import__seq_123',
-            },
-          },
-        ],
+    const tab = projectTabMenuTab({
+      id: 'sequence-tab',
+      type: 'sequence',
+      entityId: 'logical-sequence-id',
+      label: 'pBR322 Follow-up.gb',
+      sourceFileName: 'unrelated-raw-product.gb',
+      sequenceDocument: {
+        kind: 'managed-sequence',
+        packageId: 'logical-sequence-id',
+        packageRoot: '/private/raw-import__seq_123',
       },
     });
-    expect(panels.main.tabs).toEqual([
-      {
-        id: 'sequence-tab',
-        type: 'sequence',
-        label: 'pBR322 Follow-up',
-        isDirty: false,
-        canRenameManagedSequence: true,
-        canRevealInWorkspace: true,
-      },
-    ]);
+    expect(tab).toEqual({
+      id: 'sequence-tab',
+      type: 'sequence',
+      label: 'pBR322 Follow-up',
+      isDirty: false,
+      canRenameManagedSequence: true,
+      canRevealInWorkspace: true,
+    });
     expectTypeOf<TabMenuPresentation>().not.toHaveProperty('sourceFileName');
     expectTypeOf<TabMenuPresentation>().not.toHaveProperty('quickLookSource');
     expectTypeOf<TabMenuPresentation>().not.toHaveProperty('sequenceDocument');
