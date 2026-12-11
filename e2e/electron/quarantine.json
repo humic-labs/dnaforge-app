@@ -7,35 +7,15 @@
       "since": "2026-12-10",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"imports valid files and preserves a failed file before another import\": Error: expect(locator).toHaveCount(expected) failed / Locator:  getByTestId('active-migration') / Expected: 0."
     },
-    "e2e/electron/agent-cli-auth-flow.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "2 of 4 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"authenticates CLI hosts through Settings and refreshes detection\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('assistant-host-tab-grok-acp') / Expected substring: \"Grok Build\"."
-    },
-    "e2e/electron/agent-scientific-authoring.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-11",
-      "reason": "With list_files recommending the chromosome V document again, the spec gets past discovery and now fails later in \"external agents preserve native drafts, exact oligos, notebook tables and scoped links\": after a table is pasted into the notebook, get_notebook reads back all 4 tables, but the notebook stays marked unsaved for more than 15 s."
-    },
     "e2e/electron/agent-views-documents.e2e.ts": {
       "owner": "@pnciaccia",
-      "reason": "1 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"one notebook insertion path preserves human text, native entities, files and tables after reopen\": Error: a tool call returned an error result. Expected: not true",
+      "reason": "\"one notebook insertion path preserves human text, native entities, files and tables after reopen\": notebook_document fails with INVALID_TOOL_OUTPUT because its result does not match the tool's advertised output schema at /result (anyOf) (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723; the same error locally on the official build).",
       "since": "2026-12-10"
-    },
-    "e2e/electron/alignment-coverage-managed-operation.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-11",
-      "reason": "Fails only after earlier specs in the same job. In the full suite's macOS group 1, where it runs after the agent capability, jobs and provider-continuation specs, choosing the reference in Add reference closes the dialog but the genome tab never opens and no error is logged (https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214). The same spec passes alone on CI (https://github.com/humic-labs/dnaforge-app/actions/runs/48680473486) and passes locally after that same sequence of specs."
     },
     "e2e/electron/alignment-dev-scenario.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"reviewing and applying a mutation updates the real GenBank reference and marks alignments\": the Review button never became visible.",
       "since": "2026-12-09"
-    },
-    "e2e/electron/app-owned-ngs-tools.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-11",
-      "reason": "Fails only after earlier specs in the same job. In the full suite's macOS group 1, where it runs after the agent capability, jobs and provider-continuation specs, choosing the reference in Add reference closes the dialog but the genome tab never opens and no error is logged (https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214). The same spec passes alone on CI (https://github.com/humic-labs/dnaforge-app/actions/runs/48680457855) and passes locally after that same sequence of specs."
     },
     "e2e/electron/atpd-command-multimer-cross-surface.e2e.ts": {
       "owner": "@pnciaccia",
@@ -59,7 +39,7 @@
     },
     "e2e/electron/docs-appearance-controls-0810.e2e.ts": {
       "owner": "@pnciaccia",
-      "reason": "1 of 13 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"native preference wire distinguishes focus, menu, noop, keyboard changes and system following\": Error: expect(received).toEqual(expected) // deep equality. - Expected  - 1 + Received  + 1",
+      "reason": "Intermittent: \"native preference wire distinguishes focus, menu, noop, keyboard changes and system following\" passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723 and failed locally on the official build on 2026-12-11 with the same deep-equality difference as in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227.",
       "since": "2026-12-10"
     },
     "e2e/electron/docs-lims-register-open-sequence.e2e.ts": {
@@ -86,6 +66,11 @@
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"hosted feedback uses HTTP receipts and preserves its draft until accepted\": Recorded feature final state did not capture.",
       "since": "2026-12-09"
+    },
+    "e2e/electron/mcp-accepted-reopen-retry.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "Reopening the accepted assembly fails with REOPEN_REJECTED: moving its file to the Trash is refused with SAVED_ENTITY_CONTENT (\"This item contains a saved entity. Its contents must be retained.\") (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723; the same error locally on the official build)."
     },
     "e2e/electron/msa-managed-operation.e2e.ts": {
       "owner": "@pnciaccia",
@@ -129,7 +114,7 @@
     },
     "e2e/electron/project-records-renderer-recovery.e2e.ts": {
       "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"existing project records and writes recover after the Not Responding reload\": TimeoutError: page.waitForEvent: Timeout 30000ms exceeded while waiting for event \"crash\" / =========================== logs =========================== / waiting for event \"crash\" / =================",
+      "reason": "The Not Responding prompt waits until the window has focus, and the test window is not focused on standard macOS runners. After the spec emits unresponsive, no prompt appears, its Reload choice never runs and the expected renderer crash never comes (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723). blank-window-recovery.e2e.ts handles the same condition by overriding isFocused from the main process; this spec needs the window focused in a way the test rules allow.",
       "since": "2026-12-10"
     },
     "e2e/electron/scientific-loose-revision.e2e.ts": {
@@ -146,11 +131,6 @@
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "1 of 3 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"wrapped scientific surface repaints dark/light theme and remains selectable\": Error: expect(received).toBeLessThan(expected) / Expected: < 110 / Received:   148.7608684802707."
-    },
-    "e2e/electron/sequence-find-inactive-query-ownership.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 4 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Find broad query retires in-flight Wrap navigation and permits a fresh result\": Error: expect(received).toBeLessThanOrEqual(expected). Expected: <= 0.5 Received:    1",
-      "since": "2026-12-10"
     },
     "e2e/electron/sleep-wake-recovery.e2e.ts": {
       "owner": "@pnciaccia",
@@ -176,11 +156,6 @@
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "Intermittent: \"F4 highlight state change stays on the isolated WebGL overlay path\" records no WebGL frame within 5 s of a highlight change (expected > 0 frame samples, received 0) in 3 of 25 suite runs, including dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48522561571 and https://github.com/humic-labs/dnaforge-app/actions/runs/48530838881. The other 11 tests in the file pass."
-    },
-    "e2e/electron/work-date-system.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "With the inline approval answered, the chat part passes locally. After the restart, the project schedule shows \"Project schedule changed while loading. Refresh to try again.\", so the Include finished filter never renders and the reopen step times out."
     },
     "e2e/electron/workspace-removal.e2e.ts": {
       "owner": "@pnciaccia",

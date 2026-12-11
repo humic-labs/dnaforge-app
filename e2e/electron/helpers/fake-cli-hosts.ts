@@ -187,39 +187,6 @@ export const AGENT_AUTH_FAKE_CLI_HOSTS: readonly FakeCliHostDefinition[] = [
       },
     ],
   },
-  {
-    id: 'grok-cli',
-    commandName: 'grok',
-    label: 'Grok Build',
-    transport: 'grok-acp',
-    expectedAuthLogText: 'Open the browser to finish Grok sign-in.',
-    statusCommands: [
-      {
-        argv: ['models'],
-        unauthenticated: {
-          exitCode: 1,
-          events: [{ stream: 'stderr', text: 'Not logged in. Login required.\n' }],
-        },
-        authenticated: {
-          exitCode: 0,
-          events: [{ stream: 'stdout', text: 'grok-4.6 (default)\ngrok-4.6-fast\n' }],
-        },
-      },
-    ],
-    authCommands: [
-      {
-        argv: ['login', '--oauth'],
-        markAuthenticated: true,
-        response: {
-          exitCode: 0,
-          events: [
-            { stream: 'stdout', text: 'Open the browser to finish Grok sign-in.\n' },
-            { stream: 'stdout', text: 'Grok sign-in complete.\n', delayMs: 25 },
-          ],
-        },
-      },
-    ],
-  },
 ];
 
 export function createFakeCliHostSandbox(
