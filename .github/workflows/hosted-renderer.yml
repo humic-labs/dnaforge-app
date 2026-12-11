@@ -11,6 +11,9 @@ on:
       - pnpm-lock.yaml
       - .github/workflows/hosted-renderer.yml
       - scripts/ci/hosted-renderer-manifest.py
+      - .github/workflows/linux-electron-test-runtime.yml
+      - scripts/ci/pack-linux-electron-runtime.sh
+      - scripts/ci/restore-linux-electron-runtime.py
   pull_request:
     paths:
       - .github/workflows/hosted-renderer.yml
