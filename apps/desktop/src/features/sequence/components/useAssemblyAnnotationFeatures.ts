@@ -13,8 +13,8 @@ import {
   resolveAnnotationFeaturesForViewer,
   type AnnotationLaneStackingOptions,
   type TranscriptCarrierFeature,
-} from './indexed-genome-legacy-adapter';
-import { collapseToCanonicalIsoforms, type TranscriptDisplayMode } from './isoform-collapse';
+} from '../../../shared/genome/indexed-genome-legacy-adapter';
+import { collapseToCanonicalIsoforms, type TranscriptDisplayMode } from '../../../shared/genome/isoform-collapse';
 import { isTranscriptGlyphV2Enabled } from '../transcript-glyph-flag';
 import { offsetFeaturesToGlobal } from './assembly-feature-offset';
 import { annotationLayerType } from '../annotation-layer-identity';

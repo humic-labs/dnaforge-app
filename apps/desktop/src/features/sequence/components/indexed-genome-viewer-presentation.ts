@@ -10,7 +10,7 @@ import {
 } from '../../../shared/indexed-genome';
 import type { AnnotationSearchReveal } from '../annotation-search-reveal';
 import type { IndexedGenomeAnnotationMapperPolicy } from './AssemblyCompiledAnnotationTrack';
-import type { FilteredRendererFeatureResult } from './indexed-genome-legacy-adapter';
+import type { FilteredRendererFeatureResult } from '../../../shared/genome/indexed-genome-legacy-adapter';
 import type { SequenceViewportRange } from './indexed-sequence-window-policy';
 import { sameAnnotationMapperPolicy } from './useIndexedAnnotationMapperPolicy';
 import type { AssemblyOverviewTextureStatus } from './useAssemblyOverviewTexture';

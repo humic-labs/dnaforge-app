@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Feature } from '@waypoint/genome-renderer';
 import type { GenomeFeature } from '@waypoint/genome-data';
 
-type IndexedGenomeLegacyAdapter = typeof import('./indexed-genome-legacy-adapter');
+type IndexedGenomeLegacyAdapter = typeof import('../../../shared/genome/indexed-genome-legacy-adapter');
 
 let adapter: IndexedGenomeLegacyAdapter;
 
@@ -14,7 +14,7 @@ beforeAll(async () => {
     globalCompositeOperation: 'source-over',
     getImageData: () => ({ data: new Uint8ClampedArray([0, 0, 0, 255]) }),
   })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
-  adapter = await import('./indexed-genome-legacy-adapter');
+  adapter = await import('../../../shared/genome/indexed-genome-legacy-adapter');
 });
 
 function feature(overrides: Partial<GenomeFeature> & Pick<GenomeFeature, 'start' | 'end'>) {

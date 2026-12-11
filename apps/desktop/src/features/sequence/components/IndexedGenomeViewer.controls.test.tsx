@@ -13,7 +13,7 @@ import {
 } from './CoverageCutoffControl';
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
 import { ReferenceTrackControls } from './ReferenceTrackControls';
-import { pickSpliceDemoFeature } from './indexed-genome-legacy-adapter';
+import { pickSpliceDemoFeature } from '../../../shared/genome/indexed-genome-legacy-adapter';
 
 function feature(
   type: string,

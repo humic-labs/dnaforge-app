@@ -20,7 +20,7 @@ import { loadAssemblyAnnotationTileFeatures } from './assembly-annotation-tile-l
 import {
   applyDensityControls,
   type AnnotationLaneStackingOptions,
-} from './indexed-genome-legacy-adapter';
+} from '../../../shared/genome/indexed-genome-legacy-adapter';
 import { annotationLayerType } from '../annotation-layer-identity';
 import { offsetFeaturesToGlobal } from './assembly-feature-offset';
 

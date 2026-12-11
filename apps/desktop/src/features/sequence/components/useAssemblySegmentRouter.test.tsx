@@ -17,7 +17,7 @@ import {
   annotationResidentPagePublicationReducer,
   INITIAL_ANNOTATION_RESIDENT_PAGE_PUBLICATION_STATE,
 } from './useAnnotationPresentationSnapshot';
-import { rendererAnnotationIdentityProjection } from './indexed-genome-legacy-adapter';
+import { rendererAnnotationIdentityProjection } from '../../../shared/genome/indexed-genome-legacy-adapter';
 import { autoZoomToFeature } from '../auto-zoom-to-feature';
 import { resolveTranscripts } from './spliced-feature-resolver';
 

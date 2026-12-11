@@ -49,6 +49,16 @@ const compatibilityWork = vi.hoisted(() => ({
   fullSnapshotCandidates: 0,
 }));
 
+function countWork<Args extends unknown[], Result>(
+  counter: keyof typeof compatibilityWork,
+  run: (...args: Args) => Result
+) {
+  return (...args: Args) => {
+    compatibilityWork[counter] += 1;
+    return run(...args);
+  };
+}
+
 function resetCompatibilityWork(): void {
   for (const key of Object.keys(compatibilityWork) as Array<keyof typeof compatibilityWork>) {
     compatibilityWork[key] = 0;
@@ -293,83 +303,52 @@ vi.mock('./useAnnotationPresentationSnapshot', async (importOriginal) => {
   };
 });
 
-vi.mock('./isoform-collapse', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./isoform-collapse')>();
+vi.mock(import('../../../shared/genome/isoform-collapse'), async (importOriginal) => {
+  const actual = await importOriginal();
   return {
     ...actual,
-    collapseToCanonicalIsoforms: (
-      ...args: Parameters<typeof actual.collapseToCanonicalIsoforms>
-    ) => {
-      compatibilityWork.collapseIsoforms += 1;
-      return actual.collapseToCanonicalIsoforms(...args);
-    },
+    collapseToCanonicalIsoforms: countWork('collapseIsoforms', actual.collapseToCanonicalIsoforms),
   };
 });
 
-vi.mock('./indexed-genome-legacy-adapter', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./indexed-genome-legacy-adapter')>();
+vi.mock(import('../../../shared/genome/indexed-genome-legacy-adapter'), async (importOriginal) => {
+  const actual = await importOriginal();
   return {
     ...actual,
-    resolveAnnotationFeaturesForViewer: (
-      ...args: Parameters<typeof actual.resolveAnnotationFeaturesForViewer>
-    ) => {
-      compatibilityWork.resolveViewportFeatures += 1;
-      return actual.resolveAnnotationFeaturesForViewer(...args);
-    },
-    applyDensityControls: (...args: Parameters<typeof actual.applyDensityControls>) => {
-      compatibilityWork.projectAnchorDensity += 1;
-      return actual.applyDensityControls(...args);
-    },
-    buildAnnotationGlyphPayloadWithStableLanes: (
-      ...args: Parameters<typeof actual.buildAnnotationGlyphPayloadWithStableLanes>
-    ) => {
-      compatibilityWork.buildViewportGlyphs += 1;
-      return actual.buildAnnotationGlyphPayloadWithStableLanes(...args);
-    },
-    annotationSummaryGlyphPayloadFromRendererFeatures: (
-      ...args: Parameters<typeof actual.annotationSummaryGlyphPayloadFromRendererFeatures>
-    ) => {
-      compatibilityWork.buildAnchorGlyphs += 1;
-      return actual.annotationSummaryGlyphPayloadFromRendererFeatures(...args);
-    },
-    annotationGlyphPayloadFromRendererFeatures: (
-      ...args: Parameters<typeof actual.annotationGlyphPayloadFromRendererFeatures>
-    ) => {
-      compatibilityWork.buildAssemblyGlyphs += 1;
-      return actual.annotationGlyphPayloadFromRendererFeatures(...args);
-    },
+    resolveAnnotationFeaturesForViewer: countWork(
+      'resolveViewportFeatures', actual.resolveAnnotationFeaturesForViewer
+    ),
+    applyDensityControls: countWork('projectAnchorDensity', actual.applyDensityControls),
+    buildAnnotationGlyphPayloadWithStableLanes: countWork(
+      'buildViewportGlyphs', actual.buildAnnotationGlyphPayloadWithStableLanes
+    ),
+    annotationSummaryGlyphPayloadFromRendererFeatures: countWork(
+      'buildAnchorGlyphs', actual.annotationSummaryGlyphPayloadFromRendererFeatures
+    ),
+    annotationGlyphPayloadFromRendererFeatures: countWork(
+      'buildAssemblyGlyphs', actual.annotationGlyphPayloadFromRendererFeatures
+    ),
   };
 });
 
-vi.mock('./assembly-renderer-genome', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./assembly-renderer-genome')>();
+vi.mock(import('./assembly-renderer-genome'), async (importOriginal) => {
+  const actual = await importOriginal();
   return {
     ...actual,
-    applyAssemblyRendererLaneControls: (
-      ...args: Parameters<typeof actual.applyAssemblyRendererLaneControls>
-    ) => {
-      compatibilityWork.projectAssemblyLanes += 1;
-      return actual.applyAssemblyRendererLaneControls(...args);
-    },
-    buildAssemblyAnnotationScene: (
-      ...args: Parameters<typeof actual.buildAssemblyAnnotationScene>
-    ) => {
-      compatibilityWork.buildAssemblyScene += 1;
-      return actual.buildAssemblyAnnotationScene(...args);
-    },
+    applyAssemblyRendererLaneControls: countWork(
+      'projectAssemblyLanes', actual.applyAssemblyRendererLaneControls
+    ),
+    buildAssemblyAnnotationScene: countWork('buildAssemblyScene', actual.buildAssemblyAnnotationScene),
   };
 });
 
-vi.mock('./indexed-genome-renderer-adapter', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./indexed-genome-renderer-adapter')>();
+vi.mock(import('./indexed-genome-renderer-adapter'), async (importOriginal) => {
+  const actual = await importOriginal();
   return {
     ...actual,
-    indexedGenomeSceneToRendererGenome: (
-      ...args: Parameters<typeof actual.indexedGenomeSceneToRendererGenome>
-    ) => {
-      compatibilityWork.adaptSceneToGenome += 1;
-      return actual.indexedGenomeSceneToRendererGenome(...args);
-    },
+    indexedGenomeSceneToRendererGenome: countWork(
+      'adaptSceneToGenome', actual.indexedGenomeSceneToRendererGenome
+    ),
   };
 });
 

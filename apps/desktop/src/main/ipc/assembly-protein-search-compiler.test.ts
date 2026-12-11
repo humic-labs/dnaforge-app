@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   rendererAnnotationIdentityProjection,
   transcriptCarrierFeatureForRendererIdentity,
-} from '../../features/sequence/components/indexed-genome-legacy-adapter';
+} from '../../shared/genome/indexed-genome-legacy-adapter';
 import {
   ASSEMBLY_PROTEIN_SEARCH_MAX_QUARANTINE_DIAGNOSTICS_V1,
   compileChromosomeProteinSearchFeaturesFromRangesV1,

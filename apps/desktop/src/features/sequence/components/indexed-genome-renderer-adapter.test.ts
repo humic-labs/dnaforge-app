@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Feature } from '@waypoint/genome-renderer';
 import type { IndexedGenomeScene } from './indexed-genome-scene';
-import { annotationSummaryGlyphPayloadFromRendererFeatures } from './indexed-genome-legacy-adapter';
+import { annotationSummaryGlyphPayloadFromRendererFeatures } from '../../../shared/genome/indexed-genome-legacy-adapter';
 import { indexedGenomeSceneToRendererGenome } from './indexed-genome-renderer-adapter';
 
 function scene(overrides: Partial<IndexedGenomeScene> = {}): IndexedGenomeScene {

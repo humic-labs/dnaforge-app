@@ -1,6 +1,6 @@
 import type { Feature } from '@waypoint/genome-renderer';
 import type { GenomeAnnotationGlyphPayload } from '../../../shared/indexed-genome';
-import type { AnnotationLaneStackingOptions } from './indexed-genome-legacy-adapter';
+import type { AnnotationLaneStackingOptions } from '../../../shared/genome/indexed-genome-legacy-adapter';
 
 export const ANNOTATION_LANE_STACKING_BY_TYPE: AnnotationLaneStackingOptions = {
   groupByType: true,

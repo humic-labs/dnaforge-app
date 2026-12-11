@@ -15,8 +15,8 @@ import {
   type AssemblyAnnotationLaneLimit,
 } from './assembly-annotation-policy-projection';
 import { processAssemblyOverviewChromosomeFeatures } from './assembly-annotation-feature-pipeline';
-import { resolveAnnotationFeaturesForViewer } from './components/indexed-genome-legacy-adapter';
-import type { TranscriptDisplayMode } from './components/isoform-collapse';
+import { resolveAnnotationFeaturesForViewer } from '../../shared/genome/indexed-genome-legacy-adapter';
+import type { TranscriptDisplayMode } from '../../shared/genome/isoform-collapse';
 
 const CHROM = 'chrFixture';
 const CHROMOSOME_LENGTH_BP = 100_000;

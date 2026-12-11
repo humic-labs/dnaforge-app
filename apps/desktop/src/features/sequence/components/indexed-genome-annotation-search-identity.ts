@@ -8,7 +8,7 @@ import type { IndexableFeature } from '../genome-annotation-index';
 import {
   rendererAnnotationIdentityProjection,
   type TranscriptCarrierFeature,
-} from './indexed-genome-legacy-adapter';
+} from '../../../shared/genome/indexed-genome-legacy-adapter';
 
 export function materializeSingleChromosomeAnnotationSearchFeature(
   feature: TranscriptCarrierFeature,

@@ -11,8 +11,8 @@ import {
   type AnnotationLaneStackingOptions,
   type LaneLimit,
   type TranscriptCarrierFeature,
-} from './indexed-genome-legacy-adapter';
-import { collapseToCanonicalIsoforms, type TranscriptDisplayMode } from './isoform-collapse';
+} from '../../../shared/genome/indexed-genome-legacy-adapter';
+import { collapseToCanonicalIsoforms, type TranscriptDisplayMode } from '../../../shared/genome/isoform-collapse';
 import { offsetFeaturesToGlobal } from './assembly-feature-offset';
 import { buildAnnotationTileRequest } from './indexed-annotation-tile-request';
 

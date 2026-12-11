@@ -24,7 +24,7 @@ import { indexedGenomeSceneToRendererGenome } from './indexed-genome-renderer-ad
 import {
   annotationGlyphPayloadFromRendererFeatures,
   applyDensityControls,
-} from './indexed-genome-legacy-adapter';
+} from '../../../shared/genome/indexed-genome-legacy-adapter';
 
 const assembly = buildAssembly('grch38-test', 'GRCh38 Test', [
   { id: 'chr1', displayName: 'chr1', length: 1_000, cytobands: [] },

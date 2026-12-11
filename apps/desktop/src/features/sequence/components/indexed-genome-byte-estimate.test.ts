@@ -8,7 +8,7 @@ import type {
   GenomeAnnotationGlyphPayload,
   GenomeAnnotationGlyphPayloadItem,
 } from '../../../shared/indexed-genome';
-import { estimateAnnotationGlyphPayloadByteCount } from './indexed-genome-legacy-adapter';
+import { estimateAnnotationGlyphPayloadByteCount } from '../../../shared/genome/indexed-genome-legacy-adapter';
 
 const realJsonByteCount = (payload: GenomeAnnotationGlyphPayload): number =>
   new TextEncoder().encode(JSON.stringify(payload)).byteLength;

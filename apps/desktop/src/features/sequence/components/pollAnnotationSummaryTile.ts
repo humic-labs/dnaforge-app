@@ -2,7 +2,7 @@ import type { GenomeTileRequest, GenomeTrackTile } from '../../../shared/indexed
 
 import { buildAnnotationTileRequest } from './indexed-annotation-tile-request';
 import { isPendingAnnotationTile } from './indexed-genome-viewer-viewport';
-import type { LaneLimit } from './indexed-genome-legacy-adapter';
+import type { LaneLimit } from '../../../shared/genome/indexed-genome-legacy-adapter';
 
 export const SUMMARY_TILE_RETRY_MS = 700;
 export const SUMMARY_TILE_MAX_ATTEMPTS = 120;

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { applyDensityControls, uniqueFeatureTypes } from './indexed-genome-legacy-adapter';
+import { applyDensityControls, uniqueFeatureTypes } from '../../../shared/genome/indexed-genome-legacy-adapter';
 import {
   defaultVisibleAnnotationTypes,
   toggleAnnotationLaneVisible,
