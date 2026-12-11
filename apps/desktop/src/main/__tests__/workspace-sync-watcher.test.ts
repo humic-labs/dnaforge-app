@@ -1,3 +1,4 @@
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { insertWorkspaceRow } from './test-db';
 import '../../test/fixtures/database-electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -156,8 +157,7 @@ describe('managed workspace sync watcher', () => {
   });
 
   it('fingerprints workspace content while ignoring git metadata and symlinks', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'workspace-sync-watch-'));
-    try {
+    return runInTemporaryDirectory('workspace-sync-watch-', async (root) => {
       await writeFile(join(root, 'a.txt'), 'a', 'utf8');
       const first = await computeWorkspaceTreeFingerprint(root);
 
@@ -168,9 +168,7 @@ describe('managed workspace sync watcher', () => {
 
       await writeFile(join(root, 'a.txt'), 'changed-content', 'utf8');
       expect(await computeWorkspaceTreeFingerprint(root)).not.toBe(first);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    });
   });
 
   it('ignores restored local Registry trees but detects sequence edits and excluded imports', async () => {

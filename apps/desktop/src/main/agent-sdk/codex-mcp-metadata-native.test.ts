@@ -1,12 +1,11 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { readCodexConfiguredMcpServerNames } from './detect';
 
 it('reads the complete finite CLI configuration when metadata exceeds the default process buffer', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'codex-mcp-metadata-'));
-  try {
+  return runInTemporaryDirectory('codex-mcp-metadata-', async (root) => {
     const vendorDir = join(root, '@openai', 'codex');
     await mkdir(vendorDir, { recursive: true });
     const executable = join(vendorDir, 'metadata.cjs');
@@ -18,7 +17,5 @@ it('reads the complete finite CLI configuration when metadata exceeds the defaul
       'dnaforge',
       'personal.large',
     ]);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  });
 });

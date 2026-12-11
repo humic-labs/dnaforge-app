@@ -1,3 +1,4 @@
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import * as nativeOwner from './shell-readiness';
@@ -945,8 +946,7 @@ describe('Benchling migration ZIP-only IPC boundary', () => {
   });
 
   it('releases managed prepared archives on survey failure, explicit cancel release, and append failure', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'benchling-ipc-prepared-cleanup-'));
-    try {
+    return runInTemporaryDirectory('benchling-ipc-prepared-cleanup-', async (root) => {
       const created: string[] = [];
       const prepareLocalExportSource = vi.fn(async (sourcePath: string) => {
         const archivePath = join(root, `prepared-${created.length}.zip`);
@@ -1008,9 +1008,7 @@ describe('Benchling migration ZIP-only IPC boundary', () => {
         })
       ).rejects.toThrow('append boom');
       await expect(access(created[3])).rejects.toMatchObject({ code: 'ENOENT' });
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    });
   });
 
   it('releases prepared folder archives from lifecycle events without polling listRuns', async () => {

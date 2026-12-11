@@ -1,3 +1,4 @@
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { execFile } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
@@ -885,8 +886,7 @@ describe('native terminal ownership and stream lifecycle', () => {
   });
 
   it('prepends bundled cliBinDir to PATH, sets VSCODE_PATH_PREFIX on macOS login zsh, and injects DNAFORGE_WORKSPACE_PATH', async () => {
-    const cliDir = await mkdtemp(join(tmpdir(), 'dnaforge-cli-bin-'));
-    try {
+    return runInTemporaryDirectory('dnaforge-cli-bin-', async (cliDir) => {
       const darwinLaunch = await shellLaunch.prepareTerminalShell(
         { id: 'zsh', name: 'zsh', path: '/bin/zsh', args: ['-il'] },
         shellIntegrationRoot,
@@ -1012,8 +1012,6 @@ describe('native terminal ownership and stream lifecycle', () => {
       } finally {
         await service.dispose();
       }
-    } finally {
-      await rm(cliDir, { recursive: true, force: true });
-    }
+    });
   });
 });

@@ -1,3 +1,4 @@
+import { runInTemporaryDirectory } from '../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
 import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -230,8 +231,7 @@ describe('package-owned immutable sequence evidence', () => {
   });
 
   it('refuses a read outside the project', async () => {
-    const outside = await mkdtemp(join(tmpdir(), 'sequence-evidence-outside-'));
-    try {
+    return runInTemporaryDirectory('sequence-evidence-outside-', async (outside) => {
       const stray = join(outside, 'read.fasta');
       await writeFile(stray, '>read\nAACC\n');
       await expect(
@@ -240,9 +240,7 @@ describe('package-owned immutable sequence evidence', () => {
           queries: [{ id: 'query-one', label: 'read', path: stray }],
         })
       ).rejects.toThrow(/inside the owning workspace/);
-    } finally {
-      await rm(outside, { recursive: true, force: true });
-    }
+    });
   });
 
   it('does not relabel a changed mutable query or overwrite a completed result', async () => {
