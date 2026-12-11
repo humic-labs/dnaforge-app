@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { expect as baseExpect } from '@playwright/test';
-import { runTableJourney, tableBlocks } from './lib/native-table-journey.mjs';
-
-const expect = baseExpect.configure({ timeout: 60_000 });
+import {
+  createSavedInlineTable,
+  runTableJourney,
+  tableBlocks,
+  tableExpect as expect,
+} from './lib/native-table-journey.mjs';
 
 const { values } = parseArgs({ options: { out: { type: 'string' } } });
 assert.ok(values.out, 'Use --out with a new durable evidence directory');
@@ -18,63 +20,12 @@ const receipt = await runTableJourney({ out, workspaceRoot }, checkTableDocument
 console.log(`TABLE_DOCUMENTS_${receipt.status.toUpperCase()} ${join(out, 'receipt.json')}`);
 if (receipt.error) console.error(receipt.error);
 
-async function checkTableDocuments({ page, capture, receipt, modifier }) {
-  await page.evaluate((path) => window.__test.mountFolderInPlace(path), workspaceRoot);
-  const pageId = await page.evaluate(async (workspaceRoot) => {
-    const before = new Set(Object.keys(window.__test.getPageStore().pages));
-    await window.__test.createNotebookArtifact({
-      workspaceRoot,
-      parentPath: workspaceRoot,
-      artifactTitle: 'Independent table acceptance',
-      artifactFileName: 'Independent table acceptance',
-    });
-    const created = Object.keys(window.__test.getPageStore().pages).filter((id) => !before.has(id));
-    if (created.length !== 1) throw new Error('Expected exactly one new notebook');
-    return created[0];
-  }, workspaceRoot);
-  receipt.pageId = pageId;
-  const inspect = () =>
-    page.evaluate(
-      (documentId) =>
-        window.electronAPI.notebook.execute({
-          documentId,
-          operation: { kind: 'inspect-copy' },
-        }),
-      pageId
-    );
-  const notebook = page.locator(`[data-page-id=${JSON.stringify(pageId)}]`);
-  const editor = notebook.locator('.tiptap[contenteditable="true"]');
-  await expect(editor).toBeVisible();
-  await editor.focus();
-  await page.keyboard.type('/table');
-  await expect(
-    page.locator('[data-tippy-root]').getByRole('button', { name: /Table$/ })
-  ).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(notebook.getByLabel('rows', { exact: true })).toBeFocused();
-  await page.keyboard.type('3');
-  await page.keyboard.press('Tab');
-  await expect(notebook.getByLabel('cols', { exact: true })).toBeFocused();
-  await page.keyboard.type('3');
-  await page.keyboard.press('Enter');
-  const sourceGrid = notebook.getByTestId('table-grid');
-  await expect(sourceGrid.getByLabel('Table keyboard navigation', { exact: true })).toBeFocused();
-  await page.keyboard.type('baseline-retained');
-  await page.keyboard.press('Enter');
-  await page.keyboard.press(`${modifier}+S`);
-  await expect
-    .poll(async () => {
-      const snapshot = await inspect();
-      return (
-        !snapshot.dirty &&
-        !snapshot.saving &&
-        tableBlocks(snapshot.copy.content)[0]?.data.cells?.[0]?.[0]?.value
-      );
-    })
-    .toBe('baseline-retained');
-  const baseline = await inspect();
-  receipt.before = baseline;
-  await capture('saved-inline-table', { table: tableBlocks(baseline.copy.content)[0] });
+async function checkTableDocuments(journey) {
+  const { page, capture, receipt, modifier } = journey;
+  const { pageId, notebook, inspect, baseline } = await createSavedInlineTable(
+    journey,
+    workspaceRoot
+  );
   const previousTabs = await page.evaluate(() =>
     Object.values(window.__test.getCanvasStore().panels).flatMap((panel) =>
       panel.tabs.map((tab) => tab.id)

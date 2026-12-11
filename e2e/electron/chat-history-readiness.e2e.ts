@@ -2,7 +2,7 @@
 
 import { mkdtempSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { createSuiteTelemetry } from './helpers/suite-telemetry';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, test } from './electron-fixtures';
 import { setNativeHistoryFault } from './helpers/native-history-fault';
@@ -443,19 +443,6 @@ test.describe('History read readiness and recovery (H3)', () => {
   });
 });
 
-type H1Event = { event: string; properties?: Record<string, unknown> };
-interface H1Collector {
-  url: string;
-  cursor(): number;
-  trafficCursor(): number;
-  eventsSince(after?: number): H1Event[];
-  waitForAcceptedEvent(
-    predicate: (row: H1Event) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<H1Event>;
-  findLeaks(sentinels: string[], options?: { after?: number; trafficAfter?: number }): unknown[];
-  close(): Promise<void>;
-}
 type H1Canvas = {
   panels: Record<
     string,
@@ -493,44 +480,12 @@ type H1State = Omit<HistoryState, 'conversations'> & {
   hydrateConversation(id: string): Promise<void>;
 };
 type H1Fault = { hits: number; pending: number; release(): void; restore(): void };
-let h1Collector: H1Collector;
-let h1OriginalEnv: Record<string, string | undefined>;
-
-// eslint-disable-next-line no-empty-pattern -- Playwright requires fixture destructuring.
-test.beforeAll(async ({}, info) => {
-  const ingestionLedger = info.outputPath('posthog-ingestion.jsonl');
-  writeFileSync(ingestionLedger, '', { mode: 0o600 });
-  const load = new Function('url', 'return import(url)') as (url: string) => Promise<{
-    startPostHogTestCollector(options: {
-      apiKey: string;
-      allowedOrigin: string;
-      ledgerPath: string;
-    }): Promise<H1Collector>;
-  }>;
-  const module = await load(
-    pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs')).href
-  );
-  const apiKey = ['phc', 'e2e3376', 'native', 'history'].join('_');
-  h1Collector = await module.startPostHogTestCollector({
-    apiKey,
-    allowedOrigin: 'file://',
-    ledgerPath: ingestionLedger,
-  });
-  const env = {
-    POSTHOG_API_KEY: apiKey,
-    POSTHOG_HOST: h1Collector.url,
-    DNAFORGE_TELEMETRY_CANARY_ID: '33760000-0000-4000-8000-000000000059',
-  };
-  h1OriginalEnv = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
-  Object.assign(process.env, env);
-});
-test.afterAll(async () => {
-  for (const [key, value] of Object.entries(h1OriginalEnv ?? {})) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-  await h1Collector?.close();
-});
+const telemetry = createSuiteTelemetry(
+  ['phc', 'e2e3376', 'native', 'history'].join('_'),
+  '33760000-0000-4000-8000-000000000059'
+);
+test.beforeAll(telemetry.start);
+test.afterAll(telemetry.stop);
 async function h1Enable(page: Page) {
   expect(
     await page.evaluate(() => (window as unknown as H1Window).__test.setAnalyticsConsent(true))
@@ -543,7 +498,7 @@ async function h1Event(
   after: number,
   operationId?: unknown
 ) {
-  return h1Collector.waitForAcceptedEvent(
+  return telemetry.collector.waitForAcceptedEvent(
     (row) =>
       row.event === 'chat_history_observed' &&
       row.properties?.history_action === action &&
@@ -554,7 +509,7 @@ async function h1Event(
   );
 }
 function h1Once(after: number, operationId: unknown) {
-  const rows = h1Collector
+  const rows = telemetry.collector
     .eventsSince(after)
     .filter(
       (row) => row.event === 'chat_history_observed' && row.properties?.operation_id === operationId
@@ -729,8 +684,8 @@ test.describe('H1 native history outcomes and component commitment', () => {
       await page.getByTestId('ai-input').fill('PRIVATE-H1-DRAFT-A');
       await h1InstallFault(electronApp, 'hold-messages', b);
       faultInstalled = true;
-      const cursor = h1Collector.cursor();
-      const traffic = h1Collector.trafficCursor();
+      const cursor = telemetry.collector.cursor();
+      const traffic = telemetry.collector.trafficCursor();
       await page.evaluate((b) => {
         const canvas = (window as unknown as H1Window).__test.getCanvasStore();
         const left = canvas.focusedPanelId;
@@ -797,7 +752,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
 
       await h1InstallFault(electronApp, 'hold-messages', c);
       faultInstalled = true;
-      const coldCursor = h1Collector.cursor();
+      const coldCursor = telemetry.collector.cursor();
       await page.evaluate((c) => {
         const store = (window as unknown as H1Window).__chatStore;
         const state = store.getState();
@@ -829,7 +784,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
         )
       ).toBe('PRIVATE-H1-DRAFT-A');
       expect(
-        h1Collector.findLeaks(
+        telemetry.collector.findLeaks(
           [
             'PRIVATE-H1-DRAFT-A',
             'PRIVATE-H1-A',
@@ -875,7 +830,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     const a = await insertHistory(page, 'H1 New source');
     await openHistory(page, a);
     await h1Enable(page);
-    const cursor = h1Collector.cursor();
+    const cursor = telemetry.collector.cursor();
     await page.getByTestId('ai-new-conversation-button').click();
     const created = await h1Event('new', 'store', 'new_created', cursor);
     await h1Event('new', 'pane', 'pane_presented', cursor, created.properties!.operation_id);
@@ -885,7 +840,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     expect(first).toBeTruthy();
     expect(first).not.toBe(a);
     await revealHistory(page);
-    const reuseCursor = h1Collector.cursor();
+    const reuseCursor = telemetry.collector.cursor();
     await page.getByTestId('ai-new-conversation-button').click();
     const reused = await h1Event('new', 'store', 'new_reused', reuseCursor);
     await h1Event('new', 'pane', 'pane_presented', reuseCursor, reused.properties!.operation_id);
@@ -899,7 +854,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     h1Once(reuseCursor, reused.properties!.operation_id);
     await page.getByTestId('ai-input').fill('PRIVATE-H1-NEW-DRAFT');
     await revealHistory(page);
-    const secondCursor = h1Collector.cursor();
+    const secondCursor = telemetry.collector.cursor();
     await page.getByTestId('ai-new-conversation-button').click();
     const secondEvent = await h1Event('new', 'store', 'new_created', secondCursor);
     await h1Event(
@@ -940,7 +895,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     await h1Enable(page);
     await setNativeHistoryFault(electronApp, a, 'rename-abort', true);
     try {
-      const cursor = h1Collector.cursor();
+      const cursor = telemetry.collector.cursor();
       await row(page, a).hover();
       await row(page, a).getByTestId('ai-rename-button').click();
       await row(page, a).getByTestId('ai-rename-input').fill('PRIVATE-H1-MANUAL');
@@ -952,7 +907,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     } finally {
       await setNativeHistoryFault(electronApp, a, 'rename-abort', false);
     }
-    const retryCursor = h1Collector.cursor();
+    const retryCursor = telemetry.collector.cursor();
     await row(page, a).getByRole('button', { name: 'Retry rename' }).click();
     const changed = await h1Event('rename', 'store', 'row_updated', retryCursor);
     expect(changed.properties!.history_authority).toBe('sqlite_changes');
@@ -968,7 +923,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     expect((await h1NativeConversation(page, a))[0]!.title).toBe('PRIVATE-H1-MANUAL');
     await setNativeHistoryFault(electronApp, a, 'pin-abort', true);
     try {
-      const cursor = h1Collector.cursor();
+      const cursor = telemetry.collector.cursor();
       await row(page, a).hover();
       await row(page, a).getByTitle('Pin conversation', { exact: true }).click();
       await h1Event('row_pin', 'store', 'native_write_rejected', cursor);
@@ -979,7 +934,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     }
     await setNativeHistoryFault(electronApp, a, 'pin-ignore', true);
     try {
-      const cursor = h1Collector.cursor();
+      const cursor = telemetry.collector.cursor();
       await row(page, a).getByRole('button', { name: 'Retry pin' }).click();
       const notApplied = await h1Event('row_pin', 'store', 'row_not_applied', cursor);
       expect(notApplied.properties).toMatchObject({
@@ -993,7 +948,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     } finally {
       await setNativeHistoryFault(electronApp, a, 'pin-ignore', false);
     }
-    const pinCursor = h1Collector.cursor();
+    const pinCursor = telemetry.collector.cursor();
     await row(page, a).hover();
     await row(page, a).getByTitle('Pin conversation', { exact: true }).click();
     const pin = await h1Event('row_pin', 'store', 'row_updated', pinCursor);
@@ -1017,7 +972,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     await h1Enable(page);
     await setNativeHistoryFault(electronApp, a, 'delete-abort', true);
     try {
-      const cursor = h1Collector.cursor();
+      const cursor = telemetry.collector.cursor();
       await row(page, a).hover();
       await row(page, a).getByTitle('Delete conversation', { exact: true }).click();
       await h1Event('delete', 'store', 'delete_rejected', cursor);
@@ -1030,7 +985,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
 
     await h1InstallFault(electronApp, 'reject-messages', b);
     try {
-      const cursor = h1Collector.cursor();
+      const cursor = telemetry.collector.cursor();
       await row(page, a).hover();
       await row(page, a).getByTitle('Delete conversation', { exact: true }).click();
       const deleted = await h1Event('delete', 'store', 'delete_returned', cursor);
@@ -1061,7 +1016,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     );
     await h1InstallFault(electronApp, 'reject-shadow', b);
     try {
-      const cursor = h1Collector.cursor();
+      const cursor = telemetry.collector.cursor();
       await row(page, b).hover();
       await row(page, b).getByTitle('Delete conversation', { exact: true }).click();
       const deleted = await h1Event('delete', 'store', 'delete_returned', cursor);
@@ -1082,7 +1037,7 @@ test.describe('H1 native history outcomes and component commitment', () => {
     await h1Enable(page);
     await h1InstallFault(electronApp, 'reject-create', a);
     try {
-      const cursor = h1Collector.cursor();
+      const cursor = telemetry.collector.cursor();
       await row(page, a).hover();
       await row(page, a).getByTitle('Delete conversation', { exact: true }).click();
       const deleted = await h1Event('delete', 'store', 'delete_returned', cursor);
@@ -1133,8 +1088,8 @@ test('H1 native title filtering settles loaded titles only, retaining cached fre
   ]);
   await openHistory(page, a);
   await h1Enable(page);
-  const cursor = h1Collector.cursor();
-  const traffic = h1Collector.trafficCursor();
+  const cursor = telemetry.collector.cursor();
+  const traffic = telemetry.collector.trafficCursor();
   const search = page.getByRole('searchbox', { name: 'Search chats' });
   await search.fill('PRIVATE-H1-TRANSCRIPT-ONLY');
   await expect(page.getByTestId('ai-history-no-match')).toContainText('No matching chats');
@@ -1152,7 +1107,7 @@ test('H1 native title filtering settles loaded titles only, retaining cached fre
     await expect(page.getByTestId('ai-history-read-state')).toContainText(
       'saved list may be out of date'
     );
-    const cachedCursor = h1Collector.cursor();
+    const cachedCursor = telemetry.collector.cursor();
     await search.fill('PRIVATE-H1-TITLE');
     await expect(row(page, a)).toBeVisible();
     await page.getByRole('button', { name: 'Retry history' }).focus();
@@ -1167,7 +1122,7 @@ test('H1 native title filtering settles loaded titles only, retaining cached fre
     await restoreRead(electronApp);
   }
   expect(
-    h1Collector.findLeaks(['PRIVATE-H1-TITLE-ONLY', 'PRIVATE-H1-TRANSCRIPT-ONLY', a], {
+    telemetry.collector.findLeaks(['PRIVATE-H1-TITLE-ONLY', 'PRIVATE-H1-TRANSCRIPT-ONLY', a], {
       after: cursor,
       trafficAfter: traffic,
     })

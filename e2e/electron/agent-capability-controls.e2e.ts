@@ -13,7 +13,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { createSuiteTelemetry } from './helpers/suite-telemetry';
 import { DNAFORGE_CLI_SYSTEM_PROMPT } from '../../apps/desktop/src/shared/ai-reference-system-prompt';
 
 import { expect, test } from './electron-fixtures';
@@ -240,63 +240,19 @@ async function selectCodex(page: Page): Promise<void> {
   await expect(page.getByTestId('chat-cli-secondary-options')).toBeVisible({ timeout: 20_000 });
 }
 
-type S1Event = { event: string; properties?: Record<string, unknown> };
-interface S1Collector {
-  url: string;
-  cursor(): number;
-  trafficCursor(): number;
-  eventsSince(after?: number): S1Event[];
-  waitForAcceptedEvent(
-    predicate: (row: S1Event) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<S1Event>;
-  findLeaks(values: string[], options?: { after?: number; trafficAfter?: number }): unknown[];
-  close(): Promise<void>;
-}
-let s1Collector: S1Collector;
-let s1PreviousEnv: Record<string, string | undefined>;
-// eslint-disable-next-line no-empty-pattern -- Playwright requires fixture destructuring.
-test.beforeAll(async ({}, info) => {
-  const ingestionLedger = info.outputPath('posthog-ingestion.jsonl');
-  writeFileSync(ingestionLedger, '', { mode: 0o600 });
-  const load = new Function('url', 'return import(url)') as (url: string) => Promise<{
-    startPostHogTestCollector(options: {
-      apiKey: string;
-      allowedOrigin: string;
-      ledgerPath: string;
-    }): Promise<S1Collector>;
-  }>;
-  const module = await load(
-    pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs')).href
-  );
-  const apiKey = ['phc', 'e2e3378', 'skills', 'authority'].join('_');
-  s1Collector = await module.startPostHogTestCollector({
-    apiKey,
-    allowedOrigin: 'file://',
-    ledgerPath: ingestionLedger,
-  });
-  const env = {
-    POSTHOG_API_KEY: apiKey,
-    POSTHOG_HOST: s1Collector.url,
-    DNAFORGE_TELEMETRY_CANARY_ID: '33780000-0000-4000-8000-000000000059',
-  };
-  s1PreviousEnv = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
-  Object.assign(process.env, env);
-});
-test.afterAll(async () => {
-  for (const [key, value] of Object.entries(s1PreviousEnv ?? {})) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-  await s1Collector?.close();
-});
+const telemetry = createSuiteTelemetry(
+  ['phc', 'e2e3378', 'skills', 'authority'].join('_'),
+  '33780000-0000-4000-8000-000000000059'
+);
+test.beforeAll(telemetry.start);
+test.afterAll(telemetry.stop);
 async function s1Enable(page: Page) {
   expect(
     await page.evaluate(() =>
       (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(true)
     )
   ).toBe(true);
-  const after = s1Collector.cursor();
+  const after = telemetry.collector.cursor();
   const notBefore = await page.evaluate(() => Date.now());
   await page.evaluate(() =>
     window.electronAPI.agentCapabilities.discover({
@@ -306,7 +262,7 @@ async function s1Enable(page: Page) {
     })
   );
 
-  return await s1Collector.waitForAcceptedEvent(
+  return await telemetry.collector.waitForAcceptedEvent(
     (row) =>
       row.event === 'skill_operation_observed' &&
       row.properties?.skills_action === 'discover' &&
@@ -320,11 +276,11 @@ async function s1Enable(page: Page) {
 }
 // eslint-disable-next-line no-empty-pattern -- Playwright requires fixture destructuring.
 test.afterEach(async ({}, info) => {
-  if (info.status === info.expectedStatus || !s1Collector) return;
+  if (info.status === info.expectedStatus || !telemetry.collector) return;
   writeFileSync(
     info.outputPath('skill-observations.json'),
     JSON.stringify(
-      s1Collector
+      telemetry.collector
         .eventsSince(0)
         .filter((row) => row.event === 'skill_operation_observed')
         .map((row) =>
@@ -340,7 +296,7 @@ test.afterEach(async ({}, info) => {
   );
 });
 async function s1Event(action: string, stage: string, result: string, after: number) {
-  return s1Collector.waitForAcceptedEvent(
+  return telemetry.collector.waitForAcceptedEvent(
     (row) =>
       row.event === 'skill_operation_observed' &&
       row.properties?.skills_action === action &&
@@ -370,7 +326,7 @@ function s1PrivateValues(rows: unknown[]): string[] {
   return values;
 }
 function s1Privacy(after: number, trafficAfter: number, privateValues: string[]) {
-  const rows = s1Collector
+  const rows = telemetry.collector
     .eventsSince(after)
     .filter((row) => row.event === 'skill_operation_observed');
   expect(rows.length).toBeGreaterThan(0);
@@ -387,7 +343,9 @@ function s1Privacy(after: number, trafficAfter: number, privateValues: string[])
     expect(privateValues).not.toContain(row.properties?.operation_id);
   }
 
-  expect(s1Collector.findLeaks(privateValues.filter(Boolean), { after, trafficAfter })).toEqual([]);
+  expect(
+    telemetry.collector.findLeaks(privateValues.filter(Boolean), { after, trafficAfter })
+  ).toEqual([]);
 }
 
 test.describe('agent capability controls', () => {
@@ -522,8 +480,8 @@ test.describe('agent capability controls', () => {
   }) => {
     test.setTimeout(180_000);
     await s1Enable(page);
-    const s1After = s1Collector.cursor();
-    const s1TrafficAfter = s1Collector.trafficCursor();
+    const s1After = telemetry.collector.cursor();
+    const s1TrafficAfter = telemetry.collector.trafficCursor();
     const documentPath = join(skillCatalogRoot, 'skills', 'crispr-guide-audit', 'SKILL.md');
     const referencePath = join(
       skillCatalogRoot,
@@ -690,7 +648,7 @@ test.describe('agent capability controls', () => {
         source: { revision: 'c'.repeat(40) },
         contentDigest: updated!.contentDigest,
       });
-      const restartedAfter = s1Collector.cursor();
+      const restartedAfter = telemetry.collector.cursor();
       const restartedNotBefore = await page.evaluate(() => Date.now());
       const restartedDiscovery = await s1Enable(page);
       expect(restartedDiscovery.properties).toMatchObject({
@@ -703,7 +661,7 @@ test.describe('agent capability controls', () => {
       expect(restartedDiscovery.properties!.occurred_at_ms as number).toBeGreaterThanOrEqual(
         restartedNotBefore
       );
-      expect(s1Collector.eventsSince(restartedAfter)).toContainEqual(restartedDiscovery);
+      expect(telemetry.collector.eventsSince(restartedAfter)).toContainEqual(restartedDiscovery);
 
       s1Privacy(s1After, s1TrafficAfter, [
         ...s1PrivateValues([initial, updated, reopened]),
@@ -765,8 +723,8 @@ test.describe('agent capability controls', () => {
         )
         .toEqual([workspace.dir]);
       await s1Enable(page);
-      const s1After = s1Collector.cursor();
-      const s1TrafficAfter = s1Collector.trafficCursor();
+      const s1After = telemetry.collector.cursor();
+      const s1TrafficAfter = telemetry.collector.trafficCursor();
       const name = 'fixture-effective-audit';
       const saved = await page.evaluate(
         async ({ name }) => {
@@ -1054,7 +1012,7 @@ test.describe('agent capability controls', () => {
       );
       expect(afterRestart).toHaveLength(2);
       await s1Enable(page);
-      const restartedAfter = s1Collector.cursor();
+      const restartedAfter = telemetry.collector.cursor();
       const restartedNotBefore = await page.evaluate(() => Date.now());
       expect(
         JSON.stringify(
@@ -1066,7 +1024,7 @@ test.describe('agent capability controls', () => {
       await expect
         .poll(
           () =>
-            s1Collector
+            telemetry.collector
               .eventsSince(restartedAfter)
               .filter(
                 (row) =>
@@ -1104,8 +1062,8 @@ test.describe('agent capability controls', () => {
   }, testInfo) => {
     test.setTimeout(300_000);
     await s1Enable(page);
-    const s1After = s1Collector.cursor();
-    const s1TrafficAfter = s1Collector.trafficCursor();
+    const s1After = telemetry.collector.cursor();
+    const s1TrafficAfter = telemetry.collector.trafficCursor();
     const skillDirectory = join(workspace.dir, '.skill-fixtures', 'imported-primer-audit');
     mkdirSync(join(skillDirectory, 'references'), { recursive: true });
     writeFileSync(
@@ -1487,8 +1445,8 @@ test.describe('agent capability controls', () => {
   }) => {
     test.setTimeout(120_000);
     await s1Enable(page);
-    const after = s1Collector.cursor();
-    const trafficAfter = s1Collector.trafficCursor();
+    const after = telemetry.collector.cursor();
+    const trafficAfter = telemetry.collector.trafficCursor();
     await page.evaluate(() =>
       (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(false)
     );
@@ -1536,7 +1494,7 @@ test.describe('agent capability controls', () => {
     );
     await s1Enable(page);
     expect(
-      s1Collector
+      telemetry.collector
         .eventsSince(after)
         .filter(
           (row) =>
