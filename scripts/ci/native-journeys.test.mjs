@@ -221,7 +221,7 @@ test('owned launch replaces inherited worktree identity without bypassing owners
       DEV_PORT: '1900',
       ALLOW_FOREIGN_DESKTOP_DEV_PORT: '1',
     },
-    { renderer: 21000, hmr: 21001, api: 21002, debug: 21003 },
+    { renderer: 21000, hmr: 21001, api: 21002, debug: 21003, provider: 21004 },
     { file: '/owned/context.json' },
     'chat'
   );
@@ -231,4 +231,5 @@ test('owned launch replaces inherited worktree identity without bypassing owners
   assert.equal(environment.ALLOW_FOREIGN_DESKTOP_DEV_PORT, undefined);
   assert.equal(environment.DNAFORGE_DATA_CONFINEMENT_REQUIRED, '1');
   assert.equal(environment.WAYPOINT_DEV_ANTHROPIC_API_KEY, 'verification-fixture');
+  assert.equal(environment.ANTHROPIC_BASE_URL, 'http://127.0.0.1:21004/v1');
 });

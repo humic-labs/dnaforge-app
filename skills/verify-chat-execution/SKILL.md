@@ -7,7 +7,7 @@ description: Verify DNAForge conversation sending, queue advancement, stopping a
 
 ## Launch
 
-Install dependencies with `pnpm install --frozen-lockfile`. Focused orchestration runs need no services. For the native journey use this checkout's own `apps/desktop/.env.local` ports and `DNAFORGE_BACKGROUND_WINDOW=1 pnpm --dir apps/desktop dev`, as described in the repository README. Enable the existing development credential import only in this disposable profile with `VITE_DNAFORGE_ENABLE_DEV_AI_ENV_KEYS=1` and `WAYPOINT_DEV_ANTHROPIC_API_KEY=verification-fixture`. The native driver intercepts this provider's HTTP boundary; it never sends a paid request. Keep the window in the background.
+Install dependencies with `pnpm install --frozen-lockfile`. Focused orchestration runs need no services. The CI chat journey allocates its own loopback HTTP provider. For an attached preview, export `ANTHROPIC_BASE_URL=http://127.0.0.1:18474/v1` in both the app and driver shells, choosing an unused port. For the native journey use this checkout's own `apps/desktop/.env.local` ports and `DNAFORGE_BACKGROUND_WINDOW=1 pnpm --dir apps/desktop dev`, as described in the repository README. Enable the existing development credential import only in this disposable profile with `VITE_DNAFORGE_ENABLE_DEV_AI_ENV_KEYS=1` and `WAYPOINT_DEV_ANTHROPIC_API_KEY=verification-fixture`. The native driver intercepts this provider's HTTP boundary; it never sends a paid request. Keep the window in the background.
 
 ## Doctor
 

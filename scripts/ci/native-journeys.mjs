@@ -243,10 +243,10 @@ export function createAutomationContext(root, temporaryRoot = tmpdir()) {
   return { ...context, file };
 }
 
-async function allocatePorts() {
+async function allocatePorts(journey) {
   const servers = [];
   try {
-    for (let index = 0; index < 4; index++) {
+    for (let index = 0; index < (journey === 'chat' ? 5 : 4); index++) {
       const server = net.createServer();
       servers.push(server);
       await new Promise((resolveListen, reject) => {
@@ -254,8 +254,8 @@ async function allocatePorts() {
         server.listen(0, '127.0.0.1', resolveListen);
       });
     }
-    const [renderer, hmr, api, debug] = servers.map((server) => server.address().port);
-    return { renderer, hmr, api, debug };
+    const [renderer, hmr, api, debug, provider] = servers.map((server) => server.address().port);
+    return { renderer, hmr, api, debug, provider };
   } finally {
     await Promise.all(servers.map((server) => new Promise((closed) => server.close(closed))));
   }
@@ -291,6 +291,7 @@ export function journeyEnvironment(environment, ports, context, journey) {
     Object.assign(result, {
       VITE_DNAFORGE_ENABLE_DEV_AI_ENV_KEYS: '1',
       WAYPOINT_DEV_ANTHROPIC_API_KEY: 'verification-fixture',
+      ANTHROPIC_BASE_URL: `http://127.0.0.1:${ports.provider}/v1`,
     });
   return result;
 }
@@ -457,7 +458,7 @@ export async function runNativeJourneys({
       const directory = join(out, name);
       mkdirSync(directory);
       const context = createAutomationContext(root);
-      const ports = await allocatePorts();
+      const ports = await allocatePorts(name);
       const env = journeyEnvironment(environment, ports, context, name);
       env.DNAFORGE_VERIFY_ROOT = root;
       const content = `DESKTOP_DEV_PORT=${ports.renderer}\nDESKTOP_HMR_PORT=${ports.hmr}\nAPI_PORT=${ports.api}\nDESKTOP_DEBUG_PORT=${ports.debug}\nVITE_API_URL=http://127.0.0.1:${ports.api}\n`;
