@@ -174,6 +174,26 @@ function createBrowserMockUtilities() {
       const db = getConnection();
       return db.select<ChatEntityReferenceIpcRow[]>('SELECT * FROM entity_references', []);
     },
+    seedSavedReferenceMessage: async (content: string, referenceIds: string[]) => {
+      const { addMessage, createConversation } = await import('../db');
+      const { linkReferenceToMessage } = await import('../db/entity-references');
+      const conversationId = crypto.randomUUID();
+      const messageId = crypto.randomUUID();
+      await createConversation(conversationId, 'Saved references', null);
+      await addMessage({
+        id: messageId,
+        conversation_id: conversationId,
+        role: 'assistant',
+        content,
+        tool_name: null,
+        tool_call_id: null,
+        created_at: Date.now(),
+      });
+      for (const [position, id] of referenceIds.entries()) {
+        await linkReferenceToMessage(messageId, id, position);
+      }
+      return conversationId;
+    },
     seedLegacyReferenceConversation: async (input: {
       conversationId: string;
       title: string;
