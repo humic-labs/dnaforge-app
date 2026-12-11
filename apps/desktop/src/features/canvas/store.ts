@@ -668,51 +668,57 @@ function collectPanelIds(
   return [];
 }
 
-function removeFromLayout(
+function splitPanelLayout(
+  first: string,
+  second: string,
+  direction: 'horizontal' | 'vertical'
+): LayoutNode {
+  return {
+    type: 'split',
+    direction,
+    children: [
+      { type: 'panel', panelId: first },
+      { type: 'panel', panelId: second },
+    ],
+    sizes: [50, 50],
+  };
+}
+
+function replaceInLayout(
   node: LayoutNode,
-  panelId: string
-): { node: LayoutNode | null; removedSize: number } {
-  if (node.type === 'panel') {
-    if (node.panelId === panelId) {
-      return { node: null, removedSize: 0 };
+  replace: (node: LayoutNode) => LayoutNode | undefined
+): LayoutNode {
+  const replacement = replace(node);
+  if (replacement) return replacement;
+  if (node.type !== 'split') return node;
+  return { ...node, children: node.children.map((child) => replaceInLayout(child, replace)) };
+}
+
+function removeFromLayout(node: LayoutNode, panelId: string): LayoutNode | null {
+  if (node.type === 'panel') return node.panelId === panelId ? null : node;
+  if (node.type !== 'split') return node;
+
+  const children: LayoutNode[] = [];
+  const sizes: number[] = [];
+  let redistributeSize = 0;
+  node.children.forEach((child, index) => {
+    const remaining = removeFromLayout(child, panelId);
+    if (remaining === null) {
+      redistributeSize += node.sizes[index];
+    } else {
+      children.push(remaining);
+      sizes.push(node.sizes[index]);
     }
-    return { node, removedSize: 0 };
+  });
+
+  if (children.length < 2) return children[0] ?? null;
+  if (redistributeSize > 0) {
+    const totalRemaining = sizes.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < sizes.length; i++) {
+      sizes[i] += (sizes[i] / totalRemaining) * redistributeSize;
+    }
   }
-  if (node.type === 'split') {
-    const results = node.children.map((child, i) => ({
-      ...removeFromLayout(child, panelId),
-      originalSize: node.sizes[i],
-    }));
-
-    const newChildren: LayoutNode[] = [];
-    const newSizes: number[] = [];
-    let redistributeSize = 0;
-
-    for (const result of results) {
-      if (result.node === null) {
-        redistributeSize += result.originalSize;
-      } else {
-        newChildren.push(result.node);
-        newSizes.push(result.originalSize);
-      }
-    }
-
-    if (newChildren.length === 0) return { node: null, removedSize: 0 };
-
-    if (newChildren.length === 1) {
-      return { node: newChildren[0], removedSize: 0 };
-    }
-
-    if (redistributeSize > 0) {
-      const totalRemaining = newSizes.reduce((a, b) => a + b, 0);
-      for (let i = 0; i < newSizes.length; i++) {
-        newSizes[i] += (newSizes[i] / totalRemaining) * redistributeSize;
-      }
-    }
-
-    return { node: { ...node, children: newChildren, sizes: newSizes }, removedSize: 0 };
-  }
-  return { node, removedSize: 0 };
+  return { ...node, children, sizes };
 }
 
 function computeClosePanelState(state: CanvasState, panelId: string): Partial<CanvasState> | null {
@@ -720,7 +726,7 @@ function computeClosePanelState(state: CanvasState, panelId: string): Partial<Ca
   if (panelIds.length <= 1) return null;
 
   const { [panelId]: _, ...remainingPanels } = state.panels;
-  const { node: newLayout } = removeFromLayout(state.layout, panelId);
+  const newLayout = removeFromLayout(state.layout, panelId);
   const remainingPanelIds = Object.keys(remainingPanels);
 
   let newFocusedPanelId: string;
@@ -1537,27 +1543,18 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
         const newPanelId = get().splitPanel(targetPanelId, splitDirection);
 
         if (direction === 'up' || direction === 'left') {
-          set((state) => {
-            function swapLastSplit(node: LayoutNode): LayoutNode {
-              if (node.type === 'split') {
-                const hasNewPanel = node.children.some(
-                  (c) => c.type === 'panel' && c.panelId === newPanelId
-                );
-                if (hasNewPanel) {
-                  return {
-                    ...node,
-                    children: [...node.children].reverse(),
-                  };
-                }
-                return {
-                  ...node,
-                  children: node.children.map(swapLastSplit),
-                };
+          set((state) => ({
+            layout: replaceInLayout(state.layout, (node) => {
+              if (
+                node.type === 'split' &&
+                node.children.some(
+                  (child) => child.type === 'panel' && child.panelId === newPanelId
+                )
+              ) {
+                return { ...node, children: [...node.children].reverse() };
               }
-              return node;
-            }
-            return { layout: swapLastSplit(state.layout) };
-          });
+            }),
+          }));
         }
 
         get().moveTab(fromPanelId, newPanelId, tabId);
@@ -1577,15 +1574,7 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
         )
           return;
         set({
-          layout: {
-            type: 'split',
-            direction: 'vertical',
-            children: [
-              { type: 'panel', panelId: leftPanelId },
-              { type: 'panel', panelId: rightPanelId },
-            ],
-            sizes: [50, 50],
-          },
+          layout: splitPanelLayout(leftPanelId, rightPanelId, 'vertical'),
         });
       },
 
@@ -1606,30 +1595,13 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
             activeTabId: null,
           };
 
-          function updateLayout(node: LayoutNode): LayoutNode {
-            if (node.type === 'panel' && node.panelId === panelId) {
-              return {
-                type: 'split',
-                direction,
-                children: [
-                  { type: 'panel', panelId },
-                  { type: 'panel', panelId: newPanelId },
-                ],
-                sizes: [50, 50],
-              };
-            }
-            if (node.type === 'split') {
-              return {
-                ...node,
-                children: node.children.map(updateLayout),
-              };
-            }
-            return node;
-          }
-
           return {
             panels: { ...state.panels, [newPanelId]: newPanel },
-            layout: updateLayout(state.layout),
+            layout: replaceInLayout(state.layout, (node) => {
+              if (node.type === 'panel' && node.panelId === panelId) {
+                return splitPanelLayout(panelId, newPanelId, direction);
+              }
+            }),
             focusedPanelId: newPanelId,
           };
         });
