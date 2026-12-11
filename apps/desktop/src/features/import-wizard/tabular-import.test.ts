@@ -1,7 +1,7 @@
-import { createRegistryImportSession } from '../../main/__tests__/registry-import-session';
+import { seedRegistryImportSession, lims } from '../../main/__tests__/registry-import-session';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { normalizeInlineDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
 
 import {
@@ -21,11 +21,9 @@ const CARRIED_PLASMIDS = ['pUC19', 'pET28a', 'pACYC184', 'pRS416'];
 
 describe(' Phase 1 tier-2 — Resolve/Review summaries (real engine plans)', () => {
   beforeEach(async () => {
-    vi.clearAllMocks();
-    const bridge = createRegistryImportSession();
-    await bridge.lims.ensureSeeded();
+    await seedRegistryImportSession();
     for (const name of CARRIED_PLASMIDS) {
-      await bridge.lims.registerEntity({
+      await lims.registerEntity({
         kind: 'plasmid',
         name,
         fields: { sequence: normalizeInlineDnaSequenceRef('ACGTACGTACGTACGTACGT') },

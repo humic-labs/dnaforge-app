@@ -1,5 +1,7 @@
 import {
-  createRegistryImportSession,
+  seedRegistryImportSession,
+  db,
+  lims,
   activeEntityCount,
   auditCount,
   linksOfType,
@@ -11,7 +13,6 @@ vi.mock('../../main/auth/session-store', () => ({
 }));
 import type Database from 'better-sqlite3';
 import { normalizeInlineDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
-import type { PlatformBridge } from '../../platform/index';
 
 import {
   createLimsImportPlan,
@@ -29,16 +30,7 @@ function entityByName(
 }
 
 describe(' Phase 3 — dedup + relationships (real engine)', () => {
-  let db: Database.Database;
-  let lims: PlatformBridge['lims'];
-
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    const bridge = createRegistryImportSession();
-    db = bridge.db;
-    lims = bridge.lims;
-    await lims.ensureSeeded();
-  });
+  beforeEach(seedRegistryImportSession);
 
   it('RE-DROP: re-importing the same strain table WARNS but stays importable (name matches allowed) — ', async () => {
     const csv = [

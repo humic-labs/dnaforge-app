@@ -1,7 +1,5 @@
-import { createRegistryImportSession } from './registry-import-session';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type Database from 'better-sqlite3';
-import type { PlatformBridge } from '../../platform/index';
+import { seedRegistryImportSession, db, lims } from './registry-import-session';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createLimsImportPlan, applyAcceptedLimsImportPlan } from '../../features/lims/ingress';
 import { upsertProviderBinding } from '../catalog-provider-bindings';
@@ -9,16 +7,7 @@ import { insertAuditEvent } from '../lims-engine-core';
 import { derivePendingRefsInDb } from '../lims-pending-refs';
 
 describe(' Phase 1 — derivePendingRefsInDb (read-only)', () => {
-  let db: Database.Database;
-  let lims: PlatformBridge['lims'];
-
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    const bridge = createRegistryImportSession();
-    db = bridge.db;
-    lims = bridge.lims;
-    await lims.ensureSeeded();
-  });
+  beforeEach(seedRegistryImportSession);
 
   async function importStrains(csv: string): Promise<void> {
     const plan = await createLimsImportPlan({ fileName: 'strains.csv', text: csv });

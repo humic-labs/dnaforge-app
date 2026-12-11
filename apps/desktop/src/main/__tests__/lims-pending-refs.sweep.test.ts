@@ -1,7 +1,6 @@
-import { createRegistryImportSession } from './registry-import-session';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedRegistryImportSession, db, lims } from './registry-import-session';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
-import type { PlatformBridge } from '../../platform/index';
 
 import { createLimsImportPlan, applyAcceptedLimsImportPlan } from '../../features/lims/ingress';
 import { derivePendingRefsInDb, confirmPendingRefInDb } from '../lims-pending-refs';
@@ -22,16 +21,7 @@ function derivesFromLinks(db: Database.Database) {
 }
 
 describe(' Phase 2 — confirm a hanging reference (first write)', () => {
-  let db: Database.Database;
-  let lims: PlatformBridge['lims'];
-
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    const bridge = createRegistryImportSession();
-    db = bridge.db;
-    lims = bridge.lims;
-    await lims.ensureSeeded();
-  });
+  beforeEach(seedRegistryImportSession);
 
   async function importStrains(csv: string): Promise<void> {
     const plan = await createLimsImportPlan({ fileName: 'strains.csv', text: csv });

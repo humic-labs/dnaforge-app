@@ -1,5 +1,7 @@
 import {
-  createRegistryImportSession,
+  seedRegistryImportSession,
+  db,
+  lims,
   activeEntityCount,
   auditCount,
 } from '../../main/__tests__/registry-import-session';
@@ -8,9 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../main/auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
 }));
-import type Database from 'better-sqlite3';
 import { SHEET_VERDICTS } from '@waypoint/scientific-artifacts/shared/lims';
-import type { PlatformBridge } from '../../platform/index';
 import { build187SheetWorkbook, STRAINS_ROWS } from './__fixtures__/messy-workbook';
 
 import { createLimsImportPlan, applyAcceptedLimsImportPlan } from './ingress';
@@ -18,16 +18,7 @@ import { createLimsImportPlan, applyAcceptedLimsImportPlan } from './ingress';
 const WORKBOOK = build187SheetWorkbook();
 
 describe(' Phase 2 — 187-sheet messy workbook triage + header detection (real engine)', () => {
-  let db: Database.Database;
-  let lims: PlatformBridge['lims'];
-
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    const bridge = createRegistryImportSession();
-    db = bridge.db;
-    lims = bridge.lims;
-    await lims.ensureSeeded();
-  });
+  beforeEach(seedRegistryImportSession);
 
   it('triage is EXHAUSTIVE: every one of 187 sheets gets a valid visible disposition', async () => {
     const plan = await createLimsImportPlan({ fileName: 'messy-187.xlsx', arrayBuffer: WORKBOOK });

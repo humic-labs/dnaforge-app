@@ -1,5 +1,7 @@
 import {
-  createRegistryImportSession,
+  seedRegistryImportSession,
+  db,
+  lims,
   activeEntityCount,
   linksOfType,
 } from '../../main/__tests__/registry-import-session';
@@ -8,22 +10,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../main/auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
 }));
-import type Database from 'better-sqlite3';
-import type { PlatformBridge } from '../../platform/index';
 
 import { createLimsImportPlan, applyAcceptedLimsImportPlan } from './ingress';
 
 describe(' Phase 0 / M2 — an ambiguous parent does not block the import', () => {
-  let db: Database.Database;
-  let lims: PlatformBridge['lims'];
-
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    const bridge = createRegistryImportSession();
-    db = bridge.db;
-    lims = bridge.lims;
-    await lims.ensureSeeded();
-  });
+  beforeEach(seedRegistryImportSession);
 
   async function seedTwoNamesakes(): Promise<void> {
     await lims.registerEntity({

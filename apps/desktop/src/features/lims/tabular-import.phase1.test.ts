@@ -1,5 +1,7 @@
 import {
-  createRegistryImportSession,
+  seedRegistryImportSession,
+  db,
+  lims,
   activeEntityCount,
   auditCount,
 } from '../../main/__tests__/registry-import-session';
@@ -10,9 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../main/auth/session-store', () => ({
   getActiveStoredSession: vi.fn(async () => null),
 }));
-import type Database from 'better-sqlite3';
 import { normalizeInlineDnaSequenceRef } from '@waypoint/scientific-artifacts/shared/lims';
-import type { PlatformBridge } from '../../platform/index';
 
 import { createLimsImportPlan, applyAcceptedLimsImportPlan } from './ingress';
 
@@ -22,15 +22,8 @@ const CARRIED_PLASMIDS = ['pUC19', 'pET28a', 'pACYC184', 'pRS416'];
 const ROWS_WITH_PLASMID = 28;
 
 describe(' Phase 1 — 34-row strains.csv → registry → undo (real engine)', () => {
-  let db: Database.Database;
-  let lims: PlatformBridge['lims'];
-
   beforeEach(async () => {
-    vi.clearAllMocks();
-    const bridge = createRegistryImportSession();
-    db = bridge.db;
-    lims = bridge.lims;
-    await lims.ensureSeeded();
+    await seedRegistryImportSession();
     for (const name of CARRIED_PLASMIDS) {
       await lims.registerEntity({
         kind: 'plasmid',
