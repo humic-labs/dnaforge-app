@@ -2424,6 +2424,38 @@ describe('hosted reference asset authority', () => {
     ).rejects.toThrow();
   });
 
+  it('reports the download failure that stopped the other source download', async () => {
+    const cacheRoot = await temporaryRoot(temporaryRoots);
+    const authority = createHostedReferenceAssetAuthority({
+      cacheRoot,
+      projectRoot: PROJECT_ROOT,
+      sourceBuildFingerprint: 'focused-test',
+      indexerBinary: '/unused/injected-indexer',
+      catalog: [CATALOG_ENTRY],
+      fetchAsset: async (url, init) => {
+        if (new URL(url).pathname.endsWith(CATALOG_ENTRY.sources.annotations.relativePath)) {
+          return new Response(null, { status: 404 });
+        }
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+            once: true,
+          });
+        });
+      },
+      runPreparation: vi.fn<HostedReferencePreparationRunner>(),
+      listPrepared: async () => [],
+      createOperationId: () => 'first-failure',
+    });
+
+    await expect(
+      authority.installHosted({
+        catalogId: CATALOG_ENTRY.id,
+        themeMode: 'light',
+        onProgress: () => undefined,
+      })
+    ).rejects.toThrow('Could not download hosted GFF3: HTTP 404.');
+  });
+
   it('permits HTTP only for an explicit loopback test origin', () => {
     const baseInput = {
       cacheRoot: '/tmp/dnaforge-hosted-reference-test',
