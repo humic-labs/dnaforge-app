@@ -304,6 +304,7 @@ vi.mock('../hooks/useGitStatus', () => ({
 }));
 
 vi.mock('../hooks/useFolderGitState', () => ({
+  preloadFolderGitState: vi.fn(),
   useFolderGitState: () => ({
     state: 'tracked',
     refresh: vi.fn(),
