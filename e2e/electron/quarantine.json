@@ -72,11 +72,6 @@
       "since": "2026-12-10",
       "reason": "Third failure in three separate suite runs (https://github.com/humic-labs/dnaforge-app/actions/runs/48693659286, https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409, https://github.com/humic-labs/dnaforge-app/actions/runs/48697049426): after conflict resolution the \"Notebook changes\" dialog still shows \"This notebook changed outside DNAForge. Choose which version to keep.\" It passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214."
     },
-    "e2e/electron/pdf-viewer.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Intermittent on the official build: passed 2 of 3 runs. In https://github.com/humic-labs/dnaforge-app/actions/runs/48535937390, \"a late canvas completion leaves the current PDF zoom generation intact\" found PDF page 1 without the expected zoom-generation attribute. The other 8 tests in the file pass."
-    },
     "e2e/electron/plasmid-draft-maturation.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",

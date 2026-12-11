@@ -118,6 +118,10 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
   currentDocument.current = generationId;
   const failedDocument = useRef<string | null>(null);
   const operation = useRef<PdfReadOperation | null>(null);
+  // Digest of the bytes the current load read, or null if it read none; a change event that
+  // leaves them identical doesn't reload.
+  const loadingSource = useRef<Promise<string | null>>(Promise.resolve(null));
+  const changedSource = useRef<{ path: string; bytes: Promise<Uint8Array> } | null>(null);
   const [citation, setCitation] = useState<{
     id: string;
     documentGenerationId: string;
@@ -156,7 +160,22 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
     setLoadAttempt((attempt) => attempt + 1);
   }, []);
   useEffect(() => subscribePdfRead(tabId, () => setLoadAttempt((attempt) => attempt + 1)), [tabId]);
-  useFileChange(filePath, reload, () => setWatchUnavailable(true));
+  const sourceChanged = useCallback(() => {
+    const shown = loadingSource.current;
+    const bytes = platform().fs.readFile(filePath);
+    void Promise.all([shown, bytes.then(snapshotPdfBytes)])
+      .then(
+        ([loadedSha, next]) =>
+          loadedSha !== null && loadingSource.current === shown && next.sha256 === loadedSha,
+        () => false
+      )
+      .then((unchanged) => {
+        if (unchanged) return;
+        changedSource.current = { path: filePath, bytes };
+        reload();
+      });
+  }, [filePath, reload]);
+  useFileChange(filePath, sourceChanged, () => setWatchUnavailable(true));
   const protocols = usePaperProtocolReviewStore((state) => state.protocols);
   const selectedStep = usePaperProtocolReviewStore((state) => state.selectedStep);
   const hoveredStep = usePaperProtocolReviewStore((state) => state.hoveredStep);
@@ -166,6 +185,8 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
   useEffect(() => {
     const reading = claimPdfRead(tabId, loadAttempt > 0);
     operation.current = reading;
+    let resolveSource!: (sha256: string | null) => void;
+    loadingSource.current = new Promise((resolve) => (resolveSource = resolve));
     let cancelled = false;
     let failed = false;
     let destroyed = false;
@@ -193,12 +214,17 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
       setLoaded(null);
       setLoadError(null);
       try {
-        const bytes = await (readInitialSnapshot()?.bytes ?? platform().fs.readFile(filePath));
+        const changed = changedSource.current;
+        changedSource.current = null;
+        const bytes = await ((changed?.path === filePath ? changed.bytes : undefined) ??
+          readInitialSnapshot()?.bytes ??
+          platform().fs.readFile(filePath));
         if (import.meta.env.MODE === 'test')
           await (await import('./pdf-test-controls')).waitPdfPhase('bytes');
         if (cancelled || failed) return;
         const snapshot = await snapshotPdfBytes(bytes);
         if (cancelled || failed) return;
+        resolveSource(snapshot.sha256);
         loadingTask = beginPdfLoad(snapshot.bytes);
         void loadingTask.workerFailure.then(fail);
         const nextDocument = await loadingTask.result;
@@ -215,11 +241,13 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
         setPageNumber((current) => Math.min(nextDocument.numPages, Math.max(1, current)));
         commitReadableContent(filePath);
       } catch {
+        resolveSource(null);
         fail();
       }
     };
     void load();
     return () => {
+      resolveSource(null);
       cancelled = true;
       destroy();
       reading.cancel(
