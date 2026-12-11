@@ -6,6 +6,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { isDeepStrictEqual } = require('util');
+const {
+  parseJavaModules,
+  runtimeReceiptDrift,
+  runtimeReceiptMetadata,
+  treeFileBytes,
+} = require('./lib/opendataloader-runtime.cjs');
 const { isAbiError } = require('./native-abi-patterns.cjs');
 const { inspectDnaIndexerContract } = require('./lib/dna-indexer-contract.cjs');
 const {
@@ -547,29 +553,9 @@ function collectOpenDataLoaderHeadings(value, headings = []) {
   return headings;
 }
 
-function openDataLoaderTreeBytes(root) {
-  const metadata = fs.lstatSync(root);
-  if (metadata.isSymbolicLink()) return 0;
-  if (metadata.isFile()) return metadata.size;
-  if (!metadata.isDirectory()) {
-    throw new Error(`parser runtime contains an unsupported filesystem entry: ${root}`);
-  }
-  return fs
-    .readdirSync(root)
-    .reduce((total, entry) => total + openDataLoaderTreeBytes(path.join(root, entry)), 0);
-}
-
 function openDataLoaderReleaseModules(release) {
   const match = /^MODULES="([^"]*)"$/mu.exec(release);
   return match?.[1]?.split(/\s+/u).filter(Boolean) ?? [];
-}
-
-function openDataLoaderExecutableModules(output) {
-  return output
-    .trim()
-    .split(/\s+/u)
-    .map((entry) => entry.split('@')[0])
-    .filter(Boolean);
 }
 
 function sameStringSet(left, right) {
@@ -1123,8 +1109,7 @@ try {
   if (!packagedMainGraph) throw new Error('compiled main-process graph is unavailable');
   const manifest = requireOpenDataLoaderCompiledContract(packagedMainGraph.buffer);
   const parserTarget = `${targetPlatform}-${targetArch}`;
-  const expectedRuntime = manifest.runtime.targets[parserTarget];
-  if (!expectedRuntime) {
+  if (!manifest.runtime.targets[parserTarget]) {
     throw new Error(`no pinned runtime is declared for ${parserTarget}`);
   }
   const parserRoot = path.join(APP_DIR, 'binaries', 'opendataloader-pdf');
@@ -1157,29 +1142,9 @@ try {
   const receipt = JSON.parse(fs.readFileSync(receiptPath, 'utf8'));
   const image = manifest.runtime.image;
   const runtimeRoot = path.join(targetRoot, 'runtime');
-  const runtimeImageBytes = openDataLoaderTreeBytes(runtimeRoot);
-  const expectedReceipt = {
-    target: parserTarget,
-    parserName: manifest.parser.name,
-    parserPackage: manifest.parser.package,
-    parserVersion: manifest.parser.version,
-    parserJarSha256: manifest.parser.jarSha256,
-    parserMode: manifest.parser.mode,
-    parserConfiguration: manifest.parser.configuration,
-    parserContractMarker: manifest.parser.contractMarker,
-    runtimeVendor: manifest.runtime.vendor,
-    runtimeVersion: manifest.runtime.version,
-    runtimeVersionOutput: manifest.runtime.versionOutput,
-    runtimeImageMode: image.mode,
-    runtimeToolchainSha256: expectedRuntime.sha256,
-    runtimeModuleRoots: image.moduleRoots,
-    runtimeResolvedModules: image.resolvedModules,
-    runtimeJlinkOptions: image.options,
-    runtimeImageBytes,
-  };
-  const receiptDrift = Object.keys(expectedReceipt).filter(
-    (key) => key !== 'runtimeImageBytes' && !isDeepStrictEqual(receipt[key], expectedReceipt[key])
-  );
+  const runtimeImageBytes = treeFileBytes(runtimeRoot, 'parser runtime');
+  const expectedReceipt = runtimeReceiptMetadata(manifest, parserTarget);
+  const receiptDrift = runtimeReceiptDrift(receipt, expectedReceipt);
   if (receiptDrift.length > 0) {
     throw new Error(
       'packaged parser receipt does not match the pinned runtime manifest: ' +
@@ -1237,7 +1202,7 @@ try {
       timeout: 20_000,
       windowsHide: true,
     });
-    const executableModules = openDataLoaderExecutableModules(String(javaModules.stdout || ''));
+    const executableModules = parseJavaModules(String(javaModules.stdout || ''));
     if (
       javaModules.error ||
       javaModules.status !== 0 ||
