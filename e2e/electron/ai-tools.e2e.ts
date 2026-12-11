@@ -1,8 +1,9 @@
 // @electron-lane linux
 import type { Page } from '@playwright/test';
-import { basename } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-presentation';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { test, expect, fileTreeItemByName, resolveSequenceDocumentId } from './electron-fixtures';
 import { extractToolTraffic } from '../helpers/tool-failure-gate';
 import {
   createDiscoverToolsSSE,
@@ -32,7 +33,9 @@ async function toolResult(page: Page, name: string) {
   expect(call, `Expected a real ${name} call`).toBeDefined();
   const result = traffic.results.find((result) => result.toolUseId === call!.id);
   expect(result, `Expected a successful ${name} response`).toMatchObject({ isError: false });
-  return JSON.parse(result!.content);
+  const output = JSON.parse(result!.content);
+  expect(output).toMatchObject({ ok: true });
+  return output;
 }
 
 test.describe('AI tool execution', () => {
@@ -76,11 +79,14 @@ test.describe('AI tool execution', () => {
   });
 
   test('read_file tool executes and text follows', async ({ page, workspace }) => {
-    const fileName = await openWorkspaceSequence(page, workspace.gbFile);
+    await openWorkspaceSequence(page, workspace.gbFile);
+    const fileName = 'meeting-notes.txt';
+    const content = 'Review the next project milestone.';
+    writeFileSync(join(workspace.dir, fileName), content, { flag: 'wx' });
 
     await sendReplies(
       page,
-      'Tell me about this sequence',
+      'Read the project notes',
       createDiscoverToolsSSE(['read_file']),
       createToolCallSSE([{ name: 'read_file', input: { path: fileName } }]),
       createTextSSE('The file read completed.')
@@ -90,21 +96,22 @@ test.describe('AI tool execution', () => {
       timeout: 20000,
     });
     expect(await toolResult(page, 'read_file')).toMatchObject({
-      ok: true,
-      length: 2686,
-      circular: true,
+      name: fileName,
+      length: content.length,
+      sequence: content,
     });
   });
 
   test('multi-tool chain completes end-to-end', async ({ page, workspace }) => {
-    const fileName = await openWorkspaceSequence(page, workspace.gbFile);
+    await openWorkspaceSequence(page, workspace.gbFile);
+    const documentId = await resolveSequenceDocumentId(page, workspace.gbFile);
 
     await sendReplies(
       page,
-      'List files and read the first one',
-      createDiscoverToolsSSE(['list_files', 'read_file']),
+      'List files and read the open document',
+      createDiscoverToolsSSE(['list_files', 'get_sequence']),
       createToolCallSSE([{ name: 'list_files', input: { path: '.' } }]),
-      createToolCallSSE([{ name: 'read_file', input: { path: fileName } }]),
+      createToolCallSSE([{ name: 'get_sequence', input: { documentId } }]),
       createTextSSE('Listed and read successfully. The plasmid has multiple features.')
     );
 
@@ -113,10 +120,10 @@ test.describe('AI tool execution', () => {
     });
     const listed = await toolResult(page, 'list_files');
     expect(listed.entries).toContainEqual(
-      expect.objectContaining({ type: 'sequence-document', name: sequenceDisplayName(fileName) })
+      expect.objectContaining({ type: 'sequence-document', documentId })
     );
-    expect(await toolResult(page, 'read_file')).toMatchObject({
-      ok: true,
+    expect(await toolResult(page, 'get_sequence')).toMatchObject({
+      documentId,
       length: 2686,
       circular: true,
     });
