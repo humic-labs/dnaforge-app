@@ -22,6 +22,14 @@ import {
   type InteractionOutlineStyle,
 } from '../shared/interaction-outline';
 import { MAX_SEQUENCE_FONT_SIZE, stableRasterSize } from '../shared/sequence-sizing';
+import {
+  buildLinearCellGeometry,
+  buildOuterStripPoints,
+  offsetNormal,
+  offsetTangent,
+  orderCellsForStrip,
+  type CodonCellGeometry,
+} from './chevron-strip-geometry';
 import { computeCodonEdges, type CodonEdge } from '../../../biology/codon-edges';
 import { getCodonFillColor, isLightAAColor, CODON_FILL_ALPHA } from '../../../biology/aa-colors';
 import { computeBBox, pointInPolygon } from '../overlays/hit-testing';
@@ -123,16 +131,6 @@ function intronBoundaryResidues(codons: CodonInfo[], genomeLength: number): Set<
   }
   return boundary;
 }
-
-type CodonCellGeometry = {
-  pts: number[];
-  startPos: { x: number; y: number; angle: number };
-  endPos: { x: number; y: number; angle: number };
-  midPos: { x: number; y: number; angle: number };
-  leftEdge: CodonEdge;
-  rightEdge: CodonEdge;
-  visualStartBp?: number;
-};
 
 type PendingCodonLetter = {
   codon: CodonInfo;
@@ -550,7 +548,7 @@ export class CodonTrack {
 
       const cell = {
         ...(angle === 0
-          ? this.buildLinearCellGeometry(
+          ? buildLinearCellGeometry(
               startPos.x,
               endPos.x,
               midPos.y,
@@ -705,7 +703,7 @@ export class CodonTrack {
       }
     }
 
-    const orderedInteractionCells = this.orderCellsForStrip(
+    const orderedInteractionCells = orderCellsForStrip(
       interactionOutlineCells,
       feature.start - 0.5,
       genomeLength
@@ -775,7 +773,7 @@ export class CodonTrack {
     if (interactionStyle && !focusDimmed) {
       if (compoundOutline) {
         for (const run of this.contiguousCellRuns(orderedInteractionCells))
-          compoundOutline(this.buildOuterStripPoints(run, halfH, depth, dir));
+          compoundOutline(buildOuterStripPoints(run, halfH, depth, dir));
       } else
         this.drawChevronStripInteractionOutline(
           g,
@@ -908,34 +906,6 @@ export class CodonTrack {
     return t;
   }
 
-  private orderCellsForStrip(
-    cells: CodonCellGeometry[],
-    featureStartBoundaryBp: number,
-    genomeLength: number
-  ): CodonCellGeometry[] {
-    if (cells.length <= 1) return cells;
-    return [...cells].sort((a, b) => {
-      const aDist = this.unwrappedDistanceFrom(
-        featureStartBoundaryBp,
-        a.visualStartBp ?? featureStartBoundaryBp,
-        genomeLength
-      );
-      const bDist = this.unwrappedDistanceFrom(
-        featureStartBoundaryBp,
-        b.visualStartBp ?? featureStartBoundaryBp,
-        genomeLength
-      );
-      return aDist - bDist;
-    });
-  }
-
-  private unwrappedDistanceFrom(startBp: number, bp: number, genomeLength: number): number {
-    if (genomeLength <= 0) return bp - startBp;
-    let unwrapped = bp;
-    while (unwrapped < startBp - 1e-6) unwrapped += genomeLength;
-    return unwrapped - startBp;
-  }
-
   renderIntrons(
     feature: Feature,
     introns: IntronInfo[],
@@ -1009,67 +979,6 @@ export class CodonTrack {
         }
       }
     }
-  }
-
-  private buildLinearCellGeometry(
-    x1: number,
-    x2: number,
-    cy: number,
-    startPos: { x: number; y: number; angle: number },
-    endPos: { x: number; y: number; angle: number },
-    midPos: { x: number; y: number; angle: number },
-    halfH: number,
-    depth: number,
-    dir: 1 | -1,
-    leftEdge: CodonEdge,
-    rightEdge: CodonEdge
-  ): CodonCellGeometry {
-    const top = cy - halfH;
-    const bot = cy + halfH;
-    const pts: number[] = [];
-
-    if (dir === 1) {
-      pts.push(x1, top);
-
-      pts.push(x2, top);
-
-      if (rightEdge === 'chevron' || rightEdge === 'tip') {
-        pts.push(x2 + depth, cy);
-        pts.push(x2, bot);
-      } else {
-        pts.push(x2, bot);
-      }
-
-      pts.push(x1, bot);
-
-      if (leftEdge === 'chevron') {
-        pts.push(x1 + depth, cy);
-      } else if (leftEdge === 'tip') {
-        pts.push(x1 - depth, cy);
-      }
-    } else {
-      pts.push(x1, top);
-
-      pts.push(x2, top);
-
-      if (rightEdge === 'chevron') {
-        pts.push(x2 - depth, cy);
-        pts.push(x2, bot);
-      } else if (rightEdge === 'tip') {
-        pts.push(x2 + depth, cy);
-        pts.push(x2, bot);
-      } else {
-        pts.push(x2, bot);
-      }
-
-      pts.push(x1, bot);
-
-      if (leftEdge === 'chevron' || leftEdge === 'tip') {
-        pts.push(x1 - depth, cy);
-      }
-    }
-
-    return { pts, startPos, endPos, midPos, leftEdge, rightEdge };
   }
 
   private buildArcCellGeometry(
@@ -1161,7 +1070,7 @@ export class CodonTrack {
     for (const run of this.contiguousCellRuns(orderedCells)) {
       for (let index = 0; index < run.length - 1; index += 1)
         this.drawInteriorDivider(g, run[index].endPos, halfH, depth, dir, false);
-      if (drawPerimeter) g.poly(this.buildOuterStripPoints(run, halfH, depth, dir));
+      if (drawPerimeter) g.poly(buildOuterStripPoints(run, halfH, depth, dir));
     }
     if (drawPerimeter || orderedCells.length > 1) g.stroke();
   }
@@ -1195,7 +1104,7 @@ export class CodonTrack {
       alpha: PLANNOTATE_DRAFT_OUTLINE_ALPHA * opacity,
     });
     for (const run of this.contiguousCellRuns(cells))
-      g.poly(this.buildOuterStripPoints(run, halfH, depth, dir));
+      g.poly(buildOuterStripPoints(run, halfH, depth, dir));
     g.stroke();
   }
 
@@ -1213,7 +1122,7 @@ export class CodonTrack {
     for (const run of this.contiguousCellRuns(cells)) {
       drawDashedPolyline(
         g,
-        flatPolygonToPolyline(this.buildOuterStripPoints(run, halfH, depth, dir)),
+        flatPolygonToPolyline(buildOuterStripPoints(run, halfH, depth, dir)),
         DRAFT_OUTLINE_DASH_PX,
         DRAFT_OUTLINE_GAP_PX
       );
@@ -1232,7 +1141,7 @@ export class CodonTrack {
 
     g.setStrokeStyle(style);
     for (const run of this.contiguousCellRuns(cells))
-      g.poly(this.buildOuterStripPoints(run, halfH, depth, dir));
+      g.poly(buildOuterStripPoints(run, halfH, depth, dir));
     g.stroke();
   }
 
@@ -1271,9 +1180,9 @@ export class CodonTrack {
     dir: 1 | -1,
     commitStroke: boolean = true
   ): void {
-    const top = this.offsetNormal(boundary, -halfH);
-    const bot = this.offsetNormal(boundary, halfH);
-    const tip = this.offsetTangent(boundary, dir * depth);
+    const top = offsetNormal(boundary, -halfH);
+    const bot = offsetNormal(boundary, halfH);
+    const tip = offsetTangent(boundary, dir * depth);
     g.moveTo(top.x, top.y);
     g.lineTo(tip.x, tip.y);
     g.lineTo(bot.x, bot.y);
@@ -1293,72 +1202,6 @@ export class CodonTrack {
       else run!.push(cell);
     }
     return runs;
-  }
-
-  private buildOuterStripPoints(
-    cells: CodonCellGeometry[],
-    halfH: number,
-    depth: number,
-    dir: 1 | -1
-  ): number[] {
-    const first = cells[0];
-    const last = cells[cells.length - 1];
-    const pts: number[] = [];
-
-    this.pushPoint(pts, this.offsetNormal(first.startPos, -halfH));
-    for (const cell of cells) {
-      this.pushPoint(pts, this.offsetNormal(cell.endPos, -halfH));
-    }
-
-    if (dir === 1) {
-      if (last.rightEdge === 'chevron' || last.rightEdge === 'tip') {
-        this.pushPoint(pts, this.offsetTangent(last.endPos, depth));
-      }
-    } else if (last.rightEdge === 'chevron') {
-      this.pushPoint(pts, this.offsetTangent(last.endPos, -depth));
-    } else if (last.rightEdge === 'tip') {
-      this.pushPoint(pts, this.offsetTangent(last.endPos, depth));
-    }
-    this.pushPoint(pts, this.offsetNormal(last.endPos, halfH));
-
-    for (let i = cells.length - 1; i >= 0; i--) {
-      this.pushPoint(pts, this.offsetNormal(cells[i].startPos, halfH));
-    }
-
-    if (dir === 1) {
-      if (first.leftEdge === 'chevron') {
-        this.pushPoint(pts, this.offsetTangent(first.startPos, depth));
-      } else if (first.leftEdge === 'tip') {
-        this.pushPoint(pts, this.offsetTangent(first.startPos, -depth));
-      }
-    } else if (first.leftEdge === 'chevron' || first.leftEdge === 'tip') {
-      this.pushPoint(pts, this.offsetTangent(first.startPos, -depth));
-    }
-    return pts;
-  }
-
-  private offsetNormal(
-    pos: { x: number; y: number; angle: number },
-    distance: number
-  ): { x: number; y: number } {
-    return {
-      x: pos.x - Math.sin(pos.angle) * distance,
-      y: pos.y + Math.cos(pos.angle) * distance,
-    };
-  }
-
-  private offsetTangent(
-    pos: { x: number; y: number; angle: number },
-    distance: number
-  ): { x: number; y: number } {
-    return {
-      x: pos.x + Math.cos(pos.angle) * distance,
-      y: pos.y + Math.sin(pos.angle) * distance,
-    };
-  }
-
-  private pushPoint(points: number[], point: { x: number; y: number }): void {
-    points.push(point.x, point.y);
   }
 
   private getCodonLetterStyle(codon: CodonInfo, fillColor: number): TextStyle {
