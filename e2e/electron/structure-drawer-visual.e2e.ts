@@ -3,6 +3,7 @@
 import { expect, test as base } from './electron-fixtures';
 import { REAL_GPU_ONLY_SKIP_REASON, shouldSkipWithoutRealGpu } from './fixtures/molstar-live-webgl';
 import { join } from 'node:path';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { jsonAttachment } from '../helpers/test-attachments';
 
 const POSTER_ROUTE = '**/external/structure/poster/**';
@@ -30,45 +31,14 @@ const test = base.extend<{ structurePosters: { requestCount: number } }>({
 
 declare global {
   interface Window {
-    __test?: {
-      openFileAndGetDocument: (
-        path: string
-      ) => Promise<{ tabId: string; documentId: string } | null>;
-      openStructureDrawer: (req: {
-        translation: string;
-        moleculeType?: 'protein' | 'rna' | 'dna';
-        cdsLabel?: string;
-        entityId?: string;
-        hints: {
-          dbXrefs?: string[];
-          proteinId?: string;
-          locusTag?: string;
-          geneName?: string;
-          taxonId?: number;
-        };
-      }) => Promise<void>;
-      setStructureDrawerResolverResultForTest: (result: unknown, delayMs?: number) => void;
-      getStructureDrawerState: () => {
-        status: string;
-        request: unknown;
-        resolved: unknown;
-        cacheHit: boolean;
-        currentStep: string | null;
-        error: { code: string; message: string } | null;
-      };
-      forceStructureDrawerError: (
-        message: string,
-        failedStep:
-          | 'pdb_xref'
-          | 'uniprot_xref'
-          | 'protein_id'
-          | 'refseq_xref'
-          | 'geneid_xref'
-          | 'locus_tag'
-          | 'gene_sequence_overlap'
-          | 'gene_organism'
-      ) => void;
-    };
+    __test?: Pick<
+      RendererTestApi,
+      | 'openFileAndGetDocument'
+      | 'openStructureDrawer'
+      | 'setStructureDrawerResolverResultForTest'
+      | 'getStructureDrawerState'
+      | 'forceStructureDrawerError'
+    >;
   }
 }
 

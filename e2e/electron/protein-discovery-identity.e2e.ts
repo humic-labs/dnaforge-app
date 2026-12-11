@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { collectPageErrors, expect, test as base } from './electron-fixtures';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { workspaceFixture } from './fixtures/git-workspace';
 import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import {
@@ -27,16 +28,8 @@ const fasta = (source: (typeof sources)[number]) => `>${source.name}\n${source.s
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
 type NativeRuntime = {
-  __test?: {
+  __test?: Pick<RendererTestApi, 'getCanvasStore' | 'getSequenceStore'> & {
     waitForWorkspaceReconcileIdle(root: string): Promise<void>;
-    getCanvasStore(): {
-      focusedPanelId: string | null;
-      panels: Record<
-        string,
-        { activeTabId: string | null; tabs: Array<{ id: string; type: string; entityId: string }> }
-      >;
-    };
-    getSequenceStore(): { getSequence(id: string): { sequence: string } | undefined };
   };
   electronAPI: { db: { select<T>(sql: string, params: unknown[]): Promise<T> } };
 };

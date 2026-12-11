@@ -3,6 +3,7 @@
 import type { ElectronApplication, Page } from '@playwright/test';
 import type { useCanvasStore } from '../../apps/desktop/src/features/canvas/store';
 import { expect, test } from './electron-fixtures';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { applyProviderConfig, createTextSSE, sendWhenReady } from './helpers/ai-tool-call-mock';
 import { jsonAttachment } from '../helpers/test-attachments';
 
@@ -23,12 +24,7 @@ type HistoryWindow = {
     };
   };
   __chatStore: { getState: () => ActionState };
-  __test: {
-    getCanvasStore: () => Pick<
-      ReturnType<typeof useCanvasStore.getState>,
-      'openChatTab' | 'panels' | 'focusedPanelId' | 'splitPanel' | 'focusPanel'
-    >;
-  };
+  __test: Pick<RendererTestApi, 'getCanvasStore'>;
   __historyActionsPending?: Promise<PromiseSettledResult<void>[]>;
   __h2TitleTransport?: { requests: string[]; release: () => void; restore: () => void };
 };

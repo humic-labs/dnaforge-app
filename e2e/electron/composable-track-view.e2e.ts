@@ -9,6 +9,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 
 import { createIndexedBbiTrackId } from '../../packages/core/genome-data/src/indexed-bbi-track-source';
 import { HOSTED_REFERENCE_CATALOG_V1 } from '../../apps/desktop/src/main/reference-assets/hosted-reference-catalog';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { INTERNAL_TRACK_FIXTURES } from '../../apps/desktop/src/shared/internal-track-fixtures';
 import {
   POWNALL_FIGURE_4N_ASSISTANT_MESSAGE,
@@ -834,10 +835,7 @@ async function assertPownallSavedViewClean(page: Page): Promise<void> {
   } catch (error) {
     const diagnostic = await page.evaluate(() => {
       const runtime = window as unknown as {
-        __test?: {
-          getCanvasStore?: () => {
-            panels: Record<string, { tabs: Array<Record<string, unknown>> }>;
-          };
+        __test?: Partial<Pick<RendererTestApi, 'getCanvasStore'>> & {
           workspaceViewer?: { getLastViewportRange?: () => unknown };
         };
         __laneContractStore?: {

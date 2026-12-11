@@ -4,6 +4,7 @@ import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { execSync } from 'node:child_process';
 import { homedir } from 'node:os';
+import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect } from '../electron-fixtures';
 import { startProfiler, stopProfiler } from './helpers/cdp-profiler';
 import { installPerfObserver, readPerfObserver } from './helpers/perf-observer';
@@ -49,11 +50,7 @@ test.describe('cut-site perf — MG1655', () => {
       const opened = await page.evaluate(async (filePath) => {
         const t = (
           window as unknown as {
-            __test: {
-              openFileAndGetDocument: (
-                p: string
-              ) => Promise<{ tabId: string; documentId: string } | null>;
-            };
+            __test: Pick<RendererTestApi, 'openFileAndGetDocument'>;
           }
         ).__test;
         return t.openFileAndGetDocument(filePath);
@@ -64,9 +61,7 @@ test.describe('cut-site perf — MG1655', () => {
         (documentId) => {
           const t = (
             window as unknown as {
-              __test?: {
-                getLoadedSequences?: () => { sequences: Array<{ documentId: string }> };
-              };
+              __test?: Partial<Pick<RendererTestApi, 'getLoadedSequences'>>;
             }
           ).__test;
           return (
@@ -107,12 +102,7 @@ test.describe('cut-site perf — MG1655', () => {
           async (args: { documentId: string; names: string[] }) => {
             const t = (
               window as unknown as {
-                __test: {
-                  getCutSitesForSequence: (
-                    documentId: string,
-                    names?: string[]
-                  ) => Promise<unknown>;
-                };
+                __test: Pick<RendererTestApi, 'getCutSitesForSequence'>;
               }
             ).__test;
             const hits = (await t.getCutSitesForSequence(

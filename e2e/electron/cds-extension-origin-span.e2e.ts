@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { jsonAttachment } from '../helpers/test-attachments';
 
 const CDS_NAME = 'origin runner';
@@ -42,15 +43,7 @@ declare global {
       cdsExtensionStopJustPastOriginScenario: () => unknown;
       cdsExtensionStopFarPastOriginScenario: () => unknown;
     };
-    __test?: {
-      getLoadedSequences?: () => {
-        activeDocumentId: string | null;
-        sequences: Array<{ documentId: string }>;
-      };
-      getSequenceAnnotations?: (
-        documentId: string
-      ) => Array<{ name?: string; start: number; end: number }>;
-    };
+    __test?: Partial<Pick<RendererTestApi, 'getLoadedSequences' | 'getSequenceAnnotations'>>;
   }
 }
 

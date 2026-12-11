@@ -10,6 +10,7 @@ import type {
   IndexedGenomeManifest,
 } from '../../apps/desktop/src/shared/indexed-genome';
 import { reverseComplement } from '@waypoint/sequence-utils';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, test as electronTest, testWithWorkspace } from './electron-fixtures';
 import { fixturePath } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
@@ -136,7 +137,7 @@ test.describe('indexed current view over real MCP', () => {
         };
         const bridge = (
           window as unknown as {
-            __test?: { getCanvasStore?: () => CanvasStore };
+            __test?: Partial<Pick<RendererTestApi, 'getCanvasStore'>>;
           }
         ).__test;
         const store = bridge?.getCanvasStore?.();
@@ -703,9 +704,7 @@ async function readIndexedUserAnnotations(page: Page, tabId: string): Promise<un
     type AnnotationTab = { id: string; indexedGenome?: { userAnnotations?: unknown[] } };
     const bridge = (
       window as unknown as {
-        __test?: {
-          getCanvasStore?: () => { panels: Record<string, { tabs: AnnotationTab[] }> };
-        };
+        __test?: Partial<Pick<RendererTestApi, 'getCanvasStore'>>;
       }
     ).__test;
     const tabs = Object.values(bridge?.getCanvasStore?.().panels ?? {}).flatMap(

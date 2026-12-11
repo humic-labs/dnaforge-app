@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { ELECTRON_E2E_API_PORT } from '../helpers/e2e-api-port';
+import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import {
   closeObservedChildProcess,
   assertE2eElectronGenerationReleased,
@@ -345,9 +346,7 @@ export async function prepareWebGLPage(page: Page): Promise<void> {
     const w = window as unknown as {
       __skipWelcome?: boolean;
       __webglExposeForTests?: boolean;
-      __test?: {
-        closeAllTabs?: () => void;
-      };
+      __test?: Partial<Pick<RendererTestApi, 'closeAllTabs'>>;
       __waypoint_clearToasts?: () => void;
     };
     w.__skipWelcome = true;

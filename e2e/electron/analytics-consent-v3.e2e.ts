@@ -16,6 +16,7 @@ import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { withElectronMainContextRetry } from './custom-reference-import/native-open-dialog';
 import { sidecarControlPlaneEnv } from '../../apps/desktop/src/main/sidecar-control-plane-env';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   expect,
   test as base,
@@ -3016,7 +3017,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
             };
           };
         };
-        __test: { analyticsPreidentity(): unknown; getAuthState(): { status: string } };
+        __test: Pick<RendererTestApi, 'analyticsPreidentity' | 'getAuthState'>;
       };
       const profile = owner.electronAPI.runtime.getProfile();
       return {
@@ -3386,11 +3387,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
     const heldCursor = collector.cursor();
     const held = await page.evaluate(async () => {
       const windowOwner = window as unknown as {
-        __test: {
-          getAuthState(): { status: string };
-          setAuthState(state: { status: 'signed-out' }): void;
-          analyticsPreidentity(): F27PreidentityOwner | null;
-        };
+        __test: Pick<RendererTestApi, 'getAuthState' | 'setAuthState' | 'analyticsPreidentity'>;
         __f27HeldControl?: F27HeldControl;
         __f27ClipboardFixture?: { writes: string[] };
       };

@@ -4,6 +4,7 @@ import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-pres
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import type { TestWorkspace } from './fixtures/git-workspace';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
@@ -105,12 +106,7 @@ test.describe('hosted primer lifecycle', () => {
     const sourceDocument = await page.evaluate(async (path) => {
       const result = await (
         window as unknown as {
-          __test?: {
-            openFileAndGetDocument(filePath: string): Promise<{
-              tabId: string;
-              documentId: string;
-            }>;
-          };
+          __test?: Pick<RendererTestApi, 'openFileAndGetDocument'>;
         }
       ).__test?.openFileAndGetDocument(path);
       if (!result) throw new Error(`Sequence identity missing for ${path}`);

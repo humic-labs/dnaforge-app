@@ -1,6 +1,7 @@
 // @electron-lane manual: needs prepared assembly data and WAYPOINT_ASSEMBLY_E2E=1
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { join } from 'path';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   launchWebGLElectron,
   cleanupWebGLElectron,
@@ -66,7 +67,7 @@ test.describe('assembly overview texture precompute', () => {
 
     const opened = await page.evaluate(async () => {
       const bridge = (
-        window as unknown as { __test?: { openReferenceAssembly?: (id: string) => unknown } }
+        window as unknown as { __test?: Partial<Pick<RendererTestApi, 'openReferenceAssembly'>> }
       ).__test;
       if (!bridge?.openReferenceAssembly) return { ok: false, reason: 'missing test bridge' };
       return bridge.openReferenceAssembly('grch38');
@@ -94,12 +95,7 @@ test.describe('assembly overview texture precompute', () => {
     const precompute = (await page.evaluate(async (workspaceRoot) => {
       const bridge = (
         window as unknown as {
-          __test?: {
-            buildAssemblyOverviewTexturePrecomputeGenome?: (
-              assemblyId: string,
-              workspaceRoot: string
-            ) => Promise<unknown>;
-          };
+          __test?: Partial<Pick<RendererTestApi, 'buildAssemblyOverviewTexturePrecomputeGenome'>>;
           __assemblyOverviewTexturePrecompute?: unknown;
         }
       ).__test;

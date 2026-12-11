@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import { execSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { test, expect } from '../electron-fixtures';
+import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { startProfiler, stopProfiler } from './helpers/cdp-profiler';
 import { installPerfObserver, readPerfObserver } from './helpers/perf-observer';
 import { installFrameTracer, readFrameTracer, uninstallFrameTracer } from './helpers/frame-tracer';
@@ -37,11 +38,7 @@ test.describe('MG1655 enzyme-picker hover diagnostic', () => {
     const opened = await page.evaluate(async (filePath) => {
       const t = (
         window as unknown as {
-          __test: {
-            openFileAndGetDocument: (
-              p: string
-            ) => Promise<{ tabId: string; documentId: string } | null>;
-          };
+          __test: Pick<RendererTestApi, 'openFileAndGetDocument'>;
         }
       ).__test;
       return t.openFileAndGetDocument(filePath);
@@ -52,9 +49,7 @@ test.describe('MG1655 enzyme-picker hover diagnostic', () => {
       (documentId) => {
         const t = (
           window as unknown as {
-            __test?: {
-              getLoadedSequences?: () => { sequences: Array<{ documentId: string }> };
-            };
+            __test?: Partial<Pick<RendererTestApi, 'getLoadedSequences'>>;
           }
         ).__test;
         return (

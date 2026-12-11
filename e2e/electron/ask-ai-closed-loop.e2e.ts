@@ -6,6 +6,7 @@ import { expect, test, fileTreeItemByName, resolveSequenceDocumentId } from './e
 import type { Page } from '@playwright/test';
 import { findORFs } from '@waypoint/sequence-utils';
 import { sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { waitForPaintFlush } from '../helpers/wait-for-settled';
 import {
   anyRequestContains,
@@ -53,7 +54,7 @@ async function openChatTab(page: Page): Promise<void> {
     const w = window as unknown as {
       __chatStore: { getState: () => { newConversation: (p: string | null) => Promise<string> } };
       __workspaceStore: { getState: () => { folders: Array<{ path: string; pinned?: boolean }> } };
-      __test: { getCanvasStore: () => { openChatTab: (id?: string) => unknown } };
+      __test: Pick<RendererTestApi, 'getCanvasStore'>;
     };
     const bucket = w.__workspaceStore.getState().folders.find((f) => !f.pinned)?.path ?? null;
     const convId = await w.__chatStore.getState().newConversation(bucket);
@@ -447,20 +448,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
               }) => void;
             };
           };
-          __test: {
-            getCanvasStore: () => {
-              panels: Record<
-                string,
-                { id: string; tabs: Array<{ type: string; entityId: string }> }
-              >;
-              splitPanel: (panelId: string, direction: 'vertical') => string;
-              openTab: (
-                panelId: string,
-                tab: { type: 'file'; entityId: string; label: string }
-              ) => string;
-              focusPanel: (panelId: string) => void;
-            };
-          };
+          __test: Pick<RendererTestApi, 'getCanvasStore'>;
         };
         const store = w.__test.getCanvasStore();
         const sourcePanelId = Object.values(store.panels).find((panel) =>
@@ -523,7 +511,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
           getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
         };
         __chatStore: { getState: () => { newConversation: (p: string | null) => Promise<string> } };
-        __test: { getCanvasStore: () => { openChatTab: (id?: string) => unknown } };
+        __test: Pick<RendererTestApi, 'getCanvasStore'>;
       };
       const bucket = w.__workspaceStore.getState().folders.find((f) => !f.pinned)?.path ?? null;
       const withHistory = await w.__chatStore.getState().newConversation(bucket);
@@ -552,7 +540,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
             switchConversation: (id: string) => Promise<void>;
           };
         };
-        __test: { getCanvasStore: () => { retargetChatTab: (id: string) => unknown } };
+        __test: Pick<RendererTestApi, 'getCanvasStore'>;
       };
       const other = await w.__chatStore.getState().newConversation(bucket);
       w.__test.getCanvasStore().retargetChatTab(other);

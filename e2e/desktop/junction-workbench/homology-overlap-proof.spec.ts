@@ -1,6 +1,7 @@
 import { test, expect } from '../scenario-fixtures';
 import type { Locator, Page } from '../base-fixtures';
 import { ensureAssemblyDrawerOpen } from '../helpers/assembly-drawer';
+import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { createWorkbenchScenario, SEQUENCE_VIEWER_1D_PX_PER_BASE } from './fixtures';
 import { readWorkbenchPrimerOverlaySnapshot, readWorkbenchState } from './probes';
 
@@ -230,43 +231,8 @@ async function readHomologyProofSnapshot(
   const designSnapshot = await desktopPage.evaluate((targetJunctionIndex) => {
     const bridge = (
       window as unknown as {
-        __test?: {
+        __test?: Partial<Pick<RendererTestApi, 'getDesignStore'>> & {
           lastWorkbenchCommandTrace?: unknown;
-          getDesignStore?: () => {
-            activeDesignId: string | null;
-            designs: Record<
-              string,
-              {
-                id: string;
-                version: number;
-                spacers?: Array<{ junctionIndex: number; sequence: string }>;
-                homologyRegions?: Array<{
-                  junctionIndex: number;
-                  start: number;
-                  end: number;
-                  encoding: { onLeft: number; onRight: number };
-                  metadata?: { sequence?: string; tmEstimate?: number };
-                }>;
-                designPrimers?: Array<{
-                  fragmentIndex: number;
-                  forward: {
-                    id: string;
-                    junctionIndex: number | null;
-                    sequence: string;
-                    pbs: { start: number; end: number; sequence: string };
-                    overhang: { length: number; sequence: string; spacerSequence?: string };
-                  };
-                  reverse: {
-                    id: string;
-                    junctionIndex: number | null;
-                    sequence: string;
-                    pbs: { start: number; end: number; sequence: string };
-                    overhang: { length: number; sequence: string; spacerSequence?: string };
-                  };
-                }>;
-              }
-            >;
-          };
         };
       }
     ).__test;

@@ -6,6 +6,7 @@ import { basename, extname, join } from 'path';
 import type { Locator, Page } from '@playwright/test';
 
 import { collectPageErrors, expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-presentation';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
@@ -638,10 +639,8 @@ test.describe('File explorer New menu', () => {
       await page.evaluate(async (mountedRoot) => {
         const bridge = (
           window as unknown as {
-            __test: {
-              setCompatibilityWorkspacePathForTest: (path: string) => Promise<void>;
-              setWorkspaceFoldersForTest: (paths: string[]) => Promise<void>;
-            };
+            __test: Pick<RendererTestApi, 'setWorkspaceFoldersForTest'> & {
+              setCompatibilityWorkspacePathForTest: (path: string) => Promise<void>;};
           }
         ).__test;
         await bridge.setCompatibilityWorkspacePathForTest(mountedRoot);
