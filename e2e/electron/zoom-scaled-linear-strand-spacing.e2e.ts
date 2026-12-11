@@ -1,9 +1,9 @@
 // @electron-lane macos-gpu
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import type { ReferenceAssetsBridge } from '../../apps/desktop/src/shared/reference-assets-bridge';
 import type { ToolboxStatusResponse } from '../../packages/core/api-client/src/generated/models/toolboxStatusResponse';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { fixturePath } from './fixtures/git-workspace';
+import { prepareCompleteGrch38 } from './fixtures/prepared-grch38';
 import {
   createNativeWheelInput,
   readNativeWheelDiagnostics,
@@ -266,25 +266,6 @@ async function launchOrdinaryLinearApp(label: string): Promise<OrdinaryLinearApp
     releaseSequenceFixtureProjects();
     throw error;
   }
-}
-
-async function prepareCompleteGrch38(page: Page): Promise<void> {
-  const prepared = await page.evaluate(async () => {
-    const runtime = window as unknown as {
-      electronAPI: { referenceAssets: ReferenceAssetsBridge };
-    };
-    const result = await runtime.electronAPI.referenceAssets.installHosted({
-      catalogId: 'grch38',
-      themeMode: 'light',
-      intent: 'require-ready',
-    });
-    return {
-      status: result.status,
-      assemblyId: result.entry.id,
-      members: result.entry.members.length,
-    };
-  });
-  expect(prepared).toEqual({ status: 'ready', assemblyId: 'grch38', members: 24 });
 }
 
 async function openCompleteGrch38(indexed: IndexedApp): Promise<void> {

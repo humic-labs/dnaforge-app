@@ -8,7 +8,8 @@ import {
   type AnimationFrameObservation,
   type WheelSubmissionLedger,
 } from '../helpers/sequence-wheel-submissions';
-import { collectPageErrors, expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test as base } from './electron-fixtures';
+import { usePublishedGrch38 } from './fixtures/prepared-grch38';
 import { frameBudget } from '../helpers/frame-budget';
 import { createNativeWheelInput, type NativeWheelPacket } from './fixtures/native-wheel-input';
 import { clickOpenHostedReference } from './fixtures/reference-library';
@@ -17,6 +18,23 @@ import {
   readPublishedCacheBaseline,
 } from './helpers/prepared-reference-cache-baseline';
 import { jsonAttachment } from '../helpers/test-attachments';
+
+const test = base.extend<object, { referenceCache: void }>({
+  referenceCache: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use, workerInfo) => {
+      if (
+        process.env.DNAFORGE_REFERENCE_ASSET_CACHE_ROOT ||
+        process.env.DNAFORGE_REFERENCE_ASSET_ROOT
+      ) {
+        await use();
+        return;
+      }
+      await usePublishedGrch38(workerInfo.workerIndex, () => use());
+    },
+    { scope: 'worker', auto: true, timeout: 10 * 60_000 },
+  ],
+});
 
 const GRCH38_BP = 3_088_269_832;
 const MAP = '[data-testid="indexed-genome-canvas-host"] [data-testid="indexed-genome-webgl-map"]';
