@@ -734,7 +734,7 @@ export function RootFolder({
                     renamingPath={renamingPath}
                     gitStatusMap={gitStatusMap}
                     rootPath={folder.path}
-                    catalogEntriesByParent={catalogEntriesByParent}
+                    childrenByDirectory={navigation.childrenByDirectory}
                     onToggle={handleToggle}
                     onSelect={handleSelect}
                     onOpen={handleOpen}
