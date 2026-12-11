@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { sidecarTripleForPlatform } = require('../src/main/sidecar-binary.ts');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,21 +27,11 @@ function sidecarSpec(platform, arch) {
   if (platform !== 'darwin') {
     throw new Error(`local desktop packaging is unsupported on ${platform}`);
   }
-  if (arch === 'arm64') {
-    return {
-      directory: 'waypoint-api-aarch64-apple-darwin',
-      executable: 'waypoint-api',
-      target: 'aarch64-apple-darwin',
-    };
+  if (arch !== 'arm64' && arch !== 'x64') {
+    throw new Error(`unsupported local package architecture: ${arch || '<unknown>'}`);
   }
-  if (arch === 'x64') {
-    return {
-      directory: 'waypoint-api-x86_64-apple-darwin',
-      executable: 'waypoint-api',
-      target: 'x86_64-apple-darwin',
-    };
-  }
-  throw new Error(`unsupported local package architecture: ${arch || '<unknown>'}`);
+  const target = sidecarTripleForPlatform(platform, arch);
+  return { directory: `waypoint-api-${target}`, executable: 'waypoint-api', target };
 }
 
 function packageInputStatus({

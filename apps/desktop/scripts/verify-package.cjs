@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+const { sidecarTripleForPlatform } = require('../src/main/sidecar-binary.ts');
 const { execFileSync, spawnSync } = require('child_process');
 const { createHash } = require('crypto');
 const fs = require('fs');
@@ -440,13 +441,6 @@ if (!['darwin', 'win32'].includes(targetPlatform)) {
   process.exit(1);
 }
 
-function sidecarDirName(platform, arch) {
-  if (platform === 'win32') return 'waypoint-api-x86_64-pc-windows-msvc';
-  return arch === 'arm64'
-    ? 'waypoint-api-aarch64-apple-darwin'
-    : 'waypoint-api-x86_64-apple-darwin';
-}
-
 function resolvePackageLayout(platform, arch) {
   if (platform === 'win32') {
     const appRoot = path.join(DIST, 'win-unpacked');
@@ -871,7 +865,7 @@ function inspectNativeCoveragePackageContract(helperPath, packagedHelperSchema) 
     };
   }
 
-  const sidecarRoot = path.join(APP_DIR, 'binaries', sidecarDirName(targetPlatform, targetArch));
+  const sidecarRoot = path.join(APP_DIR, 'binaries', `waypoint-api-${sidecarTripleForPlatform(targetPlatform, targetArch)}`);
   if (!fs.existsSync(sidecarRoot)) {
     return { problem: `packaged sidecar is missing: ${sidecarRoot}` };
   }
@@ -1360,7 +1354,7 @@ if (skipSidecarCheck) {
   console.log('\n  [check 5] Skipped (--skip-sidecar-check): sidecar + bioinformatics binaries');
 } else if (fs.existsSync(RESOURCES_DIR)) {
   console.log('\n  [check 5] Verifying sidecar and bioinformatics binaries...');
-  const sidecarPattern = sidecarDirName(targetPlatform, targetArch);
+  const sidecarPattern = `waypoint-api-${sidecarTripleForPlatform(targetPlatform, targetArch)}`;
   const sidecarPath = path.join(RESOURCES_DIR, sidecarPattern);
   const sidecarExecutableName = targetPlatform === 'win32' ? 'waypoint-api.exe' : 'waypoint-api';
   const sidecarExecutable = path.join(sidecarPath, sidecarExecutableName);
