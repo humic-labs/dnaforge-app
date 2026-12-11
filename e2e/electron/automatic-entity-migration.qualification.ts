@@ -33,10 +33,12 @@ import {
   waitForWorkspaceReconciliation,
 } from './helpers/renderer-workspace-mount';
 
-process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR ??= join(
-  process.cwd(),
-  'test-results/automatic-entity-migration-video'
-);
+test.beforeAll(() => {
+  process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR ??= join(
+    process.cwd(),
+    'test-results/automatic-entity-migration-video'
+  );
+});
 
 const bases = 'ACGTACGTACGT';
 const pdb =

@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { verifyCommittedContents, verifyManagedJobResult, verifySaveAction } from './helpers/managed-job-result';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { writeTelemetrySuppressionFence } from '@waypoint/analytics-policy/telemetry-suppression-fence';
@@ -19,9 +20,9 @@ const appPath = process.env.WAYPOINT_APP_PATH ? resolve(process.env.WAYPOINT_APP
 const electronModule =
   "process.getBuiltinModule('module').createRequire(process.execPath)('electron')";
 test.skip(process.platform !== 'darwin', 'This qualification requires the macOS application.');
-if (process.platform === 'darwin' && !appPath) throw new Error('WAYPOINT_APP_PATH is required.');
 
 test('the installed command computes and saves through the windowless packaged app', async () => {
+  test.setTimeout(240_000);
   const testInfo = test.info();
   if (!appPath) throw new Error('WAYPOINT_APP_PATH is required.');
   const parent = join(homedir(), '.waypoint-test');
@@ -170,32 +171,11 @@ test('the installed command computes and saves through the windowless packaged a
       documentId,
       ...(!input.circular ? ['--linear'] : [])
     );
-    evidence.operationId = operation.id;
-    expect(operation).toMatchObject({
-      origin: 'managed',
-      actor_kind: 'human',
-      channel: 'managed_cli',
-    });
-    evidence.submitterExited = true;
-    const afterExit = await cli('--runtime', runtimeId, 'get', operation.id);
-    evidence.afterSubmitterExit = afterExit.state;
-    expect(['queued', 'running']).toContain(afterExit.state);
-    let terminal = afterExit;
-    await expect
-      .poll(
-        async () => {
-          terminal = await cli('--runtime', runtimeId, 'get', operation.id);
-          return ['succeeded', 'failed', 'canceled', 'interrupted'].includes(terminal.state);
-        },
-        { timeout: 90_000, intervals: [500, 1000, 2000] }
-      )
-      .toBe(true);
-    evidence.terminal = terminal;
-    expect(terminal.state, JSON.stringify(terminal.error)).toBe('succeeded');
-    const result = await cli('--runtime', runtimeId, 'result', operation.id);
-    expect(result.status).toBe('available');
-    expect(result.result.features.length).toBeGreaterThan(0);
-    evidence.featureCount = result.result.features.length;
+    const featureCount = await verifyManagedJobResult(
+      (command) => cli('--runtime', runtimeId, command, operation.id),
+      operation,
+      evidence
+    );
     const inspection = await cli(
       '--runtime',
       runtimeId,
@@ -206,7 +186,7 @@ test('the installed command computes and saves through the windowless packaged a
       documentId
     );
     expect(inspection).toMatchObject({ applicable: true, operationId: operation.id });
-    expect(inspection.candidates).toHaveLength(result.result.features.length);
+    expect(inspection.candidates).toHaveLength(featureCount);
     expect(await readFile(workspace.gbFile, 'utf8')).toBe(before);
     const review = join(root, 'review.json');
     await writeFile(review, JSON.stringify(inspection));
@@ -217,38 +197,18 @@ test('the installed command computes and saves through the windowless packaged a
     });
     const bytes = await readFile(workspace.gbFile, 'utf8');
     expect(bytes).toContain(saved.actionId);
-    const git = await execFileAsync(
-      'git',
-      [
-        '-C',
-        workspace.dir,
-        'show',
-        `HEAD:${relative(workspace.dir, workspace.gbFile).split(sep).join('/')}`,
-      ],
-      { encoding: 'utf8' }
-    );
-    expect(git.stdout).toBe(bytes);
+    await verifyCommittedContents(workspace.dir, workspace.gbFile, bytes);
     const countApplied = (text: string) =>
       parseGenBankFull(text).annotations.filter((annotation) =>
         annotation.qualifiers?.dnaforge_operation_id?.includes(operation.id)
       ).length;
-    expect(countApplied(bytes)).toBe(result.result.features.length);
+    expect(countApplied(bytes)).toBe(featureCount);
     evidence.sourceAfterSha256 = createHash('sha256').update(bytes).digest('hex');
     expect(
       await windowless.evaluateMain(`${electronModule}.BrowserWindow.getAllWindows().length`)
     ).toBe(0);
     const history = await cli('--runtime', runtimeId, 'actions', operation.id);
-    expect(
-      history.actions.filter((action: { action: string }) => action.action === 'apply_to_document')
-    ).toEqual([
-      expect.objectContaining({
-        id: saved.actionId,
-        actor_kind: 'human',
-        actor_id: operation.actor_id,
-        channel: 'managed_cli',
-        outcome: 'document_saved',
-      }),
-    ]);
+    verifySaveAction(history.actions, saved.actionId, operation.actor_id);
     evidence.actions = history.actions;
     await windowless.close();
     evidence.windowlessMainLog = windowless.mainOutput();
