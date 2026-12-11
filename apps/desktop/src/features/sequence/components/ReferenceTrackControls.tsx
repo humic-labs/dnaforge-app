@@ -12,6 +12,7 @@ interface ReferenceTrackControlsProps {
   maxSupportedFiniteLaneLimit?: number;
   transcriptDisplayMode: TranscriptDisplayMode;
   onToggleTranscriptDisplayMode: () => void;
+  expandedGeneCount?: number;
   annotationPreparationState?: 'idle' | 'preparing' | 'error';
 }
 
@@ -21,6 +22,7 @@ export function ReferenceTrackControls({
   maxSupportedFiniteLaneLimit,
   transcriptDisplayMode,
   onToggleTranscriptDisplayMode,
+  expandedGeneCount = 0,
   annotationPreparationState = 'idle',
 }: ReferenceTrackControlsProps) {
   const finiteLaneCapability =
@@ -108,7 +110,9 @@ export function ReferenceTrackControls({
         title={
           transcriptDisplayMode === 'expanded'
             ? 'Showing all isoforms. Click to show only the primary isoform.'
-            : 'Showing primary isoforms. Click to show all isoforms.'
+            : `Showing primary isoforms.${
+                expandedGeneCount > 0 ? ` ${expandedGeneCount} gene(s) expanded.` : ''
+              } Click to show all isoforms.`
         }
       >
         {transcriptDisplayMode === 'expanded' ? '✓ All isoforms' : 'Primary only'}
