@@ -7,17 +7,13 @@ import {
   type SequenceViewportRange,
   type SequenceWindowPending,
   type SequenceWindowPolicyDecision,
+  projectSequenceWindow,
+  type SequenceWindowState,
 } from './indexed-sequence-window-policy';
 
 export type IndexedGenomeCameraReason = 'scroll' | 'zoom';
 
-export type IndexedGenomeSequenceWindowState = {
-  startBp: number;
-  endBp: number;
-  generation: number;
-  byteCount: number;
-  bases: string;
-};
+export type IndexedGenomeSequenceWindowState = SequenceWindowState;
 
 type RefBox<T> = { current: T };
 
@@ -226,14 +222,8 @@ export function applyIndexedGenomeSequenceWindowCameraDecision(
         });
         return;
       }
-      const next = {
-        startBp: window.start,
-        endBp: window.end,
-        generation: window.generation,
-        byteCount: window.byteCount,
-        bases: window.bases,
-      };
-      host.sequenceWindowCoverage.current = { startBp: window.start, endBp: window.end };
+      const next = projectSequenceWindow(window);
+      host.sequenceWindowCoverage.current = { startBp: next.startBp, endBp: next.endBp };
       host.setSequenceWindow(next);
       host.recordEvent('sequence-window-ready', {
         token,
