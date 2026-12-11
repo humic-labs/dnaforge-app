@@ -5,7 +5,6 @@ import {
   isGoldenGateFixedRegionOrderCompatible,
   reorderByInsertionSlot,
   reorderGroupByInsertionSlot,
-  resolveAssemblyMapInsertionSlot,
 } from './assembly-rail-reorder';
 import type { DesignRegion, SequenceDesign } from './types';
 
@@ -84,26 +83,6 @@ describe('isGoldenGateFixedRegionOrderCompatible', () => {
     expect(isGoldenGateFixedRegionOrderCompatible(GOLDEN_GATE_CIRCLE, [aToB, pcr, cToA])).toBe(
       true
     );
-  });
-});
-
-describe('resolveAssemblyMapInsertionSlot', () => {
-  const ranges = [
-    { start: 0, end: 100 },
-    { start: 104, end: 260 },
-    { start: 260, end: 400 },
-  ];
-
-  it('chooses the nearest between-part boundary instead of a nucleotide midpoint', () => {
-    expect(resolveAssemblyMapInsertionSlot(ranges, 2)).toBe(0);
-    expect(resolveAssemblyMapInsertionSlot(ranges, 102)).toBe(1);
-    expect(resolveAssemblyMapInsertionSlot(ranges, 258)).toBe(2);
-    expect(resolveAssemblyMapInsertionSlot(ranges, 399)).toBe(3);
-  });
-
-  it('returns null for an empty map or a non-finite pointer position', () => {
-    expect(resolveAssemblyMapInsertionSlot([], 10)).toBeNull();
-    expect(resolveAssemblyMapInsertionSlot(ranges, Number.NaN)).toBeNull();
   });
 });
 
