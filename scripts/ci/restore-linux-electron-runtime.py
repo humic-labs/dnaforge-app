@@ -20,7 +20,7 @@ def restore(archive, manifest, root):
             and manifest["archiveBytes"] == archive.stat().st_size, "Runtime archive differs")
     head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
     origin = subprocess.check_output(["git", "-C", str(root), "remote", "get-url", "origin"], text=True).strip()
-    require(head == manifest["source"] and origin == "https://github.com/humic-labs/dnaforge-app.git",
+    require(head == manifest["source"] and origin.removesuffix(".git") == "https://github.com/humic-labs/dnaforge-app",
             "Runtime needs the exact official checkout")
     total = count = 0
     with subprocess.Popen(["zstd", "-d", "-c", str(archive)], stdout=subprocess.PIPE) as proc:
