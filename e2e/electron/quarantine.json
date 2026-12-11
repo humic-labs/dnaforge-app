@@ -132,21 +132,6 @@
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"hosted feedback uses HTTP receipts and preserves its draft until accepted\": Recorded feature final state did not capture.",
       "since": "2026-12-09"
     },
-    "e2e/electron/lims-part2.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "With its helpers restored, 2 of 22 tests still fail locally: \"imports a strain CSV with resolved genome evidence links and persists after reload\" waits for the demo registry row demo-e2e509-strain-argf, which never appears, and \"a per-tab column-mapping edit SURVIVES switching tabs\" finds the Notes column mapping reset after a tab switch."
-    },
-    "e2e/electron/lims-registry-layout.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "1 of 9 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"every data row has a separate Open action and the same height\": TimeoutError: locator.waitFor: Timeout 15000ms exceeded. / Call log: / - waiting for locator('[data-testid=\"lims-registry-compact-row-demo-e2e509-plasmid-puc19\"]') to be visible."
-    },
-    "e2e/electron/lims.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "With its helpers restored, 3 of 23 tests still fail locally: \"persists E2E-509 demo registry evidence across a full Electron restart\", \"opens the pUC19 registry entity into a real sequence tab\" and \"loads demo dataset, shows the WGS gap, and persists after renderer reload\" wait for the demo registry row demo-e2e509-strain-argf, which never appears after the dev scenario loads."
-    },
     "e2e/electron/mcp-accepted-reopen-retry.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
@@ -236,11 +221,6 @@
       "owner": "@pnciaccia",
       "reason": "Needs a prepared GRCh38 reference asset cache named by DNAFORGE_REFERENCE_ASSET_CACHE_ROOT, which hosted runners do not have (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141).",
       "since": "2026-12-10"
-    },
-    "e2e/electron/settings-pickers.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "3 of 3 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"@tripwire all Settings pickers share their caret and field styles in light\": TimeoutError: locator.click: Timeout 30000ms exceeded. / Call log: / - waiting for getByTestId('settings-panel').getByRole('tab', { name: /Grok Build/ })."
     },
     "e2e/electron/sleep-wake-recovery.e2e.ts": {
       "owner": "@pnciaccia",

@@ -7,7 +7,6 @@ import {
 import { expect, test } from './electron-fixtures';
 import { createCapabilityClaudeFixture } from './fixtures/agent-capability-claude';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
-import { createCapabilityGrokFixture } from './fixtures/agent-capability-grok';
 import { jsonAttachment } from '../helpers/test-attachments';
 
 async function openSettings(page: Page): Promise<void> {
@@ -21,19 +20,16 @@ async function openSettings(page: Page): Promise<void> {
 test.describe('Settings picker consistency', () => {
   let claude: ReturnType<typeof createCapabilityClaudeFixture>;
   let codex: ReturnType<typeof createCapabilityCodexFixture>;
-  let grok: ReturnType<typeof createCapabilityGrokFixture>;
   const priorEnvironment = new Map<string, string | undefined>();
 
   test.beforeAll(() => {
     claude = createCapabilityClaudeFixture();
     codex = createCapabilityCodexFixture();
-    grok = createCapabilityGrokFixture();
     for (const [key, value] of Object.entries({
       DNAFORGE_CLAUDE_CODE_PATH: claude.executablePath,
       CLAUDE_CONFIG_DIR: claude.configDirectory,
       DNAFORGE_CODEX_PATH: codex.executablePath,
       CODEX_HOME: codex.codexHomeDirectory,
-      DNAFORGE_GROK_PATH: grok.executablePath,
     })) {
       priorEnvironment.set(key, process.env[key]);
       process.env[key] = value;
@@ -47,7 +43,6 @@ test.describe('Settings picker consistency', () => {
     }
     claude.cleanup();
     codex.cleanup();
-    grok.cleanup();
   });
 
   for (const theme of ['light', 'dark'] as const) {
@@ -79,7 +74,7 @@ test.describe('Settings picker consistency', () => {
       await expect(nativeHost.getByRole('button', { name: 'Options' })).toHaveCount(0);
       await expect(nativeHost.getByRole('combobox', { name: 'DNAForge agent mode' })).toBeVisible();
 
-      for (const label of ['DNAForge agent', 'Codex CLI', 'Claude Code', 'Grok Build']) {
+      for (const label of ['DNAForge agent', 'Codex CLI', 'Claude Code']) {
         await panel.getByRole('tab', { name: new RegExp(label) }).click();
         const editor = page.getByTestId('assistant-host-editor');
         const triggers = editor.locator(
@@ -151,22 +146,22 @@ test.describe('Settings picker consistency', () => {
     await expect(page.getByTestId('agent-cli-model-codex-sdk-menu')).toHaveCount(0);
     await expect(model).toBeFocused();
 
-    await page.getByRole('tab', { name: /Grok Build/ }).click();
-    await page.getByTestId('agent-cli-model-grok-acp').click();
+    await page.getByRole('tab', { name: /Claude Code/ }).click();
+    await page.getByTestId('agent-cli-model-claude-agent-sdk').click();
     await page.getByRole('option', { name: 'Custom model...', exact: true }).click();
-    const custom = page.getByTestId('agent-cli-model-custom-grok-acp');
+    const custom = page.getByTestId('agent-cli-model-custom-claude-agent-sdk');
     await expect(custom).toBeVisible();
-    const returnButton = page.getByRole('button', { name: 'Show Grok Build model choices' });
+    const returnButton = page.getByRole('button', { name: 'Show Claude Code model choices' });
     expect(await custom.evaluate((node) => getComputedStyle(node).height)).toBe('36px');
     expect(await returnButton.evaluate((node) => getComputedStyle(node).height)).toBe('36px');
-    await custom.fill('fixture-custom-grok');
+    await custom.fill('fixture-custom-claude');
     await custom.press('Enter');
     await page.reload();
     await openSettings(page);
-    await page.getByRole('tab', { name: /Grok Build/ }).click();
-    await expect(custom).toHaveValue('fixture-custom-grok');
+    await page.getByRole('tab', { name: /Claude Code/ }).click();
+    await expect(custom).toHaveValue('fixture-custom-claude');
     await returnButton.click();
-    await expect(page.getByTestId('agent-cli-model-grok-acp')).toHaveAttribute(
+    await expect(page.getByTestId('agent-cli-model-claude-agent-sdk')).toHaveAttribute(
       'data-settings-control',
       'select'
     );
