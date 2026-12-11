@@ -1,3 +1,4 @@
+import { createPublicationQueue } from '../shared/publication-queue';
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { cloudSyncContract } from '../shared/ipc/cloud-sync.contract';
@@ -91,7 +92,7 @@ export function createOrganizationRegistryActionHandlers(
   const createMutationId = deps.createMutationId ?? randomUUID;
   const getDeviceId =
     deps.getDeviceId ?? ((database) => readOrCreateWorkspaceSyncDeviceId(database));
-  const syncTails = new Map<string, Promise<void>>();
+  const serializeSync = createPublicationQueue();
 
   const context = async (
     signedOutMessage: string
@@ -120,8 +121,7 @@ export function createOrganizationRegistryActionHandlers(
     syncContext: { accountId: string; clientId: string }
   ): Promise<WorkerSyncResult> => {
     const key = `${syncContext.accountId}:${orgId}`;
-    const previous = syncTails.get(key) ?? Promise.resolve();
-    const scheduled = previous.then(() =>
+    const result = await serializeSync(key, () =>
       sync(db, {
         orgId,
         accountId: syncContext.accountId,
@@ -131,19 +131,9 @@ export function createOrganizationRegistryActionHandlers(
       })
     );
 
-    const tail = scheduled.then(
-      () => undefined,
-      () => undefined
-    );
-    syncTails.set(key, tail);
-    try {
-      const result = await scheduled;
-      await assertCurrentAccount(syncContext.accountId);
-      deps.onRegistryChanged?.({ accountId: syncContext.accountId, orgId });
-      return result;
-    } finally {
-      if (syncTails.get(key) === tail) syncTails.delete(key);
-    }
+    await assertCurrentAccount(syncContext.accountId);
+    deps.onRegistryChanged?.({ accountId: syncContext.accountId, orgId });
+    return result;
   };
 
   return {
