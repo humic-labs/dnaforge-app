@@ -6,7 +6,7 @@ import {
 import { userToolLabel } from '../../../packages/core/user-messages/src/index';
 import { expect } from '../electron-fixtures';
 import { applyProviderConfig } from './ai-chat-mock';
-import { createTextSSE, mockMessageStream } from '../../helpers/mock-message-stream';
+import { createTextSSE, mockMessageStream } from '../../helpers/mock-message-stream.mjs';
 
 import { recordToolRequestBody } from '../../helpers/tool-failure-records';
 import type { DesktopTestWindow } from '../../helpers/desktop-test-window';

@@ -3,7 +3,7 @@ import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-pres
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { basename } from 'path';
 import { CONVERSATION_TITLE_REQUEST_MARKER, sendWhenReady } from './helpers/ai-tool-call-mock';
-import { createTextSSE, mockMessageStream } from '../helpers/mock-message-stream';
+import { createTextSSE, mockMessageStream } from '../helpers/mock-message-stream.mjs';
 import { setupAIChat } from './helpers/ai-chat-mock';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 

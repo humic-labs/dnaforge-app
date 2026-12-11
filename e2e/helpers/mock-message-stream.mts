@@ -5,12 +5,16 @@ export function mockMessageStream({
   model = 'claude-sonnet-4-20250514',
   textChunks,
   toolCalls = [],
+  inputTokens = 100,
+  outputTokens = 50,
   toolId = (index) => `toolu_${index}_${Date.now()}`,
 }: {
   messageId: string;
   model?: string;
   textChunks?: readonly string[];
   toolCalls?: readonly ToolCall[];
+  inputTokens?: number;
+  outputTokens?: number;
   toolId?: (index: number) => string;
 }): string {
   let stream = '';
@@ -26,7 +30,7 @@ export function mockMessageStream({
       model,
       stop_reason: null,
       stop_sequence: null,
-      usage: { input_tokens: 100, output_tokens: 1 },
+      usage: { input_tokens: inputTokens, output_tokens: 1 },
     },
   });
   let index = 0;
@@ -49,7 +53,7 @@ export function mockMessageStream({
   }
   emit('message_delta', {
     delta: { stop_reason: toolCalls.length ? 'tool_use' : 'end_turn', stop_sequence: null },
-    usage: { output_tokens: 50 },
+    usage: { output_tokens: outputTokens },
   });
   emit('message_stop');
   return stream;

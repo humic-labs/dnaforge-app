@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import { finalizeJourneyRecording } from './native-journey-recording.mjs';
 
 export async function runRecordedSession(
-  { appDir, directory, receipt, onGuardStatus, beforeStop },
+  { appDir, directory, receipt, onGuardStatus, beforeStop, video, failureKey = 'error' },
   drive
 ) {
   let browser;
@@ -30,7 +30,7 @@ export async function runRecordedSession(
       .find((p) => new URL(p.url()).origin === new URL(renderer).origin);
     assert.ok(page);
     receipt.renderer = renderer;
-    page.on('pageerror', (error) => receipt.pageErrors.push(error.message));
+    if (receipt.pageErrors) page.on('pageerror', (error) => receipt.pageErrors.push(error.message));
     async function startRecording() {
       cdp = await page.context().newCDPSession(page);
       cdp.on('Page.screencastFrame', (frame) => {
@@ -45,13 +45,13 @@ export async function runRecordedSession(
     receipt.status = 'passed';
   } catch (error) {
     receipt.status = 'failed';
-    receipt.error = error.stack ?? String(error);
+    receipt[failureKey] = error.stack ?? String(error);
     process.exitCode = 1;
   } finally {
     if (page && beforeStop) await beforeStop(page);
     if (cdp) await cdp.send('Page.stopScreencast').catch(() => {});
     try {
-      finalizeJourneyRecording(directory, receipt);
+      finalizeJourneyRecording(directory, receipt, { video });
       if (receipt.status !== 'passed') process.exitCode = 1;
       if (receipt.mediaError) console.error(receipt.mediaError);
     } finally {

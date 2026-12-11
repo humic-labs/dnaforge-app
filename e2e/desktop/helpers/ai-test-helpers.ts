@@ -1,7 +1,7 @@
 import type { AppDevTestWindow } from '../../../apps/desktop/src/test/app-dev-bridge';
 import { Page, Route, expect } from '@playwright/test';
 import { dismissWhatsNewDialog, dismissConsentBanner } from '../base-fixtures';
-import { mockMessageStream } from '../../helpers/mock-message-stream';
+import { mockMessageStream } from '../../helpers/mock-message-stream.mjs';
 import { extractToolTraffic } from '../../helpers/tool-failure-gate';
 import { seedAIProviderCredential } from './credential-setup';
 import {
