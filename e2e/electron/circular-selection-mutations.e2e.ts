@@ -2,18 +2,21 @@
 import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { ElectronApplication, Page, TestInfo } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { z } from 'zod';
+import { parseGenBankFull, serializeGenBank } from '@waypoint/sequence-utils';
+import { sequencePackagePaths } from '../../apps/desktop/src/db/sequence-package';
 import {
-  parseGenBankFull,
-  serializeGenBank,
-  type AnnotatedSequence,
-} from '@waypoint/sequence-utils';
-import {
-  parseSequencePackageDocument,
-  sequencePackagePaths,
-} from '../../apps/desktop/src/db/sequence-package';
-import { expect, openSequenceDocument, test } from './electron-fixtures';
+  annotationSchema,
+  closeAndReopen,
+  importManagedFixture,
+  openManagedFixtureDocument,
+  ownerSnapshot,
+  rangeSchema,
+  scientificAnnotationSchema,
+  scientificContent,
+} from './helpers/managed-document-persistence';
+import { expect, test } from './electron-fixtures';
 import { openEditableSequenceFixture } from './fixtures/editable-sequence';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 import { createVisualCapture, type VisualCapture } from './helpers/visual-capture';
@@ -24,14 +27,9 @@ const originalBases = 'ACGTTGCAAA';
 const retainedBases = 'GTTGCA';
 const replacedBases = 'GTTGCAGG';
 const copiedBases = 'AAAC';
-const rangeSchema = z.object({ start: z.number(), end: z.number() });
 const bindingSchema = rangeSchema.extend({
   primerId: z.string(),
   strand: z.union([z.literal(1), z.literal(-1)]),
-});
-const annotationSchema = rangeSchema.extend({
-  name: z.string(),
-  segments: z.array(rangeSchema).optional(),
 });
 const snapshotSchema = z.object({
   documentId: z.string(),
@@ -490,127 +488,6 @@ async function openBoundPrimerSource(page: Page): Promise<string> {
   return seeded.primerId;
 }
 
-const scientificAnnotationSchema = annotationSchema.extend({
-  type: z.string(),
-  direction: z.union([z.literal(1), z.literal(-1), z.literal(0)]),
-  qualifiers: z.record(z.array(z.string())).default({}),
-});
-const scientificModelSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  sequence: z.string(),
-  length: z.number().int(),
-  circular: z.boolean(),
-  annotations: z.array(scientificAnnotationSchema),
-  description: z.string().optional(),
-  molecule: z.string().optional(),
-});
-const ownerSnapshotSchema = z.object({
-  documentId: z.string(),
-  dirty: z.boolean(),
-  model: scientificModelSchema,
-});
-type ScientificModel = z.infer<typeof scientificModelSchema>;
-
-async function ownerSnapshot(page: Page) {
-  return ownerSnapshotSchema.parse(
-    await page.evaluate(() => {
-      function record(value: unknown): value is Record<string, unknown> {
-        return typeof value === 'object' && value !== null;
-      }
-      const bridge: unknown = Reflect.get(window, '__test');
-      if (
-        !record(bridge) ||
-        typeof bridge.getLoadedSequences !== 'function' ||
-        typeof bridge.getSequenceStore !== 'function'
-      )
-        throw new Error('Native sequence bridge is unavailable');
-      const loaded: unknown = bridge.getLoadedSequences();
-      const store: unknown = bridge.getSequenceStore();
-      if (
-        !record(loaded) ||
-        typeof loaded.activeDocumentId !== 'string' ||
-        !record(store) ||
-        !record(store.dirtyPaths) ||
-        !record(store.sequences)
-      )
-        throw new Error('Active native document is unavailable');
-      const documentId = loaded.activeDocumentId;
-      return {
-        documentId,
-        dirty: store.dirtyPaths[documentId] === true,
-        model: store.sequences[documentId],
-      };
-    })
-  );
-}
-
-async function openManagedFixtureDocument(page: Page, productPath: string) {
-  const opened = z
-    .object({ tabId: z.string(), documentId: z.string() })
-    .parse(await openSequenceDocument(page, productPath));
-  await expect(page.getByTestId('sequence-viewer-container')).toBeVisible();
-  await expect(page.getByText('Read Only', { exact: true })).toHaveCount(0);
-  const packageRoot = dirname(productPath);
-  const document = parseSequencePackageDocument(
-    readFileSync(sequencePackagePaths(packageRoot).metaPath, 'utf8')
-  );
-  expect(
-    sequencePackagePaths(packageRoot, { productFile: document.product.file }).productPath
-  ).toBe(productPath);
-  expect(opened.documentId).toBe(document.id);
-  const canvas = z
-    .object({
-      focusedPanelId: z.string(),
-      panels: z.array(
-        z.object({
-          id: z.string(),
-          activeTabId: z.string().nullable(),
-          tabs: z.array(
-            z.object({ id: z.string(), type: z.string(), entityId: z.string().optional() })
-          ),
-        })
-      ),
-    })
-    .parse(
-      await page.evaluate(() => {
-        const bridge: unknown = Reflect.get(window, '__test');
-        if (typeof bridge !== 'object' || bridge === null)
-          throw new Error('Sequence loader is unavailable');
-        const inspect: unknown = Reflect.get(bridge, 'getCanvasState');
-        if (typeof inspect !== 'function') throw new Error('Canvas inspection is unavailable');
-        return Reflect.apply(inspect, bridge, []);
-      })
-    );
-  const panel = canvas.panels.find(({ id }) => id === canvas.focusedPanelId);
-  expect(panel?.activeTabId).toBe(opened.tabId);
-  expect(panel?.tabs.find(({ id }) => id === opened.tabId)).toMatchObject({
-    type: 'sequence',
-    entityId: document.id,
-  });
-  await expect.poll(async () => (await ownerSnapshot(page)).documentId).toBe(document.id);
-  return opened;
-}
-
-function scientificContent(model: ScientificModel | AnnotatedSequence) {
-  return {
-    sequence: model.sequence,
-    length: model.length,
-    circular: model.circular,
-    annotations: model.annotations.map((annotation) => ({
-      name: annotation.name,
-      type: annotation.type,
-      start: annotation.start,
-      end: annotation.end,
-      direction: annotation.direction,
-      segments: annotation.segments ?? [],
-      qualifiers: Object.fromEntries(
-        Object.entries(annotation.qualifiers ?? {}).filter(([key]) => !key.startsWith('_'))
-      ),
-    })),
-  };
-}
-
 const persistenceFixture = [
   'LOCUS       CIRCULAR_PERSISTENCE      20 bp    DNA     circular SYN 01-JAN-2026',
   'DEFINITION  Native circular persistence fixture.',
@@ -660,49 +537,11 @@ async function openPersistenceFixture(page: Page, info: TestInfo) {
   });
   mkdirSync(info.outputDir, { recursive: true });
   writeFileSync(info.outputPath('circular-persistence-import.gb'), persistenceFixture);
-  const opened = z.object({ workspaceRoot: z.string(), productPath: z.string() }).parse(
-    await page.evaluate(async (content) => {
-      function record(value: unknown): value is Record<string, unknown> {
-        return typeof value === 'object' && value !== null;
-      }
-      async function call(owner: unknown, name: string, ...args: unknown[]): Promise<unknown> {
-        if (!record(owner) || typeof owner[name] !== 'function')
-          throw new Error(`Native fixture method ${name} is unavailable`);
-        return Reflect.apply(owner[name], owner, args);
-      }
-      const bridge: unknown = Reflect.get(window, '__test');
-      const api: unknown = Reflect.get(window, 'electronAPI');
-      if (!record(api)) throw new Error('Native fixture import is unavailable');
-      const project = await call(api.workspace, 'createEmptyWorkspace', {
-        name: 'Circular persistence acceptance',
-      });
-      if (!record(project) || typeof project.rootPath !== 'string')
-        throw new Error('Native project creation failed');
-      await call(bridge, 'mountFolderInPlace', project.rootPath);
-      const roots = await call(bridge, 'getWorkspaceRootPaths');
-      if (!Array.isArray(roots) || !roots.includes(project.rootPath))
-        throw new Error('The native project was not mounted');
-      const imported = await call(api.workspace, 'importSequenceFromContent', {
-        targetRoot: project.rootPath,
-        relativePath: 'circular-persistence.gb',
-        content,
-        collisionPolicy: 'refuse',
-      });
-      if (
-        !record(imported) ||
-        imported.kind !== 'imported' ||
-        !Array.isArray(imported.packageProductPaths) ||
-        imported.packageProductPaths.length !== 1 ||
-        typeof imported.packageProductPaths[0] !== 'string'
-      )
-        throw new Error('Expected one managed circular product');
-      const productPath = imported.packageProductPaths[0];
-      await call(bridge, 'waitForWorkspaceReconcileIdle', project.rootPath);
-      return { workspaceRoot: project.rootPath, productPath };
-    }, persistenceFixture)
-  );
-  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
-  await openManagedFixtureDocument(page, opened.productPath);
+  const opened = await importManagedFixture(page, {
+    content: persistenceFixture,
+    workspaceName: 'Circular persistence acceptance',
+    relativePath: 'circular-persistence.gb',
+  });
   await expect
     .poll(async () => (await ownerSnapshot(page)).model.sequence.toUpperCase())
     .toBe('ACGTACGTACGTACGTACGT');
@@ -887,25 +726,6 @@ async function attachSelectionGeometry(page: Page, info: TestInfo) {
   expect(geometry.paint).toMatchObject({ selection: { start: 18, end: 1, wraps: true } });
   expect(geometry.canvas.left).toBeGreaterThan(0);
   expect(geometry.canvas.top).toBeGreaterThan(0);
-}
-
-async function closeAndReopen(page: Page, electronApp: ElectronApplication, productPath: string) {
-  await electronApp.evaluate(({ Menu }) => {
-    const find = (items: Electron.MenuItem[]): Electron.MenuItem | undefined => {
-      for (const item of items) {
-        if (item.label === 'Close Tab') return item;
-        const nested = find(item.submenu?.items ?? []);
-        if (nested) return nested;
-      }
-      return undefined;
-    };
-    const command = find(Menu.getApplicationMenu()?.items ?? []);
-    if (!command) throw new Error('Native Close Tab command is unavailable');
-    command.click();
-  });
-  await expect(page.getByTestId('sequence-viewer-container')).not.toBeVisible();
-  await openManagedFixtureDocument(page, productPath);
-  return ownerSnapshot(page);
 }
 
 const changes: Change[] = [
