@@ -1,30 +1,11 @@
+import { waitForReader } from '../wait-for-reader';
+
 const PUBLICATION_DEADLINE_MS = 30_000;
 const INITIAL_RETRY_DELAY_MS = 50;
 const MAX_RETRY_DELAY_MS = 1_000;
 
 function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
-}
-
-function awaitWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(abortReason(signal));
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => {
-      signal.removeEventListener('abort', onAbort);
-      reject(abortReason(signal));
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-    void promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', onAbort);
-        reject(error);
-      }
-    );
-  });
 }
 
 function waitForRetry(delayMs: number, signal: AbortSignal): Promise<void> {
@@ -75,7 +56,7 @@ export async function readNullableAuthorityUntilPublishedV1<T>(input: {
 
   try {
     while (result === null && !requestController.signal.aborted) {
-      result = await awaitWithAbort(input.read(requestController.signal), requestController.signal);
+      result = await waitForReader(input.read(requestController.signal), requestController.signal, abortReason);
       if (result !== null) break;
       activateDeadlineIfReady();
       const remainingMs =
