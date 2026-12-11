@@ -36,6 +36,7 @@ import {
   type ScopedFolderMetadata,
 } from './collection-projection';
 import {
+  collectionProjectionPaths,
   nativeCollectionDocumentPath,
   nativeFolderPathMap,
   preserveNativeFolderPlacements,
@@ -81,6 +82,7 @@ import {
 } from './projection-contract';
 import {
   verifyProjectionReceiptIntegrity,
+  type ProjectionIntegrityEvidence,
   writeFreshProjectionBatch,
   writeProjectionPlan,
 } from './projection-writer';
@@ -581,36 +583,20 @@ export async function executeLocalBundleMigration(
     );
     const resolutions = (cachedResolutions ??= deps.store.listRelationshipResolutions(run.id));
     const receipts = cachedReceipts;
-    const selectedSourceObjectIds = sourceObjects.map((sourceObject) => sourceObject.id).sort();
     const { collectionProjection, scopedFolders } = await readLocalCollectionEvidence(run);
-    const collectionLayout = collectionProjectionLayoutForRun(run);
     const projectionIntegrity = await verifyProjectionReceiptIntegrity({
       workspacePath: run.workspacePath,
       receipts,
-      destinationArtifacts: {
-        collectionDocumentPaths:
-          collectionProjection?.collections.map((collection) =>
-            nativeCollectionDocumentPath(collection, collectionLayout)
-          ) ?? [],
-        nativeFolderPaths: collectionProjection
-          ? [...nativeFolderPathMap(collectionProjection, collectionLayout).values()]
-          : [],
-      },
+      destinationArtifacts: collectionProjectionPaths(
+        collectionProjection,
+        collectionProjectionLayoutForRun(run)
+      ),
     });
-    const renderChecks =
-      projectionIntegrity.failures.length === 0
-        ? await deps.renderValidator({
-            run,
-            sourceObjects,
-            receipts,
-            resolutions,
-            selectedSourceObjectIds,
-          })
-        : selectedSourceObjectIds.map((sourceObjectId) => ({
-            sourceObjectId,
-            passed: false,
-            message: 'Projection integrity failed before render validation.',
-          }));
+    const { selectedSourceObjectIds, renderChecks } = await validateProjectedObjects(
+      deps.renderValidator,
+      projectionIntegrity,
+      { run, sourceObjects, receipts, resolutions }
+    );
     const archiveIntegrity = await verifyLocalSnapshotArchiveIntegrity(
       snapshot,
       deps.archive,
@@ -1259,6 +1245,27 @@ async function buildLocalCollectionProjection(input: {
     ).toString('utf8')
   );
   return preserveNativeFolderPlacements(projection, manifest.entities);
+}
+
+export async function validateProjectedObjects(
+  renderValidator: LocalBundleExecutorDeps['renderValidator'],
+  integrity: ProjectionIntegrityEvidence,
+  input: Omit<LocalBundleRenderValidationInput, 'selectedSourceObjectIds'>
+) {
+  const selectedSourceObjectIds = input.sourceObjects.map((source) => source.id).sort();
+  if (integrity.failures.length) {
+    return {
+      selectedSourceObjectIds,
+      renderChecks: selectedSourceObjectIds.map((sourceObjectId) => ({
+        sourceObjectId,
+        passed: false,
+        message: 'Projection integrity failed before render validation.',
+      })),
+    };
+  }
+  input.onProgress?.({ completed: 0, total: selectedSourceObjectIds.length });
+  const renderChecks = await renderValidator({ ...input, selectedSourceObjectIds });
+  return { selectedSourceObjectIds, renderChecks };
 }
 
 export async function readLocalCollectionEvidence(run: MigrationRun): Promise<{
