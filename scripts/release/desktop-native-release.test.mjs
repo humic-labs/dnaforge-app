@@ -6,6 +6,7 @@ import test from 'node:test';
 import { parse } from 'yaml';
 import {
   QUALIFICATION_JOBS,
+  RELEASE_CHECK_JOBS,
   bindState,
   nativePhaseMarker,
   validateNativeReleaseWorkflow,
@@ -92,7 +93,7 @@ test('release jobs run only after every predecessor succeeded and the verdict se
   const optional = structuredClone(workflow);
   optional.jobs.finalize.if = "${{ needs.native_production.result == 'success' }}";
   assert.throws(() => validateReleaseCompletionWorkflow(optional), /optional ancestor/);
-  for (const name of QUALIFICATION_JOBS) {
+  for (const name of RELEASE_CHECK_JOBS) {
     const unqualified = structuredClone(workflow);
     unqualified.jobs.stage.needs = unqualified.jobs.stage.needs.filter((need) => need !== name);
     assert.throws(() => validateReleaseCompletionWorkflow(unqualified), /install qualification/);
@@ -181,6 +182,25 @@ test('the release telemetry checks judge the signed app session before the produ
   assert.equal(steps[check].if, undefined, 'a failed session cannot be skipped');
   assert.deepEqual(jobs.approve.needs, ['select', 'stage']);
   assert.ok(jobs.stage.needs.includes('qualify_telemetry') && jobs.stage.if.includes("needs.qualify_telemetry.result == 'success'"));
+});
+
+test('the live Stable updater is checked against real network failures before the release plan', () => {
+  const { jobs } = release();
+  const job = jobs.updater_predecessor;
+  assert.equal(job['runs-on'], 'ubuntu-latest');
+  assert.equal(job.environment, undefined);
+  assert.deepEqual(job.permissions, { contents: 'read' });
+  assert.ok(!/secrets\./.test(JSON.stringify(job)));
+  assert.equal(job.needs, 'select');
+  assert.match(job.if, /^\$\{\{ !cancelled\(\) && needs\.select\.outputs\.publication != 'none' && needs\.select\.result == 'success' \}\}$/);
+  assert.equal(job.steps[0].with['fetch-depth'], 0, 'the predecessor tag must be fetched');
+  const runs = job.steps.map((step) => step.run ?? '');
+  const find = runs.findIndex((run) => run === 'node scripts/release/desktop-qualify.mjs prepare-predecessors');
+  const probe = runs.findIndex((run) => run.includes('scripts/updater-network-probe.mjs --predecessor-ref "v$version"'));
+  assert.ok(find >= 0 && probe > find, 'the probe runs for the predecessors just read from the live feeds');
+  assert.equal(job.steps[probe].if, undefined, 'a failed probe cannot be skipped');
+  assert.ok(jobs.stage.needs.includes('updater_predecessor'));
+  assert.ok(jobs.stage.if.includes("needs.updater_predecessor.result == 'success'"));
 });
 
 test('native acceptance keeps independent Mac architectures, Windows and unconditional rollback', () => {

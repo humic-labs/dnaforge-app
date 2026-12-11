@@ -156,8 +156,10 @@ const NATIVE_PHASE_JOBS = ['activate', 'macos', 'windows', 'restore', 'certify']
 
 export const QUALIFICATION_JOBS = ['qualify_macos', 'qualify_telemetry', 'qualify_windows'];
 
+export const RELEASE_CHECK_JOBS = [...QUALIFICATION_JOBS, 'updater_predecessor'];
+
 export function validateReleaseCompletionWorkflow(workflow) {
-  for (const name of QUALIFICATION_JOBS)
+  for (const name of RELEASE_CHECK_JOBS)
     assert.ok(
       workflow.jobs.stage?.needs.includes(name),
       'Release plan does not wait for install qualification: ' + name
@@ -189,7 +191,7 @@ export function validateReleaseCompletionWorkflow(workflow) {
     'select',
     'macos',
     'windows',
-    ...QUALIFICATION_JOBS,
+    ...RELEASE_CHECK_JOBS,
     'stage',
     'approve',
     'beta',

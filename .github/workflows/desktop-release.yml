@@ -589,10 +589,50 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  updater_predecessor:
+    name: Check the live Stable updater against real network failures
+    needs: select
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read }
+    env:
+      VERSION: ${{ needs.select.outputs.version }}
+      UPDATE_MIRROR_REPO: ${{ vars.UPDATE_MIRROR_REPO }}
+      UPDATE_MIRROR_PAGES_URL: ${{ vars.UPDATE_MIRROR_PAGES_URL }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version-file: .nvmrc }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - *electron-download
+      - name: Find every live Stable predecessor
+        run: node scripts/release/desktop-qualify.mjs prepare-predecessors
+      - name: Exercise real Chromium failures through each predecessor's updater code
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          for version in $PREDECESSORS; do
+            xvfb-run -a node scripts/updater-network-probe.mjs --predecessor-ref "v$version"
+          done
+      - name: Keep the transport evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-release-updater-predecessor-${{ needs.select.outputs.version }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/evidence/**
+            test-results/updater-network/**/receipt.json
+            test-results/updater-network/**/failure.json
+          if-no-files-found: ignore
+          retention-days: 90
+
   stage:
     name: Prepare the release plan
-    needs: [select, macos, windows, qualify_macos, qualify_telemetry, qualify_windows]
-    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success' && needs.qualify_macos.result == 'success' && needs.qualify_telemetry.result == 'success' && needs.qualify_windows.result == 'success' }}
+    needs: [select, macos, windows, qualify_macos, qualify_telemetry, qualify_windows, updater_predecessor]
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success' && needs.qualify_macos.result == 'success' && needs.qualify_telemetry.result == 'success' && needs.qualify_windows.result == 'success' && needs.updater_predecessor.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: { contents: read, actions: read }
@@ -806,6 +846,7 @@ jobs:
       - qualify_macos
       - qualify_telemetry
       - qualify_windows
+      - updater_predecessor
       - stage
       - approve
       - beta
@@ -822,7 +863,7 @@ jobs:
           node --input-type=module <<'NODE'
           const jobs = JSON.parse(process.env.RELEASE_RESULTS);
           const publication = jobs.select.outputs?.publication ?? 'none';
-          const qualifying = ['qualify_macos', 'qualify_telemetry', 'qualify_windows'];
+          const qualifying = ['qualify_macos', 'qualify_telemetry', 'qualify_windows', 'updater_predecessor'];
           const publishing = ['stage', 'approve', 'beta', 'native_canary', 'stable', 'native_production', 'finalize'];
           const expected = Object.fromEntries(['select', 'macos', 'windows'].map((name) => [name, 'success']));
           for (const name of [...qualifying, ...publishing]) expected[name] = publication === 'none' ? 'skipped' : 'success';

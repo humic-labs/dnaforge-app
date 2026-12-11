@@ -9,6 +9,7 @@ import { gzipSync } from 'node:zlib';
 import { currentStable } from './desktop-native-release.mjs';
 import {
   assessForwardedSession,
+  livePredecessors,
   releaseChannel,
   requirePlaywrightPass,
 } from './desktop-qualify.mjs';
@@ -250,4 +251,29 @@ test('the install-over predecessor is the current Stable both reads agree on', a
   );
   await assert.rejects(currentStable(reader(feed('1.2.3')), 'macos-arm64', '1.2.3'), /not newer/);
   await assert.rejects(currentStable(reader(null), 'macos-arm64', '1.2.3'), /missing/);
+});
+
+test('the updater check covers the live Stable on every platform feed', async () => {
+  const sha512 = Buffer.alloc(64, 7).toString('base64');
+  const feed = (version) =>
+    `version: ${version}\nfiles:\n  - url: DNAForge-${version}.zip\n    sha512: ${sha512}\n    size: 10\npath: DNAForge-${version}.zip\nsha512: ${sha512}\n`;
+  const reader = (versions) => ({
+    readPublic: async (key) => (versions[key] === undefined ? null : feed(versions[key])),
+  });
+  const keys = [
+    'humic/updates/stable/arm64/latest-mac.yml',
+    'humic/updates/stable/x64/latest-mac.yml',
+    'humic/updates/stable/x64/latest.yml',
+  ];
+  const all = (version) => Object.fromEntries(keys.map((key) => [key, version]));
+  assert.deepEqual(await livePredecessors(reader(all('1.2.2')), '1.2.3-rc.1'), ['1.2.2']);
+  assert.deepEqual(
+    await livePredecessors(reader({ ...all('1.2.2'), [keys[2]]: '1.2.1' }), '1.2.3'),
+    ['1.2.1', '1.2.2']
+  );
+  await assert.rejects(
+    livePredecessors(reader({ ...all('1.2.2'), [keys[1]]: undefined }), '1.2.3'),
+    /missing/
+  );
+  await assert.rejects(livePredecessors(reader(all('1.2.3')), '1.2.3'), /not newer/);
 });
