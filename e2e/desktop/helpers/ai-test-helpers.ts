@@ -830,9 +830,7 @@ export async function seedReference(
   }, params);
 }
 
-export async function getReferencesFromDB(
-  page: Page
-): Promise<Array<{ id: string; locator: string; [key: string]: unknown }>> {
+export async function getReferencesFromDB(page: Page) {
   return page.evaluate(() =>
     (window as unknown as DesktopTestWindow).__mockUtils.getEntityReferences()
   );

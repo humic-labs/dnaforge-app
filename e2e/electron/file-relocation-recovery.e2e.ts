@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import { decodeSequenceDocument } from '@waypoint/sequence-utils';
 import { test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
@@ -16,9 +17,7 @@ import { parseSequencePackageDocument } from '../../apps/desktop/src/db/sequence
 
 const row = (page: Page, path: string) => fileTreeItemByPath(page, path).first();
 async function prepare(page: Page) {
-  await page.evaluate(async () =>
-    window.__scenarios!.applyDevScenarioPreset('sequence-package-metadata')
-  );
+  await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
   const root = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
   const packageRoot = join(root, 'sequences', 'pUC19-package');
   const source = join(packageRoot, 'physical-pUC19.gb');

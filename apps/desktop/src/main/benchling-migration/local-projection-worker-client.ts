@@ -8,9 +8,7 @@ import {
   type LocalProjectionWorkerResult,
 } from './local-projection-worker-job';
 
-type WorkerResponse =
-  | Readonly<{ type: 'result'; result: LocalProjectionWorkerResult }>
-  | Readonly<{ type: 'error'; error: { name: string; message: string } }>;
+import type { LocalProjectionWorkerResponse } from './local-projection-worker-entry';
 
 export async function buildLocalProjectionPlansInDedicatedWorker(
   job: LocalProjectionWorkerJob,
@@ -40,7 +38,7 @@ function runWorker(
   job: LocalProjectionWorkerJob,
   worker: Worker
 ): Promise<LocalProjectionWorkerResult> {
-  return runWorkerRequest<WorkerResponse, LocalProjectionWorkerResult>(worker, job, {
+  return runWorkerRequest<LocalProjectionWorkerResponse, LocalProjectionWorkerResult>(worker, job, {
     exitError: (code) => new Error(`Local projection worker exited early (code ${code}).`),
     reply(message) {
       if (

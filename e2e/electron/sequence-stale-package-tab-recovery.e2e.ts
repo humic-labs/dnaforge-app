@@ -2,6 +2,7 @@
 import { cpSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseSequencePackageDocument } from '../../apps/desktop/src/db/sequence-package';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 
@@ -11,9 +12,7 @@ test('a stale managed tab rebinds to the current package before metadata writes'
   test.setTimeout(90_000);
   const pageErrors = collectPageErrors(page);
   await page.waitForFunction(() => Boolean(window.__scenarios?.applyDevScenarioPreset));
-  await page.evaluate(async () => {
-    await window.__scenarios.applyDevScenarioPreset('sequence-package-metadata');
-  });
+  await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
   const workspaceRoot = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
   const drawer = page.getByTestId('sequence-metadata-drawer');
   await expect(drawer).toBeVisible();

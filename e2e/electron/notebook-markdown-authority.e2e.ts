@@ -23,6 +23,7 @@ import {
   buildNotebookPackageMetadata,
   serializeNotebookPackageMetadata,
 } from '../../apps/desktop/src/db/notebook-package';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 import {
   createNativeWorkflowProject,
@@ -1241,14 +1242,7 @@ base('notebook content extension preset opens cleanly from its real package', as
   )?.[2];
   if (!pageId) throw new Error(`Missing static notebook PAGE_ID in ${presetFile}`);
 
-  await page.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __scenarios?: { applyDevScenarioPreset?: unknown };
-        }
-      ).__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
 
   const applied = await page.evaluate(async () => {
     const runtime = window as unknown as {

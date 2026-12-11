@@ -5,6 +5,7 @@ import {
   test,
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 test.use({ workflowInteractionCapture: true });
 
@@ -12,9 +13,7 @@ test('static ancestor observations retain direct targets and stay distinct from 
   page,
   workflowCollector,
 }) => {
-  await page.waitForFunction(
-    () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   await page.evaluate(async () => {
     const apply = window.__scenarios?.applyDevScenarioPreset;
     if (!apply) throw new Error('Native scenario materializer is unavailable');
