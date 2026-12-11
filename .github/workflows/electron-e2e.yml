@@ -28,13 +28,17 @@ on:
         description: 'Run only this spec file (path under e2e/electron or e2e/desktop). Empty runs the suite.'
         required: false
         default: ''
+      references:
+        description: 'Hosted references to install, comma-separated in roster order, quarantined ones included. Empty runs every reference not quarantined.'
+        required: false
+        default: ''
 permissions:
   contents: read
   actions: read
 # One run of the suite at a time per branch. A running suite is never cancelled; a newer
 # dev push replaces only the run still waiting, so runs coalesce onto the latest commit.
 concurrency:
-  group: electron-e2e-${{ github.ref }}-${{ (github.event.schedule == '23 10 * * *' || inputs.sequence_frame_budgets) && 'sequence-frame-budgets' || inputs.spec || 'suite' }}
+  group: electron-e2e-${{ github.ref }}-${{ (github.event.schedule == '23 10 * * *' || inputs.sequence_frame_budgets) && 'sequence-frame-budgets' || inputs.spec || 'suite' }}-${{ inputs.references }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Build and test the official distribution, the one releases ship. The specs read this
 # too, so a spec's expectations match the build under test.
@@ -87,6 +91,7 @@ jobs:
         name: Size the shards from the spec roster
         env:
           SPEC: ${{ inputs.spec }}
+          REFERENCES: ${{ inputs.references }}
           BASE: ${{ github.base_ref }}
         run: |
           set -euo pipefail
@@ -113,13 +118,17 @@ jobs:
             exit 0
           fi
           hosted_spec=e2e/electron/hosted-reference-install.e2e.ts
+          if [ -n "$REFERENCES" ] && [ -n "$SPEC" ] && [ "$SPEC" != "$hosted_spec" ]; then
+            echo "::error::references selects hosted references; run it with spec empty or $hosted_spec"
+            exit 1
+          fi
           hosted='[]'
           if [ "$SPEC" = "$hosted_spec" ] || [ "$GITHUB_EVENT_NAME" = schedule ] ||
             { [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -z "$SPEC" ]; } ||
             { [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BASE" != dev ]; } ||
             { [ "$GITHUB_EVENT_NAME" = pull_request ] &&
               git diff --name-only HEAD^1 HEAD | grep -qE "^($hosted_spec|scripts/ci/electron-e2e-hosted-reference\.)"; }; then
-            hosted="$(node scripts/ci/electron-e2e-hosted-reference.cjs plan)"
+            hosted="$(node scripts/ci/electron-e2e-hosted-reference.cjs plan "$REFERENCES")"
           fi
           echo "hosted=$hosted" >> "$GITHUB_OUTPUT"
           if [ "$SPEC" = "$hosted_spec" ]; then
@@ -380,6 +389,7 @@ jobs:
           WAYPOINT_HOSTED_REFERENCE_ACCEPTANCE_IDS: ${{ matrix.references }}
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/test-results/hosted-references.json
         run: bash scripts/ci/electron-e2e-run.sh 1/1 --reporter=blob,line,json e2e/electron/hosted-reference-install.e2e.ts
+      # Writes the verdict to the job summary, listing quarantined references as not run.
       - name: Require every selected reference to have run and passed
         if: always()
         env:

@@ -16,7 +16,10 @@ import {
 } from '../../apps/desktop/src/main/reference-assets/hosted-reference-catalog';
 import { parseSelection, testTitle } from '../../scripts/ci/electron-e2e-hosted-reference.cjs';
 import { createEmptyTestWorkspace } from './fixtures/empty-git-workspace';
-import { clickOpenHostedReference, downloadHostedReferenceIfNeeded } from './fixtures/reference-library';
+import {
+  clickOpenHostedReference,
+  downloadHostedReferenceIfNeeded,
+} from './fixtures/reference-library';
 import {
   cleanupWebGLElectron,
   closeAndVerifyExited,
@@ -142,11 +145,20 @@ async function openFromLibrary(page: Page, row: Locator, timeout: number): Promi
         );
         if (label) labels.add(label);
         if (await tab.isVisible().catch(() => false)) return 'opened';
-        if (await row.getByText(/Could not download, verify, or open/i).isVisible().catch(() => false))
+        if (
+          await row
+            .getByText(/Could not download, verify, or open/i)
+            .isVisible()
+            .catch(() => false)
+        )
           return 'failed';
         return 'pending';
       },
-      { timeout, intervals: [100, 250, 500, 1_000], message: `progress: ${[...labels].join(' | ')}` }
+      {
+        timeout,
+        intervals: [100, 250, 500, 1_000],
+        message: `progress: ${[...labels].join(' | ')}`,
+      }
     )
     .toBe('opened');
   return [...labels];
@@ -211,14 +223,20 @@ async function findAnnotation(page: Page, pattern: string, expectedText: string)
   if (await dnaMode.isVisible().catch(() => false)) await dnaMode.click();
   await expect(page.getByRole('button', { name: 'Search mode: AA and features' })).toBeVisible();
   await page.getByLabel('Search pattern').fill(pattern);
-  const result = page.getByTestId('findbar-aa-result-row').filter({ hasText: expectedText }).first();
+  const result = page
+    .getByTestId('findbar-aa-result-row')
+    .filter({ hasText: expectedText })
+    .first();
   try {
     await expect(result).toBeVisible({ timeout: SEARCH_TIMEOUT_MS });
   } catch (cause) {
     const shown = await findBar.innerText().catch(() => '<find bar unreadable>');
-    throw new Error(`No result for ${pattern} showed ${expectedText}; the find bar showed: ${shown}`, {
-      cause,
-    });
+    throw new Error(
+      `No result for ${pattern} showed ${expectedText}; the find bar showed: ${shown}`,
+      {
+        cause,
+      }
+    );
   }
   await page.getByRole('button', { name: 'Close find bar' }).click();
   await expect(findBar).toBeHidden();
@@ -271,7 +289,11 @@ test.describe('production hosted references', () => {
       const referenceCacheRoot = join(userData, 'reference-assets');
       mkdirSync(referenceCacheRoot, { recursive: true });
       expect(listEntries(referenceCacheRoot)).toEqual([]);
-      const publicationPath = join(referenceCacheRoot, referenceId, 'current-reference-assets.v1.json');
+      const publicationPath = join(
+        referenceCacheRoot,
+        referenceId,
+        'current-reference-assets.v1.json'
+      );
       let app: ElectronApplication | null = null;
       try {
         app = await launchApp({ workspaceDir: workspace.dir, userData, referenceCacheRoot });
@@ -290,9 +312,9 @@ test.describe('production hosted references', () => {
         await expectViewerReady(cold.page, definition, COLD_INSTALL_TIMEOUT_MS);
         // The library publishes prepared products for these references; building them
         // locally from the raw sources would mean the published ones were unusable.
-        expect(progress.filter((label) => /source fallback|indexing reference/i.test(label))).toEqual(
-          []
-        );
+        expect(
+          progress.filter((label) => /source fallback|indexing reference/i.test(label))
+        ).toEqual([]);
         await expectAnnotationsFindable(cold.page, referenceId);
         expect(cold.pageErrors).toEqual([]);
 
