@@ -13,6 +13,8 @@ test.describe('AppBar — Rendering', () => {
   test('Ask AI launcher is visible on page load', async ({ desktopPage }) => {
     const askButton = desktopPage.locator('[data-testid="ai-tools-button"]');
     await expect(askButton).toBeVisible({ timeout: FAST_TIMEOUT });
+    const activityBar = desktopPage.getByTestId('activity-bar');
+    await expect(activityBar.getByTestId('ai-tools-button')).toBeVisible();
     await expect(askButton).toHaveAccessibleName('AI Tools');
     await expect(
       desktopPage.getByTestId('application-top-bar').getByTestId('ai-tools-button')
