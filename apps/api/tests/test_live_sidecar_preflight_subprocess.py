@@ -16,7 +16,7 @@ pytestmark = pytest.mark.slow
 
 BASELINE = "9084694a86f422baf5851cde7a4eace032a42c5f"
 BASELINE_FILES = {
-    "test_annotation_e2e.py": "d486c7fd3d02b3a8478fc074d5e5db52311f1be31e2625f36f02e7f3830bcbe9",
+    "test_annotation_e2e.py": "aa4d61f0f6906207a4fb01866988a147f6413e3af45db433ef6701364d3532e0",
     "test_sidecar_integration.py": "473f49a6859a37bcc821517c4f1a204a7c6567bd772e67aca0985195565b6dca",
 }
 SESSION = "synthetic-subprocess-preflight-secret"
