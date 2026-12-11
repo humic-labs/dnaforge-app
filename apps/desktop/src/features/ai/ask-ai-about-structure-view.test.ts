@@ -136,6 +136,29 @@ it('attaches the displayed document view with its immutable snapshot and documen
   expect(context).toContain('parameterAccess');
 });
 
+it('attaches a document that still shows its default scene', async () => {
+  const { text, snapshot } = await capturedViewFixture();
+  const reference = await askAiAboutStructureView({
+    structureViewId: 'molecular-document:catalog-1',
+    attrs: {
+      source: 'file',
+      sourceId: text,
+      label: 'prediction.cif',
+      molecularDocumentId: '33290000-0000-4000-8000-000000000001',
+      molecularDocumentRevision: 'a'.repeat(64),
+      molecularDocumentSavedReferenceId: snapshot.id,
+      molecularDocumentPath: '/project/prediction.molecular.json',
+    },
+    selection: null,
+    workspaceRoot: '/project',
+  });
+  expect(capture).toHaveBeenCalledWith(
+    expect.objectContaining({ structureViewId: 'molecular-document:catalog-1' })
+  );
+  expect(reference.entity_type).toBe('molecular-document');
+  expect(picker).toHaveBeenCalledWith(expect.objectContaining({ reference, contextKind: 'view' }));
+});
+
 it('pins the actual displayed coordinate-source view through the document owner', async () => {
   await capturedViewFixture();
   const reference = await askAiAboutStructureView({

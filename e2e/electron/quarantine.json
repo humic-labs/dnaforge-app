@@ -142,11 +142,6 @@
       "since": "2026-12-10",
       "reason": "1 of 22 tests fails on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48514901998): \"protein-sequence AlphaFold candidate fetches bytes for 10-character accession\" times out taking the AlphaFold poster screenshot within its 458 ms capture budget. The other 21 pass."
     },
-    "e2e/electron/structure-prediction-confidence.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"standalone coordinate file retains prediction confidence through AI conversion and native reopen\": Error: expect(locator).toBeVisible() failed. Locator: getByTestId('ask-ai-picker') Expected: visible",
-      "since": "2026-12-10"
-    },
     "e2e/electron/webgl-interaction.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
