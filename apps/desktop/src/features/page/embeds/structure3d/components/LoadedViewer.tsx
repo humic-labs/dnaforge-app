@@ -952,7 +952,6 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
                       activeRecipeNameFallback="Scene"
                       recipes={[]}
                       onSelectRecipe={() => {}}
-                      layout="sidebar"
                       extensions={proteinExtensions}
                     />
                   )}
@@ -973,7 +972,6 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
                   showWater={showWater}
                   spin={spin}
                   source={attrs}
-                  layout="sidebar"
                   activeRecipeId={activeViewId}
                   viewRecipes={viewRecipes}
                   scene={attrs.scene}
