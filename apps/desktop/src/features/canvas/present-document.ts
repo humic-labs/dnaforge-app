@@ -1,4 +1,4 @@
-import { canvasTabIds, readTabPresentation } from './tab-location';
+import { canvasTabIds, readTabPresentation } from './public/tab-location';
 import { useCanvasStore } from './store';
 import type { Tab } from './types';
 import type {

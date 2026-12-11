@@ -1,4 +1,4 @@
-import { findCanvasTab } from '../../features/canvas/tab-location';
+import { findCanvasTab } from '../../features/canvas/public/tab-location';
 import { platform } from '../../platform';
 import type {
   ResolveInlineReferenceTargetRequest,

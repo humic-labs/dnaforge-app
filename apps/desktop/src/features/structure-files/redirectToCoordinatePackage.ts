@@ -1,4 +1,4 @@
-import { findCanvasTab } from '../canvas/tab-location';
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { platform } from '../../platform';
 import { useCanvasStore } from '../canvas/store';
 import { coordinateFileStem } from '../../shared/default-molecular-view';

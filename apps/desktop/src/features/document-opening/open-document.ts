@@ -1,4 +1,4 @@
-import { canvasTabIds, readTabPresentation } from '../canvas/tab-location';
+import { canvasTabIds, readTabPresentation } from '../canvas/public/tab-location';
 import { isSourceDocumentMarkerPath } from '../../shared/source-document-package';
 import { isFastaSource, isPreservedFasta } from '../../shared/preserved-fasta';
 import {

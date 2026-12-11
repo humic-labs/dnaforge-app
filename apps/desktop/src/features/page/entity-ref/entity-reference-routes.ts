@@ -1,4 +1,4 @@
-import { canvasTabIds, readTabPresentation } from '../../canvas/tab-location';
+import { canvasTabIds, readTabPresentation } from '../../canvas/public/tab-location';
 import {
   userEntityLabel,
   userMessage,

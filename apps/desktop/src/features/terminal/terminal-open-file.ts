@@ -1,4 +1,4 @@
-import { findCanvasTab } from '../canvas/tab-location';
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { openDocument } from '../document-opening/open-document';
 import { useCanvasStore } from '../canvas/store';
 

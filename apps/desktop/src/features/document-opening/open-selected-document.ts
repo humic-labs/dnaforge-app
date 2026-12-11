@@ -1,4 +1,4 @@
-import { canvasTabIds } from '../canvas/tab-location';
+import { canvasTabIds } from '../canvas/public/tab-location';
 import { isFastaSource } from '../../shared/preserved-fasta';
 import {
   toUserMessage,

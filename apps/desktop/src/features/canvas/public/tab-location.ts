@@ -1,5 +1,5 @@
-import type { DocumentContentState, PresentedDocument } from './document-presentation';
-import type { CanvasState, TabType } from './types';
+import type { DocumentContentState, PresentedDocument } from '../document-presentation';
+import type { CanvasState, TabType } from '../types';
 
 type Panels = CanvasState['panels'];
 

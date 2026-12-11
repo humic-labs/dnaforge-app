@@ -1,4 +1,4 @@
-import { findCanvasTab } from '../features/canvas/tab-location';
+import { findCanvasTab } from '../features/canvas/public/tab-location';
 import { useCanvasStore } from '../features/canvas/store';
 import { observeWorkflowAction } from './workflow-telemetry';
 import {

@@ -1,4 +1,4 @@
-import { findCanvasTab } from '../canvas/tab-location';
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { isSourceDocumentMarkerPath } from '../../shared/source-document-package';
 import type {
   ExternalPreviewReceipt,

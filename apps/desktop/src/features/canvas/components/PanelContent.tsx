@@ -1,4 +1,4 @@
-import { findCanvasTab } from '../tab-location';
+import { findCanvasTab } from '../public/tab-location';
 import { toUserMessage } from '@waypoint/user-messages';
 import { panelContentPropsEqual } from './panel-content-props';
 import { StructureTabContent } from './StructureTabContent';

@@ -1,4 +1,4 @@
-import { findCanvasTab } from '../canvas/tab-location';
+import { findCanvasTab } from '../canvas/public/tab-location';
 import { useCallback, useRef, useState, type ComponentType } from 'react';
 import { toUserMessage } from '@waypoint/user-messages';
 import { Button } from '../../components/ui';
