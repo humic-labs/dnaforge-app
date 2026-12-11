@@ -1,6 +1,7 @@
 import { waitForNativeFileDocumentReadiness } from '../features/workspace/file-document-client';
 import { captureProjectLifecycle } from '../features/workspace-loader/workspace-telemetry';
-import { useEffect, type MutableRefObject } from 'react';
+import { useEffect } from 'react';
+import { getLaunchParameters } from '../startup/launch-parameters';
 import type { WorkspaceCreationContext } from '../components/FileBrowser';
 import type { UseWorkspaceReturn } from './useWorkspace';
 import type { OpenWorkspaceOptions, WorkspaceSource } from '../features/workspace-loader/types';
@@ -14,18 +15,11 @@ type DevTestWindow = Window & {
   __test?: Record<string, unknown>;
 };
 
-type E2EParams = {
-  workspace?: string;
-  openFile?: string;
-  e2e?: boolean;
-};
-
 type AppTestBridgesOptions = {
   readonly shellPrepared: boolean;
   readonly workspacePath: string | null;
   readonly workspaceLoading: boolean;
   readonly setWorkspacePath: UseWorkspaceReturn['setWorkspacePath'];
-  readonly e2eHasInitializedRef: MutableRefObject<boolean>;
   readonly openWorkspaceSource: (
     source: WorkspaceSource,
     options?: OpenWorkspaceOptions
@@ -41,7 +35,6 @@ type AppTestBridgesOptions = {
   ) => Promise<{ ok: boolean; destPath?: string }>;
   readonly handleNewPage: (context: WorkspaceCreationContext) => void;
   readonly handleNewDesign: (context: WorkspaceCreationContext) => void;
-  readonly getE2EParams: () => E2EParams;
   readonly getDevTestWindow: () => DevTestWindow | null;
   readonly isDev: boolean;
   readonly e2eFixturesPath: string;
@@ -52,21 +45,18 @@ export function useAppTestBridges({
   workspacePath,
   workspaceLoading,
   setWorkspacePath,
-  e2eHasInitializedRef,
   openWorkspaceSource,
   importFolderWithProgress,
   resolveImportRoot,
   runSingleFileImport,
   handleNewPage,
   handleNewDesign,
-  getE2EParams,
   getDevTestWindow,
   isDev,
   e2eFixturesPath,
 }: AppTestBridgesOptions): void {
   useEffect(() => {
-    const e2eParams = getE2EParams();
-    if (workspacePath) e2eHasInitializedRef.current = true;
+    const e2eParams = getLaunchParameters();
 
     if (e2eParams.workspace && !workspacePath && !workspaceLoading && shellPrepared) {
       console.log('[App] Setting workspace from URL:', e2eParams.workspace);
@@ -75,16 +65,6 @@ export function useAppTestBridges({
 
     if (!isDev || !e2eParams.e2e || !shellPrepared) return;
     console.log('[E2E] Test mode enabled');
-
-    if (
-      e2eParams.workspace &&
-      !workspacePath &&
-      !workspaceLoading &&
-      !e2eHasInitializedRef.current
-    ) {
-      console.log('[E2E] Setting workspace to:', e2eParams.workspace);
-      setWorkspacePath(e2eParams.workspace);
-    }
 
     const testUtils = {
       openFile: (path: string) => {
@@ -112,16 +92,7 @@ export function useAppTestBridges({
       // @ts-expect-error - Cleaning up test utils
       delete window.__e2eTestUtils;
     };
-  }, [
-    e2eFixturesPath,
-    e2eHasInitializedRef,
-    getE2EParams,
-    isDev,
-    setWorkspacePath,
-    shellPrepared,
-    workspaceLoading,
-    workspacePath,
-  ]);
+  }, [e2eFixturesPath, isDev, setWorkspacePath, shellPrepared, workspaceLoading, workspacePath]);
 
   useEffect(() => {
     if (!shouldEnableTestBridge(import.meta.env)) return;
