@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { fixturePath } from './fixtures/git-workspace';
 import { openEditableSequenceFixture } from './fixtures/editable-sequence';
 import { computeFrameTranslation } from '../../apps/desktop/src/features/sequence/six-frame-translation';
 import { webglElectronFixture, webglPageFixture } from './fixtures/webgl-electron';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ electronApp: ElectronApplication; page: Page }>({
   electronApp: webglElectronFixture('e2e-587-context-menu'),

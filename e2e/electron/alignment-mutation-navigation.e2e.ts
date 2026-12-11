@@ -1,8 +1,8 @@
 // @electron-lane linux
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('mutation rows and position controls highlight exact gapped columns in the native viewer', async ({
   page,

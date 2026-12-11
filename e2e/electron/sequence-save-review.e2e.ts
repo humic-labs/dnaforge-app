@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -19,6 +18,7 @@ import { preserveTerminalClipboard } from './helpers/terminal-clipboard-snapshot
 import { withSequenceSaveReviewFault } from './helpers/sequence-save-review-fault';
 import { gitDiffSha256 } from './helpers/git-diff-sha256';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const reviewId = '259fd2dc-6e58-4894-a502-485e053c2362';
 const repo = resolve('.');

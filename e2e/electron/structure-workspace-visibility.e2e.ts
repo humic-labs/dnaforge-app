@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -40,6 +39,7 @@ import {
 } from '../../apps/desktop/src/shared/molecular-document';
 
 import { buildDefaultMolecularDocument } from '../../apps/desktop/src/shared/default-molecular-view';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const coordinateFixtures = {
   '1D3Z.cif': join(__dirname, '../../test-fixtures/molecular-data/1D3Z.cif'),

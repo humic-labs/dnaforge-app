@@ -1,4 +1,3 @@
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   test as base,
@@ -88,6 +87,7 @@ import type { useWorkspaceStore } from '../../apps/desktop/src/stores/workspaceS
 import { redactTelemetryText } from '../../apps/desktop/src/shared/redact-telemetry';
 
 import type {} from '../desktop/types/window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 declare global {
   interface Window {

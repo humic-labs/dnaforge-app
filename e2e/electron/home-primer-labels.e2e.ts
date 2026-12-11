@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +8,7 @@ import {
   installOpenDialogQueue,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('Home retains readable spreadsheet primer names and opens the same saved artifact after reload', async ({
   page,

@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -7,6 +6,7 @@ import { promisify } from 'node:util';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 import { API_DIR, ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test.use({ sidecarOwnership: 'electron' });
 

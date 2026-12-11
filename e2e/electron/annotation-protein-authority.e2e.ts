@@ -1,8 +1,8 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, fileTreeItemByName, test as base } from './electron-fixtures';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const cases = [
   {

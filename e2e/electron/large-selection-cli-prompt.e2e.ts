@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import {
   expect,
@@ -8,6 +7,7 @@ import {
   testWithWorkspace,
 } from './electron-fixtures';
 import { largeSelectionCliWorkflow } from './helpers/large-selection-cli-workflow';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({
   name: 'large-selection-cli',

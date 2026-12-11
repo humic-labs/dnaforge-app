@@ -1,9 +1,9 @@
 // @electron-lane informational
 
-import { jsonAttachment } from '../helpers/test-attachments';
 import { expect, test as base } from './electron-fixtures';
 import { REAL_GPU_ONLY_SKIP_REASON, shouldSkipWithoutRealGpu } from './fixtures/molstar-live-webgl';
 import { join } from 'node:path';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const POSTER_ROUTE = '**/external/structure/poster/**';
 

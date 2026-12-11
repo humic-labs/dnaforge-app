@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import {
   existsSync,
   mkdirSync,
@@ -13,6 +12,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { expect, fileTreeItemByName, test } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const recordingDir = join(homedir(), '.waypoint-test', 'e2e-4388-video');
 const launchEnvironment: Record<string, string | undefined> = {

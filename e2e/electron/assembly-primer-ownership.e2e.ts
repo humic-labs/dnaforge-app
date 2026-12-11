@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -8,6 +7,7 @@ import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool } from './helpers/accepted-assembly-mcp';
 import { runGibsonAgentWorkflow } from '../helpers/gibson-agent-workflow.mjs';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('assembly drafting and acceptance retain full tailed primers without source attachments', async ({
   page,

@@ -10,6 +10,7 @@ import { basename, join, resolve } from 'node:path';
 import { writeTelemetrySuppressionFence } from '@waypoint/analytics-policy/telemetry-suppression-fence';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 const appPath = process.env.WAYPOINT_APP_PATH ? resolve(process.env.WAYPOINT_APP_PATH) : null;
 const PUBLIC_SEQUENCE_URL =
@@ -208,7 +209,7 @@ test('an external MCP client discovers, binds, imports, refuses excess scope, an
       })
     );
 
-    const tools = (await client.listTools()).tools;
+    const tools = (await listAllTools(client)).tools;
     const workspaceTool = tools.find((tool) => tool.name === 'get_workspace');
     const importTool = tools.find((tool) => tool.name === 'import_sequence');
     expect(workspaceTool?.inputSchema).toMatchObject({ type: 'object', properties: {} });

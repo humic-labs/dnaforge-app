@@ -1,6 +1,6 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { expect, fileTreeItemByName, test } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test.describe('metadata close button', () => {
   test('entity metadata close button is square', async ({ page }) => {

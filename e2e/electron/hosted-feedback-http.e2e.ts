@@ -1,10 +1,10 @@
 // @electron-lane linux
 
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 interface HostedObservation {
   method: string;

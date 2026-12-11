@@ -1,6 +1,5 @@
 // @electron-lane linux
 
-import { pngAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { join } from 'node:path';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -8,6 +7,7 @@ import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ workspace: TestWorkspace }>({
   // eslint-disable-next-line no-empty-pattern

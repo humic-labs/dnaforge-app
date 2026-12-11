@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { showProjectFiles } from './helpers/project-files';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
 import {
@@ -57,6 +57,7 @@ import {
 } from './fixtures/webgl-electron';
 import { API_DIR } from './helpers/electron-application-paths';
 import { waitForViewerAlive } from './indexed-view/harness';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const repoRoot = resolve(__dirname, '../..');
 const apiRoot = API_DIR;
@@ -653,8 +654,7 @@ test.describe('managed alignment-index lifecycle', () => {
         }),
       ]);
       await closeActiveTab(page);
-      if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-        await page.getByTestId('files-button').click();
+      await showProjectFiles(page);
       const projectRoot = page
         .getByRole('tree', { name: 'Project files' })
         .locator(`[data-entry-path=${JSON.stringify(workspace.dir)}]`);

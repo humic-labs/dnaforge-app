@@ -1,9 +1,9 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test, expect, type Page } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 function inventory(directory: string, prefix = ''): Record<string, string> {
   const result: Record<string, string> = {};

@@ -1290,81 +1290,11 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
       },
 
       moveTab: (fromPanelId, toPanelId, tabId) => {
-        const operation = newCanvasNavigationOperation();
         if (fromPanelId === toPanelId) {
-          observeCanvasLayout(operation, 'move', 'noop');
+          observeCanvasLayout(newCanvasNavigationOperation(), 'move', 'noop');
           return;
         }
-        const before = get();
-        if (
-          !before.panels[fromPanelId]?.tabs.some((tab) => tab.id === tabId) ||
-          !before.panels[toPanelId]
-        ) {
-          observeCanvasLayout(operation, 'move', 'refused');
-          return;
-        }
-        observeCanvasLayout(operation, 'move', 'accepted');
-
-        set((state) => {
-          const fromPanel = state.panels[fromPanelId];
-          const toPanel = state.panels[toPanelId];
-          if (!fromPanel || !toPanel) return state;
-
-          const tab = fromPanel.tabs.find((t) => t.id === tabId);
-          if (!tab) return state;
-
-          const newFromTabs = fromPanel.tabs.filter((t) => t.id !== tabId);
-          let newFromActiveTabId = fromPanel.activeTabId;
-          if (fromPanel.activeTabId === tabId) {
-            newFromActiveTabId = newFromTabs.length > 0 ? newFromTabs[0].id : null;
-          }
-
-          const newToTabs = [...toPanel.tabs, tab];
-
-          const panelCount = Object.keys(state.panels).length;
-          const shouldCloseSourcePanel = newFromTabs.length === 0 && panelCount > 1;
-
-          if (shouldCloseSourcePanel) {
-            const closePanelState = computeClosePanelState(
-              {
-                ...state,
-                panels: {
-                  ...state.panels,
-                  [fromPanelId]: {
-                    ...fromPanel,
-                    tabs: newFromTabs,
-                    activeTabId: newFromActiveTabId,
-                  },
-                  [toPanelId]: { ...toPanel, tabs: newToTabs, activeTabId: tabId },
-                },
-              },
-              fromPanelId
-            );
-            if (closePanelState) {
-              return { ...state, ...closePanelState, focusedPanelId: toPanelId };
-            }
-          }
-
-          return {
-            ...state,
-            panels: {
-              ...state.panels,
-              [fromPanelId]: { ...fromPanel, tabs: newFromTabs, activeTabId: newFromActiveTabId },
-              [toPanelId]: { ...toPanel, tabs: newToTabs, activeTabId: tabId },
-            },
-            focusedPanelId: toPanelId,
-          };
-        });
-        const after = get();
-        observeCanvasLayout(
-          operation,
-          'move',
-          after.panels[toPanelId]?.activeTabId === tabId &&
-            after.focusedPanelId === toPanelId &&
-            !after.panels[fromPanelId]?.tabs.some((tab) => tab.id === tabId)
-            ? 'committed'
-            : 'refused'
-        );
+        get().moveTabAtIndex(fromPanelId, toPanelId, tabId, null);
       },
 
       moveTabAtIndex: (fromPanelId, toPanelId, tabId, insertIndex) => {
@@ -1408,39 +1338,16 @@ export const useCanvasStore = create<CanvasState & CanvasActions>()(
             newToTabs = [...toPanel.tabs, tab];
           }
 
-          const panelCount = Object.keys(state.panels).length;
-          const shouldCloseSourcePanel = newFromTabs.length === 0 && panelCount > 1;
-
-          if (shouldCloseSourcePanel) {
-            const closePanelState = computeClosePanelState(
-              {
-                ...state,
-                panels: {
-                  ...state.panels,
-                  [fromPanelId]: {
-                    ...fromPanel,
-                    tabs: newFromTabs,
-                    activeTabId: newFromActiveTabId,
-                  },
-                  [toPanelId]: { ...toPanel, tabs: newToTabs, activeTabId: tabId },
-                },
-              },
-              fromPanelId
-            );
-            if (closePanelState) {
-              return { ...state, ...closePanelState, focusedPanelId: toPanelId };
-            }
-          }
-
-          return {
-            ...state,
-            panels: {
-              ...state.panels,
-              [fromPanelId]: { ...fromPanel, tabs: newFromTabs, activeTabId: newFromActiveTabId },
-              [toPanelId]: { ...toPanel, tabs: newToTabs, activeTabId: tabId },
-            },
-            focusedPanelId: toPanelId,
+          const panels = {
+            ...state.panels,
+            [fromPanelId]: { ...fromPanel, tabs: newFromTabs, activeTabId: newFromActiveTabId },
+            [toPanelId]: { ...toPanel, tabs: newToTabs, activeTabId: tabId },
           };
+          const closedSource =
+            newFromTabs.length === 0
+              ? computeClosePanelState({ ...state, panels }, fromPanelId)
+              : null;
+          return { ...state, panels, ...closedSource, focusedPanelId: toPanelId };
         });
         const after = get();
         observeCanvasLayout(

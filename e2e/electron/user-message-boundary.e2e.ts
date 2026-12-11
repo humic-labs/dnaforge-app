@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import { userMessage } from '../../packages/core/user-messages/src/index';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const faults = [
   {

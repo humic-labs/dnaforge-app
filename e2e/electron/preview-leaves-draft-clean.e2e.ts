@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +11,7 @@ import {
   tabCount,
   type AcceptedAssemblyScenarioWindow,
 } from './helpers/accepted-assembly-mcp';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const recordingDir = join(homedir(), '.waypoint-test', 'e2e-4830-video');
 const identity = 'e2e4830-preview-draft-e2e';

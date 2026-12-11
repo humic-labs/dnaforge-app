@@ -1,9 +1,9 @@
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { Page } from '@playwright/test';
 import { test, expect, type GenomeName, type Harness } from './harness-fixtures';
 import { dragSelection } from './cdp-gesture';
 import { startPixelSampler, stopPixelSampler } from './pixel-sampler';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 interface DragCase {
   id: string;

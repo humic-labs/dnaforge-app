@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import type { SequenceDesign } from '../../apps/desktop/src/features/design/types';
 import { collectPageErrors, expect, test } from './electron-fixtures';
@@ -9,6 +8,7 @@ import {
   sendWhenReady,
   setupCapturingToolLLM,
 } from './helpers/ai-tool-call-mock';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test('a saved-file assembly card opens its canonical native design', async ({
   page,

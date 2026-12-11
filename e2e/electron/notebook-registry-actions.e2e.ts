@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -11,6 +10,7 @@ import {
   openLimsRegistry,
   setRegistryArchived,
 } from './lims-shared';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 async function openRegistryRecord(page: Page, name: string, id: string) {
   await openLimsRegistry(page);

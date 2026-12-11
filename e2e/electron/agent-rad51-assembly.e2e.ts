@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { copyFileSync, readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -9,6 +8,7 @@ import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool, currentCatalogPathForEntity } from './helpers/accepted-assembly-mcp';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
+import { pngAttachment } from '../helpers/test-attachments';
 
 let ownedSourceDirectory: string | null = null;
 test.afterEach(() => {

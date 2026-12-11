@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { fileTreeItemByPath, showProjectFiles } from './helpers/project-files';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -9,6 +9,7 @@ import {
   type TestWorkspace,
   workspaceFixture,
 } from './fixtures/git-workspace';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ workspace: TestWorkspace; otherProject: TestWorkspace }>({
   workspace: workspaceFixture({ name: 'collapse-others' }, (workspace) => {
@@ -54,11 +55,9 @@ test('context menus collapse other projects and folders without changing the sel
       otherProject.dir
     )
   ).toBe(true);
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
+  await showProjectFiles(page);
   const root = (path: string) => page.locator(`button[role="treeitem"][data-entry-path="${path}"]`);
-  const row = (path: string) =>
-    page.locator(`[data-testid="file-tree-item"][data-entry-path="${path}"]`);
+  const row = (path: string) => fileTreeItemByPath(page, path);
   const expandRoot = async (path: string) => {
     await expect(root(path)).toBeVisible();
     if ((await root(path).getAttribute('aria-expanded')) !== 'true') await root(path).click();
@@ -119,8 +118,7 @@ test('context menus collapse other projects and folders without changing the sel
   await test.info().attach('collapsed-result', pngAttachment(await page.screenshot()));
   await page.reload();
   await expect(page.getByTestId('files-button')).toBeVisible();
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
+  await showProjectFiles(page);
   await expandRoot(workspace.dir);
   await expect(row(join(workspace.dir, 'alpha/nested/deep/notes.txt'))).toBeVisible();
   for (const folder of ['alphabet', 'beta'])

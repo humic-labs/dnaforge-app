@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -12,6 +11,7 @@ import {
   readOpenDialogCalls,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const strainSource = 'Name,Genotype\nE2E-4180 retained strain,deltaA\n';
 

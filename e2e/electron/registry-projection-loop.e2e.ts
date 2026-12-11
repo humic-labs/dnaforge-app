@@ -1,12 +1,12 @@
 // @electron-lane linux
 
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { readLimsEntityAndHistorySnapshot } from './helpers/lims-audit-oracle';
 import { collectLimsRuntimeFailures } from './lims-shared';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('a saved Registry strain survives 100 actual projection ticks with unchanged identity, home and history', async ({
   page,

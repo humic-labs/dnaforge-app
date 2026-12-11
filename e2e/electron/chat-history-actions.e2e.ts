@@ -1,10 +1,10 @@
 // @electron-lane linux
 
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { ElectronApplication, Page } from '@playwright/test';
 import type { useCanvasStore } from '../../apps/desktop/src/features/canvas/store';
 import { expect, test } from './electron-fixtures';
 import { applyProviderConfig, createTextSSE, sendWhenReady } from './helpers/ai-tool-call-mock';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 type HistoryRow = { id: string; title: string; pinned: number; title_locked: number };
 type Summary = { id: string; title: string; pinned: boolean };

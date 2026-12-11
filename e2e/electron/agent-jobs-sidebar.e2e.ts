@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createJobTelemetry, enableJobTelemetry } from './helpers/job-telemetry';
 import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
 
@@ -8,6 +7,7 @@ import {
   AGENT_JOB_PROBE_PROMPT,
   createCapabilityCodexFixture,
 } from './fixtures/agent-capability-codex';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 type ContractProbeFixture = { contractProbeEnvironment: void };
 

@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +9,7 @@ import {
   sequencePackagePaths,
 } from '../../apps/desktop/src/db/sequence-package';
 import type { AppendSequenceEvidenceStateRequest } from '../../apps/desktop/src/shared/sequence-package-evidence';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('native sequence evidence commands refuse viewers and honor offline promotion', async ({
   page,

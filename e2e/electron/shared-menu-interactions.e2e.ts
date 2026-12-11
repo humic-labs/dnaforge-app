@@ -1,9 +1,9 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './electron-fixtures';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { pngAttachment } from '../helpers/test-attachments';
 
 async function capture(page: Page, name: string) {
   await test.info().attach(name, pngAttachment(await page.screenshot()));

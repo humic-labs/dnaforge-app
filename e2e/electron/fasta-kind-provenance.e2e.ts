@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +9,7 @@ import { collectPageErrors, closeAndVerifyExited, expect, test } from './electro
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { FASTA_KIND_DECLARATION_EVENT } from '../../apps/desktop/src/shared/fasta-kind';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const PROJECT = 'E2E-3661 FASTA kind provenance';
 const SCENARIO_ROOT = '/mock/test/workspace/e2e3661-fasta-kind-provenance';

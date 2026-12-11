@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import {
   collectPageErrors,
@@ -10,6 +9,7 @@ import {
 } from './electron-fixtures';
 import { sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
 import { webglMapZoomToSliderValue } from '../../apps/desktop/src/features/sequence/components/SequenceMapPaneControls';
+import { pngAttachment } from '../helpers/test-attachments';
 
 async function readRuler(page: Page) {
   return page.evaluate(() => {

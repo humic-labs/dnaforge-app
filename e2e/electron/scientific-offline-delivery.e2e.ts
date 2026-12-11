@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import http from 'node:http';
@@ -15,6 +14,7 @@ import {
 } from './helpers/native-workflow-telemetry';
 import { isQualifyingMeaningfulActivity } from '../../apps/desktop/src/shared/meaningful-activity.generated';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 type WireEvent = WorkflowEvent & Record<string, unknown>;
 type WireRequest = { responseStatus: number; events: Array<{ value: WireEvent }> };

@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { ElectronApplication, Page, TestInfo } from '@playwright/test';
@@ -18,6 +17,7 @@ import { openEditableSequenceFixture } from './fixtures/editable-sequence';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 import { createVisualCapture, type VisualCapture } from './helpers/visual-capture';
 import { scrollWrapToPosition, wrapNucleotidePoints } from '../helpers/wrap-viewer';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const originalBases = 'ACGTTGCAAA';
 const retainedBases = 'GTTGCA';

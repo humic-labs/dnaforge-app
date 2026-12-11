@@ -1,10 +1,10 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { createEmptyTestWorkspace } from './fixtures/empty-git-workspace';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const filename = 'status-ownership.txt';
 

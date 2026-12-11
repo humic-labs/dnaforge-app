@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
@@ -15,6 +14,7 @@ import { MANAGED_SEQUENCE_PROJECTION_VERSION } from '../../apps/desktop/src/shar
 import { expect, openSequenceDocument, test } from './electron-fixtures';
 import { seedHistoricalPlasmidProjection } from './helpers/lims-audit-oracle';
 import { setWorkspaceSyncRoleFixture } from './helpers/native-fixture-sql';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const sha256 = (content: string) => createHash('sha256').update(content).digest('hex');
 

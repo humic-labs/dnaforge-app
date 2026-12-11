@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, testWithWorkspace } from './electron-fixtures';
 import {
@@ -7,6 +6,7 @@ import {
   waitForPackagedSequence,
 } from './helpers/workspace-file-tree-readiness';
 import { measureAnnotationRings, type GenomeCircle } from './helpers/annotation-ring-pixels';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({ fixture: 'mg1655Complete' });
 

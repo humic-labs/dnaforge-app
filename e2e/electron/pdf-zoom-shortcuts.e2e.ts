@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import {
   collectPageErrors,
@@ -8,6 +7,7 @@ import {
   testWithWorkspace,
 } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({
   name: 'pdf-zoom-shortcuts',

@@ -1,6 +1,5 @@
 // @electron-lane linux
 
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -21,6 +20,7 @@ import { waitForAgentCallerReady } from './helpers/agent-caller-ready';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { expandLimsRegistry, openLimsRegistry } from './lims-shared';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const palette = {
   light: {

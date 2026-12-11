@@ -1,5 +1,4 @@
 // @electron-lane manual: calls live public databases; set DNAFORGE_E2E_LIVE_EXTERNAL=1
-import { jsonAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
@@ -19,6 +18,8 @@ import {
 } from '../../apps/desktop/src/features/ai/tools/paper-output-schemas';
 import { expect, test, fileTreeItemByName } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
+import { listAllTools } from './helpers/mcp-tool-list';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const ACCESSION = 'P0CG47';
 
@@ -53,7 +54,7 @@ async function connect(page: Page): Promise<Client> {
   try {
     await client.connect(await createElectronMcpStdioTransport(page));
 
-    const tools = (await client.listTools()).tools;
+    const tools = (await listAllTools(client)).tools;
     for (const name of REQUIRED_TOOLS) {
       const tool = tools.find((candidate) => candidate.name === name);
       expect(tool, `${name} must be authorized in the app-owned launch`).toBeDefined();

@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
@@ -24,6 +23,7 @@ import {
   test as telemetryTest,
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const SAVED = { start0: 100_000, end0: 110_000 };
 const RETIRED = { start0: 200_000, end0: 210_000 };

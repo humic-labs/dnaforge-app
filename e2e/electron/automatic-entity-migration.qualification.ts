@@ -1,6 +1,5 @@
 // @electron-lane linux
 
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -27,6 +26,7 @@ import { workspaceScopeKey } from '../../apps/desktop/src/shared/workspace-scope
 import { scopedProjectionId } from '../../apps/desktop/src/shared/workspace-scoped-identity';
 import { readCanonicalNotebookPackage } from '../../apps/desktop/src/db/notebook-package-migration';
 import { notebookPayloadPathsFromMarkdown } from '../../apps/desktop/src/db/notebook-markdown-codec';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR ??= join(
   process.cwd(),

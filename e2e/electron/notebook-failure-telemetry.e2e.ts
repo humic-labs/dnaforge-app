@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -7,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { expect, test as base } from './electron-fixtures';
 import type { startPostHogTestCollector } from '../../tools/devops/analytics/posthog-test-collector.mjs';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const importCollector = new Function('specifier', 'return import(specifier)') as (
   specifier: string

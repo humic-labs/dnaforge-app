@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -31,6 +30,7 @@ import {
   prepareWebGLElectron,
 } from './fixtures/webgl-electron';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const REPAIR_CATALOG_ID = 'grch38';
 const ABSENT_CATALOG_ID = 'xenTro10';

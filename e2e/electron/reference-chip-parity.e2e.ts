@@ -1,6 +1,5 @@
 // @electron-lane linux
 
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -16,6 +15,7 @@ import { prepareEntityReferenceRow } from '../../apps/desktop/src/shared/entity-
 import { projectResourceReferenceHref } from '../../apps/desktop/src/shared/project-resource-reference';
 import { savedReferenceHref } from '../../apps/desktop/src/shared/saved-reference-url';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test.use({ sidecarOwnership: 'electron' });
 

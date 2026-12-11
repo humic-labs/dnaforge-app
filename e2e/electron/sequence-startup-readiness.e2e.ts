@@ -1,10 +1,10 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import type { SequenceDocumentRequest } from '../../apps/desktop/src/shared/sequence-document';
 import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
+import { pngAttachment } from '../helpers/test-attachments';
 
 type HeldRead = { held: number; insertions: number; release: () => void };
 

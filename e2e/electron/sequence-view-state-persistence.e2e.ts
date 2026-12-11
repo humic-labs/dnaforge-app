@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import {
   test as base,
   expect,
@@ -32,6 +31,7 @@ import {
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{
   workspace: TestWorkspace;

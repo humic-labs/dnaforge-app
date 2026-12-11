@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
@@ -16,6 +15,7 @@ import { buildMigrationDestinationLinkIndexWriterPayload } from '../../apps/desk
 import type { LegacyMigrationFastaRead } from '../../apps/desktop/src/shared/legacy-migration-read';
 import { NATIVE_WORKSPACE_MANIFEST_PATH } from '../../apps/desktop/src/shared/native-workspace-manifest';
 import { readLimsWorkspaceRetentionSnapshot } from './helpers/lims-audit-oracle';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const sources = [
   {

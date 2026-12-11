@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { test, expect } from './electron-fixtures';
@@ -7,6 +6,7 @@ import { expectScientificMolstarDraw } from './helpers/expect-scientific-molstar
 import { buildDefaultMolecularDocument } from '../../apps/desktop/src/shared/default-molecular-view';
 import { getCurrentMolecularSnapshot } from '../../apps/desktop/src/shared/molecular-document';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('a cached chat protein relinquishes global keyboard input during Settings', async ({
   page,

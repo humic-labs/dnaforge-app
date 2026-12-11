@@ -1,5 +1,5 @@
-import { pngAttachment } from '../../helpers/test-attachments';
 import type { Page, TestInfo } from '@playwright/test';
+import { pngAttachment } from '../../helpers/test-attachments';
 
 export type VisualCapture = (page: Page, change: string, state: string) => Promise<void>;
 

@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync } from 'node:fs';
@@ -52,6 +51,7 @@ import type {
   ActivePixiLinearRendererOperationSnapshot,
   WebGLSnapshot,
 } from '../../packages/core/genome-renderer/src/webgl-registry';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const ENABLED = process.env.WAYPOINT_NCBI_REFERENCE_JOURNEY_E2E === '1';
 const READ_COUNT = 36;

@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -10,6 +9,7 @@ import {
 } from '../../apps/desktop/src/db/notebook-markdown-codec';
 import { expect, test } from './electron-fixtures';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
+import { pngAttachment } from '../helpers/test-attachments';
 
 interface TaskSnapshot {
   id: string;

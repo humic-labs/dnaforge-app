@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
 import { prepareAgentWorkspace } from './helpers/agent-caller-ready';
 import { molecularReadback } from './helpers/molecular-readback-options';
@@ -36,6 +35,8 @@ import {
   molecularDocumentReferenceLocator,
   type MolecularDocumentReference,
 } from '../../apps/desktop/src/shared/molecular-document-reference';
+import { listAllTools } from './helpers/mcp-tool-list';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type SavedMolecularDocumentResult = {
   referenceId: string;
@@ -642,7 +643,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     await waitForSidecar(apiUrl);
     const companion = await connectLiveCompanion(page);
     try {
-      const catalog = await companion.listTools();
+      const catalog = await listAllTools(companion);
       const apply = catalog.tools.find((tool) => tool.name === 'mol_apply_scene');
       expect(apply?.inputSchema.properties?.renderProfile).toMatchObject({
         type: 'string',

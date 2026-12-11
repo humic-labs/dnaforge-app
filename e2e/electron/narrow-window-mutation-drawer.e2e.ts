@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createNcbiDatasetsReferenceFixture } from './custom-reference-import/fixtures';
 import {
@@ -8,6 +7,7 @@ import {
 } from './custom-reference-import/native-open-dialog';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { waitForViewerAlive } from './indexed-view/harness';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ referenceZipPath: string }>({
   referenceZipPath: async ({ workspace }, use) => {

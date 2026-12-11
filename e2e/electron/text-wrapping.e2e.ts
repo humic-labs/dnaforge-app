@@ -1,8 +1,8 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import type { Locator } from '@playwright/test';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
 import { collectPageErrors, expect, test } from './electron-fixtures';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const PRIMER_NAME = 'Regional assembly forward primer reviewed during final handoff';
 const FINDINGS = [

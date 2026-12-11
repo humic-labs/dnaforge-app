@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
@@ -12,6 +11,7 @@ import {
   installOpenDialogQueue,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({ name: 'alignment-save-request-ownership' }, (workspace) => {
   const sequence = parseGenBankFull(readFileSync(workspace.gbFile, 'utf8')).sequence;

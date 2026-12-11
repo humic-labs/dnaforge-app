@@ -1,9 +1,9 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { openLimsRegistry } from './lims-shared';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 function missing(error: unknown) {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';

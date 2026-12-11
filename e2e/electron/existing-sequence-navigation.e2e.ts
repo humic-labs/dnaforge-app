@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +9,7 @@ import {
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
+import { pngAttachment } from '../helpers/test-attachments';
 
 type IndexGate = { held: number; completed: number; release: () => void; restore: () => void };
 

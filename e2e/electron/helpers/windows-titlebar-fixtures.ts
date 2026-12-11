@@ -1,4 +1,3 @@
-import { jsonAttachment } from '../../helpers/test-attachments';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -11,6 +10,7 @@ import {
   titlebarNativeEvaluation,
   type TitlebarNativeEvaluation,
 } from './titlebar-native-evaluation';
+import { jsonAttachment } from '../../helpers/test-attachments';
 
 interface TitlebarApplication {
   page: Page;

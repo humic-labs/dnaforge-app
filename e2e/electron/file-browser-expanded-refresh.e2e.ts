@@ -1,8 +1,9 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { fileTreeItemByPath, showProjectFiles } from './helpers/project-files';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const folders = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
 const test = testWithWorkspace({ name: 'expanded-refresh' }, (workspace) => {
@@ -27,11 +28,8 @@ test('creating a folder refreshes every expanded directory and retains nested ch
     )
       errors.push(message.text());
   });
-  const row = (path: string) =>
-    page.locator(`[data-testid="file-tree-item"][data-entry-path="${path}"]`);
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible())) {
-    await page.getByTestId('files-button').click();
-  }
+  const row = (path: string) => fileTreeItemByPath(page, path);
+  await showProjectFiles(page);
   for (const folder of folders) {
     const directory = row(join(workspace.dir, folder));
     await expect(directory).toBeVisible();

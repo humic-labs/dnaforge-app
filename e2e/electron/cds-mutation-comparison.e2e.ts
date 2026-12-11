@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -9,6 +8,7 @@ import { verifyAnnotationMutationSectors } from './helpers/cds-annotation-mutati
 import { assertNonWrappedCdsConnector } from './helpers/cds-connector-workflow.mjs';
 import { presentedView } from './helpers/cds-comparison-pixels.mjs';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 const fixture = JSON.parse(
   readFileSync(
     join(__dirname, '../../test-fixtures/alignments/cds-mutation-gallery/cases.json'),

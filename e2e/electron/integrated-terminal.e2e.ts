@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
@@ -35,6 +34,7 @@ import type { TerminalSession } from '../../apps/desktop/src/shared/terminal-ipc
 import { isSupportedSequencePath } from '../../apps/desktop/src/shared/scientific-file-types';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
 import { restoreNativeViewport } from './helpers/native-viewport-restore';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const outsideFixtureFolders = new Map<string, string[]>();
 

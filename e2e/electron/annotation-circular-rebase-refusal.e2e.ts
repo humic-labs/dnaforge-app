@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -17,6 +16,7 @@ import { expect, openSequenceDocument, test } from './electron-fixtures';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { wrapNucleotidePoints } from '../helpers/wrap-viewer';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const featureSchema = z
   .object({

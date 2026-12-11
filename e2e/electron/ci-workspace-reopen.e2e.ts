@@ -1,12 +1,13 @@
 // @electron-lane linux
 
-import { jsonAttachment } from '../helpers/test-attachments';
+import { fileTreeItemByPath as row } from './helpers/project-files';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import { TextEditorTab } from '../page-objects/components/TextEditorTab';
 import { expect, test as base } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const COUNT = 250;
 const SAVED = 'Recovered result 000\nReads: 42\nReviewed after recovery';
@@ -23,10 +24,6 @@ const test = base.extend({
     await use(workspace);
   },
 });
-
-function row(page: Page, file: string) {
-  return page.locator(`[data-testid="file-tree-item"][data-entry-path=${JSON.stringify(file)}]`);
-}
 
 async function openResult(page: Page, root: string) {
   await expect(page.getByTestId('files-button')).toBeVisible();

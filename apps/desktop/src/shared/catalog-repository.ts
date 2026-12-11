@@ -7,6 +7,7 @@ import type { ArtifactIO } from './artifact-io';
 
 import type { CatalogFileBindingRequest, CatalogFileBindingRow } from './catalog-binding';
 import { pickCanonicalBinding } from './catalog-canonical-binding';
+import { groupBy } from './workspace-package-folders';
 import { scopedProjectionId, workspaceScopeKey } from './workspace-scoped-identity';
 import {
   findContainingPathBoundary,
@@ -15,42 +16,42 @@ import {
 } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isTextSequenceFileKind, TEXT_SEQUENCE_FILE_KINDS } from './catalog-file-kind';
 import { SEQUENCE_PACKAGE_FILE_KIND_ALIASES } from './sequence-package-contract';
+import type { CatalogEntityType } from './catalog-entity';
+import type {
+  CatalogEntityLinkRow as DBCatalogEntityLink,
+  CatalogEventRow as DBCatalogEntityEvent,
+  CatalogWorkspacePlacementInput as WriteCatalogWorkspacePlacementInput,
+  CatalogWorkspacePlacementRow as DBCatalogWorkspacePlacement,
+} from './catalog-associations';
+import type {
+  CatalogEntityRegistrationRequest,
+  CatalogEntityRow,
+  CatalogStorageType,
+  CatalogWorkspaceFileRegistrationRequest,
+} from './catalog-registration';
 import {
-  type CatalogEntityType,
-  type CatalogRecordPresentationKind,
-} from './catalog-entity';
-import {
-  workspaceCanContributeRecentEdits,
+  workspaceContributesRecentEdits,
   type WorkspaceAccess,
+  type WorkspaceRow,
 } from './workspace-access';
 
 export { inferCatalogFileKind } from './catalog-file-kind';
 
 export type { CatalogEntityType } from './catalog-entity';
 
-export type CatalogStorageType = 'file' | 'database' | 'localStorage' | 'sidecar' | 'external';
-
-export type CatalogConfidence = 'suggested' | 'confirmed' | 'rejected';
-
-export type CatalogEntityStatus = 'active' | 'missing' | 'archived' | 'conflict';
-
+export type { CatalogStorageType, CatalogEntityStatus } from './catalog-registration';
+export type { CatalogConfidence, CatalogWorkspacePlacementStatus } from './catalog-associations';
 export type { CatalogFileBindingStatus } from './catalog-binding';
+export type { CatalogRecordPresentationKind as CatalogWorkspacePresentationKind } from './catalog-entity';
+export type {
+  DBCatalogEntityLink,
+  DBCatalogEntityEvent,
+  DBCatalogWorkspacePlacement,
+  WriteCatalogWorkspacePlacementInput,
+};
 
-export type CatalogWorkspacePlacementStatus = 'active' | 'hidden';
-
-export type CatalogWorkspacePresentationKind = CatalogRecordPresentationKind;
-
-export interface DBCatalogEntity {
-  id: string;
-  type: CatalogEntityType;
-  name: string;
-  locator: string;
-  storage_type: CatalogStorageType;
+export interface DBCatalogEntity extends Omit<CatalogEntityRow, 'status'> {
   status: string;
-  workspace_id: number | null;
-  metadata: string | null;
-  created_at: number;
-  updated_at: number;
 }
 
 export type DBCatalogEntityFile = CatalogFileBindingRow;
@@ -67,72 +68,11 @@ export type CurrentCatalogFileFingerprint = Pick<
   | 'modified_at'
 > & { workspace_id: number };
 
-export interface DBCatalogEntityLink {
-  id: string;
-  source_entity_id: string;
-  relation: string;
-  target_entity_id: string;
-  confidence: CatalogConfidence;
-  evidence: string | null;
-  created_at: number;
-  updated_at: number;
-}
-
-export interface DBCatalogEntityEvent {
-  id: string;
-  entity_id: string;
-  event_type: string;
-  actor: string;
-  summary: string | null;
-  payload: string | null;
-  created_at: number;
-}
-
-export interface DBCatalogWorkspacePlacement {
-  entity_id: string;
-  workspace_id: number;
-  parent_relative_path: string;
-  display_name: string;
-  normalized_sibling_name: string;
-  presentation_kind: CatalogWorkspacePresentationKind;
-  status: CatalogWorkspacePlacementStatus;
-  created_at: number;
-  updated_at: number;
-}
-
-export interface WriteCatalogWorkspacePlacementInput {
-  entityId: string;
-  workspaceId: number;
-  parentRelativePath: string;
-  displayName: string;
-  presentationKind: CatalogWorkspacePresentationKind;
-  status?: CatalogWorkspacePlacementStatus;
-}
-
-interface RegisterCatalogEntityInput {
-  id?: string;
-  type: CatalogEntityType;
-  name: string;
-  locator: string;
-  storageType: CatalogStorageType;
-  status?: string;
-  workspaceRoot?: string | null;
-  metadata?: Record<string, unknown> | null;
-  preserveExistingName?: boolean;
+interface RegisterCatalogEntityInput extends CatalogEntityRegistrationRequest {
   workspaceAccess?: WorkspaceAccess;
 }
 
-interface RegisterWorkspaceFileInput {
-  discoveryRevision?: string;
-  path: string;
-  name?: string;
-  entityType?: CatalogEntityType;
-  fileKind?: string;
-  workspaceRoot?: string | null;
-  contentHash?: string | null;
-  sizeBytes?: number | null;
-  modifiedAt?: number | null;
-  metadata?: Record<string, unknown> | null;
+interface RegisterWorkspaceFileInput extends CatalogWorkspaceFileRegistrationRequest {
   workspaceAccess?: WorkspaceAccess;
   mutationToken?: string;
 }
@@ -947,47 +887,24 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
 
   async function getRecentlyEditedCatalogEntities(
     limit: number = 10,
-    includeCurrentFilePaths: readonly string[] = []
+    includeCurrentFilePaths: readonly string[] = [],
+    knownWorkspaces?: readonly WorkspaceRow[]
   ): Promise<RecentlyEditedCatalogEntity[]> {
     const sqlite = getConnection();
     const safeLimit = Math.max(1, Math.min(100, Math.floor(Number.isFinite(limit) ? limit : 10)));
     const [entities, workspaceRows, catalogFiles, limsEntities] = await Promise.all([
       sqlite.select<DBCatalogEntity[]>('SELECT * FROM catalog_entities'),
-      sqlite.select<
-        {
-          id: number;
-          name: string;
-          path: string;
-          archived_at: number | null;
-          trashed_at: number | null;
-          access_mode?: WorkspaceAccess;
-        }[]
-      >('SELECT * FROM workspaces'),
-      sqlite.select<DBCatalogEntityFile[]>('SELECT * FROM catalog_entity_files'),
+      knownWorkspaces ?? sqlite.select<WorkspaceRow[]>('SELECT * FROM workspaces'),
+      sqlite.select<Pick<DBCatalogEntityFile, 'entity_id' | 'workspace_id' | 'path'>[]>(
+        "SELECT entity_id, workspace_id, path FROM catalog_entity_files WHERE status = 'current'"
+      ),
       sqlite.select<{ id: string; kind: string }[]>('SELECT id, kind FROM lims_entity'),
     ]);
     const iconKindById = new Map(limsEntities.map((entity) => [entity.id, entity.kind]));
     const workspaceById = new Map(workspaceRows.map((w) => [w.id, w]));
-    const filesByEntity = new Map<string, DBCatalogEntityFile[]>();
-    for (const file of catalogFiles) {
-      if (file.status !== 'current') continue;
-      const files = filesByEntity.get(file.entity_id) ?? [];
-      files.push(file);
-      filesByEntity.set(file.entity_id, files);
-    }
-    const isWorkspaceHidden = (workspaceId: number | null) => {
-      if (workspaceId == null) return false;
-      const workspace = workspaceById.get(workspaceId);
-      return (
-        !!workspace &&
-        (!workspaceCanContributeRecentEdits(workspace.access_mode) ||
-          !!workspace.archived_at ||
-          !!workspace.trashed_at)
-      );
-    };
-
+    const filesByEntity = groupBy(catalogFiles, (file) => file.entity_id);
     const includedPaths = new Set(includeCurrentFilePaths);
-    const ownedCurrentFiles = (entity: DBCatalogEntity): DBCatalogEntityFile[] => {
+    const ownedCurrentFiles = (entity: DBCatalogEntity) => {
       const workspace = entity.workspace_id != null ? workspaceById.get(entity.workspace_id) : null;
       return (filesByEntity.get(entity.id) ?? []).filter(
         (file) =>
@@ -997,12 +914,15 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
       );
     };
     return entities
-      .filter(
-        (entity) =>
+      .filter((entity) => {
+        const workspace =
+          entity.workspace_id == null ? null : workspaceById.get(entity.workspace_id);
+        return (
           entity.type !== 'notebook' &&
           entity.status === 'active' &&
-          !isWorkspaceHidden(entity.workspace_id)
-      )
+          (!workspace || workspaceContributesRecentEdits(workspace))
+        );
+      })
       .sort((a, b) => b.updated_at - a.updated_at)
       .filter(
         (entity, index) =>

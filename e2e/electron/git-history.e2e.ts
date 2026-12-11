@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import {
   test as base,
   expect,
@@ -10,6 +9,7 @@ import { basename } from 'path';
 import { sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { declareStandaloneGenBank } from './fixtures/standalone-genbank';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 function replaceFirstOriginBlock(genbank: string, bases: string): string {
   const edited = genbank.replace(/^(ORIGIN[^\n]*\n\s*1 )[a-z]{10}/im, `$1${bases}`);

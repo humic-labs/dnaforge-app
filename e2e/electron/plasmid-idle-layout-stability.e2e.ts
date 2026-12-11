@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { join } from 'node:path';
 import { collectPageErrors, test as base, expect, openSequenceDocument } from './electron-fixtures';
 import type { TestWorkspace } from './fixtures/git-workspace';
@@ -9,6 +8,7 @@ import {
 } from './helpers/openable-workspace-sequence';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const SOURCE = join(
   __dirname,

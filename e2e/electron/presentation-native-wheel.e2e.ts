@@ -1,9 +1,9 @@
 // @electron-lane macos-gpu
-import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { createNativeWheelInput } from './fixtures/native-wheel-input';
 import { wrapNucleotidePoint } from '../helpers/wrap-viewer';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test('native wheel reaches the real sequence context menu through Chromium', async ({
   page,

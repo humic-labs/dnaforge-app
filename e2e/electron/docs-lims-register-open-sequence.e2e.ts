@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -14,6 +13,7 @@ import {
   openLimsRegistry,
   registryRow,
 } from './lims-shared';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const FILE_NAME = 'Docs_register_sequence_02.gb';
 const BASES = 'ATGGCTGAATTTCCGAAAGGTTCTTATTAA';

@@ -1,6 +1,6 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW = '1';
 

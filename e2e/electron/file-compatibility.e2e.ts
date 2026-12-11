@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -15,6 +14,7 @@ import {
   serializeTrackViewDocument,
 } from '../../apps/desktop/src/shared/track-view';
 import { contentFingerprint } from '../../apps/desktop/src/shared/content-fingerprint';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const PACKAGE_FOLDER = 'Preserved attachment package';
 const PACKAGE_FIXTURE = resolve(

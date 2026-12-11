@@ -1,9 +1,9 @@
 // @electron-lane macos-gpu
 
-import { jsonAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const fileName = 'native-orf-worker-recovery.gb';
 const sequence = 'atg'.repeat(40) + 'taa';

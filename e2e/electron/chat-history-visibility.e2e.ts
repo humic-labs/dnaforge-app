@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTextSSE, setupCapturingToolLLM, sendWhenReady } from './helpers/ai-tool-call-mock';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test.describe('Chat history view ownership', () => {
   test('canvas switching, split-pane focus and closing chat release history ownership', async ({

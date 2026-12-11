@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +8,7 @@ import {
   installOpenDialogQueue,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { pngAttachment } from '../helpers/test-attachments';
 
 if (process.env.DNAFORGE_FOREGROUND_WINDOW === '1')
   process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW = '1';

@@ -1,8 +1,8 @@
 // @electron-lane macos-gpu
 
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const title = 'RNA Sequencing vs qPCR';
 const answer = 'RNA sequencing measures many transcripts; qPCR measures selected targets.';

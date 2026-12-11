@@ -1,10 +1,10 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { test, expect } from './electron-fixtures';
 import { build } from 'esbuild';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const protectedNames = [
   'x-dnaforge-compute-credential',

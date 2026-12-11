@@ -1,9 +1,9 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TerminalSession } from '../../apps/desktop/src/shared/terminal-ipc';
 import { expect, test } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('prompt arrays preserve native command status and visible decorations', async ({
   page,

@@ -1,10 +1,10 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { Locator, Page } from '@playwright/test';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { injectReadyAssembly } from './helpers/ready-assembly';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 interface RenderedShape {
   width: number;

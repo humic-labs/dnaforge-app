@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test as base } from './electron-fixtures';
@@ -14,6 +13,7 @@ import {
   serializeNotebookMarkdown,
 } from '../../apps/desktop/src/db/notebook-markdown-codec';
 import type { TableData } from '../../apps/desktop/src/features/page/embeds/table/types';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const TITLE = 'Column width regression';
 const VALUE = 'A sample description that requires a wider table column';

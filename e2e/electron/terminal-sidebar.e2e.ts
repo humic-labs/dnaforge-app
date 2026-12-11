@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { Locator, Page } from '@playwright/test';
 import { collectPageErrors, expect, fileTreeItemByName, test } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const sessionText = (pane: Locator) =>
   pane.evaluate(

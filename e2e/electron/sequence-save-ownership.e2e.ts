@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { pngAttachment } from '../helpers/test-attachments';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -15,6 +14,7 @@ import {
   enterFixtureSequenceEditMode,
 } from './helpers/sequence-save-fixture';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend({
   workspace: async ({ browserName }, use) => {

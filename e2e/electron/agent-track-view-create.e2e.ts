@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { once } from 'node:events';
 import { createServer, type ServerResponse } from 'node:http';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,6 +8,7 @@ import type { TrackViewCommandResult } from '@waypoint/domain-services';
 import { collectPageErrors, expect, test, fileTreeItemByName } from './electron-fixtures';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('creates, saves and reopens a native signal Track View through MCP with no reference tab', async ({
   page,

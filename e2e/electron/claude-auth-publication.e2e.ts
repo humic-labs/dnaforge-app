@@ -1,9 +1,9 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { createFakeCliHostSandbox, type FakeCliHostSandbox } from './helpers/fake-cli-hosts';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test.describe('Claude auth publication', () => {
   let sandbox: FakeCliHostSandbox;

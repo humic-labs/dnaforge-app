@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
@@ -9,6 +8,7 @@ import {
 } from '@waypoint/sequence-utils';
 import { test, expect } from './electron-fixtures';
 import { setWorkspaceSyncRoleFixture } from './helpers/native-fixture-sql';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 function sequence(id: string, bases: string): AnnotatedSequence {
   return {

@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -9,6 +8,7 @@ import { startPluginResponseFixture } from './helpers/plugin-response-fixture.mj
 import { expect, test as electronTest } from './electron-fixtures';
 import { readE2eProcessCensus } from './helpers/e2e-owned-processes';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 type PluginFixture = Awaited<ReturnType<typeof startPluginResponseFixture>>;
 const pluginName = 'e2e3839-response-bound';

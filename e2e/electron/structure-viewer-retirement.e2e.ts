@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,6 +15,7 @@ import {
   createArtifactCreatedProjectMemoryEvent,
   type AppendProjectMemoryEventInput,
 } from '../../apps/desktop/src/db/project-memory-owner';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 type RetirementWindow = Window & {
   __holdMolstarPluginInitializationForTest?: (plugin: MolstarPlugin) => Promise<void>;

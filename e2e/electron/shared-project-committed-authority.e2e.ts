@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,6 +13,7 @@ import {
   applyImport,
 } from './lims-shared';
 import { parseEntityArtifact } from '../../apps/desktop/src/shared/entity-artifact';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('native committed project authority refuses same-renderer rollback admission and accepts committed promotion', async ({
   page,

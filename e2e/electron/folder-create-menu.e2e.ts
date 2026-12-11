@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { createNativeWorkflowProject } from './helpers/native-workflow-telemetry';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { openLimsRegistry } from './lims-shared';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('folder creation separates destination actions from global project import', async ({
   page,

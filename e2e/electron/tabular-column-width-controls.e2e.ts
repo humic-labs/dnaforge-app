@@ -1,8 +1,8 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, testWithWorkspace } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const sequence = 'ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT';
 const test = testWithWorkspace({ name: 'tabular-column-width-controls' }, (workspace) => {

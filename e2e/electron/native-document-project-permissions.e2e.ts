@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -13,6 +12,7 @@ import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt
 import { setWorkspaceIdentityFixture } from './helpers/workspace-identity-fixture';
 import { setWorkspaceSyncRoleFixture } from './helpers/native-fixture-sql';
 import { waitForWorkspaceReconcileIdle } from './helpers/openable-workspace-sequence';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const inspectionSchema = z.object({
   applicable: z.boolean(),

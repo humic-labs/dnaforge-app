@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -15,6 +14,7 @@ import type { Cell, TableData } from '../../apps/desktop/src/features/page/embed
 import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { type TestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { dblclickOpenableFileTreeRow } from './helpers/openable-workspace-sequence';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const NOTEBOOK = 'Table interactions';
 const FORMULA = '=$B1+B$1';

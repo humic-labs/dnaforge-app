@@ -1,6 +1,6 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('Ask AI matches the Feedback button height and alignment', async ({ page }, testInfo) => {
   const toolbar = page.getByTestId('application-top-bar');

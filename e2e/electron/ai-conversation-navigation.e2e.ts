@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type NativeApp = {
   __workspaceStore: { getState(): { folders: Array<{ path: string; pinned?: boolean }> } };

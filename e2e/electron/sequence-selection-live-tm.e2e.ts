@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import {
   collectPageErrors,
@@ -11,6 +10,7 @@ import {
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { scrollWrapToPosition, wrapNucleotidePoints } from '../helpers/wrap-viewer';
 import { calculateTmNN } from '../../apps/desktop/src/features/design/algorithms/tm-calculator';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ workspace: TestWorkspace }>({
   workspace: async ({ browserName: _browserName }, use) => {

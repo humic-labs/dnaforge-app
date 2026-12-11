@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { Page } from '@playwright/test';
 import {
   settingsPickerStyle as pickerStyle,
@@ -9,6 +8,7 @@ import { expect, test } from './electron-fixtures';
 import { createCapabilityClaudeFixture } from './fixtures/agent-capability-claude';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 import { createCapabilityGrokFixture } from './fixtures/agent-capability-grok';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function openSettings(page: Page): Promise<void> {
   if (!(await page.getByTestId('settings-panel').isVisible())) {

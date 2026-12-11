@@ -1,5 +1,4 @@
 // @electron-lane manual: needs the hosted reference service; set WAYPOINT_HOSTED_REFERENCE_E2E=1
-import { jsonAttachment } from '../../helpers/test-attachments';
 import {
   copyFileSync,
   existsSync,
@@ -22,6 +21,7 @@ import { assertCanvasHasContentEventually } from '../../helpers/canvas-pixel-ass
 import { readLimsEntityProjectionById } from '../helpers/lims-audit-oracle';
 import { openHostedReferenceFromLibrary } from '../fixtures/reference-library';
 import { installOpenDialogQueue, restoreOpenDialog } from './native-open-dialog';
+import { jsonAttachment } from '../../helpers/test-attachments';
 
 const test = base.extend({
   userDataProfile: async ({ userDataProfile }, use) => {

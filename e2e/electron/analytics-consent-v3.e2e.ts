@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { API_DIR } from './helpers/electron-application-paths';
@@ -60,6 +59,7 @@ import {
   sequencePackagePaths,
   serializeSequencePackageDocument,
 } from '../../apps/desktop/src/db/sequence-package';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type F27PreidentityOwner = NonNullable<
   ReturnType<

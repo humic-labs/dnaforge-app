@@ -21,6 +21,7 @@ import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { useStdioClient } from './helpers/mcp-client-lifecycle';
 import { resolveSequenceDocumentId } from './electron-fixtures';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 const DEFAULT_BRIDGE_PORT = '19168';
 const DEFAULT_BRIDGE_TOKEN = 'test';
@@ -254,7 +255,7 @@ test.describe('assembly spacers + virtual digest over real MCP', () => {
       companion,
       transport,
       async () => {
-        const listed = await companion.listTools();
+        const listed = await listAllTools(companion);
         expect(listed.tools.map((entry) => entry.name)).toEqual(
           expect.arrayContaining([
             'get_design',

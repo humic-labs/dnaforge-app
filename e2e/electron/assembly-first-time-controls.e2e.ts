@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { Page } from '@playwright/test';
 import { test, expect } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function controlInventory(page: Page) {
   return page.getByTestId('design-drawer').evaluate((drawer) => {

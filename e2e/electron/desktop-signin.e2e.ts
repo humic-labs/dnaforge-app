@@ -1,10 +1,10 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createServer, type Server } from 'node:http';
 import type { Locator } from '@playwright/test';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import { setWorkspaceIdentityFixture } from './helpers/workspace-identity-fixture';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 let server: Server;
 let emailStartHits = 0;

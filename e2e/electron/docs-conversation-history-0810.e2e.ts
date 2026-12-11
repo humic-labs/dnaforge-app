@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { expect, test } from './electron-fixtures';
 import { setupAIChat } from './helpers/ai-chat-mock';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('conversation history searches, renames, pins, switches, and deletes one saved chat', async ({
   page,

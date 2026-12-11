@@ -1,6 +1,5 @@
 // @electron-lane macos-gpu
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { cdsReplacementZoomPresentation } from '../../packages/core/sequence-utils/src/rendering/sequence-zoom';
 import { CDS_GLYPH_STYLE } from '../../packages/core/sequence-utils/src/rendering/cds-glyph';
 import assert from 'node:assert/strict';
@@ -12,6 +11,7 @@ import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspac
 import { scrollWrapToPosition } from '../helpers/wrap-viewer';
 import { recordScientificFrames } from '../helpers/sequence-scientific-frame-diagnostics';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ workspace: TestWorkspace; genomeFixture: 'mg1655Complete' }>({
   genomeFixture: ['mg1655Complete', { option: true }],

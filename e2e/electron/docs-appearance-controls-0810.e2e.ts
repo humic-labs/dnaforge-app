@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { basename } from 'node:path';
 import { expect, fileTreeItemByName, selectSettingsSection } from './electron-fixtures';
@@ -11,6 +10,7 @@ import {
 } from './helpers/native-workflow-telemetry';
 import { withElectronMainContextRetry } from './custom-reference-import/native-open-dialog';
 import { refuseNativePreferenceWrites } from './helpers/administration-storage-fault';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const nativeZoomFactor = (app: ElectronApplication, page: Page) =>
   withElectronMainContextRetry(async () => {

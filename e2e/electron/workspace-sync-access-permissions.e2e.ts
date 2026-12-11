@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { build } from 'esbuild';
 import { createServer } from 'node:http';
 import { mkdir } from 'node:fs/promises';
@@ -10,6 +9,7 @@ import {
   createRendererDefines,
   testRendererDefineValues,
 } from '../../apps/desktop/src/shared/renderer-build-defines';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const managementActions: AccessAction[] = ['grant', 'invite', 'resend', 'revoke'];
 

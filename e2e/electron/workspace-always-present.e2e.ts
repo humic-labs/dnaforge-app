@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { Page } from '@playwright/test';
 import { join } from 'node:path';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { DEFAULT_PROJECT_DISPLAY_NAME } from '../../apps/desktop/src/shared/first-project';
 import { test, expect, openSequenceDocument } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const RENAMED = 'Lab Notebook';
 test.use({ startupMode: 'production-empty' });

@@ -1,10 +1,10 @@
 // @electron-lane macos-gpu
 
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const title = 'pUC19 Skill Search';
 const query = 'pUC19 primer design';

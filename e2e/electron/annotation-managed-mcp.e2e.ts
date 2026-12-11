@@ -11,6 +11,7 @@ import { parseWorkspaceIdentity } from '../../packages/core/domain-services/src/
 import { workspaceScopeKey } from '../../apps/desktop/src/shared/workspace-scoped-identity';
 import { annotationInputRevision } from '../../apps/desktop/src/features/sequence/annotation-input-revision';
 import type { AnnotationDocumentInspection } from '@waypoint/api-client';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 test.use({ sidecarOwnership: 'electron' });
 
@@ -110,7 +111,7 @@ for (const enrolled of [false, true]) {
       return response.structuredContent!;
     }
     try {
-      const tools = (await client.listTools()).tools.map((tool) => tool.name);
+      const tools = (await listAllTools(client)).tools.map((tool) => tool.name);
       expect(tools).toContain('operations.annotation.inspect');
       expect(tools).toContain('operations.annotation.apply');
       const catalog = await call('operations.discover', {});

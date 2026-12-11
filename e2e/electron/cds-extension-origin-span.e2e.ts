@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const CDS_NAME = 'origin runner';
 

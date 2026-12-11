@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test('document Find cannot activate behind Settings, Home or Reference Genomes', async ({
   page,

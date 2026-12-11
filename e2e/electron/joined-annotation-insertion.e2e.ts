@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -18,6 +17,7 @@ import {
 import { expect, openSequenceDocument, test } from './electron-fixtures';
 import { wrapNucleotidePoints } from '../helpers/wrap-viewer';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const rangeSchema = z.object({ start: z.number(), end: z.number() });
 const annotationSchema = rangeSchema.extend({

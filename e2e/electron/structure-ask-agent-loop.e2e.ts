@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import { prepareAgentWorkspace } from './helpers/agent-caller-ready';
 
@@ -50,6 +49,7 @@ import {
   molecularDocumentReferenceLocator,
   molecularDocumentReferenceSchema,
 } from '../../apps/desktop/src/shared/molecular-document-reference';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const PDB_3OAA = readFileSync(
   join(__dirname, '../../test-fixtures/structure-complexes/rcsb/3OAA.pdb'),

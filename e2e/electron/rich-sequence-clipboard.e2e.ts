@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -23,6 +22,7 @@ import {
   findEnclosingSequencePackageRoot,
   locateSequencePackageMetaPath,
 } from '../../apps/desktop/src/db/sequence-package-io';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({
   name: 'rich-sequence-clipboard',

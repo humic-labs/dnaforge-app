@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { setWorkspaceSyncRoleFixture } from './helpers/native-fixture-sql';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const content = (text: string) => ({
   type: 'doc',

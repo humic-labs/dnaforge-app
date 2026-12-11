@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { test, expect } from './electron-fixtures';
 import { captureQualificationFailureDiagnostics } from './helpers/ai-chat-failure-diagnostics.mjs';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('failure diagnostics read an empty native conversation without starting inference', async ({
   page,

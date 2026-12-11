@@ -1,10 +1,10 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { collectPageErrors, fileTreeItemByName, test as base } from './electron-fixtures';
 import { createTestWorkspace, FIXTURE_FILES } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend({
   workspace: async ({ browserName: _browserName }, use) => {

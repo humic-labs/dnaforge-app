@@ -1,10 +1,10 @@
 // @electron-lane linux
 
-import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 for (const mode of ['saved', 'unsaved', 'synthetic'] as const) {
   test(`notebook completion verifies native persistence before delivery: ${mode}`, async ({

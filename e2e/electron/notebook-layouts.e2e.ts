@@ -1,6 +1,5 @@
 // @electron-lane linux
 
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
@@ -10,6 +9,7 @@ import {
   parseNotebookMarkdown,
 } from '../../apps/desktop/src/db/notebook-markdown-codec';
 import { expect, test } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 async function createNotebook(page: Page, workspaceRoot: string, title: string) {
   const root = page.locator(

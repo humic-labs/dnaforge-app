@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,6 +9,7 @@ import {
   fileTreeItemByName,
 } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const test = nativeTest.extend({
   workspace: async ({ sidecarRuntime }, use) => {

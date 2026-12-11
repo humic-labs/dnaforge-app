@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +14,7 @@ import {
   openingFixture,
 } from './helpers/primer-assembly-opening-workflow.cjs';
 import { expect, testWithWorkspace } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const caseRelative = 'review-project/Cases/cumate-red-oe-pcr';
 const test = testWithWorkspace({ name: 'primer-assembly-opening' }, async (workspace) => {

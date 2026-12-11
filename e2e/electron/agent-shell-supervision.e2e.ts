@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -13,6 +12,7 @@ import {
 } from './agent-shell-supervision-fixtures';
 import { canonicalToolCalls } from './helpers/agent-trace-oracle';
 import { createAgentUnixBrokerProbe } from './helpers/agent-unix-broker-probe';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const UNCONFIRMED_STOP_NOTICE = 'Stop was requested. The assistant did not confirm it.';
 const LOCAL_STOP_NOTICE = '[Stopped. Send a follow-up to resume.]';

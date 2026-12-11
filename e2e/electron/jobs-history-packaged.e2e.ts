@@ -1,5 +1,4 @@
 // @electron-lane manual: runs against a packaged app build named by WAYPOINT_APP_PATH
-import { jsonAttachment } from '../helpers/test-attachments';
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { writeTelemetrySuppressionFence } from '@waypoint/analytics-policy/telemetry-suppression-fence';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const APP_PATH = process.env.WAYPOINT_APP_PATH ? resolve(process.env.WAYPOINT_APP_PATH) : null;
 test.skip(process.platform !== 'darwin', 'Packaged Jobs acceptance currently runs on macOS.');

@@ -1,8 +1,8 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const DOCUMENT = 'Protocols/Save ownership/.forge/protocol.json';
 const test = testWithWorkspace({ name: 'draft-save-ownership' }, (workspace) => {

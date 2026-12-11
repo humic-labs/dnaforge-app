@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { waitForAgentCallerReady } from './helpers/agent-caller-ready';
@@ -33,6 +32,7 @@ import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinat
 import { sequencePackageFixtureDocument } from '../../apps/desktop/src/test/scenarios/sequence-package-fixture';
 import { showStructureSequence } from './helpers/structure-viewer-controls';
 import { prepareEntityReferenceRow } from '../../apps/desktop/src/shared/entity-reference-ipc';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type ElectronPage = ElectronTestFixtures['page'];
 

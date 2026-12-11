@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { collectPageErrors, test, expect, selectSettingsSection } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
@@ -7,6 +6,7 @@ import type {
   AdministrationRequest,
   AdministrationResult,
 } from '../../apps/desktop/src/shared/administration';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test.use({ sidecarOwnership: 'electron' });
 

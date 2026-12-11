@@ -1,6 +1,5 @@
 // @electron-lane linux
 
-import { pngAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +10,7 @@ import {
   parseNotebookMarkdown,
 } from '../../apps/desktop/src/db/notebook-markdown-codec';
 import type { JSONContent } from '@tiptap/core';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const title = 'Closed native notebook';
 const test = testWithWorkspace({ name: 'agent-notebook-document' });

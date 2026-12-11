@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { waitForScientificSequenceIdentity } from './helpers/scientific-sequence-identity';
 import { readLimsEntityProjectionById } from './helpers/lims-audit-oracle';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -16,6 +15,7 @@ import { parseIdtOligoNotation } from '../../apps/desktop/src/features/primers/p
 import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 import { restoreCapturedScientificWorkspace } from './fixtures/captured-scientific-workspace';
 import { standaloneGenBankTest } from './fixtures/standalone-genbank';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function openPrimerNameEditor(page: Page) {
   await page.getByRole('button', { name: 'Edit Name', exact: true }).click();

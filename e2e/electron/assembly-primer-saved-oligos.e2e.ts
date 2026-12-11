@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -8,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool, callStdioToolExpectingRejection } from './helpers/accepted-assembly-mcp';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type DraftPrimer = {
   id: string;

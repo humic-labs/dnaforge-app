@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { collectPageErrors, testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
 import { randomUUID } from 'node:crypto';
 import { cpSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const BUNDLE = join(
   __dirname,

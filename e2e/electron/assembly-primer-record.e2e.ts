@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -9,6 +8,7 @@ import { injectReadyAssembly } from './helpers/ready-assembly';
 import { deleteLimsEntityProjection } from './helpers/lims-audit-oracle';
 import { deletePrimerProjectionRows } from './helpers/search-native-fixture-oracles';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function finalizeDesignInPanel(page: Page, panelId: string): Promise<void> {
   const finalizeButton = page.locator(

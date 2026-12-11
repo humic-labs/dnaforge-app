@@ -1,8 +1,8 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { cpSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW = '1';
 

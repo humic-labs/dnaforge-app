@@ -1,10 +1,10 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('File Handling stays usable through compact navigation and a canceled picker', async ({
   page,

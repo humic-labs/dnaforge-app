@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   chmodSync,
@@ -39,6 +38,7 @@ import { userMessage } from '../../packages/core/user-messages/src/index';
 import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const FIXTURE_ROOT = join(
   __dirname,

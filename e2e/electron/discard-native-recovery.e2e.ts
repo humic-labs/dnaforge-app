@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, renameSync } from 'node:fs';
@@ -10,6 +9,7 @@ import type { SequenceDocumentRequest } from '../../apps/desktop/src/shared/sequ
 import { test, expect, openSequenceDocument } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { retainAndRestoreSaveRoot } from './helpers/retired-save-root';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const inputBytes = readFileSync('test-fixtures/sequences/circular/pUC19.gb', 'utf8');
 const inputSequence = parseGenBankFull(inputBytes);

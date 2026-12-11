@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test, expect } from './electron-fixtures';
@@ -8,6 +7,7 @@ import {
   parseSequencePackageDocument,
   sequencePackagePaths,
 } from '../../apps/desktop/src/db/sequence-package';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const sha = (content: string) => `sha256:${createHash('sha256').update(content).digest('hex')}`;
 

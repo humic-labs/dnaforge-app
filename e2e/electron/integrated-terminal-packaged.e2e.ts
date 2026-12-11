@@ -1,6 +1,5 @@
 // @electron-lane manual: requires the exact local packaged app named by WAYPOINT_APP_PATH
 /* eslint-disable no-empty-pattern -- Playwright requires fixture destructuring; these tests own their native launcher. */
-import { jsonAttachment } from '../helpers/test-attachments';
 import { test, expect, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -11,6 +10,7 @@ import { writeTelemetrySuppressionFence } from '@waypoint/analytics-policy/telem
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 import { preserveTerminalClipboard } from './helpers/terminal-clipboard-snapshot';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const appPath = process.env.WAYPOINT_APP_PATH ? resolve(process.env.WAYPOINT_APP_PATH) : null;
 const electron = "process.getBuiltinModule('module').createRequire(process.execPath)('electron')";

@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 function productPaths(root: string): string[] {
   return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {

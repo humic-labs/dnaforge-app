@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
 import { ELECTRON_MAIN } from './helpers/electron-application-paths';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -30,6 +29,7 @@ import {
   readOpenDialogCalls,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
 const EVIDENCE_ROOT = join(__dirname, '../../.evidence/benchling-whole-folder-tree');

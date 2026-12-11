@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -9,6 +8,7 @@ import { readActiveStructureCameraSnapshot } from './cross-surface-residue/bridg
 import { buildDefaultMolecularDocument } from '../../apps/desktop/src/shared/default-molecular-view';
 import { getCurrentMolecularSnapshot } from '../../apps/desktop/src/shared/molecular-document';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('Settings and Reference Genomes hide a saved chat protein and restore the same camera', async ({
   page,

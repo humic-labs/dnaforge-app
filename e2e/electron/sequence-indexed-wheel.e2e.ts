@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { Page } from '@playwright/test';
 import {
   assertNativeWheelPackets,
@@ -17,6 +16,7 @@ import {
   assertPublishedCacheBaselineUnchanged,
   readPublishedCacheBaseline,
 } from './helpers/prepared-reference-cache-baseline';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const GRCH38_BP = 3_088_269_832;
 const MAP = '[data-testid="indexed-genome-canvas-host"] [data-testid="indexed-genome-webgl-map"]';

@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
@@ -42,6 +41,7 @@ import {
   nativeWorkflowResult,
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const content = readFileSync('test-fixtures/sequences/circular/pUC19.gb', 'utf8');
 const sequence = parseGenBankFull(content);

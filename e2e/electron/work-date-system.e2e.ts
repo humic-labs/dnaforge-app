@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -13,6 +12,7 @@ import {
 } from './helpers/ai-tool-call-mock';
 import { extractToolTraffic } from '../helpers/tool-failure-gate';
 import { waitForWorkspaceReconcileIdle } from './helpers/openable-workspace-sequence';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 interface SavedTask {
   id: string;

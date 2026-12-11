@@ -1,10 +1,10 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import type { Page } from '@playwright/test';
 import { setWorkspaceSyncRoleFixture } from './helpers/native-fixture-sql';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function publishActualStatus(page: Page, uuid: string) {
   return page.evaluate(

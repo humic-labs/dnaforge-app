@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { expect, fileTreeItemByName, test } from './electron-fixtures';
 import { ADMINISTRATION_SETTINGS_DEFAULTS } from '../../apps/desktop/src/shared/administration';
@@ -7,6 +6,7 @@ import type {
   AdministrationAction,
   AdministrationRequest,
 } from '../../apps/desktop/src/shared/administration';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const LINK = 'https://dnaforge.invalid/d/fixture#synthetic';
 const ACCOUNT = '33850000-0000-4000-8000-000000000002';

@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseGenBankFull, type Annotation } from '@waypoint/sequence-utils';
 import { collectPageErrors, expect, openSequenceDocument, type Page } from './electron-fixtures';
 import { historicalAcceptanceTest as test } from './helpers/historical-acceptance';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const PUBLIC_REFERENCE = resolve(__dirname, '../../test-fixtures/sequences/circular/pUC19.gb');
 const PUBLIC_FILE_SHA256 = '1845388058a8065a101795172019d0369340e64631485bf85fc2a3b84011868d';

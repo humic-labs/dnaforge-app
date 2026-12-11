@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 import { copyFileSync, readFileSync, readdirSync } from 'node:fs';
@@ -9,6 +8,7 @@ import { expectScientificMolstarDraw } from './helpers/expect-scientific-molstar
 import { openStructureSettings, closeStructureSettings } from './helpers/structure-viewer-controls';
 import { MOLECULAR_DOCUMENT_SUFFIX } from '../../apps/desktop/src/shared/molecular-document';
 import { workspaceFileTreeReadinessEntry } from './helpers/workspace-file-tree-readiness';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const sequence = 'MKRISTTITTTITITTGNGAG';
 const cif = readFileSync(

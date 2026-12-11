@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { ElectronApplication } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { updateIPC } from './helpers/update-ipc';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 let feed: Server;
 let feedVersion = '0.0.0';

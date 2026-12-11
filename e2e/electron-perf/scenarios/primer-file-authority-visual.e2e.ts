@@ -1,6 +1,6 @@
-import { pngAttachment } from '../../helpers/test-attachments';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../electron-perf-fixtures';
+import { pngAttachment } from '../../helpers/test-attachments';
 
 async function contextMenuLabels(page: Page): Promise<string[]> {
   return page.evaluate(() => {

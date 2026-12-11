@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { showProjectFiles } from './helpers/project-files';
 import type { FileDocumentTarget } from '../../apps/desktop/src/shared/file-document';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -10,6 +10,7 @@ import {
   installOpenDialogQueue,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const name = 'Moved experiment';
 const fileName = 'retained-experiment.txt';
@@ -17,12 +18,8 @@ const initial = 'Initial experiment.\n';
 const saved = 'Saved before the project folder moved.\n';
 const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-async function openFiles(page: Page) {
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
-}
 async function manage(page: Page) {
-  await openFiles(page);
+  await showProjectFiles(page);
   await page.getByRole('button', { name: 'Manage projects', exact: true }).click();
 }
 
@@ -83,7 +80,7 @@ test('a missing project locates only its original folder and retains saved files
     }, original.workspaceUuid);
   const before = await readOwner(page);
   expect(before).toHaveLength(1);
-  await openFiles(page);
+  await showProjectFiles(page);
   await fileTreeItemByName(page, fileName).dblclick();
   const editor = page.getByTestId('code-editor-content');
   await expect(editor).toContainText(initial.trim());

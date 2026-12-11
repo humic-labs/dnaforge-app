@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { collectPageErrors, test as base, expect, fileTreeItemByName } from './electron-fixtures';
@@ -7,6 +6,7 @@ import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspac
 import { scrollWrapToPosition } from '../helpers/wrap-viewer';
 import { recordScientificFrames } from '../helpers/sequence-scientific-frame-diagnostics';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ workspace: TestWorkspace; genomeFixture: 'mg1655Complete' }>({
   genomeFixture: ['mg1655Complete', { option: true }],

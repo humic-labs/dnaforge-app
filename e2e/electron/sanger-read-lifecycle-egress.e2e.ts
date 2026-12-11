@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, fileTreeItemByName } from './electron-fixtures';
@@ -13,6 +12,7 @@ import {
   type WorkflowEvent,
 } from './helpers/native-workflow-telemetry';
 import { registerNativeWorkflowPrivacyValues } from './helpers/native-workflow-privacy-lifecycle';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const READ_NAME = 'SANGER_C1_WIRE_CANARY.ab1';
 const CALLED_BASES = 'ACGTAC';

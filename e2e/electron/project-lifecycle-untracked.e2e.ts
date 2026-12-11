@@ -1,9 +1,10 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { showProjectFiles } from './helpers/project-files';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 for (const action of ['archive', 'trash'] as const) {
   test(`registered project without Git can ${action} and restore after reload`, async ({
@@ -49,8 +50,7 @@ for (const action of ['archive', 'trash'] as const) {
         }, root);
       const before = await state();
       expect(before.repo_uuid).toBeNull();
-      if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-        await page.getByTestId('files-button').click();
+      await showProjectFiles(page);
       const actions = () =>
         page.locator(`[data-testid="project-root-menu-button"][data-project-path="${root}"]`);
       await expect(actions()).toBeVisible();
@@ -76,8 +76,7 @@ for (const action of ['archive', 'trash'] as const) {
       await expect(actions()).toHaveCount(0);
       await page.reload();
       await expect(page.getByTestId('files-button')).toBeVisible();
-      if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-        await page.getByTestId('files-button').click();
+      await showProjectFiles(page);
       await expect(actions()).toHaveCount(0);
       await page.getByRole('button', { name: 'Manage projects', exact: true }).click();
       const section = page.getByTestId(

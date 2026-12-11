@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { Page } from '@playwright/test';
 
 import { expect, testWithWorkspace } from './electron-fixtures';
 import { MOCLO_NOTEBOOK_TITLE, seedMocloNotebookWorkspace } from './fixtures/moclo-notebook';
 import { mockMocloStructureBytes } from './helpers/mock-moclo-structure-bytes';
 import { readScrollportAudit } from './perf/helpers/notebook-seed';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({ name: 'moclo-scrollport' }, (ws) => {
   seedMocloNotebookWorkspace(ws);

@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import type { CommandSystemDebugState } from '../../apps/desktop/src/commands/types';
@@ -17,6 +16,7 @@ import {
   ORIGINAL_ASSEMBLY,
   type OriginalAssemblyObservations,
 } from './helpers/original-assembly-acceptance';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const identity = 'e2e3282-original-material-native';
 const capabilities =

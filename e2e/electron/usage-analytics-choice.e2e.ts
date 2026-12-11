@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { Page } from '@playwright/test';
 import { isQualifyingMeaningfulActivity } from '../../apps/desktop/src/shared/meaningful-activity.generated';
 import { selectSettingsSection } from './electron-fixtures';
@@ -10,6 +9,7 @@ import {
   workflowConsent,
   type WorkflowEvent,
 } from './helpers/native-workflow-telemetry';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test.use({ startupMode: 'production-empty' });
 

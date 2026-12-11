@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { pngAttachment } from '../helpers/test-attachments';
 import {
   ATPG_1FS0_STRUCTURE_ID,
   ATPG_1FS0_STRUCTURE_KEY,
@@ -33,6 +32,7 @@ import {
   resetCrossSurfaceTestPage,
 } from './cross-surface-residue';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { pngAttachment } from '../helpers/test-attachments';
 
 thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
   thrLTest.beforeEach(async ({ page }) => resetCrossSurfaceTestPage(page));

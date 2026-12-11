@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { expect, test } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 type WatchStep = 'pending' | 'registered' | 'released';
 type WatchEvent = { path: string; step: WatchStep };

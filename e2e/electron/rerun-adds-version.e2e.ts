@@ -1,8 +1,8 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 if (process.env.DNAFORGE_FOREGROUND_WINDOW === '1')
   process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW = '1';

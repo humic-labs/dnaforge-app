@@ -1,5 +1,4 @@
 // @electron-lane manual: exact signed macOS app via WAYPOINT_APP_PATH and DNAFORGE_EXPECTED_PACKAGED_VERSION
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { expect, test } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,6 +9,7 @@ import { writeTelemetrySuppressionFence } from '@waypoint/analytics-policy/telem
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('the signed app recovers a damaged .dnas and reopens its saved package', async () => {
   test.skip(process.platform !== 'darwin', 'This installed-artifact qualification requires macOS.');

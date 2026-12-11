@@ -1,4 +1,3 @@
-import { jsonAttachment, pngAttachment } from '../../helpers/test-attachments';
 import { ELECTRON_MAIN as MAIN } from '../helpers/electron-application-paths';
 import { z } from 'zod';
 import { setRegistryArchived } from '../lims-shared';
@@ -53,6 +52,7 @@ import {
   writeNativeZip,
   writeNotebookFidelityExport,
 } from './benchling-native-layout';
+import { jsonAttachment, pngAttachment } from '../../helpers/test-attachments';
 const TEST_ROOT = join(homedir(), '.waypoint-test');
 const appLogs = new WeakMap<ElectronApplication, string[]>();
 type MigrationTestBridge = {

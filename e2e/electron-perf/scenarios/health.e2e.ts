@@ -1,6 +1,6 @@
-import { pngAttachment } from '../../helpers/test-attachments';
 import { test, expect } from '../electron-perf-fixtures';
 import type { Page } from '@playwright/test';
+import { pngAttachment } from '../../helpers/test-attachments';
 
 const IS_PACKAGED_SMOKE = Boolean(process.env.SMOKE_PACKAGED_PATH);
 

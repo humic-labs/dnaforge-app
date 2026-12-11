@@ -1,6 +1,5 @@
 // @electron-lane linux
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { jsonAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { collectPageErrors, test as base, expect, fileTreeItemByName } from './electron-fixtures';
@@ -8,6 +7,7 @@ import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspac
 import { scrollWrapToPosition, wrapNucleotidePoints } from '../helpers/wrap-viewer';
 import type { CanvasTestBridge } from '../../packages/core/workspace-editor/src/canvas-test-bridge';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ strand: 1 | -1; workspace: TestWorkspace }>({
   strand: [1, { option: true }],

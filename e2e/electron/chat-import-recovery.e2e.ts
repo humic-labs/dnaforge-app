@@ -1,8 +1,8 @@
 // @electron-lane linux
 
-import { pngAttachment } from '../helpers/test-attachments';
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import { setupAIChat } from './helpers/ai-chat-mock';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test('a closed sequence import is immediately readable and its explanatory answer survives reload', async ({
   page,

@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -23,6 +22,7 @@ import {
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 import type { ClipboardPreservation } from './helpers/terminal-clipboard-snapshot';
+import { pngAttachment } from '../helpers/test-attachments';
 
 type Receipt = { event?: string; properties?: Record<string, unknown> };
 interface LocalCollector extends NativeWorkflowPrivacyCollector {

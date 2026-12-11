@@ -1,10 +1,10 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 async function assertPresentation(page: Page, fileName: string, title: string) {
   const row = fileTreeItemByName(page, fileName);

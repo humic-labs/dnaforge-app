@@ -1,8 +1,8 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { test, expect, fileTreeItemByName, type Page } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 async function enterSplitView(page: Page): Promise<void> {
   const horizontal = page.locator('[data-testid="sequence-map-placement-horizontal"]');

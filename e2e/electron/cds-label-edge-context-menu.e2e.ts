@@ -1,9 +1,9 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const DISPLAY_LABEL = 'M744_RS09680';
 const DNA = `${'ATGGCCGAC'.repeat(33)}TAA`;

@@ -191,6 +191,54 @@ it.each(['coarse', 'precise', 'cancelled'] as const)(
   }
 );
 
+it.each(['coarse', 'precise', 'cancelled'] as const)(
+  'pans from the presented camera after an ordinary %s wheel packet is classified',
+  (kind) => {
+    let now = 100;
+    const wallClock = 1_800_000_000_000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const wall = vi.spyOn(Date, 'now').mockReturnValue(wallClock);
+    const canvas = document.createElement('canvas');
+    document.body.appendChild(canvas);
+    const state = makeState({ zoom: 4, viewOffset: 0.5 });
+    const interaction = setupInteraction(canvas, state);
+    interaction.genomeLength = 1000;
+    interaction.genomeCircular = false;
+    try {
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 40 });
+      Object.defineProperty(event, 'timeStamp', { value: now });
+      canvas.dispatchEvent(event);
+      now += 2;
+      interaction.flushInteraction();
+      expect(state.viewOffset).toBe(0.5);
+      if (kind === 'cancelled') interaction.cancelMotion();
+      emitNativeWheelPacket(document, {
+        precise: kind === 'precise',
+        phase: 0,
+        momentumPhase: 0,
+        ordinal: 1,
+        timestamp: wallClock,
+      });
+      now += 16;
+      interaction.flushInteraction();
+      if (kind === 'coarse') {
+        expect(state.viewOffset).toBeGreaterThan(0.5);
+        expect(state.viewOffset).toBeLessThan(0.51);
+      } else {
+        expect(state.viewOffset).toBeCloseTo(kind === 'precise' ? 0.51 : 0.5, 10);
+      }
+      now += 200;
+      interaction.flushInteraction();
+      expect(state.viewOffset).toBeCloseTo(kind === 'cancelled' ? 0.5 : 0.51, 10);
+    } finally {
+      interaction.cleanup();
+      canvas.remove();
+      wall.mockRestore();
+      clock.mockRestore();
+    }
+  }
+);
+
 it('direct precision zoom cancels a mouse zoom tail without changing the precise distance', () => {
   let now = 0;
   const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);

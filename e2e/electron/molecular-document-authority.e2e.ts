@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment } from '../helpers/test-attachments';
 import { molecularReadback } from './helpers/molecular-readback-options';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -16,6 +15,7 @@ import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinat
 import { readSavedMolecularSnapshot } from './helpers/molecular-document';
 import { shouldSkipWithoutRealGpu, REAL_GPU_ONLY_SKIP_REASON } from './fixtures/molstar-live-webgl';
 import type { Page } from '@playwright/test';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const test = testWithWorkspace({ name: 'molecular-document-authority' }, (workspace) => {

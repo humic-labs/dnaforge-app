@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
@@ -19,6 +18,7 @@ import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const NOTEBOOK = 'Table interactions';
 

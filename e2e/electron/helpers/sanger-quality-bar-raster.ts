@@ -1,4 +1,3 @@
-import { pngAttachment } from '../../helpers/test-attachments';
 import {
   expect,
   type ElectronApplication,
@@ -8,6 +7,7 @@ import {
 } from '@playwright/test';
 import sharp from 'sharp';
 import { captureWithoutRepaint } from './capture-without-repaint';
+import { pngAttachment } from '../../helpers/test-attachments';
 
 const EXPECTED_BARS = [
   { column: 0, quality: 10, height: 5.5, top: 24.5, color: 'amber' },

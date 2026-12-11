@@ -6,6 +6,7 @@ import { dirname } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 type Reference = {
   referenceId: string;
@@ -103,7 +104,7 @@ test('@tripwire external agents preserve native drafts, exact oligos, notebook t
       expect(workspace.capabilities).toEqual(
         expect.arrayContaining(['edit-primers', 'edit-assembly', 'edit-protocols'])
       );
-      const tools = (await client.listTools()).tools;
+      const tools = (await listAllTools(client)).tools;
       expect(tools.find((tool) => tool.name === 'draft_design_assembly')?.description).toContain(
         'graduating an assembly into a finished plasmid is a user action'
       );

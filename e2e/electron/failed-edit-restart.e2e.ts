@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
@@ -12,6 +11,7 @@ import {
 } from './electron-fixtures';
 import { TextEditorTab } from '../page-objects/components/TextEditorTab';
 import { updateIPC } from './helpers/update-ipc';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const original = 'Saved restart fixture.\n';
 const edited = 'Changed before restarting.\n';

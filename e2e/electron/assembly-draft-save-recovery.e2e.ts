@@ -1,9 +1,9 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function draftName(page: Page, id: string): Promise<string | undefined> {
   return page.evaluate((id) => window.__test!.getDesignStore().designs[id]?.name, id);

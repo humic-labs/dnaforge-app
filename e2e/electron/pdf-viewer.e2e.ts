@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { basename } from 'node:path';
 import type { Page, Worker } from '@playwright/test';
 import type { ProtocolReviewRegistration } from '../../apps/desktop/src/features/paper-protocol-review/public/store';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({
   name: 'pdf-viewer',

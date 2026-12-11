@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 let server: Server;
 let pendingVerification: ServerResponse | undefined;

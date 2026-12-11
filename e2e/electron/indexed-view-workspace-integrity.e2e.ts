@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -7,6 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { createTestWorkspace, fixturePath } from './fixtures/git-workspace';
 import { closeIndexedApp, launchIndexedApp, REPO_ROOT } from './indexed-view/harness';
+import { pngAttachment } from '../helpers/test-attachments';
 
 // eslint-disable-next-line no-empty-pattern -- This spec owns its Electron process and uses no browser fixtures.
 test('the viewer writes in its disposable project and preserves tracked starter files', async ({}, testInfo) => {

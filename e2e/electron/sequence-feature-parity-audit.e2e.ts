@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { parseGenBankFull, reverseComplement } from '@waypoint/sequence-utils';
 import type { Page } from '@playwright/test';
@@ -17,6 +16,7 @@ import {
 } from '../helpers/wrap-viewer';
 import { sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{
   auditFixture: 'smallCircular' | 'mg1655Complete';

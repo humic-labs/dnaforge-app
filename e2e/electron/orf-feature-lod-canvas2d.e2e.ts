@@ -1,12 +1,12 @@
 // @electron-lane macos-gpu
 
-import { jsonAttachment } from '../helpers/test-attachments';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { fixturePath, materializeFixtureFile } from './fixtures/git-workspace';
 import { basename, join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { waitForCanvasContent, waitForPaintFlush } from '../helpers/wait-for-settled';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend({
   workspace: async ({ workspace }, use) => {

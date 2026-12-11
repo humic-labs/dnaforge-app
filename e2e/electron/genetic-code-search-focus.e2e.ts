@@ -1,9 +1,9 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const recordingDir = join(homedir(), '.waypoint-test', 'e2e-5097-video');
 

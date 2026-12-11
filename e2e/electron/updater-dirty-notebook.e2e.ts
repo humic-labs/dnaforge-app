@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { execFile } from 'node:child_process';
 import { chmod, open, readFile, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
@@ -23,6 +22,7 @@ import {
 } from './helpers/dialog-intercept';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
 import { updateIPC } from './helpers/update-ipc';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 interface WorkspaceLeaseBridge {
   holdWorkspaceMutationLeaseForTest(workspaceRoot: string): Promise<void>;

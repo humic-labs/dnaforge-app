@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { test, expect } from './electron-fixtures';
 import {
   UI_NAVIGATION_ROW_CLASS,
@@ -9,6 +8,7 @@ import {
   UI_NAVIGATION_TITLE_CLASS,
   UI_NAVIGATION_DETAIL_CLASS,
 } from '../../apps/desktop/src/components/ui/styles';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('compact conversation navigation preserves the active workspace terminal', async ({
   page,

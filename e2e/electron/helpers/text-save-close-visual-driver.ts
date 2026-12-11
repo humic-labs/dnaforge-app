@@ -1,4 +1,3 @@
-import { jsonAttachment, pngAttachment } from '../../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
@@ -21,6 +20,7 @@ import {
 import { openRootAddPicker } from './explorer-add-picker';
 import { mountedScenarioFolder } from './mounted-scenario-folder';
 import type { VisualCapture } from './visual-capture';
+import { jsonAttachment, pngAttachment } from '../../helpers/test-attachments';
 
 export const TEXT_SAVE_CLOSE_CHANGES = [
   'text-close',

@@ -1,4 +1,3 @@
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,6 +7,7 @@ import { waitForMainTestBridge } from './electron-fixtures';
 import { startMockUpdateServer, type MockUpdateServer } from './helpers/mock-update-server';
 import { expect, test, workflowConsent } from './helpers/native-workflow-telemetry';
 import { updateIPC } from './helpers/update-ipc';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 export function registerUpdaterInstallIntentLineageTests(): void {
   const targetVersion = '999.0.0';

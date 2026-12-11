@@ -1,9 +1,9 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { collectPageErrors, expect, fileTreeItemByName, test } from './electron-fixtures';
 import { FIXTURE_FILES } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test('Files resizing preserves unchanged canvas dimensions', async ({ page, workspace }, info) => {
   const errors = collectPageErrors(page);

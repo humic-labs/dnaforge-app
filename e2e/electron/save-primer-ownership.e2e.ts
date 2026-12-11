@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,6 +10,7 @@ import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { preserveTerminalClipboard } from './helpers/terminal-clipboard-snapshot';
 import { seedLegacySequencePrimerBinding } from './helpers/search-native-fixture-oracles';
 import { wrapNucleotidePoint } from '../helpers/wrap-viewer';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test.use({ electronLaunchConfig: { backgroundWindow: true } });
 

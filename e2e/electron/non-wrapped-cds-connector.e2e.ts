@@ -1,10 +1,10 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { copyFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { assertNonWrappedCdsConnector } from './helpers/cds-connector-workflow.mjs';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 for (const shape of ['linear', 'circular'] as const) {
   test(`${shape} map keeps a thin CDS connector above the amino acids`, async ({

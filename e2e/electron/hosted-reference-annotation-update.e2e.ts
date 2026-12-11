@@ -1,5 +1,4 @@
 // @electron-lane manual: needs an installed GRCh38 cache and replacement annotation publication named by DNAFORGE_REFERENCE_UPDATE_TEST_*
-import { jsonAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -32,6 +31,7 @@ import {
 import { clickOpenHostedReference } from './fixtures/reference-library';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { writeLegacyGenomeViewFixture } from './helpers/legacy-genome-view-fixture';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const baselineCacheRoot = process.env.DNAFORGE_REFERENCE_UPDATE_TEST_CACHE_ROOT;
 const annotationSourcePath = process.env.DNAFORGE_REFERENCE_UPDATE_TEST_ANNOTATIONS;

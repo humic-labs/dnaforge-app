@@ -1,5 +1,4 @@
 // @electron-lane macos-gpu
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import {
   scrollWrapToPosition,
   wrapNucleotidePoint,
@@ -27,6 +26,7 @@ import {
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ electronApp: ElectronApplication; page: Page }>({
   // eslint-disable-next-line no-empty-pattern

@@ -1,9 +1,9 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { setWorkspaceSyncRoleFixture } from './helpers/native-fixture-sql';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('native binary file publication refuses viewers and honors offline promotion', async ({
   page,

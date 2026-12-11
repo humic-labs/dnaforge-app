@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import {
   test as base,
   expect,
@@ -17,6 +16,7 @@ import {
   mountFixtureSequenceProject,
 } from './helpers/fixture-sequence-project';
 import { sequenceFixtureCatalogPath } from './helpers/workspace-file-tree-readiness';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{
   sequenceProject: TestWorkspace;

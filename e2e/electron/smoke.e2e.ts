@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { basename } from 'path';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('Electron app launches and shows window', async ({ page, electronApp }, testInfo) => {
   await page.waitForSelector('body', { timeout: 10000 });

@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { showProjectFiles } from './helpers/project-files';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { constants, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
@@ -34,6 +34,7 @@ import {
   trackQuitCases,
 } from './helpers/quit-track-view';
 import { expectCleanRelaunch, saveOnQuit } from './helpers/quit-and-relaunch';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type Runtime = Window & {
   electronAPI: { trackViews: TrackViewsBridge };
@@ -577,8 +578,7 @@ test('native Track View files retain saved chromosome scope and reopen clean', a
     },
     { original, root: workspace.dir, chrom, offset }
   );
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
+  await showProjectFiles(page);
   for (const saved of copies) {
     const fileName = saved.path.split('/').at(-1)!;
     for (let attempt = 0; attempt < 2; attempt++) {

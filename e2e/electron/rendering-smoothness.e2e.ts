@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,6 +13,7 @@ import {
   testWithWorkspace,
 } from './electron-fixtures';
 import { FIXTURE_FILES } from './fixtures/git-workspace';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const recordingDir = join(homedir(), '.waypoint-test', 'e2e-4135-video');
 const inheritedRecordingDir = process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR;

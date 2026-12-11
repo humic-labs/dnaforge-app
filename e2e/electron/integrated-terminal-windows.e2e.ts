@@ -1,6 +1,5 @@
 // @electron-lane manual: owned by terminal-windows-native.yml; the ordinary fixture census is POSIX-only
 /* eslint-disable no-empty-pattern -- Playwright requires fixture destructuring; these tests own their native launcher. */
-import { jsonAttachment } from '../helpers/test-attachments';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -16,6 +15,7 @@ import {
   buildNotebookPackageMetadata,
   serializeNotebookPackageMetadata,
 } from '../../apps/desktop/src/db/notebook-package';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test.skip(process.platform !== 'win32', 'Requires real Windows PowerShell and ConPTY.');
 const electron = "process.getBuiltinModule('module').createRequire(process.execPath)('electron')";

@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { type ElectronApplication, type Page } from '@playwright/test';
@@ -52,6 +51,7 @@ import {
   resolveMigratedFixtureSequence,
   sequenceFixtureTreeItem,
 } from './helpers/workspace-file-tree-readiness';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
 

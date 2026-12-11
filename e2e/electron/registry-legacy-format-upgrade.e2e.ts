@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,6 +20,7 @@ import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   parseEntityArtifact,
 } from '../../apps/desktop/src/shared/entity-artifact';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 for (const archived of [false, true]) {
   test(`native viewer reconstructs legacy Registry format without content or history changes (${archived})`, async ({

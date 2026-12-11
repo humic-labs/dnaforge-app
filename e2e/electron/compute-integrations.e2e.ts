@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { jsonAttachment } from '../helpers/test-attachments';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
@@ -10,6 +9,7 @@ import {
   userMessageValue,
   userMessageWithValues,
 } from '../../packages/core/user-messages/src/index';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const PROVIDER_SUMMARIES = {
   tamarind: 'Protein and molecular modeling tools.',

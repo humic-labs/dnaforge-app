@@ -1,11 +1,11 @@
 // @electron-lane linux
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { reverseComplement } from '@waypoint/sequence-utils';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool } from './helpers/accepted-assembly-mcp';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 for (const strand of [1, -1] as const) {
   test(`explicit tailed primer attachment renders the complete oligo on strand ${strand}`, async ({

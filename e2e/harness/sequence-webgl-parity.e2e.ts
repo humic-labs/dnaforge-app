@@ -1,7 +1,7 @@
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { resolve } from 'node:path';
 import { test, expect } from './harness-fixtures';
 import { assertCanvasHasContent, sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const SOURCE = `/@fs${resolve(__dirname, '../../packages/core/workspace-editor/src')}`;
 

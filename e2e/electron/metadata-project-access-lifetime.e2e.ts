@@ -1,5 +1,4 @@
 // @electron-lane linux
-import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
@@ -7,6 +6,7 @@ import {
   readMetadataSetupOperation,
   setMetadataProjectAccess,
 } from './helpers/metadata-project-access';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test('native project access setup survives collection while its reply is pending', async ({
   page,
