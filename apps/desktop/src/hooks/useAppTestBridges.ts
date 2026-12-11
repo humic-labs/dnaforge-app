@@ -50,8 +50,10 @@ type AppTestBridgesOptions = WorkspaceTestActions & {
   readonly e2eFixturesPath: string;
 };
 
-export type ShellTestUtilities = ReturnType<typeof createShellTestUtilities>;
-export type WorkspaceTestMethods = ReturnType<typeof createWorkspaceTestMethods>;
+export type ShellTestBridges = {
+  __e2eTestUtils: ReturnType<typeof createShellTestUtilities>;
+  __test: ReturnType<typeof createWorkspaceTestMethods>;
+};
 
 function createShellTestUtilities(
   setWorkspacePath: AppTestBridgesOptions['setWorkspacePath'],
@@ -163,7 +165,7 @@ export function useAppTestBridges({
     }
 
     const testUtils = createShellTestUtilities(setWorkspacePath, e2eFixturesPath);
-    const target = window as Window & { __e2eTestUtils?: ShellTestUtilities };
+    const target = window as Window & { __e2eTestUtils?: typeof testUtils };
     target.__e2eTestUtils = testUtils;
     if (e2eParams.openFile) void testUtils.openFile(e2eParams.openFile);
 

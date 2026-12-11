@@ -1,5 +1,5 @@
 import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
-import type { ShellTestUtilities } from '../../apps/desktop/src/hooks/useAppTestBridges';
+import type { ShellTestBridges } from '../../apps/desktop/src/hooks/useAppTestBridges';
 import type { BrowserTestMocks } from '../../apps/desktop/src/test/mock-setup';
 
 export interface DesktopWorkspaceViewerBridge {
@@ -142,7 +142,7 @@ export interface DesktopTestWindow
   __chatStore: DesktopZustandStore;
   __webglStateSnapshot: DesktopWebglStateSnapshot;
   __waypointTestAgentSession?: any;
-  __e2eTestUtils: ShellTestUtilities;
+  __e2eTestUtils: ShellTestBridges['__e2eTestUtils'];
   __storeRefs: Record<string, any>;
   electronAPI?: Record<string, any>;
   [key: `__${string}`]: any;

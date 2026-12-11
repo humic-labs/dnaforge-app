@@ -1,5 +1,5 @@
-import type { DBEntityReference } from '../db/entity-references';
-import { createTestHarness } from './test-harness';
+import type { ChatEntityReferenceIpcRow } from '../shared/chat-turn-ipc';
+import { createTestHarness, type TestHarnessAPI } from './test-harness';
 import {
   setMockFileContent,
   getMockFileContent,
@@ -121,7 +121,7 @@ END
 
 export type BrowserTestMocks = {
   __mockUtils: ReturnType<typeof createBrowserMockUtilities>;
-  __testHarness: ReturnType<typeof createTestHarness>;
+  __testHarness: TestHarnessAPI;
 };
 
 function createBrowserMockUtilities() {
@@ -172,7 +172,7 @@ function createBrowserMockUtilities() {
     getEntityReferences: async () => {
       const { getConnection } = await import('../db');
       const db = getConnection();
-      return db.select<DBEntityReference[]>('SELECT * FROM entity_references', []);
+      return db.select<ChatEntityReferenceIpcRow[]>('SELECT * FROM entity_references', []);
     },
     seedLegacyReferenceConversation: async (input: {
       conversationId: string;

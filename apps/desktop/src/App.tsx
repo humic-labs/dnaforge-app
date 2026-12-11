@@ -158,7 +158,6 @@ import {
   reduceAppStartupState,
   useAppStartup,
 } from './hooks/useAppStartup';
-import { getDevTestWindow } from './lib/test-bridge-gate';
 import { useAppTestBridges } from './hooks/useAppTestBridges';
 import { useAppRuntimeCommands } from './hooks/useAppRuntimeCommands';
 import { useImportWizard } from './features/import-wizard/useImportWizard';
@@ -283,6 +282,25 @@ function trackFirstProductActionProxyOnce(): void {
   } catch {}
 
   trackRendererEvent('first_product_action_completed', { feature_area: 'project' });
+}
+
+type DevTestWindow = Window & {
+  __chatStore?: unknown;
+  __canvasStore?: unknown;
+  __workspaceStore?: unknown;
+  __aiSettingsStore?: unknown;
+  __attachedReadsStore?: unknown;
+  __storeRefs?: Record<string, unknown>;
+  __scenarios?: Record<string, unknown>;
+  __test?: Record<string, unknown>;
+  __perfEntries?: () => unknown[];
+  __dumpWebGLSelectionDebug?: () => unknown[];
+  __shellPreparedAt?: number;
+  __webglMapRenderCount?: number;
+};
+
+function getDevTestWindow(): DevTestWindow | null {
+  return typeof window === 'undefined' ? null : (window as DevTestWindow);
 }
 
 if (
