@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -258,31 +259,7 @@ function cli(environment: NodeJS.ProcessEnv, ...args: string[]): unknown {
 
 async function readVariantState(page: Page): Promise<PreparedVariantState | null> {
   return page.evaluate(() => {
-    const target = window as unknown as {
-      __canvasStore?: {
-        getState?: () => {
-          panels?: Record<
-            string,
-            {
-              tabs?: Array<{
-                indexedGenome?: {
-                  variantSource?: {
-                    sourcePath?: string;
-                    queryPath?: string;
-                    indexPath?: string;
-                    matchedReferences?: string[];
-                    sourceGeneration?: VariantFileGeneration;
-                    queryGeneration?: VariantFileGeneration;
-                    indexGeneration?: VariantFileGeneration;
-                    assemblyRevision?: string;
-                  };
-                };
-              }>;
-            }
-          >;
-        };
-      };
-    };
+    const target = window as unknown as Partial<AppDevStores>;
     const source = Object.values(target.__canvasStore?.getState?.().panels ?? {})
       .flatMap((panel) => panel.tabs ?? [])
       .find((tab) => tab.indexedGenome?.variantSource)?.indexedGenome?.variantSource;

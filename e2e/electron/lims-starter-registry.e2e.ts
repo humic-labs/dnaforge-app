@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, test } from './electron-fixtures';
 import { collectLimsRuntimeFailures } from './lims-shared';
@@ -61,19 +62,7 @@ test.describe('LIMS starter registry — organism/strain/genome graph', () => {
       .click({ timeout: 20000 });
     await expect(page.locator('[data-testid="sequence-loaded"]')).toBeVisible({ timeout: 90000 });
     const activeTab = await page.evaluate(() => {
-      const store = (
-        window as unknown as {
-          __canvasStore: {
-            getState: () => {
-              focusedPanelId: string | null;
-              panels: Record<
-                string,
-                { activeTabId: string; tabs: Array<{ id: string; type: string; entityId: string }> }
-              >;
-            };
-          };
-        }
-      ).__canvasStore.getState();
+      const store = (window as unknown as AppDevStores).__canvasStore.getState();
       const panel = store.focusedPanelId ? store.panels[store.focusedPanelId] : null;
       const tab = panel?.tabs.find((t) => t.id === panel.activeTabId);
       return tab ? { type: tab.type, entityId: tab.entityId } : null;
@@ -121,19 +110,7 @@ test.describe('LIMS starter registry — organism/strain/genome graph', () => {
     await expect(page.locator('[data-testid="sequence-loaded"]')).toBeVisible({ timeout: 90000 });
 
     const documentId = await page.evaluate(() => {
-      const store = (
-        window as unknown as {
-          __canvasStore: {
-            getState: () => {
-              focusedPanelId: string | null;
-              panels: Record<
-                string,
-                { activeTabId: string; tabs: Array<{ id: string; entityId: string }> }
-              >;
-            };
-          };
-        }
-      ).__canvasStore.getState();
+      const store = (window as unknown as AppDevStores).__canvasStore.getState();
       const panel = store.focusedPanelId ? store.panels[store.focusedPanelId] : null;
       return panel?.tabs.find((t) => t.id === panel.activeTabId)?.entityId ?? null;
     });

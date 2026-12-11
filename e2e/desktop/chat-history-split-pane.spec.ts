@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test, expect } from './fixtures';
 
 test.describe('History Sidebar — split panes', () => {
@@ -212,14 +213,7 @@ test.describe('History Sidebar — split panes', () => {
         id: string,
         options?: { sourceConversationId?: string | null; workspacePath?: string | null }
       ) => Promise<'applied' | 'available' | 'stale'>;
-      const chatStore = (
-        window as unknown as {
-          __chatStore: {
-            getState: () => { switchConversation: SwitchConversation };
-            setState: (patch: Record<string, unknown>) => void;
-          };
-        }
-      ).__chatStore;
+      const chatStore = (window as unknown as AppDevStores).__chatStore;
       const originalSwitch = chatStore.getState().switchConversation;
       let releaseTarget!: () => void;
       const targetGate = new Promise<void>((resolve) => {
@@ -448,13 +442,7 @@ test.describe('History Sidebar — split panes', () => {
         error: null,
         queuedMessages: [],
       });
-      const chatStore = (
-        window as unknown as {
-          __chatStore: {
-            setState: (patch: Record<string, unknown>) => void;
-          };
-        }
-      ).__chatStore;
+      const chatStore = (window as unknown as AppDevStores).__chatStore;
       const left = slice('left-user', 'Transcript owned by left');
       const right = slice('right-user', 'Transcript owned by right');
       chatStore.setState({
@@ -546,13 +534,7 @@ test.describe('History Sidebar — split panes', () => {
         error: null,
         queuedMessages: [],
       };
-      const chatStore = (
-        window as unknown as {
-          __chatStore: {
-            setState: (patch: Record<string, unknown>) => void;
-          };
-        }
-      ).__chatStore;
+      const chatStore = (window as unknown as AppDevStores).__chatStore;
       chatStore.setState({
         currentConversationId: 'known-chat',
         conversations: [

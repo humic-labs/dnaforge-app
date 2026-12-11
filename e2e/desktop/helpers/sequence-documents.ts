@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../../apps/desktop/src/test/app-dev-bridge';
 import type { Page } from '@playwright/test';
 import type { Tab } from '../../../apps/desktop/src/features/canvas/types';
 import { PUC19_GENBANK } from './sequence-fixtures';
@@ -19,18 +20,9 @@ export async function seedSequenceDocument(page: Page, sourcePath: string): Prom
     async ({ sourcePath, content }) => {
       const bridge = window as unknown as {
         __E2E_INJECTED_FILES?: Record<string, string>;
-        __workspaceStore: {
-          getState(): { folders: { path: string; pinned?: boolean }[] };
-        };
+        __workspaceStore: AppDevStores['__workspaceStore'];
         __e2eTestUtils: { openFile(path: string): Promise<string | null> };
-        __canvasStore: {
-          getState(): {
-            panels: Record<string, { tabs: Tab[] }>;
-            focusedPanelId: string | null;
-            closeTab(panelId: string, tabId: string): void;
-            focusPanel(panelId: string): void;
-          };
-        };
+        __canvasStore: AppDevStores['__canvasStore'];
       };
       const folders = bridge.__workspaceStore.getState().folders.filter((folder) => !folder.pinned);
       const ownsPath = () =>

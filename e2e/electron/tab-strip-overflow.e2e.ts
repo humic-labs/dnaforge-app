@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
@@ -15,16 +16,7 @@ test('tab strip stays one row without scrollbars while crowded tabs remain reach
     return path;
   });
   const ids = await page.evaluate((paths) => {
-    const store = (
-      window as unknown as {
-        __canvasStore: {
-          getState: () => {
-            reset: () => void;
-            openTab: (panel: string, tab: unknown) => string;
-          };
-        };
-      }
-    ).__canvasStore.getState();
+    const store = (window as unknown as AppDevStores).__canvasStore.getState();
     store.reset();
     return paths.map((path, index) =>
       store.openTab('main', {

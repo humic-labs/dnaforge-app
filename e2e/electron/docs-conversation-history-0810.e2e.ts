@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { expect, test } from './electron-fixtures';
 import { setupAIChat } from './helpers/ai-chat-mock';
 import { jsonAttachment } from '../helpers/test-attachments';
@@ -17,9 +18,7 @@ test('conversation history searches, renames, pins, switches, and deletes one sa
     async ({ id, title, answer }) => {
       const app = window as unknown as {
         __chatStore: { getState: () => { loadConversations: () => Promise<void> } };
-        __workspaceStore: {
-          getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
-        };
+        __workspaceStore: AppDevStores['__workspaceStore'];
         electronAPI: Window['electronAPI'];
       };
       const workspacePath =
@@ -87,13 +86,7 @@ test('conversation history searches, renames, pins, switches, and deletes one sa
     const state = await page
       .evaluate(async (conversationId) => {
         const app = window as unknown as {
-          __chatStore: {
-            getState: () => {
-              currentConversationId: string | null;
-              messages: Array<{ id: string; role: string; content: string }>;
-              _convStates: Map<string, { messages: unknown[] }>;
-            };
-          };
+          __chatStore: AppDevStores['__chatStore'];
           __test: { getCanvasStore: () => { panels: Record<string, { tabs: unknown[] }> } };
           electronAPI: Window['electronAPI'];
         };

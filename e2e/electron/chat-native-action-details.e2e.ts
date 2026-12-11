@@ -1,5 +1,6 @@
 // @electron-lane macos-gpu
 
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 import { collectPageErrors, expect, test } from './electron-fixtures';
@@ -228,9 +229,7 @@ test('native action details identify the task and survive conversation reload', 
     async ({ id, title, content }) => {
       const app = window as unknown as {
         __chatStore: { getState: () => { loadConversations: () => Promise<void> } };
-        __workspaceStore: {
-          getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
-        };
+        __workspaceStore: AppDevStores['__workspaceStore'];
         electronAPI: Window['electronAPI'];
       };
       const workspacePath = app.__workspaceStore

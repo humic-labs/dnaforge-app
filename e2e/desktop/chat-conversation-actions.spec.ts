@@ -126,13 +126,7 @@ test.describe('History Sidebar', () => {
 
     const conversationId = await desktopPage.evaluate(() => {
       const app = window as unknown as {
-        __chatStore: {
-          getState: () => {
-            currentConversationId: string | null;
-            _convStates: Map<string, unknown>;
-          };
-          setState: (patch: Record<string, unknown>) => void;
-        };
+        __chatStore: AppDevStores['__chatStore'];
         __test: Pick<RendererTestApi, 'getCanvasStore'>;
       };
       const chat = app.__chatStore.getState();
@@ -210,14 +204,9 @@ test.describe('History Sidebar', () => {
         ) => Promise<string>;
       };
       const app = window as unknown as {
-        __chatStore: {
-          getState: () => ChatState;
-          setState: (patch: Partial<ChatState> & Partial<Slice>) => void;
-        };
+        __chatStore: AppDevStores['__chatStore'];
         __test: Pick<RendererTestApi, 'getCanvasStore'>;
-        __workspaceStore: {
-          getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
-        };
+        __workspaceStore: AppDevStores['__workspaceStore'];
       };
       const workspacePath =
         app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
@@ -311,15 +300,8 @@ test.describe('History Sidebar', () => {
     const identity = await desktopPage.evaluate(({ conversationA, conversationB }) => {
       const state = (
         window as unknown as {
-          __chatStore: {
-            getState: () => {
-              currentConversationId: string | null;
-              _convStates: Map<string, { messages: Array<{ content: string }> }>;
-            };
-          };
-          __workspaceStore: {
-            getState: () => { folders: Array<{ path: string }> };
-          };
+          __chatStore: AppDevStores['__chatStore'];
+          __workspaceStore: AppDevStores['__workspaceStore'];
           __test: Pick<RendererTestApi, 'getCanvasStore'>;
         }
       ).__chatStore.getState();

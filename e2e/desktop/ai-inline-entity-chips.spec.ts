@@ -437,14 +437,7 @@ test.describe('inline entity chips', () => {
         messages: StoredMessage[];
         _convStates: Map<string, StoredConversationState>;
       };
-      const chatStore = (
-        window as unknown as {
-          __chatStore: {
-            getState: () => ChatState;
-            setState: (next: Partial<ChatState>) => void;
-          };
-        }
-      ).__chatStore;
+      const chatStore = (window as unknown as AppDevStores).__chatStore;
       const state = chatStore.getState();
       const conversationId = state.currentConversationId;
       if (!conversationId) throw new Error('E2E-2302 fixture conversation is not active.');
