@@ -1,4 +1,9 @@
-import { drawStandard, standardFeatureDrawPoints } from './indexed-annotation-draw-standard';
+import {
+  drawNarrowFeature,
+  renderLinearWrappedFeatureSegments,
+  shouldSplitLinearWrappedFeature,
+} from './annotation-immediate-geometry';
+import { drawStandard } from './indexed-annotation-draw-standard';
 import { transcriptGlyphOutlineCommands } from './indexed-annotation-draw-transcript';
 import { CDS_GLYPH_STYLE } from '@waypoint/sequence-utils/rendering';
 import { compoundCdsOutlineCommands } from './compound-cds-outline';
@@ -70,12 +75,9 @@ import {
 } from './annotation-mutation-sectors';
 import { retainedOverviewHitCandidates } from './retained-overview-hit-index';
 import {
-  linearWrappedFeatureSegments,
   transcriptViewportBounds,
   transcriptIntronGapRanges,
   transcriptIntronLineOutlineCommands,
-  cdsLabelStripOutlineCommand as annotationCdsLabelStripOutlineCommand,
-  lanePillOutlineCommand as annotationLanePillOutlineCommand,
   lerp as annotationLerp,
   type OutlineCommand,
 } from './annotation-feature-geometry';
@@ -85,7 +87,6 @@ import {
 import {
   advanceBpByScreenWidth,
   laneRoundedPillPolygon,
-  screenWidthToBp,
 } from '../shared/lane-path';
 import {
   getLabelOccupancyRecords,
@@ -150,7 +151,6 @@ import {
   type AnnotationDrawAuditDecision,
   type AnnotationDrawAuditSnapshot,
 } from './annotation-draw-audit';
-import { shouldRenderFeatureTextAtLod } from './feature-text-lod';
 import {
   FloatingAnnotationLabelPresenter,
   type FloatingAnnotationLabelFrameReceipt,
@@ -695,7 +695,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     this.retainedLinear.lastRenderKeyParts = null;
     this.retainedLinear.lastGeometryRebuildReasons = [];
     this.retainedLinear.lastDrawAudit = null;
-    this.resetImmediateDrawStats();
+    this.immediateDraw.resetImmediateDrawStats();
     this.retainedLinear.lastOverviewAggregationEnabled = false;
     this.retainedLinear.lastOverviewAggregationCacheHit = false;
     this.retainedLinear.lastOverviewPassthroughFeatureCount = 0;
@@ -708,10 +708,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     this.retainedLinear.lastOverviewLodFullShapeBlend = 1;
     this.retainedLinear.lastOverviewCacheMs = 0;
     this.retainedLinear.lastOverviewImmediateBlendMs = 0;
-  }
-
-  private resetImmediateDrawStats(): void {
-    this.immediateDraw.resetImmediateDrawStats();
   }
 
   private static createFlatSearchFocus(overlay: SequenceAnnotationOverlay): FlatSearchFocusHost {
@@ -741,7 +737,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       scaledBarHeight: () => overlay.scaledBarHeight(),
       cdsDetailProgress: () => overlay.cdsDetailProgress(),
       standardFeatureDrawPoints: (feature, endBp, pixelWidth, path, hitPts) =>
-        overlay.standardFeatureDrawPoints(feature, endBp, pixelWidth, path, hitPts),
+        overlay.immediateDraw.standardFeatureDrawPoints(feature, endBp, pixelWidth, path, hitPts),
       transcriptGlyphOutlineCommands: (feature, path) =>
         transcriptGlyphOutlineCommands(overlay.immediateDraw, feature, path),
       strokeOutlineCommands,
@@ -770,7 +766,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       featureOffset: (feature) => this.featureOffset(feature),
       barHeight: () => this.scaledBarHeight(),
       cdsDetailProgress: () => this.cdsDetailProgress(),
-      shouldRenderFeatureText: (path) => this.shouldRenderFeatureText(path),
+      shouldRenderFeatureText: (path) => this.immediateDraw.shouldRenderFeatureText(path),
       overviewLabelAlpha: () => this.overviewLabelAlpha(),
       clearCalloutRecords: (state) => {
         for (let index = this.hitCache.length - 1; index >= 0; index -= 1) {
@@ -981,7 +977,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     this.clearDrawState();
     this.retainedLinear.retainedDrawStateClean = true;
     this.retainedLinear.immediateDrawStateClearedForRetained = true;
-    this.resetImmediateDrawStats();
+    this.immediateDraw.resetImmediateDrawStats();
     this.retainedLinear.lastOverviewAggregationEnabled = false;
     this.retainedLinear.lastOverviewPassthroughFeatureCount = 0;
     this.retainedLinear.retainedOverviewMode = 'inactive';
@@ -1031,7 +1027,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     const passthroughIds = new Set(passthroughFeatures.map((feature) => feature.id));
     this.clearDrawState();
     this.retainedLinear.immediateDrawStateClearedForRetained = true;
-    this.resetImmediateDrawStats();
+    this.immediateDraw.resetImmediateDrawStats();
 
     const sink: FeaturePrimitiveSink = new GraphicsPrimitiveSink(this.graphics, path);
 
@@ -1387,7 +1383,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
           this.retainedLinear.lastOverviewDensityAtlasWasCoarsened = false;
           this.retainedLinear.lastOverviewDensityAtlasBudgetExceeded = false;
         },
-        resetImmediateDrawStats: () => this.resetImmediateDrawStats(),
+        resetImmediateDrawStats: () => this.immediateDraw.resetImmediateDrawStats(),
         beginDrawAudit: () => {
           this.retainedLinear.lastDrawAudit = this.beginDrawAuditIfDiagnosticsEnabled(
             camera.path,
@@ -1428,7 +1424,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     this.retainedLinear.lastRenderKey = '';
     this.retainedLinear.lastRenderKeyParts = null;
     this.retainedLinear.lastGeometryRebuildReasons = [];
-    this.resetImmediateDrawStats();
+    this.immediateDraw.resetImmediateDrawStats();
     this.retainedLinear.lastOverviewAggregationEnabled = false;
     this.retainedLinear.lastOverviewPassthroughFeatureCount = retainedFeatures.length;
     this.retainedLinear.overviewBinDrawCount = 0;
@@ -1947,7 +1943,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
           viewOffset: state.viewOffset,
         };
       }
-      this.replayLabelOccupancy(state);
+      this.immediateDraw.replayLabelOccupancy(state);
       this.renderInteractionOutlines(path, state);
       return;
     }
@@ -1970,7 +1966,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     this.outlineCache.clear();
     this.labelOccupancyCache = [];
     this.retainedLinear.overviewBinDrawCount = 0;
-    this.resetImmediateDrawStats();
+    this.immediateDraw.resetImmediateDrawStats();
     this.retainedLinear.lastOverviewLodCompressionBlend = 0;
     this.retainedLinear.lastOverviewLodFullShapeBlend = 1;
 
@@ -2078,15 +2074,12 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     forceTinyFeatureShapes = false,
     alphaScale = 1
   ): AnnotationDrawAuditDecision {
-    if (this.shouldSplitLinearWrappedFeature(feature, path)) {
-      return this.renderLinearWrappedFeatureSegments(
-        sink,
-        feature,
-        path,
-        state,
-        useOverviewAggregation,
-        forceTinyFeatureShapes,
-        alphaScale
+    if (shouldSplitLinearWrappedFeature(this.immediateDraw, feature, path)) {
+      return renderLinearWrappedFeatureSegments(
+        this.immediateDraw, feature, isSplicedFeature(feature),
+        (segment) => this.renderImmediateFeature(
+          sink, segment, path, state, useOverviewAggregation, forceTinyFeatureShapes, alphaScale
+        )
       );
     }
 
@@ -2128,58 +2121,10 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     if (isTranscript(feature)) this.lastImmediateTranscriptDrawnCount += 1;
 
     if (!isSpliced && pixelWidth < MIN_NARROW_FEATURE_PX) {
-      const centerBp = feature.start + featureLen / 2;
-      const minLenBp = path.isArcMode
-        ? screenWidthToBp(path, centerBp, MIN_NARROW_FEATURE_PX, offset)
-        : MIN_NARROW_FEATURE_PX / Math.max(path.pixelsPerBp, 1e-4);
-      const visualLenBp = Math.max(featureLen, minLenBp);
-      let visualStart = centerBp - visualLenBp / 2;
-      let visualEnd = centerBp + visualLenBp / 2;
-
-      if (!this.genomeCircular) {
-        if (visualStart < 0) {
-          visualEnd -= visualStart;
-          visualStart = 0;
-        }
-        if (visualEnd > this.genomeLength) {
-          visualStart -= visualEnd - this.genomeLength;
-          visualEnd = this.genomeLength;
-        }
-        visualStart = Math.max(0, visualStart);
-        visualEnd = Math.min(this.genomeLength, visualEnd);
-      }
-      if (visualEnd <= visualStart) return 'skipped-empty-visual-range';
-
-      const pts = path.featurePolygonAt(visualStart, visualEnd, offset, halfHeight);
-      if (isOutlineOnlyFeature(feature)) {
-        sink.strokePoly(pts, color, 0.9 * effectiveAlphaScale);
-      } else {
-        sink.fillPoly(pts, color, alpha);
-      }
-      const outlineCommands = [{ kind: 'poly' as const, pts }];
-      this.setFeatureOutline(feature.id, outlineCommands);
-      if (hasDraftOutline(feature)) {
-        strokeDraftOutlineCommands(
-          this.graphics,
-          path,
-          outlineCommands,
-          color,
-          0.95 * effectiveAlphaScale
-        );
-      }
-      const bbox = computeBBox(pts);
-
-      this.hitCache.push({
-        id: feature.id,
-        start: feature.start,
-        end: feature.end,
-        pts: [],
-        xMin: bbox.xMin - 4,
-        xMax: bbox.xMax + 4,
-        yMin: bbox.yMin - 2,
-        yMax: bbox.yMax + 2,
-      });
-      return 'drawn';
+      return drawNarrowFeature(
+        this.immediateDraw, sink, feature, path, featureLen, offset, halfHeight, color,
+        effectiveAlphaScale, { id: feature.id, start: feature.start, end: feature.end }
+      );
     }
 
     const hitPts = path.featurePolygonAt(feature.start, endBp, offset, halfHeight);
@@ -2296,113 +2241,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     return 'drawn';
   }
 
-  private shouldSplitLinearWrappedFeature(feature: Feature, path: PathMapper): boolean {
-    return (
-      this.genomeCircular && !path.isArcMode && this.genomeLength > 0 && feature.start > feature.end
-    );
-  }
-
-  private renderLinearWrappedFeatureSegments(
-    sink: FeaturePrimitiveSink,
-    feature: Feature,
-    path: PathMapper,
-    state: RenderState,
-    useOverviewAggregation: boolean,
-    forceTinyFeatureShapes: boolean,
-    alphaScale: number
-  ): AnnotationDrawAuditDecision {
-    const outlineCommands: OutlineCommand[] = [];
-    let aggregateDecision: AnnotationDrawAuditDecision = 'skipped-empty-visual-range';
-    const segments = linearWrappedFeatureSegments(
-      feature,
-      this.genomeLength,
-      isSplicedFeature(feature)
-    );
-    for (const segment of segments) {
-      const hitStartIndex = this.hitCache.length;
-      const segmentDecision = this.renderImmediateFeature(
-        sink,
-        segment,
-        path,
-        state,
-        useOverviewAggregation,
-        forceTinyFeatureShapes,
-        alphaScale
-      );
-      if (segmentDecision === 'drawn' || aggregateDecision === 'skipped-empty-visual-range') {
-        aggregateDecision = segmentDecision;
-      }
-      for (let i = hitStartIndex; i < this.hitCache.length; i++) {
-        const record = this.hitCache[i];
-        if (record.id !== feature.id) continue;
-        record.start = feature.start;
-        record.end = feature.end;
-      }
-      const segmentOutline = this.outlineCache.get(feature.id);
-      if (segmentOutline) outlineCommands.push(...segmentOutline);
-    }
-    if (outlineCommands.length > 0) this.outlineCache.set(feature.id, outlineCommands);
-    return aggregateDecision;
-  }
-
-  private setFeatureOutline(featureId: number, commands: OutlineCommand[]): void {
-    this.outlineCache.set(
-      featureId,
-      commands.filter((command) => {
-        if (command.kind === 'poly') return command.pts.length >= 6;
-        if (command.kind === 'polyline') return command.pts.length >= 4;
-        return true;
-      })
-    );
-  }
-
-  private addFeatureOutline(featureId: number, command: OutlineCommand): void {
-    const existing = this.outlineCache.get(featureId);
-    if (existing) {
-      existing.push(command);
-    } else {
-      this.outlineCache.set(featureId, [command]);
-    }
-  }
-
-  private lanePillOutlineCommand(
-    path: PathMapper,
-    startBp: number,
-    widthPx: number,
-    offset: number,
-    halfHeight: number
-  ): OutlineCommand[] {
-    return annotationLanePillOutlineCommand(
-      path,
-      startBp,
-      widthPx,
-      offset,
-      halfHeight,
-      this.genomeLength
-    );
-  }
-
-  private cdsLabelStripOutlineCommand(
-    path: PathMapper,
-    pillStartBp: number,
-    pillWidthPx: number,
-    featureEndBp: number,
-    offset: number,
-    pillHalfHeight: number,
-    connectorHalfHeight: number
-  ): OutlineCommand[] {
-    return annotationCdsLabelStripOutlineCommand(
-      path,
-      pillStartBp,
-      pillWidthPx,
-      featureEndBp,
-      offset,
-      pillHalfHeight,
-      connectorHalfHeight,
-      this.genomeLength
-    );
-  }
-
   private ensureInteractionOutline(path: PathMapper, featureId: number, state?: RenderState): void {
     if (this.outlineCache.has(featureId)) return;
     const feature = this.featureById.get(featureId);
@@ -2423,7 +2261,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       !path.isArcMode &&
       this.retainedLinear.retainedLinearTranscriptFeatureSet?.has(feature)
     ) {
-      this.setFeatureOutline(featureId, [
+      this.immediateDraw.setFeatureOutline(featureId, [
         ...retainedAnnotationSectorOutline(
           feature,
           path,
@@ -2442,11 +2280,13 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     const endBp = feature.end > feature.start ? feature.end : feature.end + this.genomeLength;
     const pixelWidth = featureLen * path.pixelsPerBp;
     const hitPts = path.featurePolygonAt(feature.start, endBp, offset, halfHeight);
-    const drawPts = this.standardFeatureDrawPoints(feature, endBp, pixelWidth, path, hitPts);
+    const drawPts = this.immediateDraw.standardFeatureDrawPoints(
+      feature, endBp, pixelWidth, path, hitPts
+    );
     if (isTranscript(feature)) {
-      this.setFeatureOutline(feature.id, transcriptGlyphOutlineCommands(this.immediateDraw, feature, path));
+      this.immediateDraw.setFeatureOutline(feature.id, transcriptGlyphOutlineCommands(this.immediateDraw, feature, path));
     } else {
-      this.setFeatureOutline(feature.id, [{ kind: 'poly', pts: drawPts }]);
+      this.immediateDraw.setFeatureOutline(feature.id, [{ kind: 'poly', pts: drawPts }]);
     }
   }
 
@@ -2631,37 +2471,6 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     return feature.start + featureLen * fraction;
   }
 
-  private shouldRenderFeatureText(path: PathMapper): boolean {
-    return shouldRenderFeatureTextAtLod({
-      sequenceVisible: path.sequenceVisible,
-      genomeLength: this.genomeLength,
-      pixelsPerBp: path.pixelsPerBp,
-      isArcMode: path.isArcMode,
-    });
-  }
-
-  private replayLabelOccupancy(state: RenderState): void {
-    for (const { xMin, xMax, yMin, yMax, kind, featureId, text } of this.labelOccupancyCache) {
-      reserveLabelBounds(
-        state,
-        { xMin, xMax, yMin, yMax },
-        { kind, featureId, text },
-        { force: true }
-      );
-    }
-  }
-
-  private standardFeatureDrawPoints(
-    feature: Feature,
-    endBp: number,
-    pixelWidth: number,
-    path: PathMapper,
-    hitPts: number[],
-    halfHeight = this.scaledBarHeight() / 2
-  ): number[] {
-    return standardFeatureDrawPoints(this.immediateDraw, feature, endBp, pixelWidth, path, hitPts, halfHeight);
-  }
-
   private drawFeatureLevelTransitionShape(
     g: Graphics,
     feature: Feature,
@@ -2674,7 +2483,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
     detailProgress: number
   ): void {
     const halfHeight = this.cdsTransitionHalfHeight(detailProgress);
-    const drawPts = this.standardFeatureDrawPoints(
+    const drawPts = this.immediateDraw.standardFeatureDrawPoints(
       feature,
       endBp,
       pixelWidth,
@@ -2683,7 +2492,7 @@ export class SequenceAnnotationOverlay implements RetainedOverlayTrack {
       halfHeight
     );
     const outlineOnly = isOutlineOnlyFeature(feature);
-    this.setFeatureOutline(feature.id, [{ kind: 'poly', pts: drawPts }]);
+    this.immediateDraw.setFeatureOutline(feature.id, [{ kind: 'poly', pts: drawPts }]);
     if (alpha <= 0) return;
 
     g.poly(drawPts);
