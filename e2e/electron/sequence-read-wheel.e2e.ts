@@ -11,6 +11,7 @@ import {
 import { fileTreeItemByName, test } from './electron-fixtures';
 import { frameBudget } from '../helpers/frame-budget';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
+import { resolveAlignmentQueryPath } from '../../apps/desktop/src/features/alignment-manager/utils/alignment-query-path';
 import {
   PAIRWISE_REFERENCE,
   PAIRWISE_SESSION,
@@ -445,7 +446,10 @@ for (const document of ['standalone Sanger read', 'pairwise alignment document']
         const paths = {
           ...loaded,
           referencePath: resolveMigratedFixtureSequence(workspace.dir, loaded.referencePath),
-          queryPath: resolveMigratedFixtureSequence(workspace.dir, loaded.queryPath),
+          queryPath: resolveMigratedFixtureSequence(
+            workspace.dir,
+            resolveAlignmentQueryPath(loaded.queryPath, loaded.referencePath)
+          ),
         };
         const files = await page.evaluate(
           async (paths) => ({
