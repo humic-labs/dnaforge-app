@@ -1,6 +1,6 @@
 // @electron-lane linux
 import { writeFileSync, existsSync, readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { createJobTelemetry, enableJobTelemetry } from './helpers/job-telemetry';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import type { AgentJobCollection, OperationList } from '@waypoint/api-client';
@@ -9,96 +9,9 @@ import { expect, test } from './electron-fixtures';
 import { getApiUrl } from './helpers/accepted-assembly-mcp';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 
-type J1Event = { event: string; properties?: Record<string, unknown> };
-interface J1Collector {
-  url: string;
-  cursor(): number;
-  trafficCursor(): number;
-  eventsSince(after?: number): J1Event[];
-  waitForAcceptedEvent(
-    predicate: (row: J1Event) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<J1Event>;
-  findLeaks(values: string[], options?: { after?: number; trafficAfter?: number }): unknown[];
-  close(): Promise<void>;
-}
-let j1Collector: J1Collector;
-let j1PreviousEnv: Record<string, string | undefined>;
-// eslint-disable-next-line no-empty-pattern -- Playwright requires fixture destructuring.
-test.beforeAll(async ({}, info) => {
-  const ingestionLedger = info.outputPath('posthog-ingestion.jsonl');
-  writeFileSync(ingestionLedger, '', { mode: 0o600 });
-  const load = new Function('url', 'return import(url)') as (url: string) => Promise<{
-    startPostHogTestCollector(options: {
-      apiKey: string;
-      allowedOrigin: string;
-      ledgerPath: string;
-    }): Promise<J1Collector>;
-  }>;
-  const module = await load(
-    pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs')).href
-  );
-  const apiKey = ['phc', 'e2e3377', 'jobs', 'management'].join('_');
-  j1Collector = await module.startPostHogTestCollector({
-    apiKey,
-    allowedOrigin: 'file://',
-    ledgerPath: ingestionLedger,
-  });
-  const env = {
-    POSTHOG_API_KEY: apiKey,
-    POSTHOG_HOST: j1Collector.url,
-    DNAFORGE_TELEMETRY_CANARY_ID: '33770000-0000-4000-8000-000000000059',
-  };
-  j1PreviousEnv = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
-  Object.assign(process.env, env);
-});
-test.afterAll(async () => {
-  for (const [key, value] of Object.entries(j1PreviousEnv ?? {})) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-  await j1Collector?.close();
-});
-async function j1Enable(page: Page) {
-  expect(
-    await page.evaluate(() =>
-      (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(true)
-    )
-  ).toBe(true);
-}
-async function j1Event(
-  action: string,
-  stage: string,
-  result: string,
-  after: number,
-  operationId?: unknown
-) {
-  return j1Collector.waitForAcceptedEvent(
-    (row) =>
-      row.event === 'job_management_observed' &&
-      row.properties?.jobs_action === action &&
-      row.properties?.jobs_stage === stage &&
-      row.properties?.jobs_result === result &&
-      (operationId === undefined || row.properties?.operation_id === operationId),
-    { after, timeoutMs: 15_000 }
-  );
-}
-function j1Once(after: number, operationId: unknown) {
-  const rows = j1Collector
-    .eventsSince(after)
-    .filter(
-      (row) =>
-        row.event === 'job_management_observed' && row.properties?.operation_id === operationId
-    );
-  for (const stage of ['intent', 'confirmation', 'request', 'record'])
-    expect(rows.filter((row) => row.properties?.jobs_stage === stage).length).toBeLessThanOrEqual(
-      1
-    );
-  for (const row of rows)
-    expect(row.properties?.jobs_operation_relation).toBe('action_only_native_not_exported');
-}
+const jobsTelemetry = createJobTelemetry();
+test.beforeAll(jobsTelemetry.start);
+test.afterAll(jobsTelemetry.stop);
 
 const PROVIDER = 'tamarind';
 const TOOL_ID = 'esmfold';
@@ -766,9 +679,9 @@ test.describe('Jobs hosted-compute actions', () => {
         failedComputeResponses.push(`${response.status()} ${path}`);
       }
     });
-    await j1Enable(page);
-    const j1After = j1Collector.cursor();
-    const j1TrafficAfter = j1Collector.trafficCursor();
+    await enableJobTelemetry(page);
+    const j1After = jobsTelemetry.collector.cursor();
+    const j1TrafficAfter = jobsTelemetry.collector.trafficCursor();
     await installProviderBoundary(page);
     await installNativeResultBoundary(electronApp, page);
 
@@ -803,7 +716,12 @@ test.describe('Jobs hosted-compute actions', () => {
       await expect(stopDialog).toContainText('may still be billed');
 
       await stopDialog.getByRole('button', { name: 'Keep running', exact: true }).click();
-      const declined = await j1Event('stop', 'request', 'confirmation_cancelled', j1After);
+      const declined = await jobsTelemetry.waitForEvent(
+        'stop',
+        'request',
+        'confirmation_cancelled',
+        j1After
+      );
       expect(await readProviderRequests(page)).toEqual([]);
       const stillRunning = await page.evaluate(
         (id) =>
@@ -813,7 +731,7 @@ test.describe('Jobs hosted-compute actions', () => {
         seeded.cancelId
       );
       expect(['submitted', 'queued', 'running']).toContain(stillRunning?.state);
-      j1Once(j1After, declined.properties?.operation_id);
+      jobsTelemetry.expectOnce(j1After, declined.properties?.operation_id);
       await cancelRow.getByRole('button', { name: 'Stop', exact: true }).click();
       await expect(stopDialog).toBeVisible();
       await stopDialog.getByRole('button', { name: 'Stop job', exact: true }).click();
@@ -917,13 +835,13 @@ test.describe('Jobs hosted-compute actions', () => {
           }),
         },
       ]);
-      const stopAck = await j1Event('stop', 'request', 'stop_accepted', j1After);
+      const stopAck = await jobsTelemetry.waitForEvent('stop', 'request', 'stop_accepted', j1After);
       expect(stopAck.properties).toMatchObject({
         jobs_authority: 'owner_ack',
         jobs_owner: 'hosted-compute',
         jobs_context_basis: 'intent_snapshot',
       });
-      const stopRecord = await j1Event(
+      const stopRecord = await jobsTelemetry.waitForEvent(
         'stop',
         'record',
         'terminal_cancelled',
@@ -936,15 +854,20 @@ test.describe('Jobs hosted-compute actions', () => {
         jobs_execution_state: 'cancelled',
         jobs_context_basis: 'record_observation',
       });
-      const imported = await j1Event('import', 'request', 'import_returned_true', j1After);
-      const opened = await j1Event('open', 'request', 'open_presented', j1After);
+      const imported = await jobsTelemetry.waitForEvent(
+        'import',
+        'request',
+        'import_returned_true',
+        j1After
+      );
+      const opened = await jobsTelemetry.waitForEvent('open', 'request', 'open_presented', j1After);
       expect(imported.properties?.jobs_authority).toBe('adapter_return');
       expect(opened.properties?.jobs_authority).toBe('presenter_return');
       for (const event of [stopAck, imported, opened])
-        j1Once(j1After, event.properties?.operation_id);
+        jobsTelemetry.expectOnce(j1After, event.properties?.operation_id);
 
       expect(
-        j1Collector.findLeaks(
+        jobsTelemetry.collector.findLeaks(
           [
             seeded.cancelId,
             seeded.importId,
