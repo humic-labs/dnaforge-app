@@ -1,5 +1,10 @@
 import type Database from 'better-sqlite3';
-import { openSqliteConnection } from './sqlite-connection';
+import {
+  openExistingDatabase,
+  readDatabaseSchemaVersion,
+  type ExistingDatabaseDependencies as StartupProfileDependencies,
+} from './existing-database';
+
 import { existsSync, linkSync, mkdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -14,36 +19,10 @@ import {
   type StartupUserDataProfileDecision,
 } from './userdata-migration';
 
+export { readDatabaseSchemaVersion };
+export type { StartupProfileDependencies };
+
 const DATABASE_BASENAME = 'dnaforge.db';
-type OpenDatabase = (
-  path: string,
-  options: { readonly: boolean; fileMustExist: boolean }
-) => Database.Database;
-
-export interface StartupProfileDependencies {
-  openDatabase?: OpenDatabase;
-}
-
-const openDatabase: OpenDatabase = (path, options) => openSqliteConnection(path, options);
-
-export function readDatabaseSchemaVersion(
-  dbPath: string,
-  deps: StartupProfileDependencies = {}
-): number | null {
-  if (!existsSync(dbPath)) return null;
-
-  let db: Database.Database | null = null;
-  try {
-    db = (deps.openDatabase ?? openDatabase)(dbPath, { readonly: true, fileMustExist: true });
-    const version = db.pragma('user_version', { simple: true }) as number;
-    return Number.isInteger(version) && version >= 0 ? version : null;
-  } catch {
-    return null;
-  } finally {
-    db?.close();
-  }
-}
-
 export interface PrepareStartupProfileInput {
   defaultUserData: string;
   argv: readonly string[];
@@ -80,10 +59,7 @@ export function cloneSharedDatabaseIfAbsent(
   const temporaryPath = `${destinationPath}.clone-${process.pid}-${Date.now()}`;
   let source: Database.Database | null = null;
   try {
-    source = (deps.openDatabase ?? openDatabase)(sourcePath, {
-      readonly: true,
-      fileMustExist: true,
-    });
+    source = openExistingDatabase(sourcePath, deps);
     const escapedDestination = temporaryPath.replaceAll("'", "''");
     source.exec(`VACUUM INTO '${escapedDestination}'`);
     try {

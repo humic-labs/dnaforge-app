@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type Database from 'better-sqlite3';
-import { openSqliteConnection } from './sqlite-connection';
+import {
+  openExistingDatabase,
+  readDatabaseSchemaVersion,
+  type ExistingDatabaseDependencies,
+} from './existing-database';
 import {
   chmodSync,
   closeSync,
@@ -54,19 +57,10 @@ interface DatabaseRestoreIntent {
   stagedPath: string;
 }
 
-type OpenReadonlyDatabase = (
-  path: string,
-  options: { readonly: boolean; fileMustExist: boolean }
-) => Database.Database;
-
-export interface DatabaseRecoveryDependencies {
-  openDatabase?: OpenReadonlyDatabase;
+export interface DatabaseRecoveryDependencies extends ExistingDatabaseDependencies {
   flushBackupFile?: (path: string) => void;
   flushInstalledDirectory?: (directory: string) => void;
 }
-
-const openReadonlyDatabase: OpenReadonlyDatabase = (path, options) =>
-  openSqliteConnection(path, options);
 
 export interface ParsedDatabaseBackupFilename {
   schemaVersion: number;
@@ -100,30 +94,10 @@ export function inspectCompatibleDatabaseFile(
   expectedSchemaVersion: number | undefined,
   deps: DatabaseRecoveryDependencies
 ): number | null {
-  let db: Database.Database | null = null;
-  try {
-    if (!statSync(path).isFile()) return null;
-    db = (deps.openDatabase ?? openReadonlyDatabase)(path, {
-      readonly: true,
-      fileMustExist: true,
-    });
-    const quickCheck = db.pragma('quick_check(1)', { simple: true });
-    if (quickCheck !== 'ok') return null;
-    const schemaVersion = db.pragma('user_version', { simple: true }) as number;
-    if (
-      !Number.isInteger(schemaVersion) ||
-      schemaVersion < 0 ||
-      schemaVersion > maximumSchemaVersion ||
-      (expectedSchemaVersion !== undefined && schemaVersion !== expectedSchemaVersion)
-    ) {
-      return null;
-    }
-    return schemaVersion;
-  } catch {
-    return null;
-  } finally {
-    db?.close();
-  }
+  return readDatabaseSchemaVersion(path, deps, {
+    maximum: maximumSchemaVersion,
+    expected: expectedSchemaVersion,
+  });
 }
 
 export function restoreDatabaseBackupNonDestructively(
@@ -236,10 +210,7 @@ function vacuumInto(
   destinationPath: string,
   deps: DatabaseRecoveryDependencies
 ): void {
-  const source = (deps.openDatabase ?? openReadonlyDatabase)(sourcePath, {
-    readonly: true,
-    fileMustExist: true,
-  });
+  const source = openExistingDatabase(sourcePath, deps);
   try {
     source.exec(`VACUUM INTO '${destinationPath.replaceAll("'", "''")}'`);
   } finally {

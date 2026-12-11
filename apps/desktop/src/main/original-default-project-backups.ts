@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { openSqliteConnection } from './sqlite-connection';
+import { openExistingDatabase } from './existing-database';
 import {
   constants,
   copyFileSync,
@@ -72,10 +72,7 @@ export function readOriginalProjectBackupEvidence(
         journalsBefore !== journalState(source)
       )
         throw new Error('The retained backup changed while it was being read.');
-      backup = (deps.openDatabase ?? ((path, options) => openSqliteConnection(path, options)))(copy, {
-        readonly: true,
-        fileMustExist: true,
-      });
+      backup = openExistingDatabase(copy, deps);
       if (backup.pragma('user_version', { simple: true }) !== parsed.schemaVersion)
         throw new Error('The retained backup version does not match its filename.');
       const identity = readEvidence(backup);
