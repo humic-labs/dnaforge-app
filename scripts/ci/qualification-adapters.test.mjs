@@ -13,30 +13,13 @@ const script =
 const journeys = ['workspace', 'track', 'genome', 'canvas', 'chat', 'palettes'];
 
 function fixture(t) {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'dnaforge-qualification-adapter-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const env = {
-    ...process.env,
-    GIT_AUTHOR_NAME: 'Qualification fixture',
-    GIT_AUTHOR_EMAIL: 'qualification@example.invalid',
-    GIT_COMMITTER_NAME: 'Qualification fixture',
-    GIT_COMMITTER_EMAIL: 'qualification@example.invalid',
-  };
-  const git = (...args) => {
-    const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', env });
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout.trim();
-  };
-  git('init', '--quiet');
-  writeFileSync(path.join(root, 'document.txt'), 'before\n');
-  git('add', 'document.txt');
-  const baseTree = git('write-tree');
-  const baseSha = git('commit-tree', baseTree, '-m', 'Baseline fixture');
-  writeFileSync(path.join(root, 'document.txt'), 'after\n');
-  git('add', 'document.txt');
-  const sourceTree = git('write-tree');
-  const sourceSha = git('commit-tree', sourceTree, '-p', baseSha, '-m', 'Candidate fixture');
-  git('update-ref', 'HEAD', sourceSha);
+  const {
+    root,
+    shas: [baseSha, sourceSha],
+    git,
+  } = planFixture(t, [{ 'document.txt': 'before\n' }, { 'document.txt': 'after\n' }]);
+  const baseTree = git('rev-parse', baseSha + '^{tree}');
+  const sourceTree = git('rev-parse', sourceSha + '^{tree}');
   const manifest = {
     version: 1,
     sourceSha,

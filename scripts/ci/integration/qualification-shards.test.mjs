@@ -18,27 +18,21 @@ import { inspectDesktopReports } from '../qualification.mjs';
 const repository = fileURLToPath(new URL('../../..', import.meta.url));
 const script = fileURLToPath(new URL('../qualification.mjs', import.meta.url));
 
-test('actual Vitest shards declare exactly their executed files and together qualify the complete inventory', (t) => {
+function desktopFixture(t, contents, selection) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'dnaforge-qualification-shards-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const desktop = path.join(root, 'apps/desktop');
-  mkdirSync(path.join(desktop, 'src/nested'), { recursive: true });
+  mkdirSync(desktop, { recursive: true });
   symlinkSync(
     path.join(repository, 'apps/desktop/node_modules'),
     path.join(desktop, 'node_modules'),
     'dir'
   );
-  const files = [
-    'src/alpha.test.mjs',
-    'src/alpha.test.mjs.more.test.mjs',
-    'src/beta.test.mjs',
-    'src/nested/gamma.test.mjs',
-  ];
-  for (const file of files)
-    writeFileSync(
-      path.join(desktop, file),
-      `test(${JSON.stringify(file)}, () => expect(2 + 2).toBe(4));\n`
-    );
+  for (const [file, content] of Object.entries(contents)) {
+    const target = path.join(desktop, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
   writeFileSync(
     path.join(desktop, 'package.json'),
     JSON.stringify({ name: 'qualification-shard-fixture', private: true, type: 'module' })
@@ -67,7 +61,7 @@ test('actual Vitest shards declare exactly their executed files and together qua
   git('init', '--quiet');
   git('add', 'apps/desktop');
   const sourceTree = git('write-tree');
-  const sourceSha = git('commit-tree', sourceTree, '-m', 'Independent tiny shard fixture');
+  const sourceSha = git('commit-tree', sourceTree, '-m', 'Desktop qualification fixture');
   git('update-ref', 'HEAD', sourceSha);
   const manifest = {
     version: 1,
@@ -77,19 +71,36 @@ test('actual Vitest shards declare exactly their executed files and together qua
     workflowSha: '7'.repeat(40),
     runId: '123456',
     attempt: 1,
-    desktopShards: [1, 2],
+    ...selection,
   };
   const manifestFile = path.join(root, 'manifest.json');
   writeFileSync(manifestFile, JSON.stringify(manifest));
-  const invoke = (command, extra = [], label = extra.join('-') || 'all') => {
+  const invokeManifest = (manifestPath, command, extra = [], label = extra.join('-') || 'all') => {
     const output = path.join(root, `${command}-${label.replaceAll(/[^a-zA-Z0-9._-]/g, '_')}.json`);
     const run = spawnSync(
       process.execPath,
-      [script, command, '--root', root, '--manifest', manifestFile, '--out', output, ...extra],
+      [script, command, '--root', root, '--manifest', manifestPath, '--out', output, ...extra],
       { cwd: root, encoding: 'utf8', env, timeout: 20000 }
     );
     return { run, output };
   };
+  const invoke = (command, extra, label) => invokeManifest(manifestFile, command, extra, label);
+  return { root, manifest, manifestFile, invoke, invokeManifest };
+}
+
+test('actual Vitest shards declare exactly their executed files and together qualify the complete inventory', (t) => {
+  const files = [
+    'src/alpha.test.mjs',
+    'src/alpha.test.mjs.more.test.mjs',
+    'src/beta.test.mjs',
+    'src/nested/gamma.test.mjs',
+  ];
+  const contents = Object.fromEntries(
+    files.map((file) => [file, `test(${JSON.stringify(file)}, () => expect(2 + 2).toBe(4));\n`])
+  );
+  const { root, manifest, manifestFile, invoke, invokeManifest } = desktopFixture(t, contents, {
+    desktopShards: [1, 2],
+  });
   const invokeOk = (command, extra = [], label) => {
     const { run, output } = invoke(command, extra, label);
     assert.equal(run.status, 0, `${run.error ?? ''}\n${run.stdout}\n${run.stderr}`);
@@ -173,16 +184,6 @@ test('actual Vitest shards declare exactly their executed files and together qua
   };
   const affectedManifestFile = path.join(root, 'affected-manifest.json');
   writeFileSync(affectedManifestFile, JSON.stringify(affectedManifest));
-  const invokeManifest = (mFile, command, extra = [], label = 'run') => {
-    const output = path.join(root, `${command}-${label.replaceAll(/[^a-zA-Z0-9._-]/g, '_')}.json`);
-    const run = spawnSync(
-      process.execPath,
-      [script, command, '--root', root, '--manifest', mFile, '--out', output, ...extra],
-      { cwd: root, encoding: 'utf8', env, timeout: 20000 }
-    );
-    return { run, output };
-  };
-
   const affectedInvRun = invokeManifest(affectedManifestFile, 'inventory', [], 'affected-inv');
   assert.equal(
     affectedInvRun.run.status,
@@ -282,103 +283,31 @@ test('actual Vitest shards declare exactly their executed files and together qua
 });
 
 test('affected Vitest execution exits non-zero and writes normalized report when a selected test fails', (t) => {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'dnaforge-affected-fail-')));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const desktop = path.join(root, 'apps/desktop');
-  mkdirSync(path.join(desktop, 'src'), { recursive: true });
-  symlinkSync(
-    path.join(repository, 'apps/desktop/node_modules'),
-    path.join(desktop, 'node_modules'),
-    'dir'
-  );
-  writeFileSync(
-    path.join(desktop, 'src/alpha.test.mjs'),
-    "test('fails', () => expect(1).toBe(2));\n"
-  );
-  writeFileSync(
-    path.join(desktop, 'src/alpha.test.mjs.more.test.mjs'),
-    "test('passes', () => expect(1).toBe(1));\n"
-  );
-  writeFileSync(
-    path.join(desktop, 'package.json'),
-    JSON.stringify({ name: 'affected-fail-fixture', private: true, type: 'module' })
-  );
-  writeFileSync(
-    path.join(desktop, 'vitest.config.mjs'),
-    `export default ${JSON.stringify({ test: { globals: true, environment: 'node', include: ['src/**/*.test.mjs'], minWorkers: 1, maxWorkers: 1, fileParallelism: false, pool: 'forks' } })};\n`
-  );
-  const env = {
-    ...process.env,
-    PATH: `${path.join(repository, 'apps/desktop/node_modules/.bin')}${path.delimiter}${process.env.PATH}`,
-    GIT_AUTHOR_NAME: 'Qualification fixture',
-    GIT_AUTHOR_EMAIL: 'qualification@example.invalid',
-    GIT_COMMITTER_NAME: 'Qualification fixture',
-    GIT_COMMITTER_EMAIL: 'qualification@example.invalid',
-  };
-  const git = (...args) => {
-    const result = spawnSync('git', ['-c', 'commit.gpgsign=false', ...args], {
-      cwd: root,
-      encoding: 'utf8',
-      env,
-    });
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout.trim();
-  };
-  git('init', '--quiet');
-  git('add', 'apps/desktop');
-  const sourceTree = git('write-tree');
-  const sourceSha = git('commit-tree', sourceTree, '-m', 'Affected failure fixture');
-  git('update-ref', 'HEAD', sourceSha);
-  const manifest = {
-    version: 1,
-    sourceSha,
-    sourceTree,
-    controlSha: '3'.repeat(40),
-    workflowSha: '7'.repeat(40),
-    runId: '123456',
-    attempt: 1,
-    desktopShards: [1],
-    preflight: {
-      draft: false,
-      desktopRequired: true,
-      desktopSelection: {
-        mode: 'affected',
-        reason: 'reverse-import-graph',
-        files: ['src/alpha.test.mjs'],
-      },
-      typecheckProjects: [],
+  const { manifest, invoke } = desktopFixture(
+    t,
+    {
+      'src/alpha.test.mjs': "test('fails', () => expect(1).toBe(2));\n",
+      'src/alpha.test.mjs.more.test.mjs': "test('passes', () => expect(1).toBe(1));\n",
     },
-  };
-  const manifestFile = path.join(root, 'manifest.json');
-  const inventoryFile = path.join(root, 'inventory.json');
-  const reportFile = path.join(root, 'desktop-1.json');
-  writeFileSync(manifestFile, JSON.stringify(manifest));
-  const invRun = spawnSync(
-    process.execPath,
-    [script, 'inventory', '--root', root, '--manifest', manifestFile, '--out', inventoryFile],
-    { cwd: root, encoding: 'utf8', env, timeout: 20000 }
+    {
+      desktopShards: [1],
+      preflight: {
+        draft: false,
+        desktopRequired: true,
+        desktopSelection: {
+          mode: 'affected',
+          reason: 'reverse-import-graph',
+          files: ['src/alpha.test.mjs'],
+        },
+        typecheckProjects: [],
+      },
+    }
   );
-  assert.equal(invRun.status, 0, `${invRun.stdout}\n${invRun.stderr}`);
-  const run = spawnSync(
-    process.execPath,
-    [
-      script,
-      'desktop',
-      '--root',
-      root,
-      '--manifest',
-      manifestFile,
-      '--inventory',
-      inventoryFile,
-      '--shard',
-      '1',
-      '--out',
-      reportFile,
-    ],
-    { cwd: root, encoding: 'utf8', env, timeout: 20000 }
-  );
+  const inventory = invoke('inventory');
+  assert.equal(inventory.run.status, 0, `${inventory.run.stdout}\n${inventory.run.stderr}`);
+  const { run, output } = invoke('desktop', ['--inventory', inventory.output, '--shard', '1']);
   assert.notEqual(run.status, 0);
-  const report = JSON.parse(readFileSync(reportFile, 'utf8'));
+  const report = JSON.parse(readFileSync(output, 'utf8'));
   assert.equal(report.result.success, false);
   assert.equal(report.result.numFailedTests, 1);
   assert.deepEqual(
