@@ -1,7 +1,13 @@
 // @electron-lane linux
 import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
-import { test, expect, fileTreeItemByName, type Page } from './electron-fixtures';
+import {
+  collectPageErrors,
+  test,
+  expect,
+  fileTreeItemByName,
+  type Page,
+} from './electron-fixtures';
 import { sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
 import { webglMapZoomToSliderValue } from '../../apps/desktop/src/features/sequence/components/SequenceMapPaneControls';
 
@@ -70,8 +76,7 @@ test('circular ruler ticks and labels stay fixed as the circular map rotates', a
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.setViewportSize({ width: 700, height: 400 });
   await page.evaluate(() => {
     (window as unknown as { __webglExposeForTests: boolean }).__webglExposeForTests = true;

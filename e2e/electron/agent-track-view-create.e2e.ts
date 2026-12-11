@@ -6,7 +6,7 @@ import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { TrackViewCommandResult } from '@waypoint/domain-services';
-import { expect, test, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, expect, test, fileTreeItemByName } from './electron-fixtures';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 
@@ -305,8 +305,7 @@ test('Files paints a visible saved Track View before native admission and file r
   workspace,
 }) => {
   test.setTimeout(420_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const fasta = join(workspace.dir, 'First frame reference.fa');
   const signal = join(workspace.dir, 'First frame signal.bw');
   writeFileSync(fasta, `>chr1\n${'ACGT'.repeat(250)}\n>chr2\n${'AGCT'.repeat(500)}\n`);

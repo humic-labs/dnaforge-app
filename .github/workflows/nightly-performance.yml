@@ -23,7 +23,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly-perf.yml/runs?branch=dev&status=success&per_page=1" \
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly-performance.yml/runs?branch=dev&status=success&per_page=1" \
             --jq '.workflow_runs[0].head_sha // ""')
           if [ "$last" = "$SHA" ]; then
             echo "::notice::The last successful nightly already measured $SHA; nothing to measure."

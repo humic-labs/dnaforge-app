@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import type { useSequenceStore } from '../../apps/desktop/src/features/sequence/public/store';
 import type { Page } from '@playwright/test';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
+import { sourceViewport } from './helpers/sequence-find-source';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
 
 const MOTIF = 'AACCGTATCGGTCAGTCA';
@@ -73,56 +74,6 @@ async function sourceIdentity(page: Page, path: string, expected: string) {
     { path, expected }
   );
 }
-async function sourceViewport(page: Page, start: number) {
-  return page.evaluate((start) => {
-    const diagnostics = (
-      window as Window & {
-        __sequenceViewerDiagnostics?: {
-          viewportAnchor: () => {
-            scrollTop: number;
-            height: number;
-            ackMatchesDisplayedLayout: boolean;
-            presentationPending: boolean;
-          };
-          layoutGeometry: () => {
-            rows: Array<{
-              startPos: number;
-              endPos: number;
-              paintedBackground: { y: number; height: number };
-            }>;
-          };
-        };
-      }
-    ).__sequenceViewerDiagnostics;
-    const physical = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-testid="sequence-scroll-container"]')
-    ).find((element) => element.getBoundingClientRect().height > 0);
-    if (!diagnostics || !physical) throw new Error('Actual current Wrap viewport is absent');
-    const visibleRows = diagnostics
-      .layoutGeometry()
-      .rows.filter(
-        (row) =>
-          row.paintedBackground.y >= physical.scrollTop &&
-          row.paintedBackground.y + row.paintedBackground.height <=
-            physical.scrollTop + physical.clientHeight
-      );
-    const coverage = Array.from({ length: 18 }, (_, index) => ({
-      position: start + index,
-      visible: visibleRows.some(
-        (row) => row.startPos <= start + index && row.endPos > start + index
-      ),
-    }));
-    return {
-      ...diagnostics.viewportAnchor(),
-      physicalScrollTop: physical.scrollTop,
-      physicalHeight: physical.clientHeight,
-      visibleRows,
-      coverage,
-      currentMatchVisible: coverage.every((base) => base.visible),
-    };
-  }, start);
-}
-
 test('Find follows a clean saved revision in the same open document and its current Wrap destination', async ({
   page,
   workspace,

@@ -4,7 +4,7 @@ import { createMcpTestClient } from './helpers/mcp-client-lifecycle';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { createDevMcpStdioTransport } from './helpers/mcp-stdio-launch';
 
 test.use({ sidecarOwnership: 'electron' });
@@ -29,8 +29,7 @@ test('MCP opens the first terminal, independent app tabs, subtabs and splits wit
   noWorkspaceElectronApp: app,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await expect
     .poll(
       () =>

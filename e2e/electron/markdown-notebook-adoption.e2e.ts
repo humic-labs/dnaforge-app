@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { notebookProjectionFingerprint } from '../../apps/desktop/src/shared/notebook-projection';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 
 async function readPublishedText(path: string): Promise<string> {
   try {
@@ -20,8 +20,7 @@ test('externally written Markdown becomes a full notebook and survives external 
   workspace,
   relaunchElectron,
 }) => {
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   const title = 'Agent report';
   const source = join(workspace.dir, `${title}.md`);
   const paths = notebookPackagePaths(join(workspace.dir, title));

@@ -64,8 +64,7 @@ test.describe('assembly primer recording', () => {
       'realAssemblyGibsonPcrPcr',
       workspace.dir
     );
-    workspace.git('add .');
-    workspace.git('commit -m "Save assembly draft fixture"');
+    workspace.commit('Save assembly draft fixture');
     const headBefore = workspace.git('rev-parse HEAD');
     await finalizeDesignInPanel(page, panelId);
     await waitForCommitCount(workspace, headBefore, 1);
@@ -269,8 +268,7 @@ test.describe('assembly primer recording', () => {
         : 0;
 
     const first = await injectReadyAssembly(page, 'realAssemblyGibsonPcrPcr', workspace.dir);
-    workspace.git('add .');
-    workspace.git('commit -m "Save first assembly draft fixture"');
+    workspace.commit('Save first assembly draft fixture');
     const rootHead = workspace.git('rev-parse HEAD');
     await finalizeDesignInPanel(page, first.panelId);
     await waitForCommitCount(workspace, rootHead, 1);
@@ -281,8 +279,7 @@ test.describe('assembly primer recording', () => {
     expect(countPrimerFiles()).toBe(4);
 
     const second = await injectReadyAssembly(page, 'realAssemblyGibsonPcrPcrSpacer', workspace.dir);
-    workspace.git('add .');
-    workspace.git('commit -m "Save second assembly draft fixture"');
+    workspace.commit('Save second assembly draft fixture');
     const secondDraftHead = workspace.git('rev-parse HEAD');
     await finalizeDesignInPanel(page, second.panelId);
     await waitForCommitCount(workspace, secondDraftHead, 1);

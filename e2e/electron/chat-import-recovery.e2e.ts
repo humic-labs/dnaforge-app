@@ -1,7 +1,7 @@
 // @electron-lane linux
 
 import { pngAttachment } from '../helpers/test-attachments';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { setupAIChat } from './helpers/ai-chat-mock';
 
 test('a closed sequence import is immediately readable and its explanatory answer survives reload', async ({
@@ -9,8 +9,7 @@ test('a closed sequence import is immediately readable and its explanatory answe
   workspace,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (message.text().startsWith('import-recovery-request')) console.log(message.text());
   });

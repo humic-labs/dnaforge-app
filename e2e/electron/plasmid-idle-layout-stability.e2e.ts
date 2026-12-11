@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { join } from 'node:path';
-import { test as base, expect, openSequenceDocument } from './electron-fixtures';
+import { collectPageErrors, test as base, expect, openSequenceDocument } from './electron-fixtures';
 import type { TestWorkspace } from './fixtures/git-workspace';
 import {
   createSequenceSourceWorkspace,
@@ -31,8 +31,7 @@ test('circular plasmid geometry and labels settle with an unchanged camera', asy
   page,
   plasmidWorkspace,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.setViewportSize({ width: 1200, height: 1100 });
   await page.evaluate(async () => {
     (window as unknown as DesktopTestWindow).__webglExposeForTests = true;

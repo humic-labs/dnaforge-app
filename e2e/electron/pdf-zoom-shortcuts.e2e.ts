@@ -1,7 +1,12 @@
 // @electron-lane linux
 import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
-import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import {
+  collectPageErrors,
+  expect,
+  fileTreeItemByName,
+  testWithWorkspace,
+} from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 
 const test = testWithWorkspace({
@@ -15,8 +20,7 @@ test('standard zoom shortcuts resize only the focused PDF and retain the reading
   electronApp,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const pdfPath = workspace.files[0];
   if (!pdfPath) throw new Error('PDF shortcut fixture was not materialized');
   await fileTreeItemByName(page, basename(pdfPath)).dblclick();

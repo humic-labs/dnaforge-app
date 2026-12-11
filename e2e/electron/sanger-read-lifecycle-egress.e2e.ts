@@ -2,7 +2,7 @@
 import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
   test as base,
@@ -201,8 +201,7 @@ const test = base.extend<{ workspace: TestWorkspace }>({
     try {
       const readPath = join(workspace.dir, READ_NAME);
       writeFileSync(readPath, syntheticAb1());
-      workspace.git('add .');
-      workspace.git('commit -m "Add synthetic Sanger lifecycle input"');
+      workspace.commit('Add synthetic Sanger lifecycle input');
       registerNativeWorkflowPrivacyValues(workflowCollector, [
         workspace.dir,
         readPath,
@@ -262,8 +261,7 @@ test('an actual AB1 read preserves original lifecycle and native paint identity 
   workspace,
   workflowCollector,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await workflowConsent(page);
   await page.evaluate(() => {
     (window as unknown as { __webglExposeForTests?: boolean }).__webglExposeForTests = true;
@@ -432,8 +430,7 @@ test('same corrupt AB1 refuses on reopen and its corrected owned source recovers
   const corrupt = syntheticAb1(5);
   const corrected = syntheticAb1(6);
   const referenceBefore = readFileSync(workspace.gbFile);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   registerNativeWorkflowPrivacyValues(workflowCollector, [workspace.gbFile]);
   await workflowConsent(page);
   writeFileSync(readPath, corrupt);

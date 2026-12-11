@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { test, expect, selectSettingsSection } from './electron-fixtures';
+import { collectPageErrors, test, expect, selectSettingsSection } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import type {
   AdministrationRequest,
@@ -13,8 +13,7 @@ test.use({ sidecarOwnership: 'electron' });
 test('agent preferences share native persistence with editable guidance and survive reload', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const client = new Client({ name: 'agent-presentation-preferences', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   const call = async (operation: AdministrationRequest['operation']) => {

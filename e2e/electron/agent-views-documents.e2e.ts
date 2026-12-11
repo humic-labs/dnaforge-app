@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { notebookStructureUiProfile } from './notebook-structure-profile.cjs';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
 import { fixturePath } from './fixtures/git-workspace';
@@ -30,8 +30,7 @@ test('the general views interface saves, duplicates and reopens a human referenc
   workspace,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const source = join(workspace.dir, 'reference-source');
   mkdirSync(source);
   const fixture = fixturePath('puc19IndexedDir');
@@ -198,8 +197,7 @@ structureTest(
   async ({ page, workspace }, testInfo) => {
     test.setTimeout(180_000);
     const structureUiProfile = notebookStructureUiProfile(ELECTRON_APPLICATION_ROOT);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     const lightMode = page.getByRole('button', { name: 'Switch to light mode', exact: true });
     if (await lightMode.isVisible()) await lightMode.click();
     await sequenceFixtureTreeItem(page, workspace.dir, workspace.gbFile).dblclick();

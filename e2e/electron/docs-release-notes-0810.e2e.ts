@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { execFileSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -52,8 +52,7 @@ async function noteEvent(phase: string, after: number, presentationId?: unknown)
 test('Settings identifies a test artifact and browses release notes without an installed claim', async ({
   page,
 }) => {
-  const rendererErrors: string[] = [];
-  page.on('pageerror', (error) => rendererErrors.push(error.message));
+  const rendererErrors = collectPageErrors(page);
   await page.getByTestId('settings-button').click();
   await page.getByTestId('settings-nav').getByRole('button', { name: 'About' }).click();
   const section = page.getByTestId('settings-section-about');

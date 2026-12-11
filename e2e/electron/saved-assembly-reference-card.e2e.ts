@@ -2,7 +2,7 @@
 import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import type { SequenceDesign } from '../../apps/desktop/src/features/design/types';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import {
   createTextSSE,
   createToolCallSSE,
@@ -15,8 +15,7 @@ test('a saved-file assembly card opens its canonical native design', async ({
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const pageErrors = collectPageErrors(page);
   const saved = await page.evaluate(async (workspaceRoot) => {
     const app = window as unknown as {
       __test: {

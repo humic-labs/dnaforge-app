@@ -74,8 +74,7 @@ const test = base.extend<{
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, payload.content);
     }
-    workspace.git('add .');
-    workspace.git('commit -m "Seed table width regression"');
+    workspace.commit('Seed table width regression');
     try {
       await use({ ...workspace, markdownPath });
     } finally {

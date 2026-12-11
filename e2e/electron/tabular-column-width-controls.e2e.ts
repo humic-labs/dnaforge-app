@@ -14,8 +14,7 @@ const test = testWithWorkspace({ name: 'tabular-column-width-controls' }, (works
       join(workspace.dir, `primers.${extension}`),
       `Name${delimiter}Sequence\nprimer-1${delimiter}${sequence}\n`
     );
-  workspace.git('add .');
-  workspace.git('commit -m "Seed primer table widths"');
+  workspace.commit('Seed primer table widths');
 });
 
 for (const extension of ['csv', 'tsv']) {

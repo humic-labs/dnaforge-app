@@ -23,8 +23,7 @@ const test = base.extend({
     mkdirSync(join(workspace.dir, 'Nested'));
     copyFileSync(workspace.gbFile, join(workspace.dir, 'Nested', 'NestedSource.gb'));
     copyFileSync(workspace.gbFile, join(workspace.dir, 'OtherSource.gb'));
-    workspace.git('add Nested OtherSource.gb');
-    workspace.git('commit -m "Add sequence ownership fixtures"');
+    workspace.commit('Add sequence ownership fixtures', 'Nested', 'OtherSource.gb');
     try {
       await use(workspace);
     } finally {

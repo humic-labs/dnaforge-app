@@ -12,7 +12,7 @@ import {
 } from '../../apps/desktop/src/db/notebook-package';
 import type { Cell, TableData } from '../../apps/desktop/src/features/page/embeds/table/types';
 
-import { expect, test as base } from './electron-fixtures';
+import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { type TestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { dblclickOpenableFileTreeRow } from './helpers/openable-workspace-sequence';
 
@@ -89,13 +89,11 @@ const test = base.extend<{ workspace: TestWorkspace; workflowErrors: string[] }>
       mkdirSync(dirname(payloadPath), { recursive: true });
       writeFileSync(payloadPath, payload.content);
     }
-    workspace.git('add .');
-    workspace.git('commit -m "Seed current-format table notebook"');
+    workspace.commit('Seed current-format table notebook');
   }),
   workflowErrors: [
     async ({ page }, use) => {
-      const errors: string[] = [];
-      page.on('pageerror', (error) => errors.push(error.message));
+      const errors = collectPageErrors(page);
       page.on('console', (message) => {
         if (message.type() === 'error' && /table|notebook|\[Page|unhandled/i.test(message.text())) {
           errors.push(message.text());

@@ -2,7 +2,7 @@
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { copyFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { assertNonWrappedCdsConnector } from './helpers/cds-connector-workflow.mjs';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
@@ -11,8 +11,7 @@ for (const shape of ['linear', 'circular'] as const) {
     page,
     workspace,
   }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     page.on('console', (message) => {
       if (message.type() === 'error' && /codon|sequence|renderer|alignment/i.test(message.text()))
         errors.push(message.text());

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { basename } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Page, TestInfo } from '@playwright/test';
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { scrollWrapToPosition } from '../helpers/wrap-viewer';
 import { recordScientificFrames } from '../helpers/sequence-scientific-frame-diagnostics';
@@ -648,8 +648,7 @@ test('complete MG1655 keeps CDS shapes and gene labels with exon and intron info
   workspace,
 }, info) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.evaluate(() => {
     (window as unknown as DesktopTestWindow).__canvasDrawnRowDiagnostics = true;
   });

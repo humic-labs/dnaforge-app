@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import type { IndexedPixiLinearRenderer } from '@waypoint/genome-renderer';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 const STALENESS_FIXTURES_DIR = resolve(
@@ -46,8 +46,7 @@ test.describe('Alignment dev scenarios in Electron', () => {
   test('Edit leaves the alignment view, preserves its session, and saves exact biological bases', async ({
     page,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await page.waitForFunction(
       () =>
         typeof (window as unknown as DesktopTestWindow).__scenarios?.applyScenarioDev === 'function'
@@ -118,8 +117,7 @@ test.describe('Alignment dev scenarios in Electron', () => {
   test('active pairwise alignment paints a query row in the shared Pixi viewer', async ({
     page,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await page.evaluate(() => {
       (window as unknown as { __webglExposeForTests?: boolean }).__webglExposeForTests = true;
     });
@@ -210,8 +208,7 @@ test.describe('Alignment dev scenarios in Electron', () => {
   test('stacked alignments share insertion columns and allow selection in a query row', async ({
     page,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await page.evaluate(() => {
       (window as unknown as DesktopTestWindow).__webglExposeForTests = true;
     });

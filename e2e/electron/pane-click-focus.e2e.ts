@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { useCanvasStore } from '../../apps/desktop/src/features/canvas/store';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
-import { expect, testWithWorkspace } from './electron-fixtures';
+import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
 import { type TestWorkspace } from './fixtures/git-workspace';
 
 const FILES = ['left-one.txt', 'left-two.txt', 'right-one.txt', 'right-two.txt'];
@@ -62,8 +62,7 @@ for (const direction of ['vertical', 'horizontal'] as const) {
     page,
     workspace,
   }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     page.on('console', (message) => {
       if (
         message.type() === 'error' &&

@@ -69,8 +69,7 @@ const test = testWithWorkspace({ name: 'e2e5320-icon-colors' }, (workspace) => {
   writeFileSync(join(workspace.dir, 'Settings.json'), '{"analysis":true}\n');
   writeFileSync(join(workspace.dir, 'Notes.txt'), 'Observations\n');
   materializeFixtureFile('sampleImagePng', join(workspace.dir, 'Figure.png'));
-  workspace.git('add .');
-  workspace.git('commit -m "Add icon color fixtures"');
+  workspace.commit('Add icon color fixtures');
 });
 test.use({ sidecarOwnership: 'electron' });
 

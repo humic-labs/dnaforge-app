@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { closeAndVerifyExited, expect, test } from './electron-fixtures';
+import { collectPageErrors, closeAndVerifyExited, expect, test } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { FASTA_KIND_DECLARATION_EVENT } from '../../apps/desktop/src/shared/fasta-kind';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
@@ -120,8 +120,7 @@ test('native FASTA provenance separates legacy reads from agent classification a
   test.setTimeout(180_000);
   const observations: Record<string, unknown> = {};
   const calls: Array<{ name: string; args: Record<string, unknown>; result: unknown }> = [];
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const runMcp = async (
     target: Page,
     label: string,

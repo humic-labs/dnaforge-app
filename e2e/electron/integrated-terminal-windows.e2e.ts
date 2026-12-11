@@ -485,8 +485,7 @@ test('Windows native canvas cycles within its pane and preserves Save, Discard a
     }
     return path;
   });
-  workspace.git('add .');
-  workspace.git('commit -m "Seed native Windows canvas notebooks"');
+  workspace.commit('Seed native Windows canvas notebooks');
   const parent = join(homedir(), '.waypoint-test');
   mkdirSync(parent, { recursive: true });
   const userData = mkdtempSync(join(parent, 'canvas-windows-profile-'));

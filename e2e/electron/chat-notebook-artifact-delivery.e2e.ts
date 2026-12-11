@@ -3,7 +3,7 @@
 import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 for (const mode of ['saved', 'unsaved', 'synthetic'] as const) {
@@ -11,8 +11,7 @@ for (const mode of ['saved', 'unsaved', 'synthetic'] as const) {
     page,
     workspace,
   }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     if (mode === 'synthetic')
       writeFileSync(join(workspace.dir, 'Expression planning.md'), 'Source notes only.');
     await page.evaluate(

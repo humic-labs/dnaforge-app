@@ -8,7 +8,7 @@ import {
   serializeSequencePackageDocument,
 } from '../../apps/desktop/src/db/sequence-package';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 
 type IndexGate = { held: number; completed: number; release: () => void; restore: () => void };
@@ -18,8 +18,7 @@ test('Files activates the existing sequence while native project indexing is unf
   electronApp,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const root = '/mock/test/workspace/existing-sequence-navigation';
   const packageRoot = `${root}/sequences/pUC19`;
   const packageId = `navigation-${randomUUID()}`;

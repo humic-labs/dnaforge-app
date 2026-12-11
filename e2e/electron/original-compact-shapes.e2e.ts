@@ -2,7 +2,7 @@
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { scrollWrapToPosition } from '../helpers/wrap-viewer';
 import { recordScientificFrames } from '../helpers/sequence-scientific-frame-diagnostics';
@@ -25,8 +25,7 @@ test('complete MG1655 zoomed-out wrap submits the original filled bodies and ali
   workspace,
 }, info) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  const errors = collectPageErrors(page);
   await page.evaluate(() => {
     (window as unknown as DesktopTestWindow).__canvasDrawnRowDiagnostics = true;
   });

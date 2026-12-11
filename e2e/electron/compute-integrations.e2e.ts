@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
 
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 import {
   userMessage,
   userMessageValue,
@@ -31,8 +31,7 @@ test.describe('Compute integrations — keyless provider boundary', () => {
   test('lists providers, discloses billing, refuses a malformed key without saving it', async ({
     page,
   }) => {
-    const workflowErrors: string[] = [];
-    page.on('pageerror', (error) => workflowErrors.push(error.message));
+    const workflowErrors = collectPageErrors(page);
     page.on('response', (response) => {
       if (response.url().includes('/compute/') && response.status() >= 400) {
         workflowErrors.push(`${response.status()} ${response.url()}`);

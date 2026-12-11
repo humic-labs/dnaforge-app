@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { expect, test as base } from './electron-fixtures';
+import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { buildMigrationDestinationLinkIndexWriterPayload } from '../../apps/desktop/src/shared/benchling-migration-destination-index';
 import type { LegacyMigrationFastaRead } from '../../apps/desktop/src/shared/legacy-migration-read';
 import { NATIVE_WORKSPACE_MANIFEST_PATH } from '../../apps/desktop/src/shared/native-workspace-manifest';
@@ -80,8 +80,7 @@ const test = base.extend({
     const indexPath = join(workspace.dir, index.relativePath);
     mkdirSync(dirname(indexPath), { recursive: true });
     writeFileSync(indexPath, index.text);
-    workspace.git('add -A');
-    workspace.git('commit -m "Stage historical FASTA references"');
+    workspace.commit('Stage historical FASTA references', '-A');
     await use(workspace);
   },
   page: async ({ electronApp }, use) => {
@@ -230,8 +229,7 @@ test('legacy FASTA reference navigation preserves readonly protein.fna and seque
   electronApp,
   workspace,
 }, testInfo) => {
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   page.on('console', (message) => {
     const value = message.text();
     if (

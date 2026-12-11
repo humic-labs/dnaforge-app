@@ -7,7 +7,12 @@ import { basename, join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
-import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import {
+  collectPageErrors,
+  expect,
+  fileTreeItemByName,
+  testWithWorkspace,
+} from './electron-fixtures';
 import { FIXTURE_FILES } from './fixtures/git-workspace';
 
 const recordingDir = join(homedir(), '.waypoint-test', 'e2e-4135-video');
@@ -35,8 +40,7 @@ test('Files resize and topology gestures preserve sharp sequence rendering', asy
   test.setTimeout(120_000);
   const video = page.video();
   expect(video, 'Run this motion journey with --record-feature-evidence true').not.toBeNull();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('crash', () => errors.push('Renderer crashed'));
   page.on('console', (message) => {
     if (message.type() === 'error' && /renderer|webgl|canvas|pixi|sequence/iu.test(message.text()))

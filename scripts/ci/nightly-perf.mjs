@@ -91,6 +91,43 @@ function measure(out) {
   });
 }
 
+function previousNightlyRuns() {
+  const repo = process.env.GITHUB_REPOSITORY;
+  const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
+  const limit = BASELINE_NIGHTS * 3;
+  const query = `repos/${repo}/actions`;
+  const filters = 'branch=dev&status=success';
+  const runs = JSON.parse(
+    gh(
+      'api',
+      `${query}/workflows/nightly-performance.yml/runs?${filters}&per_page=${limit}`,
+      '--jq',
+      '[.workflow_runs[] | {id, head_sha}]'
+    )
+  );
+
+  if (runs.length < limit) {
+    const oldestArtifact = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
+    for (const event of ['schedule', 'workflow_dispatch']) {
+      const archived = gh(
+        'api',
+        '--paginate',
+        `${query}/runs?${filters}&event=${event}&created=%3E%3D${oldestArtifact}&per_page=100`,
+        '--jq',
+        '.workflow_runs[] | select(.path == ".github/workflows/nightly-perf.yml") | {id, head_sha} | @json'
+      );
+      runs.push(
+        ...archived
+          .trim()
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line))
+      );
+    }
+  }
+  return runs.sort((a, b) => b.id - a.id).slice(0, limit);
+}
+
 function greenNights(out, artifact) {
   const gh = (command, ...rest) => [
     ...command.split(' '),
@@ -98,13 +135,8 @@ function greenNights(out, artifact) {
     '-R',
     process.env.GITHUB_REPOSITORY,
   ];
-  const list =
-    'run list --workflow nightly-perf.yml --branch dev --status success --json databaseId,headSha --limit';
-  const runs = JSON.parse(
-    execFileSync('gh', gh(list, String(BASELINE_NIGHTS * 3)), { encoding: 'utf8' })
-  );
   const nights = [];
-  for (const { databaseId, headSha } of runs) {
+  for (const { id: databaseId, head_sha: headSha } of previousNightlyRuns()) {
     if (nights.length === BASELINE_NIGHTS) break;
     const dir = path.join(out, 'baseline', String(databaseId));
     const download = gh(`run download -n ${artifact}`, String(databaseId), '-D', dir);

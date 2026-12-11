@@ -41,8 +41,7 @@ const test = base.extend({
     const dest = join(ws.dir, PART);
     mkdirSync(dirname(dest), { recursive: true });
     cpSync(join(SAMPLES, PART), dest);
-    ws.git('add .');
-    ws.git('commit -m "a real part"');
+    ws.commit('a real part');
   }),
 });
 

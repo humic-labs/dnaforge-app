@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installNativeWheelSource } from '../../../platform/src/wheel-input.test-helper';
+import {
+  emitNativeWheelPacket,
+  installNativeWheelSource,
+} from '../../../platform/src/wheel-input.test-helper';
 import { act, renderHook } from '@testing-library/react';
 import { useZoomController } from '../use-zoom-controller';
 import {
@@ -58,6 +61,55 @@ function setup(zoomLevel = 100, browserWheelGestureOwnership = false) {
 }
 
 describe('continuous zoom shares the viewer frame owner', () => {
+  it.each(['mouse', 'trackpad', 'canceled'] as const)(
+    'applies a delayed %s classification before committing the wrapped zoom',
+    (device) => {
+      const wallClock = 1_800_000_000_000;
+      vi.spyOn(Date, 'now').mockReturnValue(wallClock);
+      vi.spyOn(performance, 'now').mockReturnValue(100);
+      const harness = setup(40, true);
+      const event = new WheelEvent('wheel', {
+        deltaY: -40,
+        ctrlKey: true,
+        clientX: CONTAINER_RECT.left + 420,
+        clientY: CONTAINER_RECT.top + 70,
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(event, 'timeStamp', { value: 100 });
+      document.body.addEventListener('wheel', harness.result.current.onWheel, { once: true });
+      act(() => {
+        document.body.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(true);
+      expect(harness.result.current.hasPendingCommit()).toBe(false);
+      if (device === 'canceled') act(() => harness.result.current.cancelGesture());
+      act(() =>
+        emitNativeWheelPacket(document, {
+          timestamp: wallClock,
+          ordinal: 1,
+          precise: device === 'trackpad',
+          phase: 0,
+          momentumPhase: 0,
+        })
+      );
+      const finalZoom = 40 * 2 ** (40 / 240);
+      if (device === 'mouse') {
+        const pose = harness.transactions.find(({ kind }) => kind === 'commit')!.zoom;
+        expect(pose).toBeGreaterThan(40);
+        expect(pose).toBeLessThan(finalZoom);
+      } else {
+        act(() => {
+          harness.result.current.flushFrame(116);
+        });
+        const commits = harness.transactions.filter(({ kind }) => kind === 'commit');
+        if (device === 'trackpad') expect(commits[0].zoom).toBeCloseTo(finalZoom, 8);
+        else expect(commits).toEqual([]);
+      }
+      harness.unmount();
+    }
+  );
+
   it.each(['metaKey', 'ctrlKey'] as const)(
     'commits the first coarse %s pose while the next display callback is pending',
     (modifier) => {

@@ -18,7 +18,7 @@ import type { Page } from '@playwright/test';
 import { SEQUENCE_PACKAGE_FORMAT_VERSION } from '../../apps/desktop/src/db/sequence-package-contract';
 import { BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT } from '../../apps/desktop/src/shared/sequence-entity-schema';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 
 const PUBLIC_GENBANK_FIXTURE = join(__dirname, '../../test-fixtures/sequences/circular/pUC19.gb');
 const SNAPGENE_FIXTURE = join(__dirname, '../../test-fixtures/sequences/snapgene/sample-f.dna');
@@ -529,8 +529,7 @@ test('Quick Look reports an open failure when package metadata becomes unreadabl
   const sourcePath = join(sourceRoot, 'unreadable-package.gb');
   writeFileSync(sourcePath, readFileSync(PUBLIC_GENBANK_FIXTURE));
   const sourceHash = hashFile(sourcePath);
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const pageErrors = collectPageErrors(page);
   const tabCount = await page.locator('[role="tab"][data-tab-id]').count();
 
   try {

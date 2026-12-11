@@ -9,6 +9,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { TrackViewsBridge } from '../../apps/desktop/src/shared/track-view';
 import { INTERNAL_TRACK_FIXTURES } from '../../apps/desktop/src/shared/internal-track-fixtures';
 import {
+  collectPageErrors,
   test,
   expect,
   fileTreeItemByName,
@@ -168,8 +169,7 @@ async function recoverSavedTrackView({
   relaunchElectron,
 }: ElectronTestFixtures) {
   test.setTimeout(300_000);
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const pageErrors = collectPageErrors(page);
   const previousDirectory = await electronApp.evaluate(() => process.cwd());
   const fixtureRoot = await mkdtemp(join(userDataProfile.path, 'track-inputs-'));
   try {
@@ -501,8 +501,7 @@ test('native Track View files retain saved chromosome scope and reopen clean', a
   workspace,
 }) => {
   test.setTimeout(240_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const reference = createNcbiDatasetsReferenceFixture(workspace.dir);
   const sourceChrom = reference.contigs[1].sourceSeqId;
   const tracks = Array.from({ length: 4 }, (_, index) => {

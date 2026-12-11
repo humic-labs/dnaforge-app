@@ -1,12 +1,11 @@
 // @electron-lane linux
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 
 test('assembly WebGL map names and pastes the copied fragment at the right-clicked junction', async ({
   electronApp,
   page,
 }) => {
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const pageErrors = collectPageErrors(page);
   await electronApp.evaluate(async ({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
   });

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 
 test('File Handling stays usable through compact navigation and a canceled picker', async ({
   page,
@@ -59,8 +59,7 @@ for (const fixture of [
     const sourcePath = join(__dirname, '../../test-fixtures/sequences', fixture.file);
     const sourceBytes = readFileSync(sourcePath);
     const sourceHash = createHash('sha256').update(sourceBytes).digest('hex');
-    const failures: string[] = [];
-    page.on('pageerror', (error) => failures.push(error.message));
+    const failures = collectPageErrors(page);
     page.on('console', (message) => {
       if (
         message.type() === 'error' &&

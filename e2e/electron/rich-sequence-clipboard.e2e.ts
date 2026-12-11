@@ -303,8 +303,7 @@ const dirtyCopyTest = test.extend({
         )
       );
       workspace.files.push(workspace.gbFile);
-      workspace.git('add .');
-      workspace.git('commit -m "Seed four-base draft copy"');
+      workspace.commit('Seed four-base draft copy');
       await use(workspace);
     } finally {
       workspace.cleanup();

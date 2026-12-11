@@ -35,8 +35,7 @@ const test = base.extend({
     const dest = join(ws.dir, SEQ_REL);
     mkdirSync(dirname(dest), { recursive: true });
     cpSync(FIXTURE, dest);
-    ws.git('add .');
-    ws.git('commit -m "a sequence a scientist will reference"');
+    ws.commit('a sequence a scientist will reference');
   }),
 });
 
@@ -181,8 +180,7 @@ test('a reference survives the workspace being reorganised', async ({
   const actualPath = join(workspace.dir, 'sequences', 'kits', basename(PACKAGE_REL));
   mkdirSync(dirname(actualPath), { recursive: true });
   renameSync(from, actualPath);
-  workspace.git('add -A');
-  workspace.git('commit -m "Reorganise sequences into a kit folder"');
+  workspace.commit('Reorganise sequences into a kit folder', '-A');
 
   await page.evaluate(
     (root) =>

@@ -150,6 +150,23 @@ export function buildCatalogFileBindingRow(
   };
 }
 
+export function findCatalogMemoryBindingOwner(
+  input: CatalogFileBindingRequest,
+  table: (name: 'catalog_entities' | 'workspaces') => readonly Record<string, unknown>[]
+) {
+  const entity = table('catalog_entities').find((row) => row.id === input.entityId);
+  if (!entity) throw new Error('Catalog file binding entity does not exist.');
+  const workspace = input.workspaceRoot
+    ? table('workspaces').find(
+        (row) =>
+          row.path === input.workspaceRoot && row.archived_at == null && row.trashed_at == null
+      )
+    : undefined;
+  if (input.workspaceRoot && !workspace)
+    throw new Error('Catalog file binding workspace is not registered.');
+  return { entity, workspace };
+}
+
 export function planCatalogMemoryFileBinding(
   inputValue: unknown,
   workspaceId: number | null,

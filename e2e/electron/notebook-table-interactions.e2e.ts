@@ -15,7 +15,7 @@ import {
 } from '../../apps/desktop/src/db/notebook-package';
 import type { Cell, TableData } from '../../apps/desktop/src/features/page/embeds/table/types';
 
-import { expect, test as base } from './electron-fixtures';
+import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
@@ -105,8 +105,7 @@ const test = base.extend<{
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, payload.content);
     }
-    workspace.git('add .');
-    workspace.git('commit -m "Seed current-format table notebook"');
+    workspace.commit('Seed current-format table notebook');
     await use({
       ...workspace,
       markdownPath,
@@ -176,8 +175,7 @@ const test = base.extend<{
   },
   workflowErrors: [
     async ({ page }, use) => {
-      const errors: string[] = [];
-      page.on('pageerror', (error) => errors.push(error.message));
+      const errors = collectPageErrors(page);
       page.on('console', (message) => {
         if (message.type() === 'error' && /table|notebook|\[Page|unhandled/i.test(message.text())) {
           errors.push(message.text());

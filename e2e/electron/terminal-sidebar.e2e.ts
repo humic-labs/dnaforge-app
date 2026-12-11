@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { Locator, Page } from '@playwright/test';
-import { expect, fileTreeItemByName, test } from './electron-fixtures';
+import { collectPageErrors, expect, fileTreeItemByName, test } from './electron-fixtures';
 
 const sessionText = (pane: Locator) =>
   pane.evaluate(
@@ -25,8 +25,7 @@ const sessionIds = async (page: Page) => (await native(page)).map((s) => [s.id, 
 test('regular terminal tabs own shell sub-tabs and preserve native sessions across document switches and reload', async ({
   page,
 }, info) => {
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   await fileTreeItemByName(page, 'pUC19.gb').dblclick();
   const doc = tabStrip(page).locator('[data-tab-type=sequence]').filter({ hasText: 'pUC19' });
   const viewer = page.getByTestId('sequence-viewer-container');

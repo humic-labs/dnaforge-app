@@ -1,6 +1,6 @@
 // @electron-lane linux
 import { pngAttachment } from '../helpers/test-attachments';
-import { testWithWorkspace } from './electron-fixtures';
+import { collectPageErrors, testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
 import { randomUUID } from 'node:crypto';
@@ -29,8 +29,7 @@ const test = testWithWorkspace({ name: 'notebook-at-registry-search' }, (ws) => 
   }
   mkdirSync(join(ws.dir, dirname(STRUCTURE_REL)), { recursive: true });
   cpSync(STRUCTURE_SOURCE, join(ws.dir, STRUCTURE_REL));
-  ws.git('add .');
-  ws.git('commit -m "add notebook and structure"');
+  ws.commit('add notebook and structure');
   declareStandaloneCoordinateFiles(ws, [STRUCTURE_REL]);
 });
 
@@ -98,8 +97,7 @@ test('sidebar search recovers entries missed while index maintenance was absent'
   expect(before).toEqual([]);
 
   const reopened = await relaunchElectron();
-  const failures: string[] = [];
-  reopened.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(reopened);
   reopened.on('console', (message) => {
     if (message.type() === 'error' && /search|fts|sqlite/i.test(message.text()))
       failures.push(message.text());
@@ -137,8 +135,7 @@ test('notebook @ search finds Registry records and project files, and their link
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const searchErrors: string[] = [];
-  page.on('pageerror', (error) => searchErrors.push(error.message));
+  const searchErrors = collectPageErrors(page);
   page.on('console', (message) => {
     if (message.type() === 'error' && /fts|sqlite|catalog.*search/i.test(message.text())) {
       searchErrors.push(message.text());

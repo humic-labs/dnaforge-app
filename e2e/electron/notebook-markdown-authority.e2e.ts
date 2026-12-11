@@ -83,8 +83,7 @@ async function reconcileWorkspaceAndWait(page: Page, workspaceRoot: string): Pro
 const test = base.extend({
   workspace: workspaceFixture({ name: 'notebook-markdown-authority' }, (workspace) => {
     cpSync(FIXTURE_ROOT, join(workspace.dir, PACKAGE_NAME), { recursive: true });
-    workspace.git('add .');
-    workspace.git('commit -m "legacy rich notebook fixture"');
+    workspace.commit('legacy rich notebook fixture');
   }),
 });
 
@@ -116,8 +115,7 @@ const futureVersionTest = base.extend({
       futureOnlySetting: 'preserved',
     };
     writeFileSync(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
-    workspace.git('add .');
-    workspace.git('commit -m "future notebook content fixture"');
+    workspace.commit('future notebook content fixture');
   }),
 });
 
@@ -188,8 +186,7 @@ const extensibleContentTest = base.extend({
         ],
       },
     });
-    workspace.git('add .');
-    workspace.git('commit -m "extensible notebook fixture"');
+    workspace.commit('extensible notebook fixture');
   }),
 });
 
@@ -206,8 +203,7 @@ const futureFormatTest = base.extend({
         content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Future content' }] }],
       },
     });
-    workspace.git('add .');
-    workspace.git('commit -m "future-format notebook fixture"');
+    workspace.commit('future-format notebook fixture');
   }),
 });
 

@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
-import { expect, test as nativeTest } from './electron-fixtures';
+import { collectPageErrors, expect, test as nativeTest } from './electron-fixtures';
 import { startNativePolicyFixture } from './helpers/native-policy-fixture';
 import { createNativeWorkflowProject } from './helpers/native-workflow-telemetry';
 
@@ -48,8 +48,7 @@ test('native backup preview includes private notes and images without changing t
   page,
   policyFixture,
 }) => {
-  const rendererErrors: string[] = [];
-  page.on('pageerror', (error) => rendererErrors.push(error.message));
+  const rendererErrors = collectPageErrors(page);
   await policyFixture.signIn(page);
   const { root, workspaceUuid } = await createPreviewProject(page, 'Synthetic backup preview');
   const notes = Buffer.from('\uFEFFProject notes\n\u03b1\u03b2\u03b3\n', 'utf8');
@@ -101,8 +100,7 @@ test('native backup preview admits a single 50 MiB streamed sequence and exclude
   page,
   policyFixture,
 }) => {
-  const rendererErrors: string[] = [];
-  page.on('pageerror', (error) => rendererErrors.push(error.message));
+  const rendererErrors = collectPageErrors(page);
   await policyFixture.signIn(page);
   const { root, workspaceUuid } = await createPreviewProject(page, 'Synthetic streamed backup');
   const fileName = 'single-large.fasta';

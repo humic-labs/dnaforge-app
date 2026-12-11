@@ -4,7 +4,7 @@ import type { ElectronApplication } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { updateIPC } from './helpers/update-ipc';
 
 let feed: Server;
@@ -73,8 +73,7 @@ test('manual checks show current status, live progress, retry, and restart-ready
   electronApp,
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (message.type() === 'error' && /update|toast|ipc/i.test(message.text()))
       errors.push(message.text());

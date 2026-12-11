@@ -10,7 +10,7 @@ import {
   sequencePackagePaths,
 } from '../../apps/desktop/src/db/sequence-package';
 import { SEQUENCE_PACKAGE_FORMAT_VERSION } from '../../apps/desktop/src/db/sequence-package-contract';
-import { expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, expect, fileTreeItemByName } from './electron-fixtures';
 import { standaloneGenBankTest as test } from './fixtures/standalone-genbank';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { userMessage } from '../../packages/core/user-messages/src';
@@ -130,8 +130,7 @@ test('ordinary inline sequence creation retries real blocked delivery with the i
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (
       message.type() === 'error' &&

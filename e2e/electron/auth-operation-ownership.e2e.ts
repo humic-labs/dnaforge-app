@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createServer, type Server, type ServerResponse } from 'node:http';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 
 let server: Server;
 let pendingVerification: ServerResponse | undefined;
@@ -73,8 +73,7 @@ test('Cancel owns a pending email verification and a fresh sign-in still succeed
   isolatedElectronApp,
 }, testInfo) => {
   const page = await isolatedElectronApp.firstWindow();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await isolatedElectronApp.evaluate(({ ipcMain, safeStorage }) => {
     if (!safeStorage.isEncryptionAvailable()) throw new Error('Auth persistence unavailable');
     type Handler = (...args: unknown[]) => Promise<unknown>;

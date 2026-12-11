@@ -2,7 +2,7 @@
 import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
   test as base,
@@ -201,8 +201,7 @@ const test = base.extend<{ workspace: TestWorkspace }>({
     try {
       const readPath = join(workspace.dir, READ_NAME);
       writeFileSync(readPath, syntheticAb1WithZeroQuality(syntheticAb1(6)));
-      workspace.git('add .');
-      workspace.git('commit -m "Record synthetic Sanger zero qualities"');
+      workspace.commit('Record synthetic Sanger zero qualities');
       registerNativeWorkflowPrivacyValues(workflowCollector, [
         workspace.dir,
         readPath,
@@ -290,8 +289,7 @@ test('a genuine AB1 preserves supplied zero qualities while native channels and 
   const readPath = join(workspace.dir, READ_NAME);
   const zeroQuality = syntheticAb1WithZeroQuality(syntheticAb1(6));
   const referenceBefore = readFileSync(workspace.gbFile);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   registerNativeWorkflowPrivacyValues(workflowCollector, [workspace.gbFile]);
   await workflowConsent(page);
   expect(readFileSync(readPath)).toEqual(Buffer.from(zeroQuality));

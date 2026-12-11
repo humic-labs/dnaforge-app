@@ -29,8 +29,7 @@ const test = base.extend({
 const committedHistory = test.extend({
   workspace: async ({ workspace }, use) => {
     workspace.editFile(replaceFirstOriginBlock(workspace.readFile(), 'TTTTTTTTTT'));
-    workspace.git('add .');
-    workspace.git('commit -m "Changed bases"');
+    workspace.commit('Changed bases');
     await use(workspace);
   },
 });

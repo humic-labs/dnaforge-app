@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { useDesignStore } from '../../apps/desktop/src/features/design/store';
 import type { SequenceDesign } from '../../apps/desktop/src/features/design/types';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { projectResourceReferenceHref } from '../../apps/desktop/src/shared/project-resource-reference';
 import {
   createTextSSE,
@@ -102,8 +102,7 @@ test('a saved assembly card preserves all eight explicitly saved oligos', async 
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const id = await page.evaluate(() => {
     const store = window.__test!.getDesignStore() as ReturnType<typeof useDesignStore.getState>;
     const id = store.createDraftDesign('Four-part expression construct', 'gibson');
@@ -183,8 +182,7 @@ test('a saved CSV reference opens its native table without changing its bytes', 
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const path = join(workspace.dir, 'primers-to-order.csv');
   const sequence = 'ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT';
   writeFileSync(path, `Name,Sequence\nTamB-F,${sequence}\n`);

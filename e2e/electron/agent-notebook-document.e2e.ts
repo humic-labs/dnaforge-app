@@ -4,7 +4,7 @@ import { pngAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { testWithWorkspace, expect } from './electron-fixtures';
+import { collectPageErrors, testWithWorkspace, expect } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import {
   notebookPayloadPathsFromMarkdown,
@@ -40,8 +40,7 @@ test('a closed rich notebook shares native history, saving, recovery and rename 
   workspace,
 }) => {
   test.setTimeout(150_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const client = new Client({ name: 'e2e3215-native-notebook-proof', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   const call = async (args: Record<string, unknown>): Promise<Result> => {

@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 
 function productPaths(root: string): string[] {
   return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
@@ -74,8 +74,7 @@ test('Quick Look promotion waits for native readiness and saves every immediatel
 }, info) => {
   test.setTimeout(120_000);
   const page = await app.firstWindow();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await expect(page.getByTestId('quick-look-import-button')).toBeVisible();
   const original = (await tabs(page)).find(
     (tab) => tab.quickLookSource?.sourcePath === workspace.gbFile

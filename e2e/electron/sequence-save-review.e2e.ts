@@ -7,7 +7,13 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseGenBankFull, serializeGenBank } from '@waypoint/sequence-utils';
 import { getRuntimeSourceFingerprint } from '../../apps/desktop/src/main/build-source-fingerprint';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
-import { test, expect, openSequenceDocument, type Page } from './electron-fixtures';
+import {
+  collectPageErrors,
+  test,
+  expect,
+  openSequenceDocument,
+  type Page,
+} from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { preserveTerminalClipboard } from './helpers/terminal-clipboard-snapshot';
 import { withSequenceSaveReviewFault } from './helpers/sequence-save-review-fault';
@@ -216,8 +222,7 @@ for (const theme of ['light', 'dark'] as const) {
       noWorkspacePage: page,
       noWorkspaceElectronApp: app,
     }, info) => {
-      const errors: string[] = [];
-      page.on('pageerror', (error) => errors.push(error.message));
+      const errors = collectPageErrors(page);
       const source = await captureSource();
       if (process.env.GITHUB_SHA) expect(source.commit).toBe(process.env.GITHUB_SHA);
       const provenance = await page.evaluate(() => window.electronAPI.runtime.getProvenance());

@@ -14,7 +14,7 @@ import {
   parseWorkspacePath,
   defineBlob,
 } from '../../packages/core/workspace-revisions/src/index';
-import { test, expect, openSequenceDocument } from './electron-fixtures';
+import { collectPageErrors, test, expect, openSequenceDocument } from './electron-fixtures';
 import { standaloneGenBankTest } from './fixtures/standalone-genbank';
 import { workspaceScopeKey } from '../../apps/desktop/src/shared/workspace-scoped-identity';
 import {
@@ -880,8 +880,7 @@ standaloneGenBankTest(
     await expect(
       page.locator('[data-testid="sequence-viewer-container"] canvas').first()
     ).toBeVisible();
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     const row = await page.evaluate(
       async (root) =>
         (

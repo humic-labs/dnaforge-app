@@ -2,7 +2,7 @@
 import { pngAttachment } from '../helpers/test-attachments';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { createFakeCliHostSandbox, type FakeCliHostSandbox } from './helpers/fake-cli-hosts';
 
 test.describe('Claude auth publication', () => {
@@ -46,8 +46,7 @@ if (state.authenticated && process.argv.includes('--output-format')) {
   });
 
   test('first Claude sign-in becomes ready while model discovery is pending', async ({ page }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await page.getByTestId('settings-button').click();
     await expect(page.getByTestId('settings-ai-host')).toBeVisible();
     const tab = page.getByTestId('assistant-host-tab-claude-agent-sdk');

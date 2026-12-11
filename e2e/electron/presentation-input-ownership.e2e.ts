@@ -1,14 +1,13 @@
 // @electron-lane linux
 import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 
 test('document Find cannot activate behind Settings, Home or Reference Genomes', async ({
   page,
   workspace,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await fileTreeItemByName(page, basename(workspace.gbFile)).dblclick();
   await expect(page.getByTestId('sequence-loaded')).toBeVisible();
   const before = await page.evaluate(() => window.__test.getCanvasStore());

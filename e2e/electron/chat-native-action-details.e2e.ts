@@ -3,7 +3,7 @@
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 
 const title = 'pUC19 Skill Search';
@@ -125,8 +125,7 @@ test('native action details identify the task and survive conversation reload', 
   page,
 }) => {
   test.setTimeout(120_000);
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   page.on('response', (response) => {
     if (response.status() >= 400 && /\/api\/|\/mcp\//u.test(response.url())) {
       failures.push(`${response.status()} ${new URL(response.url()).pathname}`);

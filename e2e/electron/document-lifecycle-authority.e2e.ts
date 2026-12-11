@@ -10,8 +10,7 @@ const test = testWithWorkspace({ name: 'document-lifecycle-authority' }, (worksp
   for (const name of ['First protocol', 'Second protocol']) {
     seedProtocolEditor(workspace.dir, name);
   }
-  workspace.git('add .');
-  workspace.git('commit -m "document lifecycle acceptance fixture"');
+  workspace.commit('document lifecycle acceptance fixture');
 });
 
 test('protein edit participates in cancel and save before closing', async ({

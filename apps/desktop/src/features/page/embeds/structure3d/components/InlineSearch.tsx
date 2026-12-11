@@ -101,7 +101,8 @@ export function InlineSearch({
     if (!selectedSource || !inputValue.trim()) return;
 
     const config = SOURCE_CONFIGS[selectedSource];
-    const value = inputValue.trim();
+    const input = inputValue.trim();
+    const value = selectedSource === 'pdb' ? input.replace(/^pdb_0000/i, '') : input;
 
     if (!config.validate(value)) {
       setError(
