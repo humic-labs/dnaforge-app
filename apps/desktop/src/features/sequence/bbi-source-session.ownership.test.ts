@@ -63,6 +63,19 @@ function fixture() {
 }
 afterEach(() => vi.restoreAllMocks());
 
+it('joins disposal when the worker calls back during close', async () => {
+  const { session, reader } = fixture();
+  let repeated: Promise<void> | undefined;
+  reader.closeSource.mockImplementationOnce(() => {
+    repeated = session.dispose();
+    return Promise.resolve();
+  });
+  const completion = session.dispose();
+  await completion;
+  expect(repeated).toBe(completion);
+  expect(reader.closeSource).toHaveBeenCalledOnce();
+});
+
 it('retires opening while real reference hashing is pending', async () => {
   let began!: () => void;
   const started = new Promise<void>((resolve) => {

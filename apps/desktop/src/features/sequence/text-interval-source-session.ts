@@ -1,3 +1,4 @@
+import { createReaderLifetime } from './reader-lifetime';
 import { waitForReader } from './wait-for-reader';
 import {
   requireTrackAdmissionRequest,
@@ -46,15 +47,15 @@ export function createTextIntervalSourceSession(input: {
   const localPath = request.source.path;
   const reader = input.reader ?? getTextIntervalReaderWorkerClient();
   const workerSourceKey = `${input.source.fingerprint}\u0000worker:${crypto.randomUUID()}`;
-  const lifecycle = new AbortController();
-  let header: TextIntervalHeaderSummary | null = null;
   let openPromise: Promise<TextIntervalHeaderSummary> | null = null;
-  let disposed = false;
-  let disposePromise: Promise<void> | null = null;
+  const lifecycle = createReaderLifetime(async () => {
+    if (openPromise) await Promise.allSettled([openPromise]);
+    await reader.closeSource(workerSourceKey);
+    openPromise = null;
+  });
 
   const ensureOpen = (): Promise<TextIntervalHeaderSummary> => {
-    if (disposed) return Promise.reject(abortError());
-    if (header) return Promise.resolve(header);
+    if (lifecycle.signal.aborted) return Promise.reject(abortError());
     if (openPromise) return openPromise;
     const pending = (async () => {
       const authority = await platform().dialog.authorizeLocalIndexedTrack({
@@ -90,7 +91,6 @@ export function createTextIntervalSourceSession(input: {
           formatName: formatId,
         });
         throwIfAborted(lifecycle.signal);
-        header = opened;
         return opened;
       } catch (error) {
         await reader.closeSource(workerSourceKey);
@@ -98,14 +98,9 @@ export function createTextIntervalSourceSession(input: {
       }
     })();
     openPromise = pending;
-    void pending.then(
-      () => {
-        if (openPromise === pending) openPromise = null;
-      },
-      () => {
-        if (openPromise === pending) openPromise = null;
-      }
-    );
+    void pending.catch(() => {
+      openPromise = null;
+    });
     return pending;
   };
 
@@ -114,24 +109,12 @@ export function createTextIntervalSourceSession(input: {
       signal: AbortSignal,
       operation: (context: TextIntervalQueryContext) => Promise<T>
     ): Promise<T> {
-      if (signal.aborted || disposed) throw abortError();
+      if (signal.aborted || lifecycle.signal.aborted) throw abortError();
       const opened = await waitForReader(ensureOpen(), signal, abortError);
-      if (signal.aborted || disposed) throw abortError();
+      if (signal.aborted || lifecycle.signal.aborted) throw abortError();
       return operation({ sourceKey: workerSourceKey, header: opened });
     },
-    dispose(): Promise<void> {
-      if (disposePromise) return disposePromise;
-      disposed = true;
-      lifecycle.abort();
-      const pendingOpen = openPromise;
-      disposePromise = (async () => {
-        if (pendingOpen) await Promise.allSettled([pendingOpen]);
-        await reader.closeSource(workerSourceKey);
-        header = null;
-        openPromise = null;
-      })();
-      return disposePromise;
-    },
+    dispose: lifecycle.dispose,
   };
 }
 
