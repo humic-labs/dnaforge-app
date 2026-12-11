@@ -21,7 +21,6 @@ import {
 } from 'react';
 import { useWorkspaceStore, type WorkspaceFolder } from '../stores/workspaceStore';
 import { formatImportProgress } from '../features/workspace-loader/format-import-progress';
-import { confirmDialog } from './confirm-dialog-store';
 import { useToastStore } from '../stores/toast-store';
 import { notifyGitStatusChanged } from '../hooks/useGitStatus';
 import { useFolderGitState } from '../hooks/useFolderGitState';
@@ -32,10 +31,7 @@ import {
   FileLifecycleError,
   deleteWorkspaceFile,
 } from '../features/workspace/file-lifecycle-commands';
-import {
-  archiveWorkspaceByPath,
-  type WorkspaceLibraryEntry,
-} from '../features/workspace-loader/workspace-library';
+import type { WorkspaceLibraryEntry } from '../features/workspace-loader/workspace-library';
 import { removalWouldLeaveNoWorkspace } from '../features/workspace-loader/workspace-existence-guard';
 import { type WorkspaceProject } from '../features/workspace-loader/workspace-projects';
 import { SpinnerIcon } from './icons';
@@ -665,70 +661,6 @@ export function FileBrowser({
     }
     removeFolder(filesystemContextMenu.path);
   }, [filesystemContextMenu, folders, removeFolder]);
-
-  const archiveProjectPath = useCallback(
-    async (repoPath: string, label: string) => {
-      if (onArchiveProject) {
-        await Promise.resolve(onArchiveProject(repoPath));
-        return;
-      }
-      const isE2E = new URLSearchParams(window.location.search).get('e2e') === 'true';
-      if (!isE2E && removalWouldLeaveNoWorkspace(folders, repoPath)) {
-        useToastStore
-          .getState()
-          .addToast(
-            userMessageWithValues(
-              'notice.you-can-t-archive-value-it-s-your-only-project-and-dnaforge-always-kee',
-              { value0: userMessageValue(label) }
-            ),
-            {
-              definition:
-                'file-browser-you-can-t-archive-example-it-s-your-only-project-and-dnaforge-always-keep',
-            }
-          );
-        return;
-      }
-      if (
-        !(await confirmDialog({
-          title: userMessage('dialog.archive-project'),
-          message: userMessageWithValues(
-            'dialog.archive-value-it-moves-to-your-archived-projects-you-can-restore-it-an',
-            { value0: userMessageValue(label) }
-          ),
-          confirmLabel: userMessage('dialog.archive'),
-        }))
-      ) {
-        return;
-      }
-      let changed = 0;
-      try {
-        changed = await archiveWorkspaceByPath(repoPath);
-      } catch (err) {
-        useToastStore.getState().addToast(toUserMessage(err, 'operation.failed'), {
-          definition: 'file-browser-couldn-t-archive-example',
-        });
-        return;
-      }
-      if (changed === 0) {
-        useToastStore.getState().addToast(
-          userMessageWithValues('notice.couldn-t-archive-value-it-isn-t-a-managed-project-yet', {
-            value0: userMessageValue(label),
-          }),
-          {
-            definition: 'file-browser-couldn-t-archive-example-it-isn-t-a-managed-project-yet',
-          }
-        );
-        return;
-      }
-      removeFolder(repoPath);
-    },
-    [folders, onArchiveProject, removeFolder]
-  );
-
-  const handleArchiveContextProject = useCallback(async () => {
-    if (!filesystemContextMenu) return;
-    await archiveProjectPath(filesystemContextMenu.path, basename(filesystemContextMenu.path));
-  }, [archiveProjectPath, filesystemContextMenu]);
 
   const handleTrashContextProject = useCallback(() => {
     if (filesystemContextMenu) void onTrashProject?.(filesystemContextMenu.path);
@@ -2043,7 +1975,9 @@ export function FileBrowser({
               ? handleRenameContextProject
               : undefined
           }
-          onArchiveProject={handleArchiveContextProject}
+          onArchiveProject={
+            onArchiveProject && (() => onArchiveProject(filesystemContextMenu.path))
+          }
           onTrashProject={
             isManagedContextRoot && onTrashProject ? handleTrashContextProject : undefined
           }

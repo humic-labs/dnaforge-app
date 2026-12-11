@@ -358,16 +358,6 @@ export const TOAST_DEFINITIONS = {
     fileBrowserToast.warning(
       'notice.you-can-t-remove-your-only-project-dnaforge-always-keeps-at-least-one-'
     ),
-  'file-browser-you-can-t-archive-example-it-s-your-only-project-and-dnaforge-always-keep':
-    fileBrowserToast.warning(
-      'notice.you-can-t-archive-example-it-s-your-only-project-and-dnaforge-always-k'
-    ),
-  'file-browser-couldn-t-archive-example': fileBrowserToast.error(
-    'notice.couldn-t-archive-example'
-  ),
-  'file-browser-couldn-t-archive-example-it-isn-t-a-managed-project-yet': fileBrowserToast.warning(
-    'notice.couldn-t-archive-example-it-isn-t-a-managed-project-yet'
-  ),
   'file-browser-this-record-has-no-exact-original-source-binding': fileBrowserToast.warning(
     'notice.this-record-has-no-exact-original-source-binding'
   ),

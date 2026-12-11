@@ -536,7 +536,14 @@ function renderWorkspaceBrowser({
   onAddFolder = vi.fn(),
   ...props
 }: Partial<React.ComponentProps<typeof FileBrowser>> = {}) {
-  return render(<FileBrowser onFileSelect={onFileSelect} onAddFolder={onAddFolder} {...props} />);
+  return render(
+    <FileBrowser
+      onFileSelect={onFileSelect}
+      onAddFolder={onAddFolder}
+      onArchiveProject={vi.fn()}
+      {...props}
+    />
+  );
 }
 
 describe('FileBrowser', () => {
@@ -1217,6 +1224,7 @@ describe('FileBrowser', () => {
 
     it('routes root menu actions to the clicked project root', () => {
       const onOpenProjectHome = vi.fn();
+      const onArchiveProject = vi.fn();
       setMockWorkspaceState({
         folders: [
           { path: '/managed/project-a/repo', name: 'Project A', addedAt: Date.now() },
@@ -1225,6 +1233,7 @@ describe('FileBrowser', () => {
       });
       renderWorkspaceBrowser({
         onOpenProjectHome,
+        onArchiveProject,
         mountedProjects: [
           {
             entry: null,
@@ -1248,6 +1257,9 @@ describe('FileBrowser', () => {
 
       expect(onOpenProjectHome).toHaveBeenCalledWith('/managed/project-b/repo');
       expect(onOpenProjectHome).not.toHaveBeenCalledWith('/managed/project-a/repo');
+      fireEvent.click(screen.getByRole('button', { name: 'Project actions for Project B' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Archive project…' }));
+      expect(onArchiveProject).toHaveBeenCalledExactlyOnceWith('/managed/project-b/repo');
     });
 
     it('opens the shared entity picker for the clicked project root, not the selected project', () => {
