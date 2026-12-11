@@ -106,9 +106,6 @@ test.describe('indexed BigWig URL over real MCP', () => {
     const assembly = grch38AssemblyFixture(workspace.dir);
     const tabId = await page.evaluate(
       ({ assemblyFixture, workspaceRoot }) => {
-        type CanvasStore = {
-          openTab(panelId: string, tab: Record<string, unknown>): string;
-        };
         const bridge = (window as unknown as RendererTestWindow).__test;
         const store = bridge?.getCanvasStore?.();
         if (!store) throw new Error('Canvas scenario bridge is unavailable.');

@@ -1528,9 +1528,6 @@ async function openCatalogReferenceShell(
   };
   await page.evaluate(
     ({ assemblyFixture, root }) => {
-      type CanvasStore = {
-        openTab(panelId: string, tab: Record<string, unknown>): string;
-      };
       const store = (window as unknown as RendererTestWindow).__test?.getCanvasStore?.();
       if (!store) throw new Error('Canvas scenario bridge is unavailable.');
       const anchor = assemblyFixture.chromosomes[0];

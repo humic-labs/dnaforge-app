@@ -194,15 +194,6 @@ test.describe('History Sidebar', () => {
         isStreaming: false;
         error: null;
       };
-      type ChatState = {
-        currentConversationId: string | null;
-        conversations: Array<{ id: string; title: string; workspacePath: string | null }>;
-        _convStates: Map<string, Slice>;
-        newConversation: (
-          workspacePath: string | null,
-          options?: { force?: boolean; sourceConversationId?: string | null }
-        ) => Promise<string>;
-      };
       const app = window as unknown as {
         __chatStore: AppDevStores['__chatStore'];
         __test: Pick<RendererTestApi, 'getCanvasStore'>;

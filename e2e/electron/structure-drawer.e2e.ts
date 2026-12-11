@@ -100,42 +100,6 @@ type StructureRepresentationDiagnostic = {
   }>;
 };
 
-type StructureRenderTransactionDiagnostic = {
-  key: string;
-  structureKey: string;
-  viewerReady: boolean;
-  isConnected: boolean;
-  transaction: {
-    planHash: string;
-    renderIntent: 'preview' | 'loaded';
-    activeRecipeId: string | null;
-    chainCatalogStatus: 'resolved' | 'pending';
-    table: {
-      sourcePaletteId: string;
-      rows: Array<{
-        chainInstanceId: string;
-        displayChainId: string;
-        detailVisible: boolean;
-        displayMolstarColor?: number;
-      }>;
-    };
-    molstar: {
-      sourcePaletteId: string;
-      representations: Array<{
-        layerId: string;
-        role: string;
-        kind: string;
-        visible: boolean;
-        colorMode: string;
-        resolvedMolstarColor?: number;
-      }>;
-    };
-    invariants: {
-      previewAllowsSurface: boolean;
-      surfaceLayerKeys: string[];
-    };
-  };
-};
 
 type DrawerRenderTransactionSummary = {
   key: string;

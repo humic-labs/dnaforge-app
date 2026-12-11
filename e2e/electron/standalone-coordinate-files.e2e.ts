@@ -138,20 +138,6 @@ async function resendWorkspaceAfterRendererMount(
 
 async function readStructureTabs(page: Page): Promise<StructureTabSnapshot[]> {
   return page.evaluate(() => {
-    type Tab = {
-      id: string;
-      type: string;
-      entityId: string;
-      initialStructureAttrs?: {
-        structureArtifactRef?: {
-          structureId: string;
-          artifactPath: string;
-          format: CoordinateFormat;
-          coordinateDigestSha256: string;
-        };
-        structureViewIdentity?: { structureViewId: string; bindingId: string | null };
-      };
-    };
     const store = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
     return Object.values(store.panels)
       .flatMap((panel) => panel.tabs)

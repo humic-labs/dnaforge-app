@@ -161,11 +161,6 @@ test.describe('Rich sequence clipboard', () => {
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('ControlOrMeta+c');
 
-    type ClipboardSnapshot = {
-      sequence: string;
-      annotations: Array<{ name: string; start: number; end: number }>;
-      primerBindings: Array<{ primerId: string; start: number; end: number }>;
-    };
     const readRichClipboard = () =>
       page.evaluate(() =>
         (window as unknown as InstalledRendererTestWindow).__test.getRichSequenceClipboard()
@@ -543,7 +538,6 @@ dirtyCopyTest(
       expect(nativeReadback, 'Native Copy must exclude the four soft-deleted saved bases').toBe(
         bases
       );
-      type RichCopy = { sequence: string };
       const rich = await page.evaluate(() =>
         (window as unknown as InstalledRendererTestWindow).__test.getRichSequenceClipboard()
       );
