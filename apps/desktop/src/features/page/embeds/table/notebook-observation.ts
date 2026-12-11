@@ -129,6 +129,22 @@ const receiptPagePrefix = (source: Pick<TableSource, 'workspaceRoot' | 'pageId'>
 const receiptKey = (source: TableSource, refId: string) =>
   receiptPagePrefix(source) + JSON.stringify(refId);
 
+function readTableReceipts(workspaceRoot: string, pageId: string) {
+  const prefix = receiptPagePrefix({ workspaceRoot, pageId });
+  return platform().db.select<{ key: string; value: string }[]>(
+    'SELECT key, value FROM settings WHERE substr(key, 1, ?) = ? LIMIT ?',
+    [prefix.length, prefix, MAX_RECEIPTS]
+  );
+}
+
+function parseTableReceipt(value: string): TableReceipt | undefined {
+  try {
+    return JSON.parse(value) as TableReceipt;
+  } catch {
+    return undefined;
+  }
+}
+
 function current(revision: TableRevision): boolean {
   return (
     revision.binding.current &&
@@ -158,12 +174,14 @@ function retire(revision: TableRevision, preserveCommitted = false): void {
   }).catch(() => {});
 }
 
-export function retireTableNotebookSource(owner: Editor | null): void {
-  if (!owner) return;
-  const source = sources.get(owner);
+function retireSource(source: TableSource | undefined, preserveCommitted: boolean): void {
   if (!source) return;
   source.current = false;
-  for (const revision of source.revisions.values()) retire(revision);
+  for (const revision of source.revisions.values()) retire(revision, preserveCommitted);
+}
+
+export function retireTableNotebookSource(owner: Editor | null): void {
+  if (owner) retireSource(sources.get(owner), false);
 }
 
 export function bindTableNotebookSource(
@@ -174,16 +192,9 @@ export function bindTableNotebookSource(
   const existing = sources.get(owner);
   if (existing?.current && existing.pageId === pageId && existing.workspaceRoot === workspaceRoot)
     return;
-  if (existing) {
-    existing.current = false;
-    for (const revision of existing.revisions.values()) retire(revision, true);
-  }
+  retireSource(existing, true);
   const key = sourceKey(workspaceRoot, pageId);
-  const previous = currentSources.get(key);
-  if (previous) {
-    previous.current = false;
-    for (const revision of previous.revisions.values()) retire(revision, true);
-  }
+  retireSource(currentSources.get(key), true);
   const source: TableSource = {
     owner,
     pageId,
@@ -199,8 +210,7 @@ export function bindTableNotebookSource(
   if (currentSources.size > MAX_RECEIPTS) {
     const oldest = currentSources.entries().next().value;
     if (oldest) {
-      oldest[1].current = false;
-      for (const revision of oldest[1].revisions.values()) retire(revision, true);
+      retireSource(oldest[1], true);
       currentSources.delete(oldest[0]);
     }
   }
@@ -231,6 +241,22 @@ function tableIntent(
   }
 }
 
+const tablesByDocument = new WeakMap<Transaction['doc'], Map<string, unknown[]>>();
+
+function notebookTables(doc: Transaction['doc']): ReadonlyMap<string, unknown[]> {
+  const cached = tablesByDocument.get(doc);
+  if (cached) return cached;
+  const tables = new Map<string, unknown[]>();
+  doc.descendants((node) => {
+    if (node.type.name !== 'embed' || node.attrs.type !== 'table') return;
+    const values = tables.get(node.attrs.refId);
+    if (values) values.push(node.attrs.data);
+    else tables.set(node.attrs.refId, [node.attrs.data]);
+  });
+  tablesByDocument.set(doc, tables);
+  return tables;
+}
+
 export function updateTableNotebookAttributes(
   owner: Editor,
   position: number,
@@ -255,16 +281,9 @@ export function updateTableNotebookAttributes(
   if (intent) transaction.setMeta(TABLE_NOTEBOOK_UPDATE_META, intent);
   try {
     owner.view.dispatch(transaction);
-    let admitted = 0;
-    owner.state.doc.descendants((candidate) => {
-      if (
-        candidate.type.name === 'embed' &&
-        candidate.attrs.type === 'table' &&
-        candidate.attrs.refId === refId &&
-        candidate.attrs.data === data
-      )
-        admitted += 1;
-    });
+    const admitted = (notebookTables(owner.state.doc).get(refId) ?? []).filter(
+      (value) => value === data
+    ).length;
     if (admitted !== 1 || owner.state.doc === before) {
       throw new Error('The table edit was not accepted.');
     }
@@ -491,20 +510,17 @@ function captureTableRevision(input: {
   const { source, intent } = input;
   try {
     source.epoch += 1;
-    const dataByRef = new Map<string, unknown>();
-    input.doc.descendants((node) => {
-      if (node.type.name === 'embed' && node.attrs.type === 'table') {
-        const ref = node.attrs.refId as string;
-        dataByRef.set(ref, dataByRef.has(ref) ? null : node.attrs.data);
-      }
-    });
+    const dataForRef = (ref: string) => {
+      const values = notebookTables(input.doc).get(ref);
+      return values && values.length > 1 ? null : values?.[0];
+    };
     for (const [ref, revision] of source.revisions) {
-      if (!input.sameData(dataByRef.get(ref), revision.data)) {
+      if (!input.sameData(dataForRef(ref), revision.data)) {
         retire(revision);
         source.revisions.delete(ref);
       }
     }
-    if (intent?.owner === input.owner && dataByRef.get(intent.refId) === intent.data) {
+    if (intent?.owner === input.owner && dataForRef(intent.refId) === intent.data) {
       const previous = source.revisions.get(intent.refId);
       if (previous) retire(previous);
       source.revisions.delete(intent.refId);
@@ -539,7 +555,7 @@ function captureTableRevision(input: {
           };
           revision = {
             intent,
-            data: dataByRef.get(intent.refId),
+            data: intent.data,
             binding: source,
             action,
             marker: JSON.stringify(receipt),
@@ -604,18 +620,8 @@ function captureTableRevision(input: {
     } else {
       intent?.guard?.dispose();
       void withNotebookAuthorityOperation(input.pageId, async () => {
-        const prefix = receiptPagePrefix(source);
-        const rows = await platform().db.select<{ key: string; value: string }[]>(
-          'SELECT key, value FROM settings WHERE substr(key, 1, ?) = ? LIMIT ?',
-          [prefix.length, prefix, MAX_RECEIPTS]
-        );
-        for (const row of rows) {
-          let phase: unknown;
-          try {
-            phase = (JSON.parse(row.value) as TableReceipt).phase;
-          } catch {
-            continue;
-          }
+        for (const row of await readTableReceipts(source.workspaceRoot, source.pageId)) {
+          const phase = parseTableReceipt(row.value)?.phase;
           if (phase === 'committed' || phase === 'reopened')
             await platform().analytics.writeTableNotebookReceipt?.({
               kind: 'retire',
@@ -798,19 +804,9 @@ export async function confirmTableNotebookReopen(
       !input.authorityFingerprint
     )
       return;
-    const prefix = receiptPagePrefix({ workspaceRoot: input.workspaceRoot, pageId: input.pageId });
-    const db = platform().db;
-    const rows = await db.select<{ key: string; value: string }[]>(
-      'SELECT key, value FROM settings WHERE substr(key, 1, ?) = ? LIMIT ?',
-      [prefix.length, prefix, MAX_RECEIPTS]
-    );
-    for (const row of rows) {
-      let receipt: TableReceipt;
-      try {
-        receipt = JSON.parse(row.value) as TableReceipt;
-      } catch {
-        continue;
-      }
+    for (const row of await readTableReceipts(input.workspaceRoot, input.pageId)) {
+      const receipt = parseTableReceipt(row.value);
+      if (receipt === undefined) continue;
       if (
         receipt.version !== 1 ||
         receipt.phase !== 'committed' ||
