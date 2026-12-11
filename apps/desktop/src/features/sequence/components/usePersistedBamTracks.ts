@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { watchFile } from '../../../platform/file-watch';
 import { platform } from '../../../platform';
 import {
   alignedReadSourceGenerationsEqual,
@@ -257,11 +258,13 @@ export function usePersistedBamTracks({
 
   useEffect(() => {
     if (watchedSourcePaths.size === 0) return;
-    for (const path of watchedSourcePaths.keys()) {
-      void platform()
-        .fs.watchFile(path)
-        .catch((error) => console.warn('[AlignedReads] Could not watch source:', error));
-    }
+    const watches = Array.from(watchedSourcePaths.keys(), (path) => {
+      const watch = watchFile(path);
+      void watch.ready.catch((error) =>
+        console.warn('[AlignedReads] Could not watch source:', error)
+      );
+      return watch;
+    });
     const unsubscribe = platform().on('file-changed', (...args: unknown[]) => {
       const path = args[0];
       if (typeof path !== 'string') return;
@@ -272,11 +275,7 @@ export function usePersistedBamTracks({
     });
     return () => {
       unsubscribe();
-      for (const path of watchedSourcePaths.keys()) {
-        void platform()
-          .fs.unwatchFile(path)
-          .catch(() => undefined);
-      }
+      for (const watch of watches) watch.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchedSourcePathsIdentity]);

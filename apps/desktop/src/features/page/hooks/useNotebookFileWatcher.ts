@@ -5,6 +5,7 @@ import { contentFingerprint } from '../../../db/entity-substrate/adapter';
 import { notebookPackagePaths } from '../../../db/notebook-package';
 import { readCanonicalNotebookPackage } from '../../../db/notebook-package-migration';
 import { getCurrentCatalogFileForEntity } from '../../../db/workspace-catalog';
+import { watchFile } from '../../../platform/file-watch';
 import { platform } from '../../../platform';
 import { withWorkspaceArtifactOpen } from '../../../services/workspace-artifact-open';
 import {
@@ -284,8 +285,7 @@ export function useNotebookFileWatcher({
     }
     const generation = ++generationRef.current;
     let disposed = false;
-    let watchedPath: string | null = null;
-    let watchRegistration: Promise<void> | undefined;
+    let watch: ReturnType<typeof watchFile> | undefined;
     const isCurrent = () => !disposed && generation === generationRef.current;
 
     const onPageHide = (event: PageTransitionEvent) => {
@@ -327,9 +327,10 @@ export function useNotebookFileWatcher({
       const target = prefetched ? prefetched.target : await resolveWatchTarget(pageId);
       if (!isCurrent() || !target) return;
       targetRef.current = target;
-      watchedPath = target.markdownPath;
-      watchRegistration = platform().fs.watchFile(watchedPath);
-      await watchRegistration;
+      watch = watchFile(target.markdownPath, () => {
+        if (isCurrent()) inspectExternalChange();
+      });
+      await watch.ready;
       if (!isCurrent()) return;
       watchReady.current = true;
       reinspectPendingRef.current = reinspectPendingExternalChange;
@@ -339,12 +340,6 @@ export function useNotebookFileWatcher({
       if (!isDirtyRef.current) await reloadFromDisk();
       else if (reloadFailureOperationRef.current) await inspectDiskChange(true);
     })().catch((error) => notifyFailure(error, watchReady.current ? 'reload' : 'watch'));
-
-    const unsubscribe = platform().on('file-changed', (...args: unknown[]) => {
-      const changedPath = args[0];
-      if (!isCurrent() || typeof changedPath !== 'string' || changedPath !== watchedPath) return;
-      inspectExternalChange();
-    });
 
     function dispose() {
       if (disposed) return;
@@ -356,10 +351,7 @@ export function useNotebookFileWatcher({
       targetRef.current = null;
       baselineFingerprintRef.current = undefined;
       conflictFingerprintRef.current = undefined;
-      const path = watchedPath;
-      if (path && watchRegistration)
-        void watchRegistration.then(() => platform().fs.unwatchFile(path)).catch(() => {});
-      unsubscribe();
+      watch?.stop();
       window.removeEventListener('pagehide', onPageHide);
     }
     window.addEventListener('pagehide', onPageHide);

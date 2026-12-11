@@ -64,7 +64,7 @@ export function createHostedVirtualFs(
   };
   type PendingFile = PendingPath | PendingWrite;
   const pendingFiles = new Map<string, PendingFile>();
-  const watchedFiles = new Map<string, string>();
+  const watchedFiles = new Map<string, { fingerprint: string; owners: number }>();
   let unsubscribeSnapshot: (() => void) | null = null;
   const mutationLeases = new Map<
     string | symbol,
@@ -871,29 +871,34 @@ export function createHostedVirtualFs(
   }
 
   function notifyWatchedFiles(): void {
-    for (const [absolutePath, previous] of watchedFiles) {
+    for (const [absolutePath, watch] of watchedFiles) {
       const parsed = parseHostedFsPath(absolutePath);
       if (!parsed?.workspaceId || !parsed.relativePath) continue;
       const next = fileFingerprint(parsed.workspaceId, parsed.relativePath);
-      if (next === previous) continue;
-      watchedFiles.set(absolutePath, next);
+      if (next === watch.fingerprint) continue;
+      watch.fingerprint = next;
       emitHostedFileChanged(absolutePath);
     }
   }
 
-  function ensureSnapshotWatch(): void {
-    if (unsubscribeSnapshot) return;
-    unsubscribeSnapshot = controller.subscribe(notifyWatchedFiles);
-  }
-
   async function watchFile(path: string): Promise<void> {
+    const watch = watchedFiles.get(path);
+    if (watch) {
+      watch.owners++;
+      return;
+    }
     const parsed = parseHostedFsPath(path);
     if (!parsed?.workspaceId || !parsed.relativePath) return;
-    watchedFiles.set(path, fileFingerprint(parsed.workspaceId, parsed.relativePath));
-    ensureSnapshotWatch();
+    watchedFiles.set(path, {
+      fingerprint: fileFingerprint(parsed.workspaceId, parsed.relativePath),
+      owners: 1,
+    });
+    unsubscribeSnapshot ??= controller.subscribe(notifyWatchedFiles);
   }
 
   async function unwatchFile(path: string): Promise<void> {
+    const watch = watchedFiles.get(path);
+    if (!watch || --watch.owners > 0) return;
     watchedFiles.delete(path);
     if (watchedFiles.size === 0 && unsubscribeSnapshot) {
       unsubscribeSnapshot();

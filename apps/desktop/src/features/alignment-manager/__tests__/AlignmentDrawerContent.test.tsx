@@ -77,8 +77,8 @@ vi.mock('../store', () => ({
   ),
 }));
 
-vi.mock('../hooks/useReferenceWatcher', () => ({
-  useReferenceWatcher: vi.fn(),
+vi.mock('../../../hooks/useFileChange', () => ({
+  useFileChange: vi.fn(),
 }));
 
 beforeEach(() => {
