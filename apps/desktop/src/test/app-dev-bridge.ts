@@ -1,3 +1,4 @@
+import { getDevTestWindow } from '../lib/test-bridge-gate';
 import { platform } from '../platform';
 import { useCanvasStore } from '../features/canvas/store';
 import { useWorkspaceStore } from '../stores/workspaceStore';
@@ -22,10 +23,6 @@ export type AppDevTestWindow = Window &
     __shellPreparedAt?: number;
     __webglMapRenderCount?: number;
   };
-
-function getDevTestWindow(): AppDevTestWindow | null {
-  return typeof window === 'undefined' ? null : (window as AppDevTestWindow);
-}
 
 let installed = false;
 

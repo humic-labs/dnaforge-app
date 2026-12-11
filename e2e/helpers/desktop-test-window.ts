@@ -1,3 +1,7 @@
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
+import type { ShellTestUtilities } from '../../apps/desktop/src/hooks/useAppTestBridges';
+import type { BrowserTestMocks } from '../../apps/desktop/src/test/mock-setup';
+
 export interface DesktopWorkspaceViewerBridge {
   getLastViewportCenterBp: () => number | null;
   getWebglCameraCenter: () => number;
@@ -8,29 +12,31 @@ export interface DesktopWorkspaceViewerBridge {
   [key: string]: any;
 }
 
-export interface DesktopTestBridge {
+export interface DesktopTestBridge extends Pick<
+  RendererTestApi,
+  | 'closeAllTabs'
+  | 'openFile'
+  | 'openSequenceTab'
+  | 'openStructureDataForTest'
+  | 'getStructureInteractionState'
+  | 'getActiveMolstarSelectedResiduesForTest'
+  | 'getActiveStructureCameraSnapshotForTest'
+  | 'getStructureSideChainVisibilityForTest'
+  | 'setStructureSideChainVisibilityForTest'
+  | 'clearStructureSelectionForTest'
+  | 'selectStructureResidue'
+  | 'createEntityReferenceForTest'
+  | 'getSequenceCodonHover'
+  | 'setSequenceCodonHover'
+  | 'getSequenceResidueSelections'
+  | 'setSequenceResidueSelections'
+  | 'getSequenceSelectedCodons'
+  | 'setSequenceSelectedCodons'
+> {
+  getLoadedSequences: () => any;
+  getStructureAttrsForTest: (...args: any[]) => any;
   workspaceViewer: DesktopWorkspaceViewerBridge;
   sequenceSelection: Record<string, any>;
-  closeAllTabs: () => void | Promise<void>;
-  openFile: (...args: any[]) => any;
-  openSequenceTab: (...args: any[]) => any;
-  getLoadedSequences: () => any;
-  openStructureDataForTest: (...args: any[]) => any;
-  getStructureAttrsForTest: (...args: any[]) => any;
-  getStructureInteractionState: (...args: any[]) => any;
-  getActiveMolstarSelectedResiduesForTest: (...args: any[]) => any;
-  getActiveStructureCameraSnapshotForTest: (...args: any[]) => any;
-  getStructureSideChainVisibilityForTest: (...args: any[]) => any;
-  setStructureSideChainVisibilityForTest: (...args: any[]) => any;
-  clearStructureSelectionForTest: (...args: any[]) => any;
-  selectStructureResidue: (...args: any[]) => any;
-  createEntityReferenceForTest: (...args: any[]) => any;
-  getSequenceCodonHover: (...args: any[]) => any;
-  setSequenceCodonHover: (...args: any[]) => any;
-  getSequenceResidueSelections: (...args: any[]) => any;
-  setSequenceResidueSelections: (...args: any[]) => any;
-  getSequenceSelectedCodons: (...args: any[]) => any;
-  setSequenceSelectedCodons: (...args: any[]) => any;
   residueSelectionPointerDebug?: any;
   [key: string]: any;
 }
@@ -121,7 +127,8 @@ type DesktopTestWindowReservedKeys =
   | '__storeRefs'
   | 'electronAPI';
 
-export interface DesktopTestWindow extends Omit<Window, DesktopTestWindowReservedKeys> {
+export interface DesktopTestWindow
+  extends Omit<Window, DesktopTestWindowReservedKeys>, BrowserTestMocks {
   __test: DesktopTestBridge;
   __sequenceViewerDiagnostics: DesktopSequenceViewerDiagnostics;
   __webglState: DesktopWebglState;
@@ -135,9 +142,7 @@ export interface DesktopTestWindow extends Omit<Window, DesktopTestWindowReserve
   __chatStore: DesktopZustandStore;
   __webglStateSnapshot: DesktopWebglStateSnapshot;
   __waypointTestAgentSession?: any;
-  __mockUtils: Record<string, any>;
-  __testHarness: Record<string, any>;
-  __e2eTestUtils: Record<string, any>;
+  __e2eTestUtils: ShellTestUtilities;
   __storeRefs: Record<string, any>;
   electronAPI?: Record<string, any>;
   [key: `__${string}`]: any;

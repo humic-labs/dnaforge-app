@@ -20,12 +20,8 @@ type E2EParams = {
   e2e?: boolean;
 };
 
-type AppTestBridgesOptions = {
-  readonly shellPrepared: boolean;
-  readonly workspacePath: string | null;
-  readonly workspaceLoading: boolean;
+type WorkspaceTestActions = {
   readonly setWorkspacePath: UseWorkspaceReturn['setWorkspacePath'];
-  readonly e2eHasInitializedRef: MutableRefObject<boolean>;
   readonly openWorkspaceSource: (
     source: WorkspaceSource,
     options?: OpenWorkspaceOptions
@@ -41,11 +37,91 @@ type AppTestBridgesOptions = {
   ) => Promise<{ ok: boolean; destPath?: string }>;
   readonly handleNewPage: (context: WorkspaceCreationContext) => void;
   readonly handleNewDesign: (context: WorkspaceCreationContext) => void;
+};
+
+type AppTestBridgesOptions = WorkspaceTestActions & {
+  readonly shellPrepared: boolean;
+  readonly workspacePath: string | null;
+  readonly workspaceLoading: boolean;
+  readonly e2eHasInitializedRef: MutableRefObject<boolean>;
   readonly getE2EParams: () => E2EParams;
   readonly getDevTestWindow: () => DevTestWindow | null;
   readonly isDev: boolean;
   readonly e2eFixturesPath: string;
 };
+
+export type ShellTestUtilities = ReturnType<typeof createShellTestUtilities>;
+export type WorkspaceTestMethods = ReturnType<typeof createWorkspaceTestMethods>;
+
+function createShellTestUtilities(
+  setWorkspacePath: AppTestBridgesOptions['setWorkspacePath'],
+  e2eFixturesPath: string
+) {
+  return {
+    openFile: (path: string) => {
+      const fileName = path.split('/').pop() || 'Untitled';
+      console.log('[E2E] Opening file:', path);
+      return openSequenceFile({
+        filePath: path,
+        label: fileName,
+        strategy: { kind: 'focused' },
+        sourceSurface: 'file_tree',
+      });
+    },
+    setWorkspace: (path: string) => {
+      console.log('[E2E] Setting workspace to:', path);
+      return setWorkspacePath(path);
+    },
+    getFixturesPath: () => e2eFixturesPath,
+  };
+}
+
+function createWorkspaceTestMethods({
+  openWorkspaceSource,
+  importFolderWithProgress,
+  resolveImportRoot,
+  runSingleFileImport,
+  handleNewPage,
+  handleNewDesign,
+  setWorkspacePath,
+}: WorkspaceTestActions) {
+  return {
+    projectLifecycleOperationForTest: (root: string) => captureProjectLifecycle(root)?.operationId,
+    openProjectSourceForTest: (source: WorkspaceSource, options: OpenWorkspaceOptions) =>
+      openWorkspaceSource(source, options),
+    openWorkspaceFolder: (path: string) =>
+      openWorkspaceSource({ kind: 'local-folder', path }, { telemetrySource: 'e2e' }),
+    importFolderWithProgress: (path: string) => importFolderWithProgress(path),
+    mountFolderInPlace: async (path: string) => {
+      await importFolderWithProgress(path, { inPlace: true });
+      await waitForNativeFileDocumentReadiness();
+    },
+    createEmptyWorkspace: async () => {
+      await openWorkspaceSource(
+        { kind: 'empty' },
+        { replaceCurrent: false, telemetrySource: 'folder_picker' }
+      );
+    },
+    getWorkspaceRootPaths: () => useWorkspaceStore.getState().folders.map((folder) => folder.path),
+    waitForWorkspaceReconcileIdle: (workspaceRoot: string) =>
+      waitForWorkspaceReconcileIdle(workspaceRoot),
+    reconcileWorkspaceRootForTest: (workspaceRoot: string) =>
+      reconcileMountedWorkspaceRoot(workspaceRoot, {
+        strict: true,
+        waitForMutationAvailability: true,
+      }),
+    setCompatibilityWorkspacePathForTest: (path: string) =>
+      setWorkspacePath(path, { addToRecents: false }),
+    importFileIntoActiveWorkspace: async (sourcePath: string) => {
+      const targetRoot = resolveImportRoot();
+      if (!targetRoot) return { ok: false as const };
+      const result = await runSingleFileImport(targetRoot, sourcePath);
+      return { ...result, targetRoot };
+    },
+    createNotebookArtifact: (context: WorkspaceCreationContext) => handleNewPage(context),
+    createAssemblyArtifact: (context: WorkspaceCreationContext) => handleNewDesign(context),
+  };
+}
 
 export function useAppTestBridges({
   shellPrepared,
@@ -86,31 +162,13 @@ export function useAppTestBridges({
       setWorkspacePath(e2eParams.workspace);
     }
 
-    const testUtils = {
-      openFile: (path: string) => {
-        const fileName = path.split('/').pop() || 'Untitled';
-        console.log('[E2E] Opening file:', path);
-        return openSequenceFile({
-          filePath: path,
-          label: fileName,
-          strategy: { kind: 'focused' },
-          sourceSurface: 'file_tree',
-        });
-      },
-      setWorkspace: (path: string) => {
-        console.log('[E2E] Setting workspace to:', path);
-        return setWorkspacePath(path);
-      },
-      getFixturesPath: () => e2eFixturesPath,
-    };
-
-    // @ts-expect-error - Adding test utils to window
-    window.__e2eTestUtils = testUtils;
+    const testUtils = createShellTestUtilities(setWorkspacePath, e2eFixturesPath);
+    const target = window as Window & { __e2eTestUtils?: ShellTestUtilities };
+    target.__e2eTestUtils = testUtils;
     if (e2eParams.openFile) void testUtils.openFile(e2eParams.openFile);
 
     return () => {
-      // @ts-expect-error - Cleaning up test utils
-      delete window.__e2eTestUtils;
+      delete target.__e2eTestUtils;
     };
   }, [
     e2eFixturesPath,
@@ -128,57 +186,18 @@ export function useAppTestBridges({
     const bridge = getDevTestWindow()?.__test;
     if (!bridge) return;
 
-    bridge.projectLifecycleOperationForTest = (root: string) =>
-      captureProjectLifecycle(root)?.operationId;
-    bridge.openProjectSourceForTest = (source: WorkspaceSource, options: OpenWorkspaceOptions) =>
-      openWorkspaceSource(source, options);
-    bridge.openWorkspaceFolder = (path: string) =>
-      openWorkspaceSource({ kind: 'local-folder', path }, { telemetrySource: 'e2e' });
-    bridge.importFolderWithProgress = (path: string) => importFolderWithProgress(path);
-    bridge.mountFolderInPlace = async (path: string) => {
-      await importFolderWithProgress(path, { inPlace: true });
-      await waitForNativeFileDocumentReadiness();
-    };
-    bridge.createEmptyWorkspace = async () => {
-      await openWorkspaceSource(
-        { kind: 'empty' },
-        { replaceCurrent: false, telemetrySource: 'folder_picker' }
-      );
-    };
-    bridge.getWorkspaceRootPaths = () =>
-      useWorkspaceStore.getState().folders.map((folder) => folder.path);
-    bridge.waitForWorkspaceReconcileIdle = (workspaceRoot: string) =>
-      waitForWorkspaceReconcileIdle(workspaceRoot);
-    bridge.reconcileWorkspaceRootForTest = (workspaceRoot: string) =>
-      reconcileMountedWorkspaceRoot(workspaceRoot, {
-        strict: true,
-        waitForMutationAvailability: true,
-      });
-    bridge.setCompatibilityWorkspacePathForTest = (path: string) =>
-      setWorkspacePath(path, { addToRecents: false });
-    bridge.importFileIntoActiveWorkspace = async (sourcePath: string) => {
-      const targetRoot = resolveImportRoot();
-      if (!targetRoot) return { ok: false as const };
-      const result = await runSingleFileImport(targetRoot, sourcePath);
-      return { ...result, targetRoot };
-    };
-    bridge.createNotebookArtifact = (context: WorkspaceCreationContext) => handleNewPage(context);
-    bridge.createAssemblyArtifact = (context: WorkspaceCreationContext) => handleNewDesign(context);
-
+    const methods = createWorkspaceTestMethods({
+      openWorkspaceSource,
+      importFolderWithProgress,
+      resolveImportRoot,
+      runSingleFileImport,
+      handleNewPage,
+      handleNewDesign,
+      setWorkspacePath,
+    });
+    Object.assign(bridge, methods);
     return () => {
-      delete bridge.projectLifecycleOperationForTest;
-      delete bridge.openProjectSourceForTest;
-      delete bridge.openWorkspaceFolder;
-      delete bridge.importFolderWithProgress;
-      delete bridge.mountFolderInPlace;
-      delete bridge.createEmptyWorkspace;
-      delete bridge.getWorkspaceRootPaths;
-      delete bridge.waitForWorkspaceReconcileIdle;
-      delete bridge.reconcileWorkspaceRootForTest;
-      delete bridge.setCompatibilityWorkspacePathForTest;
-      delete bridge.importFileIntoActiveWorkspace;
-      delete bridge.createNotebookArtifact;
-      delete bridge.createAssemblyArtifact;
+      for (const key of Object.keys(methods)) delete bridge[key];
     };
   }, [
     getDevTestWindow,
