@@ -1,11 +1,11 @@
 // @electron-lane live-provider: forced startup failure and unchanged offline replay from an exact packaged app to production
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
+import { startPackagedDiagnosticsProxy } from './helpers/packaged-diagnostics-proxy';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 
 interface Failure {
@@ -31,67 +31,36 @@ test('packaged startup failure reaches production and survives an offline relaun
   writeFileSync(join(profile, '.welcome-seen'), new Date().toISOString());
   const workspace = createTestWorkspace({ name: 'packaged-boot', fixture: 'smallCircular' });
   const failures: Failure[] = [];
-  const proxyErrors: string[] = [];
   let offline = false;
-  const server = createServer(async (request, response) => {
-    try {
-      if (
-        request.method !== 'POST' ||
-        !['/api/diagnostics/upload', '/api/diagnostics/install-beacon'].includes(request.url ?? '')
-      ) {
-        response.writeHead(404).end();
-        return;
-      }
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(Buffer.from(chunk));
-      const raw = Buffer.concat(chunks);
-      const body = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
-      if (body.kind === 'boot_failure') {
-        expect(body.error_class).toBe('forced_boot_failure');
-        expect(body.files).toEqual([]);
-        expect(body.telemetry_actor).toBe('maintainer');
-        expect(body.is_synthetic).toBe(false);
-        expect(body.app_version).toBe(process.env.DNAFORGE_EXPECTED_PACKAGED_VERSION);
-        expect(body.desktop_build_tag).toBe(`v${process.env.DNAFORGE_EXPECTED_PACKAGED_VERSION}`);
-      }
-      let status = 503;
-      let result = Buffer.from('{"error":"qualification_provider_unavailable"}');
-      if (!offline) {
-        const upstream = await fetch(`https://www.dnaforge.com${request.url}`, {
-          method: 'POST',
-          redirect: 'error',
-          headers: { 'Content-Type': 'application/json' },
-          body: raw,
-          signal: AbortSignal.timeout(20_000),
-        });
-        status = upstream.status;
-        result = Buffer.from(await upstream.arrayBuffer());
-      }
-      if (body.kind === 'boot_failure')
-        failures.push({
-          eventId: String(body.event_id),
-          timestamp: String(body.timestamp),
-          status,
-          files: body.files as unknown[],
-        });
-      response.writeHead(status, { 'Content-Type': 'application/json' }).end(result);
-    } catch (error) {
-      proxyErrors.push(String(error));
-      if (!response.headersSent) response.writeHead(502);
-      response.end();
+  const proxy = await startPackagedDiagnosticsProxy(async ({ body, response, forward }) => {
+    if (body.kind === 'boot_failure') {
+      expect(body.error_class).toBe('forced_boot_failure');
+      expect(body.files).toEqual([]);
+      expect(body.telemetry_actor).toBe('maintainer');
+      expect(body.is_synthetic).toBe(false);
+      expect(body.app_version).toBe(process.env.DNAFORGE_EXPECTED_PACKAGED_VERSION);
+      expect(body.desktop_build_tag).toBe(`v${process.env.DNAFORGE_EXPECTED_PACKAGED_VERSION}`);
     }
+    let status = 503;
+    let result = Buffer.from('{"error":"qualification_provider_unavailable"}');
+    if (!offline) {
+      const upstream = await forward();
+      status = upstream.status;
+      result = Buffer.from(await upstream.arrayBuffer());
+    }
+    if (body.kind === 'boot_failure')
+      failures.push({
+        eventId: String(body.event_id),
+        timestamp: String(body.timestamp),
+        status,
+        files: body.files as unknown[],
+      });
+    response.writeHead(status, { 'Content-Type': 'application/json' }).end(result);
   });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string')
-    throw new Error('Owned diagnostics proxy is unavailable');
   const env = {
     ...authority,
     DNAFORGE_BACKGROUND_WINDOW: '1',
-    DIAGNOSTICS_URL: `http://127.0.0.1:${address.port}`,
+    DIAGNOSTICS_URL: proxy.url,
   };
   const args = [`--workspace=${workspace.dir}`, `--user-data-dir=${profile}`];
   const pending = (): Array<Record<string, unknown>> =>
@@ -227,7 +196,7 @@ test('packaged startup failure reaches production and survives an offline relaun
     );
     if (!replay) throw new Error('Accepted original failed boot is missing after relaunch');
     expect(replay.timestamp).toBe(offlineFailure.timestamp);
-    expect(proxyErrors).toEqual([]);
+    expect(proxy.errors).toEqual([]);
     report.replayed = { ...replay, queueCleared: true };
     report.verdict = 'passed';
   } catch (error) {
@@ -236,7 +205,7 @@ test('packaged startup failure reaches production and survives an offline relaun
     throw error;
   } finally {
     if (session) await session.app.close().catch(() => undefined);
-    report.proxyErrors = proxyErrors;
+    report.proxyErrors = proxy.errors;
     report.pendingFailures = pending()
       .filter((item) => item.kind === 'boot_failure')
       .map((item) => ({
@@ -249,8 +218,7 @@ test('packaged startup failure reaches production and survives an offline relaun
       test.info().outputPath('packaged-boot-failure.json'),
       `${JSON.stringify(report, null, 2)}\n`
     );
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await proxy.close();
     workspace.cleanup();
     rmSync(profile, { recursive: true, force: true });
   }

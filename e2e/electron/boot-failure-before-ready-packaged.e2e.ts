@@ -1,11 +1,11 @@
 // @electron-lane live-provider: packaged failure before Electron readiness, durable offline replay, and independent production readback
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
+import { startPackagedDiagnosticsProxy } from './helpers/packaged-diagnostics-proxy';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 
 test('a failure before Electron readiness survives offline termination and replays its original event', async () => {
@@ -28,74 +28,43 @@ test('a failure before Electron readiness survives offline termination and repla
   const workspace = createTestWorkspace({ name: 'packaged-pre-ready', fixture: 'smallCircular' });
   const delivered: Array<{ eventId: string; timestamp: string; status: number; files: unknown[] }> =
     [];
-  const proxyErrors: string[] = [];
   let offline = false;
-  const server = createServer(async (request, response) => {
-    try {
-      if (
-        request.method !== 'POST' ||
-        !['/api/diagnostics/upload', '/api/diagnostics/install-beacon'].includes(request.url ?? '')
-      ) {
-        response.writeHead(404).end();
-        return;
-      }
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(Buffer.from(chunk));
-      const raw = Buffer.concat(chunks);
-      const body = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
-      if (body.kind === 'boot_failure') {
-        expect(body.error_class).toBe('bootstrap_error');
-        expect(body.files).toEqual([]);
-        expect(body.telemetry_actor).toBe('maintainer');
-        expect(body.is_synthetic).toBe(false);
-        expect(body.app_version).toBe(version);
-        expect(body.desktop_build_tag).toBe(`v${version}`);
-      }
-      let status = 503;
-      let result = Buffer.from('{"error":"qualification_provider_unavailable"}');
-      if (!offline) {
-        const upstream = await fetch(`https://www.dnaforge.com${request.url}`, {
-          method: 'POST',
-          redirect: 'error',
-          headers: { 'Content-Type': 'application/json' },
-          body: raw,
-          signal: AbortSignal.timeout(20_000),
-        });
-        status = upstream.status;
-        result = Buffer.from(await upstream.arrayBuffer());
-      }
-      if (body.kind === 'boot_failure') {
-        if (
-          typeof body.event_id !== 'string' ||
-          typeof body.timestamp !== 'string' ||
-          !Array.isArray(body.files)
-        )
-          throw new Error('Native failure identity or attachments are malformed');
-        delivered.push({
-          eventId: body.event_id,
-          timestamp: body.timestamp,
-          status,
-          files: body.files,
-        });
-      }
-      response.writeHead(status, { 'Content-Type': 'application/json' }).end(result);
-    } catch (error) {
-      proxyErrors.push(String(error));
-      if (!response.headersSent) response.writeHead(502);
-      response.end();
+  const proxy = await startPackagedDiagnosticsProxy(async ({ body, response, forward }) => {
+    if (body.kind === 'boot_failure') {
+      expect(body.error_class).toBe('bootstrap_error');
+      expect(body.files).toEqual([]);
+      expect(body.telemetry_actor).toBe('maintainer');
+      expect(body.is_synthetic).toBe(false);
+      expect(body.app_version).toBe(version);
+      expect(body.desktop_build_tag).toBe(`v${version}`);
     }
+    let status = 503;
+    let result = Buffer.from('{"error":"qualification_provider_unavailable"}');
+    if (!offline) {
+      const upstream = await forward();
+      status = upstream.status;
+      result = Buffer.from(await upstream.arrayBuffer());
+    }
+    if (body.kind === 'boot_failure') {
+      if (
+        typeof body.event_id !== 'string' ||
+        typeof body.timestamp !== 'string' ||
+        !Array.isArray(body.files)
+      )
+        throw new Error('Native failure identity or attachments are malformed');
+      delivered.push({
+        eventId: body.event_id,
+        timestamp: body.timestamp,
+        status,
+        files: body.files,
+      });
+    }
+    response.writeHead(status, { 'Content-Type': 'application/json' }).end(result);
   });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string')
-    throw new Error('Owned diagnostics proxy is unavailable');
   const env = {
     ...authority,
     DNAFORGE_BACKGROUND_WINDOW: '1',
-    DIAGNOSTICS_URL: `http://127.0.0.1:${address.port}`,
+    DIAGNOSTICS_URL: proxy.url,
   };
   const args = [`--workspace=${workspace.dir}`, `--user-data-dir=${profile}`];
   const pending = (): Array<Record<string, unknown>> =>
@@ -206,7 +175,7 @@ test('a failure before Electron readiness survives offline termination and repla
     );
     if (!replay) throw new Error('Accepted original before-ready failure is missing');
     expect(replay.timestamp).toBe(failure.timestamp);
-    expect(proxyErrors).toEqual([]);
+    expect(proxy.errors).toEqual([]);
     report.replayed = { ...replay, queueCleared: true };
     report.verdict = 'passed';
   } catch (error) {
@@ -216,7 +185,7 @@ test('a failure before Electron readiness survives offline termination and repla
   } finally {
     if (forced && forced.exitCode === null && forced.signalCode === null) forced.kill('SIGKILL');
     if (session) await session.app.close().catch(() => undefined);
-    report.proxyErrors = proxyErrors;
+    report.proxyErrors = proxy.errors;
     report.pendingFailures = pending()
       .filter((item) => item.kind === 'boot_failure')
       .map((item) => ({
@@ -229,8 +198,7 @@ test('a failure before Electron readiness survives offline termination and repla
       test.info().outputPath('packaged-pre-ready-failure.json'),
       `${JSON.stringify(report, null, 2)}\n`
     );
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await proxy.close();
     workspace.cleanup();
     rmSync(profile, { recursive: true, force: true });
   }
