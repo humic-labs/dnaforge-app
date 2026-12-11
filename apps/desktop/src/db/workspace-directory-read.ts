@@ -1,19 +1,8 @@
 import { platform } from '../platform';
-import type { WorkspaceAccess } from '../shared/workspace-access';
+import type { WorkspaceRow } from '../shared/workspace-access';
 import type { WorkspaceRootStatus } from '../shared/workspace-root-recovery';
 
-export interface WorkspaceRow {
-  id: number;
-  repo_uuid: string | null;
-  name: string;
-  path: string;
-  origin_path: string | null;
-  created_at: number;
-  last_opened_at: number | null;
-  archived_at: number | null;
-  trashed_at: number | null;
-  access_mode?: WorkspaceAccess;
-}
+export type { WorkspaceRow } from '../shared/workspace-access';
 
 export function readWorkspaceRows() {
   return platform().db.select<WorkspaceRow[]>('SELECT * FROM workspaces');

@@ -2,6 +2,7 @@ import {
   usePresentationOverlay,
   PresentationScopeContext,
   usePresentationListener,
+  listenForDialogDismissal,
 } from '../../../presentation/PresentationSurface';
 import { Button } from '../../../components/ui';
 import { safeFocus } from '../../../shared/utils/safeFocus';
@@ -47,11 +48,8 @@ export function CloseConfirmationDialog({
   }, []);
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCancel();
-      } else if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    return listenForDialogDismissal(presentationEvents, dialogRef, onCancel, (e) => {
+      if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
         const buttons = [
           ...(dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ??
             []),
@@ -69,24 +67,7 @@ export function CloseConfirmationDialog({
           safeFocus(e.shiftKey ? last : first, { preventScroll: true });
         }
       }
-    };
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dialogRef.current && !dialogRef.current.contains(e.target as Node)) {
-        onCancel();
-      }
-    };
-
-    presentationEvents.add(window, 'keydown', handleKeyDown);
-    const timer = setTimeout(() => {
-      document.addEventListener('mousedown', handleClickOutside);
-    }, 0);
-
-    return () => {
-      presentationEvents.remove(window, 'keydown', handleKeyDown);
-      clearTimeout(timer);
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
+    });
   }, [onCancel, presentationEvents]);
 
   return (

@@ -1,5 +1,5 @@
-import { chmod, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import {
@@ -61,8 +61,7 @@ it('retains PowerShell runtime paths without forwarding unrelated credentials', 
 });
 
 it('uses actual directory entries, PATH executables and bundled Git metadata without executing input', async () => {
-  const cwd = await mkdtemp(join(tmpdir(), 'terminal-completion-'));
-  try {
+  return runInTemporaryDirectory('terminal-completion-', async (cwd) => {
     await mkdir(join(cwd, 'bin'));
     await writeFile(join(cwd, 'bin', 'fixture-command'), '#!/bin/sh\nexit 99\n');
     await chmod(join(cwd, 'bin', 'fixture-command'), 0o755);
@@ -94,9 +93,7 @@ it('uses actual directory entries, PATH executables and bundled Git metadata wit
     ).toContainEqual(expect.objectContaining({ value: '--version', kind: 'option' }));
     expect(completionInput('cat $(touch unexpected)', '/bin/bash')).toBeUndefined();
     expect(completionInput('git status; dangerous', '/bin/bash')).toBeUndefined();
-  } finally {
-    await rm(cwd, { recursive: true, force: true });
-  }
+  });
 });
 
 it('keeps generated Bash history and tilde characters literal, including an open double quote', () => {

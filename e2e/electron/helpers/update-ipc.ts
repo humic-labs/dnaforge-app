@@ -1,5 +1,5 @@
-import type { InstalledMainTestGlobals } from '../../../apps/desktop/src/main/test-bridge';
 import type { ElectronApplication } from '@playwright/test';
+import type { InstalledMainTestGlobals } from '../../../apps/desktop/src/main/test-bridge';
 
 export const updateIPC = {
   async clearDownloaded(electronApp: ElectronApplication) {

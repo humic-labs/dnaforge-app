@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { test, expect } from './electron-fixtures';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -7,6 +6,7 @@ import { createJobTelemetry, enableJobTelemetry } from './helpers/job-telemetry'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 test('a receipt adds reported Jobs history without analysis or document edits', async ({
   page,

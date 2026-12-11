@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,6 +13,7 @@ import {
 } from './electron-fixtures';
 import type { TestWorkspace } from './fixtures/git-workspace';
 import { interceptDialog, restoreDialog } from './helpers/dialog-intercept';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const test = testWithWorkspace({ name: 'blank-window-recovery' });
 

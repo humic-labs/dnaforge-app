@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { test, expect } from './electron-fixtures';
 import { updateIPC } from './helpers/update-ipc';
 import {
@@ -10,6 +9,7 @@ import {
 } from './helpers/dialog-intercept';
 import { CURRENT_SCHEMA_VERSION } from './helpers/application-schema-version';
 import { waitForAnimationWindow } from '../helpers/wait-for-settled';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 test.describe('Update toast IPC pipeline', () => {
   test.afterEach(async ({ electronApp }) => {

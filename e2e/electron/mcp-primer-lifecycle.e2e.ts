@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { basename, join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
@@ -10,6 +9,8 @@ import {
   createDevMcpStdioTransport,
   createElectronMcpStdioTransport,
 } from './helpers/mcp-stdio-launch';
+import { listAllTools } from './helpers/mcp-tool-list';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const MCP_AGENT_IDENTITY = 'e2e2049-primer-lifecycle-e2e';
 const FULL_CAPABILITIES = [
@@ -245,11 +246,11 @@ test.describe('primer lifecycle over real MCP', () => {
         'update_primer_binding',
         'get_primer',
       ];
-      const defaultTools = (await defaultClient.listTools()).tools.map((entry) => entry.name);
+      const defaultTools = (await listAllTools(defaultClient)).tools.map((entry) => entry.name);
       expect(defaultTools).toEqual(expect.arrayContaining(lifecycleTools));
-      const fullTools = (await fullClient.listTools()).tools.map((entry) => entry.name);
+      const fullTools = (await listAllTools(fullClient)).tools.map((entry) => entry.name);
       expect(fullTools).toEqual(expect.arrayContaining(['configure_primer_tm', ...lifecycleTools]));
-      const narrowTools = (await narrowClient.listTools()).tools.map((entry) => entry.name);
+      const narrowTools = (await listAllTools(narrowClient)).tools.map((entry) => entry.name);
       expect(narrowTools).toEqual(
         expect.arrayContaining(['configure_primer_tm', ...lifecycleTools])
       );

@@ -14,7 +14,7 @@ import { isSequencePackageMetaPath } from '../../db/sequence-package';
 import { findEnclosingSequencePackageRoot } from '../../db/sequence-package-io';
 import { pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import type { TabType } from '../canvas/types';
-import { workspaceCanContributeRecentEdits } from '../../shared/workspace-access';
+import { workspaceContributesRecentEdits } from '../../shared/workspace-access';
 
 export type RecentlyEditedOpenTarget =
   | { kind: 'entity'; tabType: TabType; entityId: string }
@@ -41,10 +41,6 @@ interface NotebookOwner {
   workspace_id: number | null;
 }
 
-function contributesRecentEdits(row: WorkspaceRow): boolean {
-  return workspaceCanContributeRecentEdits(row.access_mode) && !row.archived_at && !row.trashed_at;
-}
-
 export async function getRecentlyEditedPages(
   limit: number,
   knownWorkspaces?: WorkspaceRow[]
@@ -67,7 +63,7 @@ export async function getRecentlyEditedPages(
     .flatMap((page) => {
       const workspaceId = ownerByNotebook.get(page.id);
       const workspace = workspaceId == null ? null : workspaceById.get(workspaceId);
-      if (workspace && !contributesRecentEdits(workspace)) return [];
+      if (workspace && !workspaceContributesRecentEdits(workspace)) return [];
       return [
         {
           id: page.id,
@@ -93,11 +89,6 @@ const FILE_LOCATOR_PREFIX = 'file://';
 
 function stripFileLocator(locator: string): string | null {
   return locator.startsWith(FILE_LOCATOR_PREFIX) ? locator.slice(FILE_LOCATOR_PREFIX.length) : null;
-}
-
-export async function getRecentlyEditedThings(limit: number): Promise<RecentlyEditedItem[]> {
-  const entities = await getRecentlyEditedCatalogEntities(limit);
-  return catalogRecentItems(entities);
 }
 
 function catalogRecentItems(
@@ -224,7 +215,7 @@ const GIT_COMMIT_SCAN_DEPTH = 30;
 export async function getRecentlyEdited(limit: number = 8): Promise<RecentlyEditedItem[]> {
   const workspaceRows = (await readWorkspaceRows()) ?? [];
   const recentWorkspaces = workspaceRows
-    .filter(contributesRecentEdits)
+    .filter(workspaceContributesRecentEdits)
     .sort((a, b) => (b.last_opened_at ?? 0) - (a.last_opened_at ?? 0))
     .slice(0, RECENT_WORKSPACE_SCAN_LIMIT)
     .map((w) => ({ path: w.path, name: w.name }));
@@ -235,7 +226,8 @@ export async function getRecentlyEdited(limit: number = 8): Promise<RecentlyEdit
   ]);
   const catalogRows = await getRecentlyEditedCatalogEntities(
     limit,
-    gitFiles.flatMap((item) => (item.open.kind === 'file' ? [item.open.path] : []))
+    gitFiles.flatMap((item) => (item.open.kind === 'file' ? [item.open.path] : [])),
+    workspaceRows
   );
   const things = catalogRecentItems(catalogRows);
   const entitiesByPath = new Map<string, RecentlyEditedCatalogEntity>();

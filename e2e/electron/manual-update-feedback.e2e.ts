@@ -1,11 +1,11 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import type { ElectronApplication } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { updateIPC } from './helpers/update-ipc';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 let feed: Server;
 let feedVersion = '0.0.0';

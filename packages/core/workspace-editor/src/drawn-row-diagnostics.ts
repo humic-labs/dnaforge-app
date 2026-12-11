@@ -1,4 +1,5 @@
 import type { PrecomputedLinePosition } from './hooks/usePrecomputedLayout';
+import type { AnnotationWithLane, ClassifiedCDS, ORFWithLane } from './types';
 
 export type DrawnRowSource = 'main' | 'worker';
 
@@ -83,14 +84,58 @@ function rowBaseHashes(
   return next;
 }
 
-function hashItems<T>(items: readonly T[] | undefined, serialize: (item: T) => string): string {
-  if (!items || items.length === 0) return '';
-  let combined = '';
-  for (let i = 0; i < items.length; i++) {
-    combined += `${i}:${serialize(items[i])};`;
+function createItemHasher<T>(fields: readonly (keyof T)[]) {
+  type Value = T[keyof T];
+  const cache = new WeakMap<readonly T[], { values: Value[]; hash: string }>();
+
+  function matches(items: readonly T[], values: readonly Value[]) {
+    if (values.length !== items.length * fields.length) return false;
+    let index = 0;
+    for (const item of items) {
+      for (const field of fields) {
+        if (item[field] !== values[index++]) return false;
+      }
+    }
+    return true;
   }
-  return hashText(combined);
+
+  return (items: readonly T[] | undefined): string => {
+    if (!items?.length) return '';
+    const previous = cache.get(items);
+    if (previous && matches(items, previous.values)) return previous.hash;
+    const values: Value[] = [];
+    let combined = '';
+    for (let i = 0; i < items.length; i++) {
+      combined += `${i}:`;
+      for (let f = 0; f < fields.length; f++) {
+        const value = items[i][fields[f]];
+        values.push(value);
+        combined += `${value}${f + 1 === fields.length ? ';' : '|'}`;
+      }
+    }
+    const hash = hashText(combined);
+    cache.set(items, { values, hash });
+    return hash;
+  };
 }
+
+const hashAnnotations = createItemHasher<AnnotationWithLane>([
+  'name',
+  'type',
+  'start',
+  'end',
+  'direction',
+  'lane',
+]);
+const hashCds = createItemHasher<ClassifiedCDS>([
+  'name',
+  'type',
+  'start',
+  'end',
+  'direction',
+  'translationLane',
+]);
+const hashOrfs = createItemHasher<ORFWithLane>(['start', 'end', 'frame', 'strand', 'lane']);
 
 function rowRole(line: PrecomputedLinePosition['line']): DrawnRowRole {
   if (line.isTopBuffer) return 'top-buffer';
@@ -157,29 +202,16 @@ export function summarizeDrawnRow(
     },
     annotationLaneCount,
     annotationCount,
-    annotationHash: hashItems(
-      line.annotations,
-      (ann) => `${ann.name}|${ann.type}|${ann.start}|${ann.end}|${ann.direction}|${ann.lane}`
-    ),
+    annotationHash: hashAnnotations(line.annotations),
     translationLaneCount,
     classifiedCdsCount,
-    classifiedCdsHash: hashItems(
-      line.classifiedCDSs,
-      (cds) =>
-        `${cds.name}|${cds.type}|${cds.start}|${cds.end}|${cds.direction}|${cds.translationLane}`
-    ),
+    classifiedCdsHash: hashCds(line.classifiedCDSs),
     forwardOrfLaneCount,
     forwardOrfCount,
-    forwardOrfHash: hashItems(
-      line.forwardOrfs,
-      (orf) => `${orf.start}|${orf.end}|${orf.frame}|${orf.strand}|${orf.lane}`
-    ),
+    forwardOrfHash: hashOrfs(line.forwardOrfs),
     reverseOrfLaneCount,
     reverseOrfCount,
-    reverseOrfHash: hashItems(
-      line.reverseOrfs,
-      (orf) => `${orf.start}|${orf.end}|${orf.frame}|${orf.strand}|${orf.lane}`
-    ),
+    reverseOrfHash: hashOrfs(line.reverseOrfs),
     hasPrimers: linePosition.hasPrimers,
     hasForwardPrimers: linePosition.hasForwardPrimers,
     hasReversePrimers: linePosition.hasReversePrimers,

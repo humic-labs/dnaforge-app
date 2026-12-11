@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { join } from 'node:path';
 
 import {
@@ -822,8 +821,7 @@ describe('expanded annotation-scene worker compiler', () => {
   });
 
   it('publishes the same admissible raster bytes from the resident cold scene as the legacy reread path', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'waypoint-fused-raster-'));
-    try {
+    return runInTemporaryDirectory('waypoint-fused-raster-', async (root) => {
       const fusedDirectory = join(root, 'fused');
       const legacyDirectory = join(root, 'legacy');
       let capturedPacked: PackedPartitionedTranscriptSceneBinaryV4 | null = null;
@@ -896,9 +894,7 @@ describe('expanded annotation-scene worker compiler', () => {
       expect(fusedReader.manifest).toEqual(legacyReader.manifest);
       expect(fusedReader.manifest.pixelFormat).toBe('rgba8-role-weights.v1');
       expect(fusedReader.manifest.roleTable?.length).toBeGreaterThan(0);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    });
   });
 
   it('discovers the exact sorted drawable track inventory from the compiler source envelope', async () => {

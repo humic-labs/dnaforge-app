@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
@@ -19,6 +18,7 @@ import type { RemoteHostsPort } from '../../apps/desktop/src/shared/remote-hosts
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 async function waitForFirstRunWorkspaceRoots(page: Page): Promise<void> {
   await expect

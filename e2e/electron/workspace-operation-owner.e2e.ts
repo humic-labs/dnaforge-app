@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { existsSync, readdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -14,6 +13,7 @@ import { injectReadyAssembly } from './helpers/ready-assembly';
 import { runNativeFixtureStatements } from './helpers/native-fixture-sql';
 import { openLimsRegistry, registryRow } from './lims-shared';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 type OperationStage = WorkspaceOperationStage;
 type FailureState = ReturnType<typeof workspaceOperationFailureState>;

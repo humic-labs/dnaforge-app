@@ -1,3 +1,4 @@
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,8 +25,7 @@ function adapter(
 
 describe('AgentCapabilityService', () => {
   it('reads one selected native skill without exposing every skill body in discovery', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'dnaforge-skill-inspection-'));
-    try {
+    return runInTemporaryDirectory('dnaforge-skill-inspection-', async (root) => {
       const skillDirectory = join(root, 'sequence-audit');
       await mkdir(join(skillDirectory, 'references'), { recursive: true });
       const document =
@@ -79,9 +79,7 @@ describe('AgentCapabilityService', () => {
           ],
         },
       });
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    });
   });
 
   it('sanitizes provider data, drops malformed records, and namespaces collisions', async () => {

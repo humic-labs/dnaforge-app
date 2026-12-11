@@ -1,8 +1,8 @@
 // @electron-lane macos-gpu
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { writeFileSync } from 'node:fs';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 import { expect, test } from './electron-fixtures';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const marker = 'E2E3215_TOOL_SESSION';
 const answer = 'A nucleotide is a building block of DNA or RNA.';

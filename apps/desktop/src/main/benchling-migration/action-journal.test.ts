@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdtemp } from 'node:fs/promises';
@@ -40,8 +41,7 @@ describe('Benchling migration action journal', () => {
   afterEach(() => setMigrationJournalObserverForTest(undefined));
 
   it('publishes and recovers a journal without Windows directory handles', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'migration-windows-journal-'));
-    try {
+    return runInTemporaryDirectory('migration-windows-journal-', async (root) => {
       await withUnavailableWindowsDirectoryHandles(async (counts) => {
         const journal = fixture(root);
         await writeBenchlingMigrationActionJournal(root, journal);
@@ -54,9 +54,7 @@ describe('Benchling migration action journal', () => {
         expect(counts.directoryOpens).toBe(0);
         expect(counts.fileSyncs).toBeGreaterThan(0);
       });
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    });
   });
 
   it('blocks ordinary workspace projection until every import allocation completes', async () => {

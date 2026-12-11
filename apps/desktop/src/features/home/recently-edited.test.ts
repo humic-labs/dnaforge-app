@@ -34,7 +34,6 @@ vi.mock('../workspace/git', () => ({
 
 import {
   getRecentlyEditedPages,
-  getRecentlyEditedThings,
   getRecentlyEditedGitFiles,
   getRecentlyEdited,
   peekRecentlyEditedSnapshot,
@@ -158,7 +157,7 @@ describe('getRecentlyEditedPages', () => {
   });
 });
 
-describe('getRecentlyEditedThings', () => {
+describe('getRecentlyEdited catalog items', () => {
   beforeEach(() => mockGetRecentlyEditedCatalogEntities.mockReset());
 
   it('maps a DATABASE-backed openable entity type (design) to an entity-kind open target', async () => {
@@ -175,7 +174,7 @@ describe('getRecentlyEditedThings', () => {
       },
     ]);
 
-    const result = await getRecentlyEditedThings(10);
+    const result = await getRecentlyEdited(10);
     expect(result).toEqual([
       {
         id: 'design-1',
@@ -202,7 +201,7 @@ describe('getRecentlyEditedThings', () => {
       },
     ]);
 
-    const result = await getRecentlyEditedThings(10);
+    const result = await getRecentlyEdited(10);
     expect(result).toEqual([
       {
         id: 'a4e77bab-28ba-46e9-b2ee-3075d11df940',
@@ -229,7 +228,7 @@ describe('getRecentlyEditedThings', () => {
       },
     ]);
 
-    expect(await getRecentlyEditedThings(10)).toEqual([]);
+    expect(await getRecentlyEdited(10)).toEqual([]);
   });
 
   it('skips a storage_type:"file" entity whose locator does NOT start with "file://"', async () => {
@@ -246,7 +245,7 @@ describe('getRecentlyEditedThings', () => {
       },
     ]);
 
-    expect(await getRecentlyEditedThings(10)).toEqual([]);
+    expect(await getRecentlyEdited(10)).toEqual([]);
   });
 });
 

@@ -18,6 +18,7 @@ import {
 } from '../../apps/desktop/src/features/ai/tools/paper-output-schemas';
 import { expect, test, fileTreeItemByName } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 const ACCESSION = 'P0CG47';
 
@@ -52,7 +53,7 @@ async function connect(page: Page): Promise<Client> {
   try {
     await client.connect(await createElectronMcpStdioTransport(page));
 
-    const tools = (await client.listTools()).tools;
+    const tools = (await listAllTools(client)).tools;
     for (const name of REQUIRED_TOOLS) {
       const tool = tools.find((candidate) => candidate.name === name);
       expect(tool, `${name} must be authorized in the app-owned launch`).toBeDefined();

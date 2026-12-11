@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { realpathSync, writeFileSync } from 'node:fs';
@@ -8,6 +7,7 @@ import {
   installOpenDialogQueue,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 type SidecarProbeResult = {
   status: number;

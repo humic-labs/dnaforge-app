@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,6 +22,7 @@ import type { AppendSequenceEvidenceStateRequest } from '../../apps/desktop/src/
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 async function applySequenceMetadataScenario(
   page: Page,

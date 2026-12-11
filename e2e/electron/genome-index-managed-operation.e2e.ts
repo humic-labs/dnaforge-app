@@ -1,10 +1,10 @@
 // @electron-lane macos-gpu
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { expect, test as electronTest, testWithWorkspace } from './electron-fixtures';
+import { expect, testWithWorkspace } from './electron-fixtures';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const repoRoot = resolve(__dirname, '../..');
 const originalIndexerPath = process.env.DNA_INDEXER_PATH;
@@ -41,34 +41,6 @@ const realIndexer = inheritedRealIndexer
       : existsSync(targetIndexer)
         ? targetIndexer
         : null;
-const probeRoot = mkdtempSync(join(tmpdir(), 'e2e131-genome-index-'));
-const controlledIndexer = join(probeRoot, 'dna-indexer');
-const startedPath = join(probeRoot, 'started.log');
-const pidPath = join(probeRoot, 'indexer.pid');
-const originalUseRust = process.env.DNA_INDEXER_USE_RUST;
-const originalProbeRoot = process.env.E2E131_GENOME_INDEX_PROBE_ROOT;
-
-writeFileSync(
-  controlledIndexer,
-  `#!/bin/sh
-set -eu
-if [ "\${1:-}" = "--version" ]; then
-  exec "$E2E131_REAL_INDEXER" "$@"
-fi
-echo $$ > "$E2E131_GENOME_INDEX_PROBE_ROOT/indexer.pid"
-echo started >> "$E2E131_GENOME_INDEX_PROBE_ROOT/started.log"
-kill -STOP $$
-exec "$E2E131_REAL_INDEXER" "$@"
-`
-);
-chmodSync(controlledIndexer, 0o755);
-if (realIndexer) {
-  process.env.DNA_INDEXER_PATH = controlledIndexer;
-  process.env.DNA_INDEXER_USE_RUST = '1';
-  process.env.E2E131_REAL_INDEXER = realIndexer;
-  process.env.E2E131_GENOME_INDEX_PROBE_ROOT = probeRoot;
-}
-
 const test = testWithWorkspace({ name: 'managed-genome-index' }, (workspace) => {
   const sourcePath = join(workspace.dir, 'slow.gff3');
   const fastaPath = join(workspace.dir, 'slow.fa');
@@ -85,25 +57,46 @@ const test = testWithWorkspace({ name: 'managed-genome-index' }, (workspace) => 
   );
   workspace.files.push(sourcePath, fastaPath);
   workspace.commit('Add controlled genome source');
+}).extend<{ indexerProbe: string }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright requires explicit fixture dependencies.
+  indexerProbe: async ({}, use) => {
+    if (!realIndexer) throw new Error('A built dna-indexer helper is required.');
+    const root = mkdtempSync(join(tmpdir(), 'managed-genome-index-'));
+    try {
+      symlinkSync(resolve(realIndexer), join(root, 'real-indexer'));
+      writeFileSync(
+        join(root, 'dna-indexer'),
+        `#!/bin/sh
+set -eu
+root="$(dirname "$0")"
+if [ "\${1:-}" = ingest-gff3 ]; then
+  echo $$ > "$root/indexer.pid"
+  echo started >> "$root/started.log"
+  kill -STOP $$
+fi
+exec "$root/real-indexer" "$@"
+`,
+        { mode: 0o755 }
+      );
+      await use(root);
+    } finally {
+      const pid = indexerPid(root);
+      if (pid !== null && signalIndexer(pid, 0)) signalIndexer(pid, 'SIGKILL');
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+  electronLaunchConfig: async ({ indexerProbe }, use) => {
+    await use({ dnaIndexerPath: join(indexerProbe, 'dna-indexer') });
+  },
 });
 
 test.use({ sidecarOwnership: 'electron' });
 
-function indexerPid(): number | null {
+function indexerPid(root: string): number | null {
+  const pidPath = join(root, 'indexer.pid');
   if (!existsSync(pidPath)) return null;
   const pid = Number(readFileSync(pidPath, 'utf8').trim());
   return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
-}
-
-function indexerIsAlive(): boolean {
-  const pid = indexerPid();
-  if (pid === null) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function signalIndexer(pid: number, signal: NodeJS.Signals | 0): boolean {
@@ -115,25 +108,10 @@ function signalIndexer(pid: number, signal: NodeJS.Signals | 0): boolean {
   }
 }
 
-function releaseControlledIndexer(): void {
-  const pid = indexerPid();
+function releaseControlledIndexer(root: string): void {
+  const pid = indexerPid(root);
   if (pid !== null) signalIndexer(pid, 'SIGCONT');
 }
-
-test.afterAll(() => {
-  releaseControlledIndexer();
-  const pid = indexerPid();
-  if (pid !== null && signalIndexer(pid, 0)) signalIndexer(pid, 'SIGKILL');
-  if (originalIndexerPath === undefined) delete process.env.DNA_INDEXER_PATH;
-  else process.env.DNA_INDEXER_PATH = originalIndexerPath;
-  if (originalUseRust === undefined) delete process.env.DNA_INDEXER_USE_RUST;
-  else process.env.DNA_INDEXER_USE_RUST = originalUseRust;
-  if (originalRealIndexer === undefined) delete process.env.E2E131_REAL_INDEXER;
-  else process.env.E2E131_REAL_INDEXER = originalRealIndexer;
-  if (originalProbeRoot === undefined) delete process.env.E2E131_GENOME_INDEX_PROBE_ROOT;
-  else process.env.E2E131_GENOME_INDEX_PROBE_ROOT = originalProbeRoot;
-  rmSync(probeRoot, { recursive: true, force: true });
-});
 
 test.skip(process.platform === 'win32', 'The controlled indexer wrapper is POSIX-only.');
 test.skip(!realIndexer, 'A built dna-indexer helper is required for the managed operation proof.');
@@ -141,7 +119,9 @@ test.skip(!realIndexer, 'A built dna-indexer helper is required for the managed 
 test('closing and reopening an indexing tab rejoins one durable Jobs operation', async ({
   electronApp,
   page,
+  indexerProbe,
 }) => {
+  const startedPath = join(indexerProbe, 'started.log');
   test.setTimeout(120_000);
   const sourceName = 'slow.gff3';
   const source = page.locator(
@@ -188,8 +168,16 @@ test('closing and reopening an indexing tab rejoins one durable Jobs operation',
     await page.getByTestId('jobs-button').click();
     await expect(indexRows).toHaveCount(1);
 
-    releaseControlledIndexer();
-    await expect.poll(indexerIsAlive, { timeout: 15_000 }).toBe(false);
+    releaseControlledIndexer(indexerProbe);
+    await expect
+      .poll(
+        () => {
+          const pid = indexerPid(indexerProbe);
+          return pid !== null && signalIndexer(pid, 0);
+        },
+        { timeout: 15_000 }
+      )
+      .toBe(false);
     await expect(indexRows.first()).toContainText(/Completed|Failed|Canceled|Interrupted/, {
       timeout: 60_000,
     });
@@ -199,6 +187,6 @@ test('closing and reopening an indexing tab rejoins one durable Jobs operation',
     await expect(page.getByTestId('indexed-genome-identity')).toContainText('slow');
     expect(readFileSync(startedPath, 'utf8').trim().split('\n')).toEqual(['started']);
   } finally {
-    releaseControlledIndexer();
+    releaseControlledIndexer(indexerProbe);
   }
 });

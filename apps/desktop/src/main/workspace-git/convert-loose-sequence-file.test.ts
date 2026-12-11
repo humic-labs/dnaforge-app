@@ -1,3 +1,4 @@
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from 'node:fs/promises';
@@ -301,22 +302,18 @@ describe('convertLooseSequenceFile', () => {
   });
 
   it('refuses a path outside the workspace', async () => {
-    const outside = await mkdtemp(join(tmpdir(), 'fixture-outside-'));
-    try {
+    return runInTemporaryDirectory('fixture-outside-', async (outside) => {
       const source = join(outside, 'x.dnas');
       await writeFile(source, `>x\n${DNA}\n`, 'utf8');
       await expect(convertLooseSequenceFile(root, source)).rejects.toThrow(
         'LOOSE_SEQUENCE_OUTSIDE_WORKSPACE'
       );
       expect(await exists(source)).toBe(true);
-    } finally {
-      await fs.rm(outside, { recursive: true, force: true });
-    }
+    });
   });
 
   it('refuses a file reached through a symlinked directory that leaves the workspace', async () => {
-    const outside = await mkdtemp(join(tmpdir(), 'fixture-outside-'));
-    try {
+    return runInTemporaryDirectory('fixture-outside-', async (outside) => {
       const target = join(outside, 'x.dnas');
       await writeFile(target, `>x\n${DNA}\n`, 'utf8');
       await symlink(outside, join(root, 'linked'));
@@ -325,8 +322,6 @@ describe('convertLooseSequenceFile', () => {
       );
       expect(await exists(target)).toBe(true);
       expect(await exists(join(outside, 'x'))).toBe(false);
-    } finally {
-      await fs.rm(outside, { recursive: true, force: true });
-    }
+    });
   });
 });

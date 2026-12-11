@@ -1,8 +1,8 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 let previousDeadline: string | undefined;
 test.beforeAll(() => {

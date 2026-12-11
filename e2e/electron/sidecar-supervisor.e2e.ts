@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import {
   ELECTRON_MAIN,
   ELECTRON_APPLICATION_ROOT,
@@ -26,6 +25,8 @@ import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { createDisposableScenarioTestProfile } from '../helpers/disposable-scenario-profile';
 import { sidecarProfileLockPath } from '../../apps/desktop/src/main/sidecar-control-plane-env';
 import { resolveApiDir, resolveDevPython } from '../../apps/desktop/src/main/sidecar-binary';
+import { listAllTools } from './helpers/mcp-tool-list';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const TEST_USERDATA_ROOT = join(tmpdir(), 'dnaforge-sidecar-supervisor-profiles');
 
@@ -568,7 +569,7 @@ async function discoverTools(client: Client): Promise<{
   serialized: string;
 }> {
   try {
-    const result = await withDeadline(client.listTools(), 'CLI sidecar discovery');
+    const result = await withDeadline(listAllTools(client), 'CLI sidecar discovery');
     return {
       ok: result.tools.some((tool) => tool.name === 'get_workspace'),
       serialized: JSON.stringify(result),

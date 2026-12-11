@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +14,8 @@ import { expect, test as electronTest, testWithWorkspace } from './electron-fixt
 import { fixturePath } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
+import { listAllTools } from './helpers/mcp-tool-list';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const CHROM = 'chrIV';
 const CHROM_LENGTH = 1_531_933;
@@ -183,7 +184,7 @@ test.describe('indexed current view over real MCP', () => {
     const client = new Client({ name: 'e2e2425-indexed-current-view-e2e', version: '0.0.0' });
     await client.connect(await waitForElectronMcpStdioTransport(page));
     try {
-      const tools = (await client.listTools()).tools.map((entry) => entry.name);
+      const tools = (await listAllTools(client)).tools.map((entry) => entry.name);
       expect(tools).toEqual(
         expect.arrayContaining([
           'inspect_indexed_current_view',

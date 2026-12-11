@@ -1,8 +1,8 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { test, expect } from './electron-fixtures';
 import { updateIPC } from './helpers/update-ipc';
 import { interceptDialog, restoreDialog, getDialogCallCount } from './helpers/dialog-intercept';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 test('Restart approval cannot install a replacement download', async ({ electronApp, page }) => {
   try {

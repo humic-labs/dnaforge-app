@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import {
   existsSync,
   mkdirSync,
@@ -19,6 +18,7 @@ import {
 } from '../../apps/desktop/src/db/sequence-package-contract';
 import type { SequenceDesign } from '../../apps/desktop/src/features/design/types';
 import { expect, test } from './electron-fixtures';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 type InjectedDraft = {
   id: string;

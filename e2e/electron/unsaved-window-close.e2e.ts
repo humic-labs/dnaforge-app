@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
@@ -17,6 +16,7 @@ import {
   getDialogCallCount,
   getDialogResponseCount,
 } from './helpers/dialog-intercept';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const filename = 'unsaved-close.txt';
 const original = 'Saved content before attempting to close.';

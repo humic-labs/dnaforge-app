@@ -1,6 +1,5 @@
 // @electron-lane linux
 
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { showProjectFiles } from './helpers/project-files';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -13,6 +12,7 @@ import {
   getDialogResponseCount,
   getDialogCallCount,
 } from './helpers/dialog-intercept';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const codeName = 'Closed native owner.py';
 const tableName = 'Closed native owner.csv';

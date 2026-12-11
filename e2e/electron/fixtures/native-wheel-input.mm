@@ -4,6 +4,56 @@
 #include <cstring>
 #include <cstdio>
 
+struct PendingWheelReceipt {
+  id monitor;
+  dispatch_semaphore_t signal;
+  dispatch_time_t deadline;
+  int64_t packet;
+  napi_deferred deferred = nullptr;
+  napi_async_work work = nullptr;
+  bool delivered = false;
+};
+
+static napi_value WaitForAppKitDelivery(napi_env env, id monitor, dispatch_semaphore_t signal,
+                                        int64_t packet) {
+  auto *receipt = new PendingWheelReceipt{
+      monitor, signal, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), packet};
+  napi_value name, promise;
+  auto wait = [](napi_env, void *data) {
+    auto *receipt = static_cast<PendingWheelReceipt *>(data);
+    receipt->delivered = dispatch_semaphore_wait(receipt->signal, receipt->deadline) == 0;
+  };
+  auto finish = [](napi_env env, napi_status status, void *data) {
+    auto *receipt = static_cast<PendingWheelReceipt *>(data);
+    [NSEvent removeMonitor:receipt->monitor];
+    napi_value value;
+    if (status == napi_ok && receipt->delivered) {
+      napi_get_undefined(env, &value);
+      napi_resolve_deferred(env, receipt->deferred, value);
+    } else {
+      char message[160];
+      std::snprintf(message, sizeof(message), "AppKit did not route posted wheel packet %lld within 1s",
+                    (long long)receipt->packet);
+      napi_value reason;
+      napi_create_string_utf8(env, message, NAPI_AUTO_LENGTH, &reason);
+      napi_create_error(env, nullptr, reason, &value);
+      napi_reject_deferred(env, receipt->deferred, value);
+    }
+    napi_delete_async_work(env, receipt->work);
+    delete receipt;
+  };
+  if (napi_create_promise(env, &receipt->deferred, &promise) != napi_ok ||
+      napi_create_string_utf8(env, "AppKit wheel receipt", NAPI_AUTO_LENGTH, &name) != napi_ok ||
+      napi_create_async_work(env, nullptr, name, wait, finish, receipt, &receipt->work) != napi_ok ||
+      napi_queue_async_work(env, receipt->work) != napi_ok) {
+    if (receipt->work) napi_delete_async_work(env, receipt->work);
+    delete receipt;
+    napi_throw_error(env, nullptr, "Could not wait for AppKit wheel delivery");
+    return nullptr;
+  }
+  return promise;
+}
+
 static napi_value Dispatch(napi_env env, napi_callback_info info) {
   napi_value args[9];
   size_t argc = 9;
@@ -131,6 +181,21 @@ static napi_value Dispatch(napi_env env, napi_callback_info info) {
   }
 
   const BOOL ignoresMouseEvents = window.ignoresMouseEvents;
+  BOOL (^isPostedPacket)(NSEvent *) = ^BOOL(NSEvent *candidate) {
+    return candidate && candidate.window == window &&
+           (candidate == event ||
+            CGEventGetIntegerValueField(candidate.CGEvent, kCGEventSourceUserData) == packet);
+  };
+  __block BOOL routed = NO;
+  __block dispatch_semaphore_t delayed = nil;
+  id receipt = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel
+                                                    handler:^NSEvent *(NSEvent *observed) {
+    if (isPostedPacket(observed) && !routed) {
+      routed = YES;
+      if (delayed) dispatch_semaphore_signal(delayed);
+    }
+    return observed;
+  }];
   window.ignoresMouseEvents = NO;
   @try {
     [NSApp postEvent:event atStart:YES];
@@ -138,13 +203,32 @@ static napi_value Dispatch(napi_env env, napi_callback_info info) {
                                          untilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]
                                             inMode:NSDefaultRunLoopMode
                                            dequeue:YES];
-    if (!queued || CGEventGetIntegerValueField(queued.CGEvent, kCGEventSourceUserData) != packet) {
-      if (queued) [NSApp postEvent:queued atStart:YES];
-      napi_throw_error(env, nullptr, "AppKit did not dequeue the task's wheel packet");
+    if (!queued && !routed) {
+      delayed = dispatch_semaphore_create(0);
+      napi_value promise = WaitForAppKitDelivery(env, receipt, delayed, packet);
+      if (promise) receipt = nil;
+      return promise;
+    }
+    const int64_t queuedPacket =
+        queued ? CGEventGetIntegerValueField(queued.CGEvent, kCGEventSourceUserData) : 0;
+    if (isPostedPacket(queued)) {
+      if (!routed) [NSApp sendEvent:queued];
+    } else if (queued) {
+      [NSApp postEvent:queued atStart:YES];
+    }
+    if (!routed) {
+      char message[256];
+      std::snprintf(message, sizeof(message),
+                    "AppKit did not route wheel packet %lld for window %ld, phase %lu, "
+                    "momentum %lu (received=%d, tag=%lld, window=%ld, phase=%lu)",
+                    (long long)packet, (long)window.windowNumber, (unsigned long)phase,
+                    (unsigned long)momentumRaw, queued != nil, (long long)queuedPacket,
+                    (long)queued.windowNumber, (unsigned long)queued.phase);
+      napi_throw_error(env, nullptr, message);
       return nullptr;
     }
-    [NSApp sendEvent:queued];
   } @finally {
+    if (receipt) [NSEvent removeMonitor:receipt];
     window.ignoresMouseEvents = ignoresMouseEvents;
   }
 

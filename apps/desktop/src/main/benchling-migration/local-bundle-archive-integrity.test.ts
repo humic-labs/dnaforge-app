@@ -1,6 +1,6 @@
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
 import { expect, it, vi } from 'vitest';
@@ -161,8 +161,7 @@ describe('local snapshot archive integrity', () => {
   });
 
   it('persists and binds a supplemental ZIP raw entry to its verified container', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'benchling-archive-integrity-'));
-    try {
+    return runInTemporaryDirectory('benchling-archive-integrity-', async (root) => {
       const archive = new ContentArchive(join(root, 'archive'));
       const rawPath = 'Registry/EMB19 (bfi_TEST).txt';
       const rawBytes = new TextEncoder().encode('Registry fallback evidence.');
@@ -275,8 +274,6 @@ describe('local snapshot archive integrity', () => {
       const retried = await verifyLocalSnapshotArchiveIntegrity(snapshot, archive, [sourceObject]);
       expect(retried.failures).toEqual([]);
       expect(putStream).not.toHaveBeenCalled();
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    });
   });
 });
