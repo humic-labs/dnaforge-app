@@ -1,11 +1,11 @@
-import { useEffect, useReducer, useCallback } from 'react';
+import { useEffect, useCallback, useSyncExternalStore } from 'react';
 import { isGitInstalled, isGitRepo, hasCommits } from '../features/workspace/git';
 
 export type FolderGitState = 'loading' | 'no-git' | 'not-initialized' | 'no-commits' | 'tracked';
 
 const cache = new Map<string, FolderGitState>();
-const subscribers = new Map<string, Set<() => void>>();
-const inFlight = new Map<string, Promise<FolderGitState>>();
+const changes = new EventTarget();
+const inFlight = new Map<string, Promise<void>>();
 
 async function detectFolderGitState(folderPath: string): Promise<FolderGitState> {
   try {
@@ -20,51 +20,40 @@ async function detectFolderGitState(folderPath: string): Promise<FolderGitState>
   }
 }
 
-function notify(folderPath: string) {
-  subscribers.get(folderPath)?.forEach((fn) => fn());
+function load(folder: string): Promise<void> {
+  const pending = inFlight.get(folder);
+  if (pending) return pending;
+  const request = detectFolderGitState(folder).then((state) => {
+    inFlight.delete(folder);
+    cache.set(folder, state);
+    changes.dispatchEvent(new Event(folder));
+  });
+  inFlight.set(folder, request);
+  return request;
 }
 
-async function loadIntoCache(folderPath: string) {
-  let p = inFlight.get(folderPath);
-  if (!p) {
-    p = detectFolderGitState(folderPath);
-    inFlight.set(folderPath, p);
-  }
-  const state = await p;
-  inFlight.delete(folderPath);
-  cache.set(folderPath, state);
-  notify(folderPath);
-  return state;
+export function preloadFolderGitState(folder: string) {
+  if (!cache.has(folder)) void load(folder);
 }
 
 export function useFolderGitState(folderPath: string | null) {
-  const [, force] = useReducer((x: number) => x + 1, 0);
-
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      if (!folderPath) return () => {};
+      changes.addEventListener(folderPath, notify);
+      return () => changes.removeEventListener(folderPath, notify);
+    },
+    [folderPath]
+  );
+  const snapshot = () => (folderPath ? cache.get(folderPath) : undefined) ?? 'loading';
+  const state = useSyncExternalStore(subscribe, snapshot, snapshot);
   useEffect(() => {
-    if (!folderPath) return;
-    const callback = () => force();
-    if (!subscribers.has(folderPath)) subscribers.set(folderPath, new Set());
-    subscribers.get(folderPath)!.add(callback);
-
-    if (!cache.has(folderPath)) {
-      void loadIntoCache(folderPath);
-    }
-
-    return () => {
-      const subs = subscribers.get(folderPath);
-      if (subs) {
-        subs.delete(callback);
-        if (subs.size === 0) subscribers.delete(folderPath);
-      }
-    };
+    if (folderPath) preloadFolderGitState(folderPath);
   }, [folderPath]);
-
   const refresh = useCallback(async () => {
     if (!folderPath) return;
     cache.delete(folderPath);
-    await loadIntoCache(folderPath);
+    await load(folderPath);
   }, [folderPath]);
-
-  const state: FolderGitState = folderPath ? (cache.get(folderPath) ?? 'loading') : 'loading';
   return { state, refresh };
 }

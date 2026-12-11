@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { DragEvent, MouseEvent, KeyboardEvent } from 'react';
 
 import { useFileBrowser, type FileEntry } from '../hooks/useFileBrowser';
-import { useFolderGitState } from '../hooks/useFolderGitState';
+import { preloadFolderGitState } from '../hooks/useFolderGitState';
 import { useGitStatus } from '../hooks/useGitStatus';
 import { useWorkspaceStore, type WorkspaceFolder } from '../stores/workspaceStore';
 import type { TabType } from '../features/canvas/types';
@@ -170,7 +170,7 @@ export function RootFolder({
   }, [collapseOthersRequest, collapseOtherDirectories]);
 
   const { statusMap: gitStatusMap } = useGitStatus(folder.path);
-  useFolderGitState(folder.path);
+  useEffect(() => preloadFolderGitState(folder.path), [folder.path]);
 
   useEffect(() => {
     refreshRef.current = refresh;
