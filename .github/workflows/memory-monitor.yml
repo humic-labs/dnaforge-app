@@ -1,0 +1,36 @@
+name: Native memory monitor
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [dev, staging, prod]
+    paths:
+      - .github/workflows/memory-monitor.yml
+      - apps/desktop/src/main/memory-pressure/**
+      - apps/desktop/src/shared/memory-pressure*.ts
+      - apps/desktop/scripts/ci/induce-runner-memory-pressure.mjs
+permissions:
+  contents: read
+jobs:
+  monitor:
+    name: Memory pressure and recovery (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Observe native idle, pressure and recovery readings
+        working-directory: apps/desktop
+        env:
+          DNAFORGE_MEMORY_PRESSURE_RUNNER_PROOF: '1'
+        run: pnpm exec vitest run src/main/memory-pressure/monitor.runner.test.ts --reporter=verbose
