@@ -1,5 +1,101 @@
 {
   "version": 1,
   "meaning": "Specs the CI suite skips. Each entry names an owner, the reason and the date it was added. Fix the cause and delete the entry; do not delete the spec.",
-  "specs": {}
+  "specs": {
+    "e2e/electron/agent-control-parity.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Loads apps/desktop/scripts/lib/agent-control-scorer.cjs, which this repository does not have.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/benchling-native-workspace-layout.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs writeNativeLayoutExport from e2e/electron/fixtures/benchling-native-layout.ts, which a later cleanup removed while no public spec used it (31 of 32 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/composable-track-view.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: it imports a desktop module that reaches apps/desktop/src/main/reference-assets/hosted-reference-catalog-data.ts, which uses import.meta, and Playwright compiles the spec as CommonJS (\"exports is not defined in ES module scope\"); the same load failure as the quarantined hosted-reference-cache-reconciler and mcp-indexed-bigwig-url specs.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/hosted-reference-annotation-update.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: it imports the hosted reference catalog, whose module uses import.meta, which Playwright's CommonJS transform rejects.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/hosted-reference-cache-reconciler.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: it imports a desktop module that uses import.meta, and Playwright compiles the spec as CommonJS (\"exports is not defined in ES module scope\").",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/lims-part2.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs loadDevScenario from e2e/electron/lims-shared.ts, which a later cleanup removed while no public spec used it (3 of 22 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/mcp-indexed-bigwig-url.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: it imports apps/desktop/src/main/reference-assets/hosted-reference-catalog.ts, which uses import.meta inside the ESM desktop package, and Playwright compiles it as CommonJS (\"exports is not defined in ES module scope\").",
+      "since": "2026-12-09"
+    },
+    "e2e/electron/perf/structure-ribosome-preview-regression.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "Needs uninstallPerfObserver from e2e/electron/perf/helpers/perf-observer.ts, which a later cleanup removed while no public spec used it (1 of 3 tests fails in https://github.com/humic-labs/dnaforge-app/actions/runs/48514901998)."
+    },
+    "e2e/electron/protein-creation-review.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: apps/desktop/src/shared/registry-file-types no longer exists in the desktop app.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/registry-entity-activation.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs seedHistoricalUnassignedRegistryPrimer from e2e/electron/helpers/lims-audit-oracle.ts, which a later cleanup removed while no public spec used it (2 of 8 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/registry-review-regressions.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs setLimsEntityArtifactSchema from e2e/electron/helpers/lims-audit-oracle.ts, which a later cleanup removed while no public spec used it (1 of 4 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/save-primer-ownership.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs seedLegacySequencePrimerBinding from e2e/electron/helpers/search-native-fixture-oracles.ts, which a later cleanup removed while no public spec used it (1 of 4 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/scientific-primer-save.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: apps/desktop/src/features/primers/public/oligo-modifications no longer exists in the desktop app.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/scientific-strain-edit.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Fails to load: apps/desktop/src/features/lims/public/entity-artifact no longer exists in the desktop app.",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sequence-indexed-wheel.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs a prepared GRCh38 reference asset cache named by DNAFORGE_REFERENCE_ASSET_CACHE_ROOT, which hosted runners do not have (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/sidebar-workspace-entity-search.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs removeLegacyPuc19SearchProjection from e2e/electron/helpers/search-native-fixture-oracles.ts, which a later cleanup removed while no public spec used it (1 of 1 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/structure-workspace-visibility.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs withPlatformCommandKey from e2e/electron/cross-surface-residue/bridge.ts, which a later cleanup removed while no public spec used it (1 of 6 tests fail in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/vps8-alphafold-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs vps8ForwardCodonForResidueIndex from e2e/electron/cross-surface-residue/fixture-base.ts, which a later cleanup removed while no public spec used it (2 of 2 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
+      "since": "2026-12-10"
+    },
+    "e2e/electron/vps8-rcsb-cross-surface.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Needs vps8ForwardCodonForResidueIndex from e2e/electron/cross-surface-residue/fixture-base.ts, which a later cleanup removed while no public spec used it (1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141)).",
+      "since": "2026-12-10"
+    }
+  }
 }

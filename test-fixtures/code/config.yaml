@@ -1,0 +1,11 @@
+# Deterministic-synthetic YAML fixture.
+name: standard-codon-table
+version: 1
+synthetic: true
+table:
+  ATG: M
+  TTT: F
+  TAA: "*"
+tags:
+  - fixture
+  - deterministic
