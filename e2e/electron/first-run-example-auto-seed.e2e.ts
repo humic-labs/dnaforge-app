@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test as base, expect } from './electron-fixtures';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -20,11 +21,7 @@ const test = base.extend<{ sampleStartup: SampleStartup }>({
       const page = await app.firstWindow();
       const readManagedRoots = (): Promise<string[]> =>
         page.evaluate(() => {
-          const s = (
-            window as unknown as {
-              __workspaceStore?: { getState: () => { folders: { path: string }[] } };
-            }
-          ).__workspaceStore;
+          const s = (window as unknown as AppDevTestWindow).__workspaceStore;
           return (s?.getState().folders.map((f) => f.path) ?? []).filter((p) =>
             p.includes('managed-workspaces')
           );
@@ -218,11 +215,7 @@ test('first launch mounts one sample project and consolidates superseded copies 
   expect(archivedOldRow?.last_opened_at).toBeGreaterThan(1_000_000_000_000);
   const mountedSamplePaths = await page.evaluate(
     (samplePaths) => {
-      const store = (
-        window as unknown as {
-          __workspaceStore?: { getState: () => { folders: Array<{ path: string }> } };
-        }
-      ).__workspaceStore;
+      const store = (window as unknown as AppDevTestWindow).__workspaceStore;
       return (store?.getState().folders ?? [])
         .map((folder) => folder.path)
         .filter((path) => samplePaths.includes(path));

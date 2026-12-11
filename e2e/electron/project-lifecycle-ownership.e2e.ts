@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -360,11 +361,7 @@ test('held registration A cannot lose added B, revive removed C or seize B selec
       expect(await roots(page)).not.toContain(a);
       expect(await open(page, b)).toBe(true);
       await page.evaluate((path) => {
-        const state = (
-          window as unknown as {
-            __workspaceStore: { getState(): { removeFolder(path: string): void } };
-          }
-        ).__workspaceStore.getState();
+        const state = (window as unknown as AppDevStores).__workspaceStore.getState();
         state.removeFolder(path);
       }, c);
       await control(electronApp, 'release');
@@ -373,12 +370,7 @@ test('held registration A cannot lose added B, revive removed C or seize B selec
       expect(collection).toEqual(expect.arrayContaining([a, b]));
       expect(collection).not.toContain(c);
       const selected = await page.evaluate(
-        () =>
-          (
-            window as unknown as {
-              __workspaceStore: { getState(): { selectedPath: string | null } };
-            }
-          ).__workspaceStore.getState().selectedPath
+        () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
       );
       expect(selected).toBe(b);
       const registered = await page.evaluate(
@@ -615,11 +607,7 @@ for (const sourceClass of ['local', 'managed_import', 'reference'] as const) {
       expect(JSON.stringify(receipt)).not.toContain(sourceRoot);
       expect(JSON.stringify(receipt)).not.toContain(openedRoot);
       const state = await page.evaluate((path) => {
-        const store = (
-          window as unknown as {
-            __workspaceStore: { getState(): { folders: { path: string; pinned?: boolean }[] } };
-          }
-        ).__workspaceStore.getState();
+        const store = (window as unknown as AppDevStores).__workspaceStore.getState();
         return store.folders.find((folder) => folder.path === path);
       }, openedRoot);
       expect(Boolean(state?.pinned)).toBe(sourceClass === 'reference');
@@ -661,12 +649,7 @@ test('late compatibility acknowledgement cannot replace a newer accepted selecti
       expect(await openingA).toBe(true);
       expect(await openingB).toBe(true);
       const selected = await page.evaluate(
-        () =>
-          (
-            window as unknown as {
-              __workspaceStore: { getState(): { selectedPath: string | null } };
-            }
-          ).__workspaceStore.getState().selectedPath
+        () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
       );
       expect(selected).toBe(b);
       const current = await page.evaluate(async () =>
@@ -1028,15 +1011,7 @@ test.describe('canonical reference production restart', () => {
       expect(collection).not.toContain(alias);
       const referenceState = await page.evaluate(
         (path) =>
-          (
-            window as unknown as {
-              __workspaceStore: {
-                getState(): {
-                  folders: { path: string; pinned?: boolean }[];
-                };
-              };
-            }
-          ).__workspaceStore
+          (window as unknown as AppDevStores).__workspaceStore
             .getState()
             .folders.find((folder) => folder.path === path),
         reference
@@ -1081,11 +1056,7 @@ test.describe('canonical reference production restart', () => {
             'SELECT path FROM workspaces WHERE path IN (?, ?)',
             [path, alias]
           ),
-          reference: (
-            window as unknown as {
-              __workspaceStore: { getState(): { folders: { path: string; pinned?: boolean }[] } };
-            }
-          ).__workspaceStore
+          reference: (window as unknown as AppDevStores).__workspaceStore
             .getState()
             .folders.find((folder) => folder.path === reference),
         }),
@@ -1272,11 +1243,7 @@ test('a real partial native catalog read preserves files and recovers through it
       ])
     ).toEqual([1, 1]);
     await page.evaluate(() =>
-      (
-        window as unknown as { __workspaceStore: { getState(): { bumpFileTreeRefresh(): void } } }
-      ).__workspaceStore
-        .getState()
-        .bumpFileTreeRefresh()
+      (window as unknown as AppDevStores).__workspaceStore.getState().bumpFileTreeRefresh()
     );
     await expect(
       tree(page, path).getByText('Controlled catalog fixture', { exact: true })
@@ -1319,11 +1286,7 @@ test('a real partial native catalog read preserves files and recovers through it
       expect(await open(page, path)).toBe(true);
       const owner = await operation(page, path);
       await page.evaluate(() =>
-        (
-          window as unknown as { __workspaceStore: { getState(): { bumpFileTreeRefresh(): void } } }
-        ).__workspaceStore
-          .getState()
-          .bumpFileTreeRefresh()
+        (window as unknown as AppDevStores).__workspaceStore.getState().bumpFileTreeRefresh()
       );
       await expect(tree(page, path).getByTestId('catalog-listing-partial-error')).toBeVisible();
       await expect(tree(page, path).getByText('controlled.txt', { exact: true })).toBeVisible();

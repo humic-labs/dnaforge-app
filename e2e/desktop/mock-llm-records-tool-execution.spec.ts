@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test, expect } from './fixtures';
 import {
   conversationTitleRequestText,
@@ -98,12 +99,7 @@ test('the title request does not take the scripted reply', async ({ desktopPage,
   await expect
     .poll(() =>
       desktopPage.evaluate(
-        () =>
-          (
-            window as unknown as {
-              __chatStore: { getState: () => { conversations: Array<{ title: string }> } };
-            }
-          ).__chatStore.getState().conversations[0]?.title
+        () => (window as unknown as AppDevStores).__chatStore.getState().conversations[0]?.title
       )
     )
     .toBe('Name this chat after my question');

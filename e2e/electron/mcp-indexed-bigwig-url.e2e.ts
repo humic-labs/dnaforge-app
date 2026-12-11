@@ -386,13 +386,7 @@ async function waitForElectronMcpBridge(page: Page, apiUrl: string): Promise<voi
       () =>
         page.evaluate(async () => {
           try {
-            const getLaunch = (
-              window as unknown as {
-                electronAPI?: {
-                  agentSdk?: { getMcpBridgeLaunchForTest?: () => Promise<unknown> };
-                };
-              }
-            ).electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
+            const getLaunch = window.electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
             return getLaunch ? Boolean(await getLaunch()) : false;
           } catch {
             return false;

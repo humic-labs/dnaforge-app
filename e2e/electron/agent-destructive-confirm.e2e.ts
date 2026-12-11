@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test, expect } from './electron-fixtures';
 import type { ElectronApplication } from '@playwright/test';
 
@@ -112,18 +113,7 @@ test('destructive-file confirm: closing its last chat denies immediately with an
         __chatStore: { getState(): { currentConversationId: string } };
       }
     ).__chatStore.getState();
-    const canvasState = (
-      window as unknown as {
-        __canvasStore: {
-          getState(): {
-            panels: Record<
-              string,
-              { activeTabId: string | null; tabs: Array<{ id: string; type: string }> }
-            >;
-          };
-        };
-      }
-    ).__canvasStore.getState();
+    const canvasState = (window as unknown as AppDevStores).__canvasStore.getState();
     const chatTab = Object.values(canvasState.panels)
       .flatMap((panel) => panel.tabs)
       .find((tab) => tab.type === 'chat');

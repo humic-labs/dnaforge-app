@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { ElectronApplication, Page } from '@playwright/test';
 import {
   existsSync,
@@ -742,13 +743,7 @@ test.describe('agent capability controls', () => {
           'SELECT path FROM workspaces WHERE path != ? AND archived_at IS NULL AND trashed_at IS NULL',
           [root]
         );
-        const store = (
-          window as unknown as {
-            __workspaceStore: {
-              getState(): { removeFolder(path: string): void };
-            };
-          }
-        ).__workspaceStore;
+        const store = (window as unknown as AppDevStores).__workspaceStore;
         for (const row of rows) {
           await (
             window as unknown as {

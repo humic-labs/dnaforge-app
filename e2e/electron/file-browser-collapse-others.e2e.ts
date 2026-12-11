@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test as base, expect } from './electron-fixtures';
@@ -77,12 +78,7 @@ test('context menus collapse other projects and folders without changing the sel
   await expect(row(join(otherProject.dir, 'other/retained.txt'))).toBeVisible();
   const selected = () =>
     page.evaluate(
-      () =>
-        (
-          window as unknown as {
-            __workspaceStore: { getState(): { selectedPath: string | null } };
-          }
-        ).__workspaceStore.getState().selectedPath
+      () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
     );
   const beforeProject = await selected();
   await root(workspace.dir).click({ button: 'right' });

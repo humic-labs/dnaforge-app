@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -457,12 +458,7 @@ test('saved workspace links recover and newly authored links open exact hidden p
     await expect
       .poll(() =>
         page.evaluate(
-          () =>
-            (
-              window as unknown as {
-                __workspaceStore: { getState(): { selectedPath: string | null } };
-              }
-            ).__workspaceStore.getState().selectedPath
+          () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
         )
       )
       .toBe(join(target.path, relativeDirectory));
@@ -666,12 +662,7 @@ test('saved workspace links recover and newly authored links open exact hidden p
     await expect
       .poll(() =>
         page.evaluate(
-          () =>
-            (
-              window as unknown as {
-                __workspaceStore: { getState(): { selectedPath: string | null } };
-              }
-            ).__workspaceStore.getState().selectedPath
+          () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
         )
       )
       .toBe(directoryResetPath);
@@ -681,12 +672,7 @@ test('saved workspace links recover and newly authored links open exact hidden p
     await expect
       .poll(() =>
         page.evaluate(
-          () =>
-            (
-              window as unknown as {
-                __workspaceStore: { getState(): { selectedPath: string | null } };
-              }
-            ).__workspaceStore.getState().selectedPath
+          () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
         )
       )
       .toBe(join(target.path, relativeDirectory));

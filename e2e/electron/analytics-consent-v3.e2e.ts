@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { API_DIR } from './helpers/electron-application-paths';
 import { resolveDevPython } from '../../apps/desktop/src/main/sidecar-binary';
 import { annotationTargetDocumentRevision } from '../../apps/desktop/src/shared/annotation-target-document-revision';
@@ -459,19 +460,7 @@ async function acceptUsageAnalyticsInSettings(page: Page): Promise<void> {
 
 async function readNativeIdentity(page: Page): Promise<{ pid: number; physicalProfile: string }> {
   const provenance = await page.evaluate(async () => {
-    const value = await (
-      window as unknown as {
-        electronAPI: {
-          runtime: {
-            getProvenance(): Promise<{
-              kind: string;
-              pid: number | null;
-              userDataPath: string | null;
-            }>;
-          };
-        };
-      }
-    ).electronAPI.runtime.getProvenance();
+    const value = await window.electronAPI.runtime.getProvenance();
     return { kind: value.kind, pid: value.pid, userDataPath: value.userDataPath };
   });
   if (
@@ -505,15 +494,7 @@ test('real Electron restart recovers original accepted feedback receipts after g
     await expect
       .poll(() =>
         page.evaluate(async () => {
-          const api = (
-            window as unknown as {
-              electronAPI: {
-                db: {
-                  select<T>(sql: string): Promise<T>;
-                };
-              };
-            }
-          ).electronAPI;
+          const api = window.electronAPI;
           return api.db.select<{ value: string }[]>(
             "SELECT value FROM settings WHERE key = 'analytics_optional_context_v1'"
           );
@@ -614,11 +595,7 @@ test('real Electron restart recovers original accepted feedback receipts after g
     }
     await expect.poll(() => JSON.parse(readFileSync(queueFile, 'utf8'))).toEqual([]);
     const sent = await restarted.evaluate(async (id) => {
-      const api = (
-        window as unknown as {
-          electronAPI: { db: { select<T>(sql: string, params: string[]): Promise<T> } };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       return api.db.select<{ created_at_ms: number; sent_at_ms: number | null }[]>(
         'SELECT created_at_ms, sent_at_ms FROM analytics_event_outbox WHERE reference_id = ? ORDER BY created_at_ms',
         [id]
@@ -1004,11 +981,7 @@ test.describe('consent regime boundaries', () => {
           .poll(
             () =>
               page.evaluate(() => {
-                const store = (
-                  window as unknown as {
-                    __workspaceStore: { getState(): { folders: { name: string }[] } };
-                  }
-                ).__workspaceStore;
+                const store = (window as unknown as AppDevStores).__workspaceStore;
                 return store
                   .getState()
                   .folders.some((folder) => folder.name === 'DNAForge Samples');
@@ -1058,15 +1031,7 @@ test.describe('consent regime boundaries', () => {
         });
         expect(JSON.stringify(fileOpened.properties)).not.toContain(forbiddenFileName);
         const nativeHead = await page.evaluate(async (path) => {
-          const api = (
-            window as unknown as {
-              electronAPI: {
-                shell: {
-                  readGitHead(path: string, requestId: string): Promise<string | null>;
-                };
-              };
-            }
-          ).electronAPI;
+          const api = window.electronAPI;
           return api.shell.readGitHead(path, crypto.randomUUID());
         }, forbiddenFilePath);
         expect(nativeHead).toBe(readFileSync(forbiddenFilePath, 'utf8'));
@@ -3772,13 +3737,7 @@ test('F27 native registration read recovery keeps one mounted polling owner', as
   test.setTimeout(90_000);
   const page = await app.firstWindow();
   await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-  const profile = await page.evaluate(() =>
-    (
-      window as unknown as {
-        electronAPI: { runtime: { getProfile(): { kind: string; isE2e: boolean } } };
-      }
-    ).electronAPI.runtime.getProfile()
-  );
+  const profile = await page.evaluate(() => window.electronAPI.runtime.getProfile());
   expect(profile).toMatchObject({ kind: 'scenario-e2e', isE2e: true });
   await waitForMainTestBridge(app);
   await app.evaluate(({ ipcMain }) => {
@@ -3995,9 +3954,7 @@ test('F27 native access lifecycle separates committed authority execution consen
   const request = async (path: string, method = 'GET', body?: unknown, key?: string) =>
     page.evaluate(
       async ({ path, method, body, key }) => {
-        const api = (
-          window as unknown as { electronAPI: { config: { getApiUrl(): Promise<string> } } }
-        ).electronAPI;
+        const api = window.electronAPI;
         const baseUrl = await api.config.getApiUrl();
         const response = await fetch(`${baseUrl}${path}`, {
           method,
@@ -4134,17 +4091,7 @@ test('F27 native access lifecycle separates committed authority execution consen
     await receipt(boundReceipt);
     await receipt(workspaceReadReceipt);
 
-    const profileClass = await page.evaluate(() =>
-      (
-        window as unknown as {
-          electronAPI: {
-            runtime: {
-              getProfile(): { kind: string; isE2e: boolean; scenarioMutationAllowed: boolean };
-            };
-          };
-        }
-      ).electronAPI.runtime.getProfile()
-    );
+    const profileClass = await page.evaluate(() => window.electronAPI.runtime.getProfile());
     expect(profileClass).toMatchObject({
       kind: 'scenario-e2e',
       isE2e: true,

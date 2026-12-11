@@ -267,13 +267,7 @@ test.describe('plasmid draft maturation', () => {
     mkdirSync(lookalikeScratch);
     writeFileSync(lookalikeSentinel, 'USER DATA');
     const unauthorizedCleanup = await page.evaluate(async (path) => {
-      const fsApi = (
-        window as unknown as {
-          electronAPI: {
-            fs: { removePackageScratch(token: string): Promise<void> };
-          };
-        }
-      ).electronAPI.fs;
+      const fsApi = window.electronAPI.fs;
       try {
         await fsApi.removePackageScratch(path);
         return 'removed';
@@ -294,32 +288,13 @@ test.describe('plasmid draft maturation', () => {
       'LOCUS       only-copy      8 bp    DNA\nORIGIN\n        1 acgtacgt\n//\n'
     );
     const scratchLeases = await page.evaluate(async (packageRoot) => {
-      const fsApi = (
-        window as unknown as {
-          electronAPI: {
-            fs: {
-              createPackageScratch(packageRoot: string): Promise<{
-                staging: { path: string; cleanupToken: string };
-                previous: { path: string; cleanupToken: string };
-              }>;
-              removePackageScratch(token: string): Promise<void>;
-              rename(oldPath: string, newPath: string): Promise<void>;
-            };
-          };
-        }
-      ).electronAPI.fs;
+      const fsApi = window.electronAPI.fs;
       return fsApi.createPackageScratch(packageRoot);
     }, scratchPackageRoot);
     const injectedPath = `${scratchLeases.staging.path}/only-copy.gb`;
     const renameResult = await page.evaluate(
       async ({ sourceFile, injectedPath }) => {
-        const fsApi = (
-          window as unknown as {
-            electronAPI: {
-              fs: { rename(oldPath: string, newPath: string): Promise<void> };
-            };
-          }
-        ).electronAPI.fs;
+        const fsApi = window.electronAPI.fs;
         let renameResult = 'renamed';
         try {
           await fsApi.rename(sourceFile, injectedPath);

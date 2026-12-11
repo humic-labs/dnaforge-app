@@ -389,9 +389,7 @@ async function requestVariantPage(
 ): Promise<DirectVariantResponse> {
   return page.evaluate(
     async ({ sourceState, pageCursor, pageLimit }) => {
-      const api = window as unknown as {
-        electronAPI: { config: { getApiUrl: () => Promise<string> } };
-      };
+      const api = window;
       const baseUrl = (await api.electronAPI.config.getApiUrl()).replace(/\/+$/u, '');
       const response = await fetch(`${baseUrl}/tiles/variants/page`, {
         method: 'POST',

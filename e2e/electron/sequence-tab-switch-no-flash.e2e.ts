@@ -184,14 +184,7 @@ async function waitForActiveSequenceTab(
 
 async function forceMemoryPressure(page: Page, level: 'critical' | null): Promise<void> {
   const snapshot = await page.evaluate(
-    (next) =>
-      (
-        window as unknown as {
-          electronAPI: {
-            runtime: { forceMemoryPressure(level: string | null): Promise<{ level: string }> };
-          };
-        }
-      ).electronAPI.runtime.forceMemoryPressure(next),
+    (next) => window.electronAPI.runtime.forceMemoryPressure(next),
     level
   );
   if (level) expect(snapshot.level).toBe(level);
