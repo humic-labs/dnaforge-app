@@ -18,7 +18,8 @@ import math
 import struct
 import time
 import zlib
-from typing import Any
+from collections import Counter
+from typing import Any, NamedTuple
 
 import httpx
 import pytest
@@ -761,60 +762,17 @@ _atom_site.pdbx_PDB_model_num
 """.format(rows="\n".join(rows))
 
 
-def _png_rgba_pixels(content: bytes) -> set[tuple[int, int, int, int]]:
-    assert content.startswith(b"\x89PNG\r\n\x1a\n")
-    offset = 8
-    width = 0
-    height = 0
-    idat = bytearray()
-    while offset < len(content):
-        length = struct.unpack(">I", content[offset : offset + 4])[0]
-        chunk_type = content[offset + 4 : offset + 8]
-        chunk_data = content[offset + 8 : offset + 8 + length]
-        offset += 12 + length
-        if chunk_type == b"IHDR":
-            width, height, bit_depth, color_type, _compression, _filter, interlace = (
-                struct.unpack(">IIBBBBB", chunk_data)
-            )
-            assert bit_depth == 8
-            assert color_type == 6
-            assert interlace == 0
-        elif chunk_type == b"IDAT":
-            idat.extend(chunk_data)
-        elif chunk_type == b"IEND":
-            break
-    raw = zlib.decompress(bytes(idat))
-    stride = width * 4
-    pixels: set[tuple[int, int, int, int]] = set()
-    cursor = 0
-    previous = bytearray(stride)
-    for _row in range(height):
-        filter_type = raw[cursor]
-        cursor += 1
-        row = bytearray(raw[cursor : cursor + stride])
-        cursor += stride
-        if filter_type == 0:
-            pass
-        elif filter_type == 1:
-            for i in range(stride):
-                left = row[i - 4] if i >= 4 else 0
-                row[i] = (row[i] + left) & 0xFF
-        elif filter_type == 2:
-            for i in range(stride):
-                row[i] = (row[i] + previous[i]) & 0xFF
-        else:
-            raise AssertionError(
-                f"unsupported PNG filter in test helper: {filter_type}"
-            )
-        previous = row
-        for index in range(0, stride, 4):
-            pixel = tuple(row[index : index + 4])
-            if pixel[3] > 0:
-                pixels.add(pixel)  # type: ignore[arg-type]
-    return pixels
+class _PosterPixels(NamedTuple):
+    width: int
+    height: int
+    colors: Counter[tuple[int, int, int, int]]
+
+    @property
+    def partial_alpha_pixels(self) -> int:
+        return sum(count for color, count in self.colors.items() if color[3] < 255)
 
 
-def _png_rgba_summary(content: bytes) -> dict[str, int]:
+def _png_rgba_pixels(content: bytes) -> _PosterPixels:
     assert content.startswith(b"\x89PNG\r\n\x1a\n")
     offset = 8
     width = 0
@@ -840,9 +798,7 @@ def _png_rgba_summary(content: bytes) -> dict[str, int]:
     stride = width * 4
     cursor = 0
     previous = bytearray(stride)
-    unique: set[tuple[int, int, int, int]] = set()
-    nontransparent = 0
-    partial_alpha = 0
+    colors: Counter[tuple[int, int, int, int]] = Counter()
     for _row in range(height):
         filter_type = raw[cursor]
         cursor += 1
@@ -862,22 +818,8 @@ def _png_rgba_summary(content: bytes) -> dict[str, int]:
                 f"unsupported PNG filter in test helper: {filter_type}"
             )
         previous = row
-        for index in range(0, stride, 4):
-            pixel = tuple(row[index : index + 4])
-            alpha = pixel[3]
-            if alpha <= 0:
-                continue
-            nontransparent += 1
-            if alpha < 255:
-                partial_alpha += 1
-            unique.add(pixel)  # type: ignore[arg-type]
-    return {
-        "width": width,
-        "height": height,
-        "unique_colors": len(unique),
-        "nontransparent_pixels": nontransparent,
-        "partial_alpha_pixels": partial_alpha,
-    }
+        colors.update(pixel for pixel in struct.iter_unpack("4B", row) if pixel[3])
+    return _PosterPixels(width, height, colors)
 
 
 def test_alphafold_cartoon_poster_renderer_has_bounded_cpu_work_and_cartoon_geometry(
@@ -898,7 +840,7 @@ def test_alphafold_cartoon_poster_renderer_has_bounded_cpu_work_and_cartoon_geom
     record_property("render_wall_ms", elapsed_ms)
     record_property("render_cpu_ms", cpu_ms)
 
-    summary = _png_rgba_summary(content)
+    pixels = _png_rgba_pixels(content)
     assert (
         hashlib.sha256(content).hexdigest()
         == "bff6ff84bfea6fb861b871877f9ed4960d6ab7a176707689e6032a5fd927d01f"
@@ -907,11 +849,11 @@ def test_alphafold_cartoon_poster_renderer_has_bounded_cpu_work_and_cartoon_geom
     assert (
         cpu_ms < 2500
     ), f"Render CPU work: {cpu_ms:.1f}ms; elapsed: {elapsed_ms:.1f}ms"
-    assert summary["width"] == 640
-    assert summary["height"] == 420
-    assert summary["nontransparent_pixels"] > 9000
-    assert summary["partial_alpha_pixels"] > 200
-    assert summary["unique_colors"] > 80
+    assert pixels.width == 640
+    assert pixels.height == 420
+    assert pixels.colors.total() > 9000
+    assert pixels.partial_alpha_pixels > 200
+    assert len(pixels.colors) > 80
 
 
 def test_structure_poster_renders_alphafold_cartoon_plddt_png_with_structure_capability(
@@ -942,22 +884,21 @@ def test_structure_poster_renders_alphafold_cartoon_plddt_png_with_structure_cap
         "https://alphafold.ebi.ac.uk/files/AF-A0A0H3JZA8-F1-model_v6.cif"
     )
     pixels = _png_rgba_pixels(response.content)
-    summary = _png_rgba_summary(response.content)
-    assert summary["nontransparent_pixels"] > 400
-    assert summary["partial_alpha_pixels"] > 20
-    assert summary["unique_colors"] > 40
+    assert pixels.colors.total() > 400
+    assert pixels.partial_alpha_pixels > 20
+    assert len(pixels.colors) > 40
     assert any(
-        red < 40 and green > 40 and blue > 120 for red, green, blue, alpha in pixels
+        red < 40 and green > 40 and blue > 120 for red, green, blue, alpha in pixels.colors
     )
     assert any(
-        red > 60 and green > 120 and blue > 140 for red, green, blue, alpha in pixels
+        red > 60 and green > 120 and blue > 140 for red, green, blue, alpha in pixels.colors
     )
     assert any(
-        red > 140 and green > 110 and blue < 90 for red, green, blue, alpha in pixels
+        red > 140 and green > 110 and blue < 90 for red, green, blue, alpha in pixels.colors
     )
     assert any(
         red > 140 and 40 < green < 130 and blue < 90
-        for red, green, blue, alpha in pixels
+        for red, green, blue, alpha in pixels.colors
     )
 
 
