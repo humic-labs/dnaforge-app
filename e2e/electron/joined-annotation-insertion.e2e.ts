@@ -1,10 +1,8 @@
 // @electron-lane linux
-import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
-import { z } from 'zod';
 import { cdsToProteinSpliced, parseGenBankFull, serializeGenBank } from '@waypoint/sequence-utils';
 import {
   parseSequencePackageDocument,
@@ -13,7 +11,6 @@ import {
 import {
   closeAndReopen,
   importManagedFixture,
-  openManagedFixtureDocument,
   ownerSnapshot,
   scientificContent,
 } from './helpers/managed-document-persistence';
@@ -107,402 +104,204 @@ const insertionCases = [
   },
 ];
 
-test('native circular-origin gap insertion preserves coding membership through Save and reopen', async ({
-  noWorkspacePage: page,
-  noWorkspaceElectronApp: electronApp,
-}, info) => {
-  await page.evaluate(() => {
-    Reflect.set(window, '__canvasDrawnRowDiagnostics', true);
-  });
-  const directions: Array<1 | -1> = [1, -1];
-  const content = serializeGenBank(
-    {
-      id: 'circular-origin-template',
-      name: 'circular origin template',
-      sequence: 'AAACCCCCCATG',
-      length: 12,
-      circular: true,
-      annotations: directions.map((direction) => ({
-        name: direction === 1 ? 'forward origin CDS' : 'reverse origin CDS',
-        type: 'CDS',
-        direction,
-        start: 10,
-        end: 3,
-        segments: [
-          { start: 10, end: 12 },
-          { start: 1, end: 3 },
-        ],
-        qualifiers: {
-          dnaforge_ann_id: [
-            direction === 1
-              ? '33680031-0000-4000-8000-000000000003'
-              : '33680031-0000-4000-8000-000000000004',
-          ],
-          note: ['retained circular template provenance'],
-          transl_table: ['11'],
-          codon_start: ['1'],
-        },
-      })),
-    },
-    { date: new Date('2026-01-01T00:00:00Z') }
-  );
-  const opened = z.object({ productPath: z.string(), workspaceRoot: z.string() }).parse(
-    await page.evaluate(async (bytes) => {
-      function record(value: unknown): value is Record<string, unknown> {
-        return typeof value === 'object' && value !== null;
-      }
-      async function call(owner: unknown, name: string, ...args: unknown[]): Promise<unknown> {
-        if (!record(owner) || typeof owner[name] !== 'function')
-          throw new Error(`Circular native fixture method ${name} is unavailable`);
-        return Reflect.apply(owner[name], owner, args);
-      }
-      const api: unknown = Reflect.get(window, 'electronAPI');
-      const bridge: unknown = Reflect.get(window, '__test');
-      if (!record(api)) throw new Error('Circular native fixture import is unavailable');
-      const project = await call(api.workspace, 'createEmptyWorkspace', {
-        name: 'Circular origin membership acceptance',
-      });
-      if (!record(project) || typeof project.rootPath !== 'string')
-        throw new Error('Circular native project creation failed');
-      await call(bridge, 'mountFolderInPlace', project.rootPath);
-      const imported = await call(api.workspace, 'importSequenceFromContent', {
-        targetRoot: project.rootPath,
-        relativePath: 'circular-origin-template.gb',
-        content: bytes,
-        collisionPolicy: 'refuse',
-      });
-      if (
-        !record(imported) ||
-        imported.kind !== 'imported' ||
-        !Array.isArray(imported.packageProductPaths) ||
-        imported.packageProductPaths.length !== 1
-      )
-        throw new Error('Circular origin fixture requires one managed product');
-      const productPath = imported.packageProductPaths[0];
-      if (typeof productPath !== 'string')
-        throw new Error('Circular origin product is unavailable');
-      await call(bridge, 'waitForWorkspaceReconcileIdle', project.rootPath);
-      return { productPath, workspaceRoot: project.rootPath };
-    }, content)
-  );
-  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
-  await openManagedFixtureDocument(page, opened.productPath);
-  const paths = sequencePackagePaths(dirname(opened.productPath));
-  const physical = () => ({
-    product: readFileSync(opened.productPath, 'utf8'),
-    productMtimeNs: statSync(opened.productPath, { bigint: true }).mtimeNs.toString(),
-    marker: readFileSync(paths.metaPath, 'utf8'),
-    markerMtimeNs: statSync(paths.metaPath, { bigint: true }).mtimeNs.toString(),
-  });
-  const originalPhysical = physical();
-  const initial = await ownerSnapshot(page);
-  const original = scientificContent(parseGenBankFull(originalPhysical.product));
-  expect(scientificContent(initial.model)).toEqual(original);
-  expect(original.circular).toBe(true);
-  expect(original.annotations.map(({ start, end }) => ({ start, end }))).toEqual([
-    { start: 10, end: 3 },
-    { start: 10, end: 3 },
-  ]);
-  const expected = {
-    ...original,
-    sequence: 'AAACCCGGCCCCATG',
-    length: 15,
-    annotations: original.annotations.map((annotation) => ({
-      ...annotation,
-      start: 13,
-      end: 3,
-      segments: [
-        { start: 13, end: 15 },
-        { start: 1, end: 3 },
-      ],
-    })),
+function readPhysicalProduct(productPath: string) {
+  const { metaPath } = sequencePackagePaths(dirname(productPath));
+  return {
+    product: readFileSync(productPath, 'utf8'),
+    productMtimeNs: statSync(productPath, { bigint: true }).mtimeNs.toString(),
+    marker: readFileSync(metaPath, 'utf8'),
+    markerMtimeNs: statSync(metaPath, { bigint: true }).mtimeNs.toString(),
   };
-  await page.getByTestId('sequence-edit-button').click();
-  await expect(page.getByTestId('edit-mode-bar')).toBeVisible();
-  const [point] = await wrapNucleotidePoints(page, [7]);
-  if (!point) throw new Error('Circular template insertion gap is not painted');
-  await page.getByTestId('sequence-canvas-interactive').click({ position: point });
-  await page.keyboard.type('GGC');
-  await expect
-    .poll(async () => scientificContent((await ownerSnapshot(page)).model))
-    .toEqual(expected);
-  const edited = await ownerSnapshot(page);
-  expect(edited.dirty).toBe(true);
-  expect(
-    edited.model.annotations.map((annotation) =>
-      cdsToProteinSpliced(annotation, edited.model.sequence, {
-        sequenceLength: edited.model.length,
-      })
-    )
-  ).toEqual(['MK', 'FH']);
-  for (let index = 0; index < 3; index++) await page.keyboard.press('ControlOrMeta+z');
-  await expect
-    .poll(async () => scientificContent((await ownerSnapshot(page)).model))
-    .toEqual(original);
-  for (let index = 0; index < 3; index++) await page.keyboard.press('ControlOrMeta+Shift+z');
-  await expect
-    .poll(async () => scientificContent((await ownerSnapshot(page)).model))
-    .toEqual(expected);
-  const draftBeforeSave = await ownerSnapshot(page);
-  await info.attach(
-    'circular-origin-before-save',
-    jsonAttachment({ original, expected, originalPhysical, draftBeforeSave })
-  );
-  await page.getByTestId('edit-mode-save-btn').click();
-  await expect(page.getByTestId('edit-mode-bar')).not.toBeVisible();
-  await expect.poll(async () => (await ownerSnapshot(page)).dirty).toBe(false);
-  const saved = await ownerSnapshot(page);
-  expect(saved.documentId).toBe(initial.documentId);
-  expect(scientificContent(saved.model)).toEqual(expected);
-  const savedPhysical = physical();
-  expect(savedPhysical.product).not.toBe(originalPhysical.product);
-  expect(savedPhysical.marker).not.toBe(originalPhysical.marker);
-  expect(savedPhysical.productMtimeNs).not.toBe(originalPhysical.productMtimeNs);
-  expect(savedPhysical.markerMtimeNs).not.toBe(originalPhysical.markerMtimeNs);
-  const persisted = parseGenBankFull(savedPhysical.product);
-  expect(scientificContent(persisted)).toEqual(expected);
-  expect(
-    persisted.annotations.map((annotation) =>
-      cdsToProteinSpliced(annotation, persisted.sequence, { sequenceLength: persisted.length })
-    )
-  ).toEqual(['MK', 'FH']);
-  const savedPackage = parseSequencePackageDocument(savedPhysical.marker);
-  const originalPackage = parseSequencePackageDocument(originalPhysical.marker);
-  expect(savedPackage.id).toBe(originalPackage.id);
-  expect(savedPackage.product.file).toBe(originalPackage.product.file);
-  expect(savedPackage.product.topology).toBe('circular');
-  expect(savedPackage.product.sequenceChecksum).toBe(
-    `sha256:${createHash('sha256').update(expected.sequence).digest('hex')}`
-  );
-  expect(savedPackage.product.genBankChecksum).toBe(
-    `sha256:${createHash('sha256').update(savedPhysical.product).digest('hex')}`
-  );
-  await info.attach(
-    'circular-origin-after-save',
-    jsonAttachment({ saved, savedPhysical, savedPackage, persisted })
-  );
-  const reopened = await closeAndReopen(page, electronApp, opened.productPath);
-  expect(reopened.documentId).toBe(initial.documentId);
-  expect(reopened.dirty).toBe(false);
-  expect(scientificContent(reopened.model)).toEqual(expected);
-  const reopenedPhysical = physical();
-  expect(reopenedPhysical).toEqual(savedPhysical);
-  await info.attach(
-    'circular-origin-membership-save-and-reopen',
-    jsonAttachment({
-      original,
-      expected,
-      edited,
-      draftBeforeSave,
-      saved,
-      reopened,
-      originalPhysical,
-      savedPhysical,
-      reopenedPhysical,
-      savedPackage,
-    })
-  );
-});
+}
 
-test('native circular-origin high-arc insertion updates coding membership through Save and reopen', async ({
-  noWorkspacePage: page,
-  noWorkspaceElectronApp: electronApp,
-}, info) => {
-  await page.evaluate(() => {
-    Reflect.set(window, '__canvasDrawnRowDiagnostics', true);
-  });
-  const directions: Array<1 | -1> = [1, -1];
-  const content = serializeGenBank(
-    {
-      id: 'circular-high-arc-template',
-      name: 'circular high arc template',
-      sequence: 'AAACCCCCCATG',
-      length: 12,
-      circular: true,
-      annotations: directions.map((direction) => ({
-        name: direction === 1 ? 'forward origin CDS' : 'reverse origin CDS',
-        type: 'CDS',
-        direction,
-        start: 10,
-        end: 3,
-        segments: [
-          { start: 10, end: 12 },
-          { start: 1, end: 3 },
-        ],
-        qualifiers: {
-          dnaforge_ann_id: [
-            direction === 1
-              ? '33680033-0000-4000-8000-000000000003'
-              : '33680033-0000-4000-8000-000000000004',
-          ],
-          note: ['retained circular template provenance'],
-          transl_table: ['11'],
-          codon_start: ['1'],
+const originInsertions = [
+  {
+    title:
+      'native circular-origin gap insertion preserves coding membership through Save and reopen',
+    fixture: 'circular-origin',
+    templateName: 'circular origin template',
+    workspaceName: 'Circular origin membership acceptance',
+    idPrefix: '33680031',
+    gap: 7,
+    expectedSequence: 'AAACCCGGCCCCATG',
+    expectedStart: 13,
+    expectedProteins: ['MK', 'FH'],
+  },
+  {
+    title:
+      'native circular-origin high-arc insertion updates coding membership through Save and reopen',
+    fixture: 'circular-high-arc',
+    templateName: 'circular high arc template',
+    workspaceName: 'Circular high arc membership acceptance',
+    idPrefix: '33680033',
+    gap: 11,
+    expectedSequence: 'AAACCCCCCAGGCTG',
+    expectedStart: 10,
+    expectedProteins: ['RLK', 'FQP'],
+  },
+];
+
+for (const insertion of originInsertions) {
+  test(
+    insertion.title,
+    async ({ noWorkspacePage: page, noWorkspaceElectronApp: electronApp }, info) => {
+      await page.evaluate(() => {
+        Reflect.set(window, '__canvasDrawnRowDiagnostics', true);
+      });
+      const directions: Array<1 | -1> = [1, -1];
+      const content = serializeGenBank(
+        {
+          id: `${insertion.fixture}-template`,
+          name: insertion.templateName,
+          sequence: 'AAACCCCCCATG',
+          length: 12,
+          circular: true,
+          annotations: directions.map((direction) => ({
+            name: direction === 1 ? 'forward origin CDS' : 'reverse origin CDS',
+            type: 'CDS',
+            direction,
+            start: 10,
+            end: 3,
+            segments: [
+              { start: 10, end: 12 },
+              { start: 1, end: 3 },
+            ],
+            qualifiers: {
+              dnaforge_ann_id: [
+                direction === 1
+                  ? `${insertion.idPrefix}-0000-4000-8000-000000000003`
+                  : `${insertion.idPrefix}-0000-4000-8000-000000000004`,
+              ],
+              note: ['retained circular template provenance'],
+              transl_table: ['11'],
+              codon_start: ['1'],
+            },
+          })),
         },
-      })),
-    },
-    { date: new Date('2026-01-01T00:00:00Z') }
-  );
-  const opened = z.object({ productPath: z.string(), workspaceRoot: z.string() }).parse(
-    await page.evaluate(async (bytes) => {
-      function record(value: unknown): value is Record<string, unknown> {
-        return typeof value === 'object' && value !== null;
-      }
-      async function call(owner: unknown, name: string, ...args: unknown[]): Promise<unknown> {
-        if (!record(owner) || typeof owner[name] !== 'function')
-          throw new Error(`Circular native fixture method ${name} is unavailable`);
-        return Reflect.apply(owner[name], owner, args);
-      }
-      const api: unknown = Reflect.get(window, 'electronAPI');
-      const bridge: unknown = Reflect.get(window, '__test');
-      if (!record(api)) throw new Error('Circular native fixture import is unavailable');
-      const project = await call(api.workspace, 'createEmptyWorkspace', {
-        name: 'Circular high arc membership acceptance',
+        { date: new Date('2026-01-01T00:00:00Z') }
+      );
+      const opened = await importManagedFixture(page, {
+        content,
+        workspaceName: insertion.workspaceName,
+        relativePath: `${insertion.fixture}-template.gb`,
       });
-      if (!record(project) || typeof project.rootPath !== 'string')
-        throw new Error('Circular native project creation failed');
-      await call(bridge, 'mountFolderInPlace', project.rootPath);
-      const imported = await call(api.workspace, 'importSequenceFromContent', {
-        targetRoot: project.rootPath,
-        relativePath: 'circular-high-arc-template.gb',
-        content: bytes,
-        collisionPolicy: 'refuse',
-      });
-      if (
-        !record(imported) ||
-        imported.kind !== 'imported' ||
-        !Array.isArray(imported.packageProductPaths) ||
-        imported.packageProductPaths.length !== 1
-      )
-        throw new Error('Circular origin fixture requires one managed product');
-      const productPath = imported.packageProductPaths[0];
-      if (typeof productPath !== 'string')
-        throw new Error('Circular origin product is unavailable');
-      await call(bridge, 'waitForWorkspaceReconcileIdle', project.rootPath);
-      return { productPath, workspaceRoot: project.rootPath };
-    }, content)
+
+      const originalPhysical = readPhysicalProduct(opened.productPath);
+      const initial = await ownerSnapshot(page);
+      const original = scientificContent(parseGenBankFull(originalPhysical.product));
+      expect(scientificContent(initial.model)).toEqual(original);
+      expect(original.circular).toBe(true);
+      expect(original.annotations.map(({ start, end }) => ({ start, end }))).toEqual([
+        { start: 10, end: 3 },
+        { start: 10, end: 3 },
+      ]);
+      const expected = {
+        ...original,
+        sequence: insertion.expectedSequence,
+        length: 15,
+        annotations: original.annotations.map((annotation) => ({
+          ...annotation,
+          start: insertion.expectedStart,
+          end: 3,
+          segments: [
+            { start: insertion.expectedStart, end: 15 },
+            { start: 1, end: 3 },
+          ],
+        })),
+      };
+      if (insertion.fixture === 'circular-high-arc') {
+        expect(expected.annotations.map(({ start, end }) => ({ start, end }))).toEqual(
+          original.annotations.map(({ start, end }) => ({ start, end }))
+        );
+      }
+      await page.getByTestId('sequence-edit-button').click();
+      await expect(page.getByTestId('edit-mode-bar')).toBeVisible();
+      const [point] = await wrapNucleotidePoints(page, [insertion.gap]);
+      if (!point) throw new Error('Circular template insertion gap is not painted');
+      await page.getByTestId('sequence-canvas-interactive').click({ position: point });
+      await page.keyboard.type('GGC');
+      await expect
+        .poll(async () => scientificContent((await ownerSnapshot(page)).model))
+        .toEqual(expected);
+      const edited = await ownerSnapshot(page);
+      expect(edited.dirty).toBe(true);
+      expect(
+        edited.model.annotations.map((annotation) =>
+          cdsToProteinSpliced(annotation, edited.model.sequence, {
+            sequenceLength: edited.model.length,
+          })
+        )
+      ).toEqual(insertion.expectedProteins);
+      for (let index = 0; index < 3; index++) await page.keyboard.press('ControlOrMeta+z');
+      await expect
+        .poll(async () => scientificContent((await ownerSnapshot(page)).model))
+        .toEqual(original);
+      for (let index = 0; index < 3; index++) await page.keyboard.press('ControlOrMeta+Shift+z');
+      await expect
+        .poll(async () => scientificContent((await ownerSnapshot(page)).model))
+        .toEqual(expected);
+      const draftBeforeSave = await ownerSnapshot(page);
+      await info.attach(
+        `${insertion.fixture}-before-save`,
+        jsonAttachment({ original, expected, originalPhysical, draftBeforeSave })
+      );
+      await page.getByTestId('edit-mode-save-btn').click();
+      await expect(page.getByTestId('edit-mode-bar')).not.toBeVisible();
+      await expect.poll(async () => (await ownerSnapshot(page)).dirty).toBe(false);
+      const saved = await ownerSnapshot(page);
+      expect(saved.documentId).toBe(initial.documentId);
+      expect(scientificContent(saved.model)).toEqual(expected);
+      const savedPhysical = readPhysicalProduct(opened.productPath);
+      expect(savedPhysical.product).not.toBe(originalPhysical.product);
+      expect(savedPhysical.marker).not.toBe(originalPhysical.marker);
+      expect(savedPhysical.productMtimeNs).not.toBe(originalPhysical.productMtimeNs);
+      expect(savedPhysical.markerMtimeNs).not.toBe(originalPhysical.markerMtimeNs);
+      const persisted = parseGenBankFull(savedPhysical.product);
+      expect(scientificContent(persisted)).toEqual(expected);
+      expect(
+        persisted.annotations.map((annotation) =>
+          cdsToProteinSpliced(annotation, persisted.sequence, { sequenceLength: persisted.length })
+        )
+      ).toEqual(insertion.expectedProteins);
+      const savedPackage = parseSequencePackageDocument(savedPhysical.marker);
+      const originalPackage = parseSequencePackageDocument(originalPhysical.marker);
+      expect(savedPackage.id).toBe(originalPackage.id);
+      expect(savedPackage.product.file).toBe(originalPackage.product.file);
+      expect(savedPackage.product.topology).toBe('circular');
+      expect(savedPackage.product.sequenceChecksum).toBe(
+        `sha256:${createHash('sha256').update(expected.sequence).digest('hex')}`
+      );
+      expect(savedPackage.product.genBankChecksum).toBe(
+        `sha256:${createHash('sha256').update(savedPhysical.product).digest('hex')}`
+      );
+      await info.attach(
+        `${insertion.fixture}-after-save`,
+        jsonAttachment({ saved, savedPhysical, savedPackage, persisted })
+      );
+      const reopened = await closeAndReopen(page, electronApp, opened.productPath);
+      expect(reopened.documentId).toBe(initial.documentId);
+      expect(reopened.dirty).toBe(false);
+      expect(scientificContent(reopened.model)).toEqual(expected);
+      const reopenedPhysical = readPhysicalProduct(opened.productPath);
+      expect(reopenedPhysical).toEqual(savedPhysical);
+      await info.attach(
+        `${insertion.fixture}-membership-save-and-reopen`,
+        jsonAttachment({
+          original,
+          expected,
+          edited,
+          draftBeforeSave,
+          saved,
+          reopened,
+          originalPhysical,
+          savedPhysical,
+          reopenedPhysical,
+          savedPackage,
+        })
+      );
+    }
   );
-  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
-  await openManagedFixtureDocument(page, opened.productPath);
-  const paths = sequencePackagePaths(dirname(opened.productPath));
-  const physical = () => ({
-    product: readFileSync(opened.productPath, 'utf8'),
-    productMtimeNs: statSync(opened.productPath, { bigint: true }).mtimeNs.toString(),
-    marker: readFileSync(paths.metaPath, 'utf8'),
-    markerMtimeNs: statSync(paths.metaPath, { bigint: true }).mtimeNs.toString(),
-  });
-  const originalPhysical = physical();
-  const initial = await ownerSnapshot(page);
-  const original = scientificContent(parseGenBankFull(originalPhysical.product));
-  expect(scientificContent(initial.model)).toEqual(original);
-  expect(original.circular).toBe(true);
-  expect(original.annotations.map(({ start, end }) => ({ start, end }))).toEqual([
-    { start: 10, end: 3 },
-    { start: 10, end: 3 },
-  ]);
-  const expected = {
-    ...original,
-    sequence: 'AAACCCCCCAGGCTG',
-    length: 15,
-    annotations: original.annotations.map((annotation) => ({
-      ...annotation,
-      start: 10,
-      end: 3,
-      segments: [
-        { start: 10, end: 15 },
-        { start: 1, end: 3 },
-      ],
-    })),
-  };
-  expect(expected.annotations.map(({ start, end }) => ({ start, end }))).toEqual(
-    original.annotations.map(({ start, end }) => ({ start, end }))
-  );
-  await page.getByTestId('sequence-edit-button').click();
-  await expect(page.getByTestId('edit-mode-bar')).toBeVisible();
-  const [point] = await wrapNucleotidePoints(page, [11]);
-  if (!point) throw new Error('Circular template insertion gap is not painted');
-  await page.getByTestId('sequence-canvas-interactive').click({ position: point });
-  await page.keyboard.type('GGC');
-  await expect
-    .poll(async () => scientificContent((await ownerSnapshot(page)).model))
-    .toEqual(expected);
-  const edited = await ownerSnapshot(page);
-  expect(edited.dirty).toBe(true);
-  expect(
-    edited.model.annotations.map((annotation) =>
-      cdsToProteinSpliced(annotation, edited.model.sequence, {
-        sequenceLength: edited.model.length,
-      })
-    )
-  ).toEqual(['RLK', 'FQP']);
-  for (let index = 0; index < 3; index++) await page.keyboard.press('ControlOrMeta+z');
-  await expect
-    .poll(async () => scientificContent((await ownerSnapshot(page)).model))
-    .toEqual(original);
-  for (let index = 0; index < 3; index++) await page.keyboard.press('ControlOrMeta+Shift+z');
-  await expect
-    .poll(async () => scientificContent((await ownerSnapshot(page)).model))
-    .toEqual(expected);
-  const draftBeforeSave = await ownerSnapshot(page);
-  await info.attach(
-    'circular-high-arc-before-save',
-    jsonAttachment({ original, expected, originalPhysical, draftBeforeSave })
-  );
-  await page.getByTestId('edit-mode-save-btn').click();
-  await expect(page.getByTestId('edit-mode-bar')).not.toBeVisible();
-  await expect.poll(async () => (await ownerSnapshot(page)).dirty).toBe(false);
-  const saved = await ownerSnapshot(page);
-  expect(saved.documentId).toBe(initial.documentId);
-  expect(scientificContent(saved.model)).toEqual(expected);
-  const savedPhysical = physical();
-  expect(savedPhysical.product).not.toBe(originalPhysical.product);
-  expect(savedPhysical.marker).not.toBe(originalPhysical.marker);
-  expect(savedPhysical.productMtimeNs).not.toBe(originalPhysical.productMtimeNs);
-  expect(savedPhysical.markerMtimeNs).not.toBe(originalPhysical.markerMtimeNs);
-  const persisted = parseGenBankFull(savedPhysical.product);
-  expect(scientificContent(persisted)).toEqual(expected);
-  expect(
-    persisted.annotations.map((annotation) =>
-      cdsToProteinSpliced(annotation, persisted.sequence, { sequenceLength: persisted.length })
-    )
-  ).toEqual(['RLK', 'FQP']);
-  const savedPackage = parseSequencePackageDocument(savedPhysical.marker);
-  const originalPackage = parseSequencePackageDocument(originalPhysical.marker);
-  expect(savedPackage.id).toBe(originalPackage.id);
-  expect(savedPackage.product.file).toBe(originalPackage.product.file);
-  expect(savedPackage.product.topology).toBe('circular');
-  expect(savedPackage.product.sequenceChecksum).toBe(
-    `sha256:${createHash('sha256').update(expected.sequence).digest('hex')}`
-  );
-  expect(savedPackage.product.genBankChecksum).toBe(
-    `sha256:${createHash('sha256').update(savedPhysical.product).digest('hex')}`
-  );
-  await info.attach(
-    'circular-high-arc-after-save',
-    jsonAttachment({ saved, savedPhysical, savedPackage, persisted })
-  );
-  const reopened = await closeAndReopen(page, electronApp, opened.productPath);
-  expect(reopened.documentId).toBe(initial.documentId);
-  expect(reopened.dirty).toBe(false);
-  expect(scientificContent(reopened.model)).toEqual(expected);
-  const reopenedPhysical = physical();
-  expect(reopenedPhysical).toEqual(savedPhysical);
-  await info.attach(
-    'circular-high-arc-membership-save-and-reopen',
-    jsonAttachment({
-      original,
-      expected,
-      edited,
-      draftBeforeSave,
-      saved,
-      reopened,
-      originalPhysical,
-      savedPhysical,
-      reopenedPhysical,
-      savedPackage,
-    })
-  );
-});
+}
 
 for (const insertion of insertionCases) {
   for (const method of ['typing', 'paste'] as const) {
@@ -727,55 +526,13 @@ test('native scalar circular CDS insertion preserves coding material through Sav
     },
     { date: new Date('2026-01-01T00:00:00Z') }
   );
-  const opened = z.object({ productPath: z.string(), workspaceRoot: z.string() }).parse(
-    await page.evaluate(async (bytes) => {
-      function record(value: unknown): value is Record<string, unknown> {
-        return typeof value === 'object' && value !== null;
-      }
-      async function call(owner: unknown, name: string, ...args: unknown[]): Promise<unknown> {
-        if (!record(owner) || typeof owner[name] !== 'function')
-          throw new Error(`Circular native fixture method ${name} is unavailable`);
-        return Reflect.apply(owner[name], owner, args);
-      }
-      const api: unknown = Reflect.get(window, 'electronAPI');
-      const bridge: unknown = Reflect.get(window, '__test');
-      if (!record(api)) throw new Error('Circular native fixture import is unavailable');
-      const project = await call(api.workspace, 'createEmptyWorkspace', {
-        name: 'Scalar circular membership acceptance',
-      });
-      if (!record(project) || typeof project.rootPath !== 'string')
-        throw new Error('Circular native project creation failed');
-      await call(bridge, 'mountFolderInPlace', project.rootPath);
-      const imported = await call(api.workspace, 'importSequenceFromContent', {
-        targetRoot: project.rootPath,
-        relativePath: 'scalar-circular-template.gb',
-        content: bytes,
-        collisionPolicy: 'refuse',
-      });
-      if (
-        !record(imported) ||
-        imported.kind !== 'imported' ||
-        !Array.isArray(imported.packageProductPaths) ||
-        imported.packageProductPaths.length !== 1
-      )
-        throw new Error('Circular origin fixture requires one managed product');
-      const productPath = imported.packageProductPaths[0];
-      if (typeof productPath !== 'string')
-        throw new Error('Circular origin product is unavailable');
-      await call(bridge, 'waitForWorkspaceReconcileIdle', project.rootPath);
-      return { productPath, workspaceRoot: project.rootPath };
-    }, content)
-  );
-  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
-  await openManagedFixtureDocument(page, opened.productPath);
-  const paths = sequencePackagePaths(dirname(opened.productPath));
-  const physical = () => ({
-    product: readFileSync(opened.productPath, 'utf8'),
-    productMtimeNs: statSync(opened.productPath, { bigint: true }).mtimeNs.toString(),
-    marker: readFileSync(paths.metaPath, 'utf8'),
-    markerMtimeNs: statSync(paths.metaPath, { bigint: true }).mtimeNs.toString(),
+  const opened = await importManagedFixture(page, {
+    content,
+    workspaceName: 'Scalar circular membership acceptance',
+    relativePath: 'scalar-circular-template.gb',
   });
-  const originalPhysical = physical();
+
+  const originalPhysical = readPhysicalProduct(opened.productPath);
   const initial = await ownerSnapshot(page);
   const original = scientificContent(parseGenBankFull(originalPhysical.product));
   expect(scientificContent(initial.model)).toEqual(original);
@@ -859,7 +616,7 @@ test('native scalar circular CDS insertion preserves coding material through Sav
   expect(saved.model.annotations.every((annotation) => annotation.segments === undefined)).toBe(
     true
   );
-  const savedPhysical = physical();
+  const savedPhysical = readPhysicalProduct(opened.productPath);
   expect(savedPhysical.product).not.toBe(originalPhysical.product);
   expect(savedPhysical.marker).not.toBe(originalPhysical.marker);
   expect(savedPhysical.productMtimeNs).not.toBe(originalPhysical.productMtimeNs);
@@ -895,7 +652,7 @@ test('native scalar circular CDS insertion preserves coding material through Sav
   expect(reopened.model.annotations.every((annotation) => annotation.segments === undefined)).toBe(
     true
   );
-  const reopenedPhysical = physical();
+  const reopenedPhysical = readPhysicalProduct(opened.productPath);
   expect(reopenedPhysical).toEqual(savedPhysical);
   await info.attach(
     'scalar-circular-membership-save-and-reopen',
