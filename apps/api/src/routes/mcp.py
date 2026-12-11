@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request
+from fastapi import APIRouter, BackgroundTasks, Header, Request
 from starlette.responses import JSONResponse
 
 from ..agent.analysis_runs import (
@@ -42,18 +42,14 @@ from .agent_execution import (
 )
 from .mcp_auth import (
     AgentCallerContext,
+    PersistentAgentAuth,
     PersistentAgentAuthResult,
     error_response,
     resolve_authenticated_agent_context,
-    resolve_persistent_agent_request,
     write_rejection_audit,
 )
 
 router = APIRouter(prefix="/mcp", tags=["MCP"])
-PersistentAgentAuth = Annotated[
-    PersistentAgentAuthResult,
-    Depends(resolve_persistent_agent_request),
-]
 
 
 @router.post("/call")
