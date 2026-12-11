@@ -7,7 +7,7 @@ import {
   SettingsToggle,
 } from '../../components/SettingsSubsection';
 import { settingsRowProps } from '../../components/settings-catalog';
-import { parseTerminalPreferences, type TerminalPreferences } from './terminal-preferences';
+import type { TerminalPreferences } from './terminal-preferences';
 import {
   TERMINAL_SETTINGS_GROUPS,
   type TerminalSettingsTargetId,
@@ -15,13 +15,11 @@ import {
 
 export function TerminalSettings({
   value,
-  onChange,
+  onChange: update,
 }: {
   value: TerminalPreferences;
-  onChange(value: TerminalPreferences): void;
+  onChange(key: keyof TerminalPreferences, value: string | number | boolean | string[]): void;
 }) {
-  const update = (key: keyof TerminalPreferences, entry: string | number | boolean | string[]) =>
-    onChange(parseTerminalPreferences({ ...value, [key]: entry }));
   return TERMINAL_SETTINGS_GROUPS.map((group) => (
     <SettingsSubsection key={group.title} title={group.title}>
       {group.fields.map((field) => {

@@ -1,4 +1,10 @@
+import { terminalChoices, terminalRanges } from './terminal-preference-options';
 import type { TerminalPreferences } from './terminal-preferences';
+
+const fontWeights = [100, 200, 300, 400, 500, 600, 700, 800, 900].map((value) => ({
+  value: String(value),
+  label: String(value),
+}));
 
 type FieldBase = { key: keyof TerminalPreferences; label: string; description?: string };
 type TerminalSettingsField = FieldBase &
@@ -22,10 +28,7 @@ export const TERMINAL_SETTINGS_GROUPS: readonly {
         label: 'Graphics acceleration',
         description:
           'Use graphics hardware when available. The terminal falls back automatically if graphics become unavailable.',
-        options: [
-          { value: 'auto', label: 'Automatic' },
-          { value: 'off', label: 'Off' },
-        ],
+        options: terminalChoices.gpuAcceleration,
       },
       {
         key: 'fontLigatures',
@@ -38,21 +41,22 @@ export const TERMINAL_SETTINGS_GROUPS: readonly {
         key: 'colorScheme',
         kind: 'select',
         label: 'Color theme',
-        options: [
-          { value: 'system', label: 'Match DNAForge' },
-          { value: 'mocha', label: 'Catppuccin Mocha · Dark' },
-          { value: 'latte', label: 'Catppuccin Latte · Light' },
-        ],
+        options: terminalChoices.colorScheme,
       },
       { key: 'fontFamily', kind: 'text', label: 'Font family' },
-      { key: 'fontSize', kind: 'number', label: 'Font size', min: 8, max: 48 },
-      { key: 'lineHeight', kind: 'number', label: 'Line height', min: 1, max: 3, step: 0.05 },
+      { key: 'fontSize', kind: 'number', label: 'Font size', ...terminalRanges.fontSize },
+      {
+        key: 'lineHeight',
+        kind: 'number',
+        label: 'Line height',
+        ...terminalRanges.lineHeight,
+        step: 0.05,
+      },
       {
         key: 'letterSpacing',
         kind: 'number',
         label: 'Letter spacing',
-        min: -2,
-        max: 10,
+        ...terminalRanges.letterSpacing,
         step: 0.1,
       },
       {
@@ -60,27 +64,20 @@ export const TERMINAL_SETTINGS_GROUPS: readonly {
         kind: 'select',
         label: 'Normal text weight',
         numeric: true,
-        options: [100, 200, 300, 400, 500, 600, 700, 800, 900].map((value) => ({
-          value: String(value),
-          label: String(value),
-        })),
+        options: fontWeights,
       },
       {
         key: 'fontWeightBold',
         kind: 'select',
         label: 'Bold text weight',
         numeric: true,
-        options: [100, 200, 300, 400, 500, 600, 700, 800, 900].map((value) => ({
-          value: String(value),
-          label: String(value),
-        })),
+        options: fontWeights,
       },
       {
         key: 'minimumContrastRatio',
         kind: 'number',
         label: 'Minimum text contrast',
-        min: 1,
-        max: 21,
+        ...terminalRanges.minimumContrastRatio,
         step: 0.5,
       },
     ],
@@ -92,40 +89,39 @@ export const TERMINAL_SETTINGS_GROUPS: readonly {
         key: 'cursorStyle',
         kind: 'select',
         label: 'Cursor shape',
-        options: [
-          { value: 'block', label: 'Block' },
-          { value: 'bar', label: 'Bar' },
-          { value: 'underline', label: 'Underline' },
-        ],
+        options: terminalChoices.cursorStyle,
       },
       { key: 'cursorBlink', kind: 'toggle', label: 'Blink cursor' },
       {
         key: 'cursorInactiveStyle',
         kind: 'select',
         label: 'Inactive cursor',
-        options: [
-          { value: 'outline', label: 'Outline' },
-          { value: 'block', label: 'Block' },
-          { value: 'bar', label: 'Bar' },
-          { value: 'underline', label: 'Underline' },
-          { value: 'none', label: 'Hidden' },
-        ],
+        options: terminalChoices.cursorInactiveStyle,
       },
-      { key: 'cursorWidth', kind: 'number', label: 'Bar cursor width', min: 1, max: 10 },
+      {
+        key: 'cursorWidth',
+        kind: 'number',
+        label: 'Bar cursor width',
+        ...terminalRanges.cursorWidth,
+      },
     ],
   },
   {
     title: 'Scrolling and commands',
     fields: [
-      { key: 'scrollback', kind: 'number', label: 'Scrollback lines', min: 100, max: 10000 },
+      {
+        key: 'scrollback',
+        kind: 'number',
+        label: 'Scrollback lines',
+        ...terminalRanges.scrollback,
+      },
       { key: 'smoothScrolling', kind: 'toggle', label: 'Animate scrolling' },
       { key: 'stickyScrollEnabled', kind: 'toggle', label: 'Keep command visible while scrolling' },
       {
         key: 'stickyScrollMaxLineCount',
         kind: 'number',
         label: 'Pinned command lines',
-        min: 1,
-        max: 10,
+        ...terminalRanges.stickyScrollMaxLineCount,
       },
       {
         key: 'stickyScrollIgnoredCommands',
@@ -137,12 +133,7 @@ export const TERMINAL_SETTINGS_GROUPS: readonly {
         key: 'commandDecorations',
         kind: 'select',
         label: 'Command markers',
-        options: [
-          { value: 'both', label: 'Gutter and scrollbar' },
-          { value: 'gutter', label: 'Gutter' },
-          { value: 'overviewRuler', label: 'Scrollbar' },
-          { value: 'never', label: 'Hidden' },
-        ],
+        options: terminalChoices.commandDecorations,
       },
     ],
   },
@@ -155,14 +146,7 @@ export const TERMINAL_SETTINGS_GROUPS: readonly {
         key: 'rightClickBehavior',
         kind: 'select',
         label: 'Right click',
-        options: [
-          { value: 'platform', label: 'Platform default' },
-          { value: 'default', label: 'Context menu' },
-          { value: 'copyPaste', label: 'Copy selection or paste' },
-          { value: 'paste', label: 'Paste' },
-          { value: 'selectWord', label: 'Select word and menu' },
-          { value: 'nothing', label: 'Pass to program' },
-        ],
+        options: terminalChoices.rightClickBehavior,
       },
       {
         key: 'macOptionIsMeta',
@@ -198,8 +182,7 @@ export const TERMINAL_SETTINGS_GROUPS: readonly {
         key: 'bellDuration',
         kind: 'number',
         label: 'Bell duration (ms)',
-        min: 100,
-        max: 10000,
+        ...terminalRanges.bellDuration,
         step: 100,
       },
     ],
