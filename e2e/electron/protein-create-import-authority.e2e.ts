@@ -30,6 +30,7 @@ import {
   openLimsRegistry,
   proceedPastDestination,
 } from './lims-shared';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 type ProteinProjection = {
   id: string;
@@ -614,7 +615,7 @@ test.describe('protein create/import authority', () => {
       })
     );
     try {
-      const toolNames = (await mcpClient.listTools()).tools.map((tool) => tool.name);
+      const toolNames = (await listAllTools(mcpClient)).tools.map((tool) => tool.name);
       expect(toolNames).toContain('create_protein');
       expect(toolNames).toContain('import_entities');
       const created = await callCreateProtein(mcpClient, {

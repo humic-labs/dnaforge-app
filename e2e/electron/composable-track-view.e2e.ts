@@ -29,6 +29,7 @@ import {
   internalTrackFixturesPresent,
 } from './helpers/internal-track-fixtures-present';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 const SHOWCASE_DIR = process.env.DNAFORGE_SHOWCASE_DIR;
 
@@ -242,7 +243,7 @@ test.describe('composable Track Views through real MCP', () => {
     await openCatalogReferenceShell(page, workspace.dir, 'grch38', 'GRCh38');
     const client = await connectMcp(page, electronApp, 'signal-first-view-e2e');
     try {
-      const advertisedComposer = (await listAllTools(client)).find(
+      const advertisedComposer = (await listAllTools(client)).tools.find(
         (tool) => tool.name === 'compose_indexed_track_view'
       );
       expect(JSON.stringify(advertisedComposer?.inputSchema)).toContain(
@@ -320,7 +321,7 @@ test.describe('composable Track Views through real MCP', () => {
     await openCatalogReferenceShell(page, workspace.dir, 'grch38', 'GRCh38');
     const client = await connectMcp(page, electronApp, 'e2e2836-composition-e2e');
     try {
-      const tools = (await listAllTools(client)).map((entry) => entry.name);
+      const tools = (await listAllTools(client)).tools.map((entry) => entry.name);
       expect(tools).toEqual(
         expect.arrayContaining([
           'compose_indexed_track_view',
@@ -1643,20 +1644,6 @@ async function waitForSidecarReady(electronApp: ElectronApplication): Promise<vo
       { timeout: 45_000, intervals: [250, 500, 1_000] }
     )
     .toBe('ready');
-}
-
-// The bridge pages tools/list, so collect every page before looking for a tool.
-async function listAllTools(
-  client: Client
-): Promise<Awaited<ReturnType<Client['listTools']>>['tools']> {
-  const tools: Awaited<ReturnType<Client['listTools']>>['tools'] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await client.listTools(cursor ? { cursor } : undefined);
-    tools.push(...page.tools);
-    cursor = page.nextCursor;
-  } while (cursor);
-  return tools;
 }
 
 async function callToolResult<T>(client: Client, name: string, args: unknown): Promise<T> {

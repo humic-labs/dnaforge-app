@@ -35,6 +35,7 @@ import {
   molecularDocumentReferenceLocator,
   type MolecularDocumentReference,
 } from '../../apps/desktop/src/shared/molecular-document-reference';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 type SavedMolecularDocumentResult = {
   referenceId: string;
@@ -644,7 +645,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     await waitForSidecar(apiUrl);
     const companion = await connectLiveCompanion(page);
     try {
-      const catalog = await companion.listTools();
+      const catalog = await listAllTools(companion);
       const apply = catalog.tools.find((tool) => tool.name === 'mol_apply_scene');
       expect(apply?.inputSchema.properties?.renderProfile).toMatchObject({
         type: 'string',
@@ -2948,16 +2949,11 @@ test.describe('Molstar MCP tools live bridge', () => {
     ]);
   });
 
-  test('an imported structure file opens as a view that renders', async ({
-    page,
-    workspace,
-  }) => {
+  test('an imported structure file opens as a view that renders', async ({ page, workspace }) => {
     test.setTimeout(120_000);
     const imported = await page.evaluate(
       ({ targetRoot, sourcePath }) =>
-        (
-          window
-        ).electronAPI.workspace.importFile({ targetRoot, sourcePath }),
+        window.electronAPI.workspace.importFile({ targetRoot, sourcePath }),
       {
         targetRoot: workspace.dir,
         sourcePath: join(__dirname, '../../test-fixtures/structure-complexes/rcsb/1FS0.pdb'),
@@ -3651,9 +3647,7 @@ async function expectScreenshotHasVisibleStructure(
 
 async function getApiUrl(page: Page): Promise<string> {
   return page.evaluate(async () => {
-    const api = (
-      window
-    ).electronAPI;
+    const api = window.electronAPI;
     const url = await api?.config?.getApiUrl?.();
     if (!url) throw new Error('Electron config bridge did not return an API URL.');
     return url;
