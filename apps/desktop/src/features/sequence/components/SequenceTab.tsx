@@ -51,7 +51,6 @@ import { useAlignmentDerivedState } from '../../alignment-manager/hooks/useAlign
 import { useVerificationStore } from '../../alignment-manager/store/index';
 import { selectAlignmentQueryFiles } from '../../alignment-manager/public/select-alignment-query-files';
 import type {
-  CoordinateSpace,
   MutationMarker,
   AnnotationStateIdentity,
   EditorPendingPrimerBinding,
@@ -80,7 +79,7 @@ import { AssemblyEditUnsavedDialog } from './AssemblyEditUnsavedDialog';
 import { resolveSequenceGeneticCode, type GeneticCodeSpec } from '@waypoint/sequence-utils';
 import { useGeneticCodePrompt } from '../use-genetic-code-prompt';
 import { SequenceTabWorkspaceCanvas } from './SequenceTabWorkspaceCanvas';
-import { buildSharedAlignmentProjection } from './shared-alignment-projection';
+import { alignmentCoordinateSpace, buildSharedAlignmentProjection } from './shared-alignment-projection';
 import { buildSharedSequenceAxis } from './shared-sequence-read-model';
 import { resolveAlignmentMutationNavigation } from './alignment-mutation-navigation';
 import { SequenceTabStatus } from './SequenceTabStatus';
@@ -1075,11 +1074,9 @@ export function SequenceTab({
     selectedTrackId,
     viewMode,
     hiddenTrackIds,
-    alignedReference,
-    alignedQuery,
+    visibleTrackAlignment,
     alignmentPanelOpen,
     alignmentVisible,
-    selectedTrackHidden,
     getTrackMutations,
   } = useAlignmentDerivedState(sequenceDocumentId);
 
@@ -1110,28 +1107,10 @@ export function SequenceTab({
     sequence?.sequence,
   ]);
 
-  const coordinateSpace = useMemo((): CoordinateSpace | undefined => {
-    if (alignmentProjection) return alignmentProjection.coordinateSpace;
-    if (
-      !alignmentPanelOpen ||
-      !activeSessionId ||
-      !alignedReference ||
-      !alignedQuery ||
-      !alignmentVisible ||
-      selectedTrackHidden
-    ) {
-      return undefined;
-    }
-    return { mode: 'gapped', gappedSequence: alignedReference, alignedQuery };
-  }, [
-    alignmentProjection,
-    activeSessionId,
-    alignedReference,
-    alignedQuery,
-    alignmentPanelOpen,
-    alignmentVisible,
-    selectedTrackHidden,
-  ]);
+  const coordinateSpace = useMemo(
+    () => alignmentCoordinateSpace(alignmentProjection, visibleTrackAlignment),
+    [alignmentProjection, visibleTrackAlignment]
+  );
 
   const effectiveCoordinateSpace = sequenceTabCoordinateSpace(
     coordinateSpace,
