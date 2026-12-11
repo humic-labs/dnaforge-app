@@ -782,6 +782,50 @@ describe('useFileBrowser — package rows ', () => {
     expect(result.current.error).toBeNull();
     consoleError.mockRestore();
   });
+
+  it('empties the tree of a project that closed while it refreshed, without an error', async () => {
+    platformMocks.readDir.mockImplementation(async (path: string) => nestedTree[path] ?? []);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useFileBrowser('/lab', true));
+    await waitFor(() => expect(result.current.entries).toHaveLength(1));
+
+    platformMocks.listChildren.mockRejectedValue(
+      new Error(
+        "Error invoking remote method 'workspace:listChildren': Error: WORKSPACE_BROWSER_NOT_MOUNTED: the requested workspace is not active."
+      )
+    );
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(result.current.entries).toEqual([]);
+    expect(result.current.error).toBeNull();
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('reports nothing for a read that fails after its tree closed', async () => {
+    platformMocks.readDir.mockImplementation(async (path: string) => nestedTree[path] ?? []);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result, unmount } = renderHook(() => useFileBrowser('/lab', true));
+    await waitFor(() => expect(result.current.entries).toHaveLength(1));
+
+    let fail: (error: Error) => void = () => {};
+    const pendingRead = new Promise<never>((_, reject) => {
+      fail = reject;
+    });
+    platformMocks.listChildren.mockImplementationOnce(() => pendingRead);
+    let refreshed: Promise<void> = Promise.resolve();
+    act(() => {
+      refreshed = result.current.refresh();
+    });
+    unmount();
+    fail(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+    await refreshed;
+
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
 });
 
 describe('post-reconstruction display delivery', () => {

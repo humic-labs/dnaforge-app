@@ -287,6 +287,11 @@ function updateEntriesWithChildren(
   });
 }
 
+function isClosedProjectError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  return message.includes('WORKSPACE_BROWSER_NOT_MOUNTED');
+}
+
 function isMissingDirectoryError(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;
   if (typeof code === 'string') return code === 'ENOENT' || code === 'ENOTDIR';
@@ -491,16 +496,25 @@ export function useFileBrowser(
         }
         return isCurrent();
       } catch (err) {
-        console.error('Failed to read workspace directory:', err);
-        if (isCurrent()) {
+        if (!isCurrent()) return false;
+        // Main closes a project before this window removes its tree, so a read in between finds
+        // nothing to list.
+        if (isClosedProjectError(err)) {
           options?.beforePublish?.();
-          setProjectTreeReceipt({ lifecycle, phase: 'tree_failed' });
-          setError(toUserMessage(err, 'failure.failed-to-read-directory'));
           entriesRef.current = [];
           setEntries([]);
           setCatalogEntriesByParent(new Map());
           setPartialError(null);
+          return true;
         }
+        console.error('Failed to read workspace directory:', err);
+        options?.beforePublish?.();
+        setProjectTreeReceipt({ lifecycle, phase: 'tree_failed' });
+        setError(toUserMessage(err, 'failure.failed-to-read-directory'));
+        entriesRef.current = [];
+        setEntries([]);
+        setCatalogEntriesByParent(new Map());
+        setPartialError(null);
         if (options?.rejectOnFailure) throw err;
         return false;
       } finally {

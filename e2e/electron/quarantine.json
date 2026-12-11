@@ -41,11 +41,6 @@
       "owner": "@pnciaccia",
       "since": "2026-12-11",
       "reason": "Intermittent in the full suite: \"local multi-chain PDB drop keeps the residue inventory usable @evidence\" failed in all four macOS suite runs after its lift, each at a different step: a 120 s test timeout during the Mol* canvas screenshot in https://github.com/humic-labs/dnaforge-app/actions/runs/48661723736, during a structure snapshot poll in https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, at the legacy notebook check in dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48674547215, and a notebook deep-equality mismatch in https://github.com/humic-labs/dnaforge-app/actions/runs/48672781653. The same test passes alone in about 37 s (https://github.com/humic-labs/dnaforge-app/actions/runs/48656056988)."
-    },
-    "e2e/electron/workspace-removal.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-11",
-      "reason": "Intermittent, 3 failures in 4 suite runs since it was lifted (https://github.com/humic-labs/dnaforge-app/actions/runs/48782042668, https://github.com/humic-labs/dnaforge-app/actions/runs/48784310795, https://github.com/humic-labs/dnaforge-app/actions/runs/48784763883). \"Delete permanently protects the renamed original project and Restore retains its identity\" passes its checks but collects two renderer errors: \"Failed to read workspace directory: ... workspace:listChildren: WORKSPACE_BROWSER_NOT_MOUNTED: the requested workspace is not active.\""
     }
   }
 }
