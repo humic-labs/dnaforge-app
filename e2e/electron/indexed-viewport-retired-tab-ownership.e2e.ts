@@ -29,7 +29,7 @@ import {
   test as telemetryTest,
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { attachJson, jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const SAVED = { start0: 100_000, end0: 110_000 };
 const RETIRED = { start0: 200_000, end0: 210_000 };
@@ -173,10 +173,12 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
             }
             return { status: listed.status, total: payload.total, details };
           });
-          await info.attach('native-source-admission-error', {
-            body: Buffer.from(JSON.stringify({ sessionId, native, text, operations }, null, 2)),
-            contentType: 'application/json',
-          });
+          await attachJson(
+            info,
+            'native-source-admission-error',
+            { sessionId, native, text, operations },
+            2
+          );
           await info.attach(
             'native-source-admission-error-ui',
             pngAttachment(await page.screenshot())
@@ -350,10 +352,12 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
     );
     expect(positive, 'the live owner must publish a real saved viewport').toBe(true);
     await info.attach('live-saved-viewport', pngAttachment(await page.screenshot()));
-    await info.attach('live-source-and-persistence-positive', {
-      body: Buffer.from(JSON.stringify({ nativeBefore, saved, positive }, null, 2)),
-      contentType: 'application/json',
-    });
+    await attachJson(
+      info,
+      'live-source-and-persistence-positive',
+      { nativeBefore, saved, positive },
+      2
+    );
     const retiring = page.evaluate(
       ({ key, saved, retired }) => {
         const capture = Reflect.get(window, key) as IndexedViewportRetirementCapture;
@@ -437,53 +441,43 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
       minNonBackground: 50,
     });
     await info.attach('reopened-saved-viewport', pngAttachment(await page.screenshot()));
-    await info.attach('indexed-viewport-owner-witnesses', {
-      body: Buffer.from(
-        JSON.stringify(
-          {
-            sourceSHA256: createHash('sha256').update(readFileSync(sourcePath)).digest('hex'),
-            owner,
-            nativeBefore,
-            saved,
-            retirement,
-            reopened,
-            nativeAfter,
-            publications,
-          },
-          null,
-          2
-        )
-      ),
-      contentType: 'application/json',
-    });
+    await attachJson(
+      info,
+      'indexed-viewport-owner-witnesses',
+      {
+        sourceSHA256: createHash('sha256').update(readFileSync(sourcePath)).digest('hex'),
+        owner,
+        nativeBefore,
+        saved,
+        retirement,
+        reopened,
+        nativeAfter,
+        publications,
+      },
+      2
+    );
     expect(failures).toEqual([]);
   } finally {
-    await info.attach('indexed-viewport-retirement-final-observation', {
-      body: Buffer.from(
-        JSON.stringify(
-          {
-            retirement,
-            observations: await page.evaluate((key) => {
-              const capture = Reflect.get(window, key) as
-                | IndexedViewportRetirementCapture
-                | undefined;
-              return capture
-                ? {
-                    state: capture.read(),
-                    retirementOrigin: capture.retirementOrigin(),
-                    retirementEdge: capture.retirementEdge(),
-                    commits: capture.commitWitnesses(),
-                    publications: capture.publications(),
-                  }
-                : null;
-            }, captureKey),
-          },
-          null,
-          2
-        )
-      ),
-      contentType: 'application/json',
-    });
+    await attachJson(
+      info,
+      'indexed-viewport-retirement-final-observation',
+      {
+        retirement,
+        observations: await page.evaluate((key) => {
+          const capture = Reflect.get(window, key) as IndexedViewportRetirementCapture | undefined;
+          return capture
+            ? {
+                state: capture.read(),
+                retirementOrigin: capture.retirementOrigin(),
+                retirementEdge: capture.retirementEdge(),
+                commits: capture.commitWitnesses(),
+                publications: capture.publications(),
+              }
+            : null;
+        }, captureKey),
+      },
+      2
+    );
     await page.evaluate(
       (key) =>
         (Reflect.get(window, key) as IndexedViewportRetirementCapture | undefined)?.dispose(),
@@ -793,10 +787,7 @@ viewportTelemetry.test(
       await coordinate.press('Enter');
       await expect.poll(async () => (await read()).boundary).not.toBeNull();
       const atAcknowledgement = await read();
-      await info.attach('superseded-native-viewport-acknowledgement', {
-        body: Buffer.from(JSON.stringify(atAcknowledgement)),
-        contentType: 'application/json',
-      });
+      await attachJson(info, 'superseded-native-viewport-acknowledgement', atAcknowledgement);
       expect(atAcknowledgement.boundary?.persisted).toEqual(SAVED);
       await expect(size).toHaveValue('2000');
       await expect(toLight).toBeVisible();
@@ -883,10 +874,7 @@ viewportTelemetry.test(
         companionPath,
         contig,
       ]);
-      await info.attach('indexed-theme-jump-presented-frame', {
-        body: Buffer.from(JSON.stringify(await read())),
-        contentType: 'application/json',
-      });
+      await attachJson(info, 'indexed-theme-jump-presented-frame', await read());
     } finally {
       await page.evaluate((key) => Reflect.get(window, key).dispose(), key);
     }
@@ -1292,9 +1280,10 @@ test('an indexed open shows the real session failure when its event is missed', 
     expect(shell.tracks).toContainEqual(
       expect.objectContaining({ kind: 'sequence', state: 'error' })
     );
-    await info.attach('suppressed-indexed-session-failure', {
-      body: Buffer.from(JSON.stringify({ sessionId, terminalFailures: 1, coordinateReady: false })),
-      contentType: 'application/json',
+    await attachJson(info, 'suppressed-indexed-session-failure', {
+      sessionId,
+      terminalFailures: 1,
+      coordinateReady: false,
     });
     await expect(viewer.getByTestId('indexed-genome-loading')).toHaveAttribute(
       'data-load-phase',
@@ -1429,18 +1418,13 @@ test('an indexed view restores the same source and saved viewport after a cold r
     'indexed-viewport-after-cold-restart',
     pngAttachment(await restarted.page.screenshot())
   );
-  await info.attach('indexed-viewport-cold-restart-readback', {
-    body: Buffer.from(
-      JSON.stringify({
-        priorPid,
-        restartedPid,
-        beforeSessionId: before.sessionId,
-        afterSessionId: after.sessionId,
-        sameSource: after.sourceFingerprint === before.sourceFingerprint,
-        viewport: await readViewport(restarted.page),
-      })
-    ),
-    contentType: 'application/json',
+  await attachJson(info, 'indexed-viewport-cold-restart-readback', {
+    priorPid,
+    restartedPid,
+    beforeSessionId: before.sessionId,
+    afterSessionId: after.sessionId,
+    sameSource: after.sourceFingerprint === before.sourceFingerprint,
+    viewport: await readViewport(restarted.page),
   });
 });
 
@@ -2396,9 +2380,10 @@ test('indexed coordinates remain usable after a native annotation tile failure',
     await assertCanvasHasContentEventually(page, 'indexed-genome-webgl-map', {
       minNonBackground: 50,
     });
-    await info.attach('indexed-annotation-viewport-after-refusal', {
-      body: Buffer.from(JSON.stringify({ requests, before: SAVED, after: await readCamera() })),
-      contentType: 'application/json',
+    await attachJson(info, 'indexed-annotation-viewport-after-refusal', {
+      requests,
+      before: SAVED,
+      after: await readCamera(),
     });
     await info.attach('indexed-annotation-after-refusal', pngAttachment(await page.screenshot()));
   } finally {

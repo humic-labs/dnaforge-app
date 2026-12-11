@@ -1,4 +1,5 @@
 // @electron-lane manual: isolated native visual fixtures; no account or publication qualification
+import { attachJson } from '../helpers/test-attachments';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -37,10 +38,7 @@ test.beforeEach(async ({ page, electronApp }) => {
     appPath: app.getAppPath(),
     executable: process.execPath,
   }));
-  await test.info().attach('actual-native-visual-runtime', {
-    body: Buffer.from(JSON.stringify(runtime)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), 'actual-native-visual-runtime', runtime);
 });
 
 async function theme(page: Page, value: 'light' | 'dark') {
@@ -116,10 +114,7 @@ async function readableFragmentDialog(page: Page) {
       labels,
     };
   });
-  await test.info().attach('native-fragment-dialog-readability', {
-    body: Buffer.from(JSON.stringify(appearance)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), 'native-fragment-dialog-readability', appearance);
   expect(
     appearance.backgroundAlpha,
     'fragment confirmation must hide scientific content behind it'
@@ -177,10 +172,7 @@ async function capture(page: Page, change: string, state: string, note: string) 
       color: getComputedStyle(node).color,
     }))
   );
-  await test.info().attach(`${change}-settled-appearance`, {
-    body: Buffer.from(JSON.stringify(appearance)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), `${change}-settled-appearance`, appearance);
   const directory = join(packet, 'visual-capture-inputs');
   mkdirSync(directory, { recursive: true });
   const id = randomUUID();

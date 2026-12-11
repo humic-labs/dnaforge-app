@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { readElectronRuntime } from './helpers/electron-application-paths';
 import { pauseFindClock } from './helpers/sequence-find-navigation';
 import { writeFileSync } from 'node:fs';
@@ -194,10 +195,12 @@ test('Find returns exact forward reverse circular and IUPAC matches from its cur
           )
         ).toBeVisible();
         const acknowledged = await scientificViewport(page, hit);
-        await info.attach(`scientific-find-viewport-${fixture.id}-${index}`, {
-          body: Buffer.from(JSON.stringify({ expected: hit, acknowledged }, null, 2)),
-          contentType: 'application/json',
-        });
+        await attachJson(
+          info,
+          `scientific-find-viewport-${fixture.id}-${index}`,
+          { expected: hit, acknowledged },
+          2
+        );
         expect(
           Math.abs(acknowledged.scrollTop - acknowledged.physicalScrollTop)
         ).toBeLessThanOrEqual(0.5);
@@ -230,21 +233,16 @@ test('Find returns exact forward reverse circular and IUPAC matches from its cur
     linear.search.getByRole('button', { name: 'Next match', exact: true })
   ).toBeDisabled();
   const runtime = await readElectronRuntime(electronApp);
-  await info.attach('actual-native-scientific-find-expected-sets', {
-    body: Buffer.from(
-      JSON.stringify(
-        {
-          runtime,
-          results,
-          linearOriginMatches: 0,
-          activeSourcesAndTopologyVerified: true,
-          scope:
-            'One Wrap in-memory exact-set workflow; no indexed, 1D or full-parent qualification',
-        },
-        null,
-        2
-      )
-    ),
-    contentType: 'application/json',
-  });
+  await attachJson(
+    info,
+    'actual-native-scientific-find-expected-sets',
+    {
+      runtime,
+      results,
+      linearOriginMatches: 0,
+      activeSourcesAndTopologyVerified: true,
+      scope: 'One Wrap in-memory exact-set workflow; no indexed, 1D or full-parent qualification',
+    },
+    2
+  );
 });

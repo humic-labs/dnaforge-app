@@ -1,4 +1,5 @@
 // @electron-lane manual: runs against a packaged app build with consented private archives
+import { attachJson } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -299,9 +300,6 @@ test('packaged manual ZIP workflow spans materially different workspace shapes w
   };
   const proofPath = join(PROOF_DIRECTORY, 'packaged-transport-proof.json');
   writeFileSync(proofPath, `${JSON.stringify(proof, null, 2)}\n`);
-  await test.info().attach('packaged-transport-proof.json', {
-    body: Buffer.from(JSON.stringify(proof, null, 2)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), 'packaged-transport-proof.json', proof, 2);
   process.stdout.write(`[e2e1698-packaged] proof=${proofPath}\n`);
 });

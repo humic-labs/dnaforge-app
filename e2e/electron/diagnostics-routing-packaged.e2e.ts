@@ -1,4 +1,5 @@
 // @electron-lane manual: actual packaged Mac candidate named by WAYPOINT_APP_PATH
+import { attachJson } from '../helpers/test-attachments';
 import { expect, test, type Page } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -431,10 +432,7 @@ test.describe('packaged diagnostic routing', () => {
       expect(queued.event_id).toMatch(UUID_RE);
       await closeSession('restart');
       expect(readQueue(profile)).toEqual([queued]);
-      await test.info().attach('offline-diagnostic-payload', {
-        body: Buffer.from(JSON.stringify(queued, null, 2)),
-        contentType: 'application/json',
-      });
+      await attachJson(test.info(), 'offline-diagnostic-payload', queued, 2);
 
       phase = 'online-native-restart';
       sink = await startMockDiagnosticsServer({
@@ -513,28 +511,24 @@ test.describe('packaged diagnostic routing', () => {
       try {
         await closeSession('cleanup');
         if (sink) journals.push({ phase, requests: [...sink.journal.requests] });
-        await test.info().attach('native-diagnostics-evidence', {
-          body: Buffer.from(
-            JSON.stringify(
-              {
-                candidate,
-                profile,
-                desktopDevPort,
-                authority,
-                journals,
-                mainOutput,
-                rendererErrors,
-                runtimeEvidence,
-                processes,
-                bootLog: bootLog(profile),
-                pending: readQueue(profile),
-              },
-              null,
-              2
-            )
-          ),
-          contentType: 'application/json',
-        });
+        await attachJson(
+          test.info(),
+          'native-diagnostics-evidence',
+          {
+            candidate,
+            profile,
+            desktopDevPort,
+            authority,
+            journals,
+            mainOutput,
+            rendererErrors,
+            runtimeEvidence,
+            processes,
+            bootLog: bootLog(profile),
+            pending: readQueue(profile),
+          },
+          2
+        );
       } finally {
         const cleanup = await Promise.allSettled([
           sink?.stop(),

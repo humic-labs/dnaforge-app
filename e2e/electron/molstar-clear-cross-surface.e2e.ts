@@ -34,7 +34,7 @@ import {
   selectFirstStructureCandidate,
 } from './cross-surface-residue';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
   thrLTest.beforeEach(async ({ page }) => resetCrossSurfaceTestPage(page));
@@ -107,16 +107,13 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
           try {
             await expect.poll(readMolstarViewport).toMatchObject({ ready: true });
           } catch (error) {
-            await test.info().attach('molstar-viewport-allocation.json', {
-              body: Buffer.from(
-                JSON.stringify(
-                  await readMolstarViewport().catch((diagnosticError) => ({
-                    diagnosticError: String(diagnosticError),
-                  }))
-                )
-              ),
-              contentType: 'application/json',
-            });
+            await attachJson(
+              test.info(),
+              'molstar-viewport-allocation.json',
+              await readMolstarViewport().catch((diagnosticError) => ({
+                diagnosticError: String(diagnosticError),
+              }))
+            );
             throw error;
           }
         };
@@ -129,10 +126,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
           (await chainTableResize.getAttribute('aria-valuemin')) ?? ''
         );
         await waitForMolstarViewport();
-        await test.info().attach('molstar-viewport-ready.json', {
-          body: Buffer.from(JSON.stringify(await readMolstarViewport())),
-          contentType: 'application/json',
-        });
+        await attachJson(test.info(), 'molstar-viewport-ready.json', await readMolstarViewport());
         const screenshotMolstarCanvas = async () => {
           await waitForMolstarViewport();
           return molstarCanvas.screenshot();
@@ -146,10 +140,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
             height: 72,
           });
           await test.info().attach(`atpG-sequence-${phase}-codon.png`, pngAttachment(screenshot));
-          await test.info().attach(`atpG-sequence-${phase}-target.json`, {
-            body: Buffer.from(JSON.stringify(currentTarget)),
-            contentType: 'application/json',
-          });
+          await attachJson(test.info(), `atpG-sequence-${phase}-target.json`, currentTarget);
           return screenshot;
         };
         const clearPointerHover = async () => {
@@ -268,10 +259,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
           }),
           { id: ATPG_1FS0_STRUCTURE_ID, key: ATPG_1FS0_STRUCTURE_KEY }
         );
-        await test.info().attach('atpG-selection-marking-state.json', {
-          body: Buffer.from(JSON.stringify(markingState)),
-          contentType: 'application/json',
-        });
+        await attachJson(test.info(), 'atpG-selection-marking-state.json', markingState);
         const molstarIdleDiff = await pixelDiffStats(molstarBefore0, molstarBefore1);
         const molstarSelectionDiff = await pixelDiffStats(molstarBefore1, molstarSelected);
 

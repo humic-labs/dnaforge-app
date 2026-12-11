@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { readElectronRuntime } from './helpers/electron-application-paths';
 import { pauseFindClock, openVisibleSourceFind } from './helpers/sequence-find-navigation';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -194,20 +195,16 @@ test('Find follows a clean saved revision in the same open document and its curr
   } finally {
     await page.clock.resume();
     const runtime = await readElectronRuntime(electronApp);
-    await info.attach('actual-saved-revision-find-ownership', {
-      body: Buffer.from(
-        JSON.stringify(
-          {
-            runtime,
-            snapshots,
-            scope:
-              'One owned same-length native saved-file revision, actual clean reload and final current Wrap destination; not every transient frame, dirty-file conflict, Sanger, cloud sync or whole-parent qualification',
-          },
-          null,
-          2
-        )
-      ),
-      contentType: 'application/json',
-    });
+    await attachJson(
+      info,
+      'actual-saved-revision-find-ownership',
+      {
+        runtime,
+        snapshots,
+        scope:
+          'One owned same-length native saved-file revision, actual clean reload and final current Wrap destination; not every transient frame, dirty-file conflict, Sanger, cloud sync or whole-parent qualification',
+      },
+      2
+    );
   }
 });

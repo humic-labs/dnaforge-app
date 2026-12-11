@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { readElectronRuntime } from './helpers/electron-application-paths';
 import { pauseFindClock, openVisibleSourceFind } from './helpers/sequence-find-navigation';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -142,23 +143,19 @@ for (const inactive of inactiveCases) {
     } finally {
       await page.clock.resume();
       const runtime = await readElectronRuntime(electronApp);
-      await info.attach('actual-inactive-query-find-ownership', {
-        body: Buffer.from(
-          JSON.stringify(
-            {
-              runtime,
-              inactive,
-              sourceSha256: createHash('sha256').update(diskBefore).digest('hex'),
-              snapshots,
-              scope:
-                'One owned native Wrap inactive-query transition and valid recovery; no pixel-level highlight, every transient frame, Sanger, release or whole-parent qualification',
-            },
-            null,
-            2
-          )
-        ),
-        contentType: 'application/json',
-      });
+      await attachJson(
+        info,
+        'actual-inactive-query-find-ownership',
+        {
+          runtime,
+          inactive,
+          sourceSha256: createHash('sha256').update(diskBefore).digest('hex'),
+          snapshots,
+          scope:
+            'One owned native Wrap inactive-query transition and valid recovery; no pixel-level highlight, every transient frame, Sanger, release or whole-parent qualification',
+        },
+        2
+      );
     }
   });
 }

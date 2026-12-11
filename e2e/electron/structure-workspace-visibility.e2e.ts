@@ -39,7 +39,7 @@ import {
 } from '../../apps/desktop/src/shared/molecular-document';
 
 import { buildDefaultMolecularDocument } from '../../apps/desktop/src/shared/default-molecular-view';
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { attachJson, jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const coordinateFixtures = {
   '1D3Z.cif': join(__dirname, '../../test-fixtures/molecular-data/1D3Z.cif'),
@@ -338,9 +338,11 @@ test('native cartoon focus excludes omitted waters and retains polymer targets',
         ].every(Number.isFinite)
       ).toBe(true);
       await requireNativeDraw(page, key);
-      await test.info().attach('native-cartoon-focus-readback.json', {
-        body: Buffer.from(JSON.stringify({ beforeFocus, refused, afterRefusal, focused })),
-        contentType: 'application/json',
+      await attachJson(test.info(), 'native-cartoon-focus-readback.json', {
+        beforeFocus,
+        refused,
+        afterRefusal,
+        focused,
       });
       await test
         .info()
@@ -407,10 +409,7 @@ test('native protein selection retains a two-pixel outer edge without filling th
     .toBeGreaterThan(0);
   await requireNativeDraw(page, key);
   const selected = await nativeSelection();
-  await test.info().attach('native-protein-selected-marking.json', {
-    body: Buffer.from(JSON.stringify(selected)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), 'native-protein-selected-marking.json', selected);
   await test
     .info()
     .attach(
@@ -495,9 +494,9 @@ test('native scene camera edits publish the authored framing before returning', 
           scene: JSON.stringify(document),
           ...molecularReadback.appliedSceneDetails,
         });
-        await test.info().attach(`native-camera-${offset[0]}.json`, {
-          body: Buffer.from(JSON.stringify({ requested: camera.params, applied })),
-          contentType: 'application/json',
+        await attachJson(test.info(), `native-camera-${offset[0]}.json`, {
+          requested: camera.params,
+          applied,
         });
         expect(applied.rendered).toBe(true);
         applied.native.camera.target.forEach((value, index) =>

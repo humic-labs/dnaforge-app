@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -95,10 +96,7 @@ test('native generic file mutations refuse viewers and accept the same input aft
       role: 'viewer',
     });
   }
-  await info.attach('generic-file-role-authority', {
-    body: Buffer.from(JSON.stringify(receipts)),
-    contentType: 'application/json',
-  });
+  await attachJson(info, 'generic-file-role-authority', receipts);
 });
 
 test('native shell mutations refuse viewers while Git history remains readable', async ({
@@ -190,10 +188,7 @@ test('native shell mutations refuse viewers while Git history remains readable',
   expect(afterHead.stdout).not.toBe(beforeHead.stdout);
   expect(await invoke(null)).toMatchObject({ kind: 'accepted' });
   expect(existsSync(trashPath)).toBe(false);
-  await info.attach('shell-role-authority', {
-    body: Buffer.from(JSON.stringify({ denials, beforeHead, viewerHead, afterHead })),
-    contentType: 'application/json',
-  });
+  await attachJson(info, 'shell-role-authority', { denials, beforeHead, viewerHead, afterHead });
 });
 
 test('native workspace text CAS refuses viewers and accepts unchanged input after promotion', async ({
@@ -258,8 +253,5 @@ test('native workspace text CAS refuses viewers and accepts unchanged input afte
       role: 'viewer',
     });
   }
-  await info.attach('workspace-text-cas-role-authority', {
-    body: Buffer.from(JSON.stringify(receipts)),
-    contentType: 'application/json',
-  });
+  await attachJson(info, 'workspace-text-cas-role-authority', receipts);
 });

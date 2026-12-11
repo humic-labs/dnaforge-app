@@ -8,7 +8,7 @@ import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package
 import { expect, test as base } from './electron-fixtures';
 import { enableUsageAnalyticsInSettings } from './helpers/usage-analytics-settings';
 import type { startPostHogTestCollector } from '../../tools/devops/analytics/posthog-test-collector.mjs';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{
   notebookCollector: Awaited<ReturnType<typeof startPostHogTestCollector>>;
@@ -134,8 +134,5 @@ test('caught notebook failures retain every attempt and safe native reason on th
   await test
     .info()
     .attach('after-caught-notebook-requests', pngAttachment(await page.screenshot()));
-  await test.info().attach('safe-native-notebook-observations', {
-    body: Buffer.from(JSON.stringify(events)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), 'safe-native-notebook-observations', events);
 });

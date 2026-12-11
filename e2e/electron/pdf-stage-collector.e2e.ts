@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { readFileSync, statSync } from 'node:fs';
 import type { Page, TestInfo } from '@playwright/test';
 import { fileTreeItemByName } from './electron-fixtures';
@@ -295,18 +296,13 @@ async function report(page: Page, collector: WorkflowCollector, info: TestInfo) 
     .eventsSince()
     .filter((event) => event.event === 'pdf_stage')
     .map(properties);
-  await info.attach('pdf-sdk-stage-correlation', {
-    body: Buffer.from(
-      JSON.stringify({
-        source: process.env.GITHUB_SHA ?? null,
-        receivedPdfEvents: rows,
-        postPdfReplayObserved: true,
-        ignoreReplay: false,
-        localOrHosted: process.env.CI ? 'hosted' : 'local',
-        requestCount: wire.length,
-      })
-    ),
-    contentType: 'application/json',
+  await attachJson(info, 'pdf-sdk-stage-correlation', {
+    source: process.env.GITHUB_SHA ?? null,
+    receivedPdfEvents: rows,
+    postPdfReplayObserved: true,
+    ignoreReplay: false,
+    localOrHosted: process.env.CI ? 'hosted' : 'local',
+    requestCount: wire.length,
   });
   await page
     .locator('output.pdf-sdk-replay-witness')
@@ -322,10 +318,7 @@ const test = nativeTest.extend<{ presetPdfGeneration: string }>({
         appVersion: app.getVersion(),
         appPath: app.getAppPath(),
       }));
-      await info.attach('pdf-sdk-native-runtime', {
-        body: Buffer.from(JSON.stringify(runtime)),
-        contentType: 'application/json',
-      });
+      await attachJson(info, 'pdf-sdk-native-runtime', runtime);
       await page.waitForFunction(() => {
         const scenarios = '__scenarios' in window ? window.__scenarios : null;
         return (
