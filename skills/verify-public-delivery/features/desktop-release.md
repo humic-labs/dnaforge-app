@@ -92,3 +92,11 @@ PostHog canary proxy under `tools/devops/analytics/`.
 Release builds restore no caches, so every helper, tool and the sidecar are
 compiled from the tagged commit. The macOS jobs take two to four hours and the
 Windows job about three.
+
+## Published macOS install and upgrade
+
+Open the daily `Published macOS install` workflow. It selects the two latest
+published Stable versions, verifies their disk image digests against the update
+mirror, and checks fresh installation, upgrade, relaunch and profile preservation
+on ARM and Intel. Read the `published-install-arm64` and `published-install-x64`
+artifacts for the application source, versions and installer digests.

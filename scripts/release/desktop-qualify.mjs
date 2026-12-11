@@ -77,6 +77,25 @@ async function verifiedInstaller(platform, dir) {
   };
 }
 
+function markBrowserDownload(path) {
+  command('xattr', [
+    '-w',
+    'com.apple.quarantine',
+    `0083;${Math.floor(Date.now() / 1000).toString(16)};DNAForgeQualify;${randomUUID().toUpperCase()}`,
+    path,
+  ]);
+}
+
+async function preparePublishedMacos() {
+  assert.ok(['arm64', 'x64'].includes(env.ARCH), 'ARCH must be arm64 or x64');
+  const platform = `macos-${env.ARCH}`;
+  const { repo } = mirrorConfig();
+  const candidate = await downloadPredecessor(repo, platform, env.VERSION);
+  const previous = await downloadPredecessor(repo, platform, env.STABLE);
+  markBrowserDownload(candidate);
+  exportEnvironment({ CANDIDATE_DMG: candidate, PREVIOUS_DMG: previous });
+}
+
 async function prepareMacos(dir) {
   assert.ok(['arm64', 'x64'].includes(env.ARCH), 'ARCH must be arm64 or x64');
   const platform = `macos-${env.ARCH}`;
@@ -84,12 +103,7 @@ async function prepareMacos(dir) {
   const mirror = mirrorConfig();
   const stable = (await currentStable(new PublicMirror(mirror), platform, env.VERSION)).version;
   const previous = await downloadPredecessor(mirror.repo, platform, stable);
-  command('xattr', [
-    '-w',
-    'com.apple.quarantine',
-    `0083;${Math.floor(Date.now() / 1000).toString(16)};DNAForgeQualify;${randomUUID().toUpperCase()}`,
-    path,
-  ]);
+  markBrowserDownload(path);
   evidence('artifact-identity.json', {
     ...identity,
     previous: {
@@ -240,6 +254,7 @@ function requirePlaywright(path, minimum = '1') {
 
 const operations = {
   'prepare-macos': prepareMacos,
+  'prepare-published-macos': preparePublishedMacos,
   'extract-macos': extractMacos,
   'prepare-telemetry': prepareTelemetry,
   'cleanup-telemetry': cleanupTelemetry,
