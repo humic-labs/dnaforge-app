@@ -1,3 +1,4 @@
+import type { ReplicaBindingRow } from './replica-binding';
 import { randomUUID } from 'node:crypto';
 import { lstat, readFile, readdir, realpath, rename, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -22,19 +23,6 @@ export class UnusableReusableRestorePathError extends Error {
     super(message);
     this.name = 'UnusableReusableRestorePathError';
   }
-}
-
-export interface ExistingBindingRow {
-  workspace_uuid: string;
-  workspace_id: number;
-  path: string;
-  remote_workspace_id: string;
-  enabled: number;
-  remote_latest_version_id: string | null;
-  remote_latest_version_number: number | null;
-  remote_latest_content_sha256: string | null;
-  last_acked_local_head_sha: string | null;
-  last_downloaded_at: number | null;
 }
 
 export interface WorkspaceCollisionRow {
@@ -465,7 +453,7 @@ export async function quarantineReusableRestorePath(input: {
 export async function cleanupCompletedRestoreRecovery(
   db: Database.Database,
   input: {
-    binding: ExistingBindingRow;
+    binding: ReplicaBindingRow;
     managedRootDir: string;
     remoteWorkspaceId: string;
     durability: ReplicaDurabilityBarrier;
@@ -516,7 +504,7 @@ export async function cleanupCompletedRestoreRecovery(
 export async function cleanupCompletedRestoreRecoveryBestEffort(
   db: Database.Database,
   input: {
-    binding: ExistingBindingRow;
+    binding: ReplicaBindingRow;
     managedRootDir: string;
     remoteWorkspaceId: string;
     durability: ReplicaDurabilityBarrier;
