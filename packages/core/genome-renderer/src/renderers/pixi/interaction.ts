@@ -532,6 +532,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
   let pendingWheelDelta = 0;
   let pendingZoomDelta = 0;
   let zoomInputGeneration = 0;
+  let panInputGeneration = 0;
   let pendingZoomAnchorX = 0;
   let pendingZoomAnchorY = 0;
   let presentedCamera = {
@@ -558,6 +559,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
   };
   const cancelMotion = () => {
     zoomInputGeneration++;
+    panInputGeneration++;
     mouseMotion.cancel();
     zoomMotion.cancel();
     pendingWheelDelta = 0;
@@ -741,6 +743,7 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       return;
     }
     if (e.ctrlKey || e.metaKey) {
+      panInputGeneration++;
       mouseMotion.cancel();
 
       const generation = zoomInputGeneration;
@@ -768,12 +771,19 @@ export function setupInteraction(canvas: HTMLCanvasElement, state: RenderState):
       zoomMotion.cancel();
       const eventWheelDelta = (deltaPx * WHEEL_PIXEL_SCALE) / Math.max(0.1, state.zoom);
       const delta = clampWheelStep(eventWheelDelta);
-      if (!(isDragging && activePrimerHandle) && shouldAnimateWheel(e, canvas.ownerDocument)) {
-        mouseMotion.add(delta, state.viewOffset, performance.now(), clampScrollOffset);
-      } else {
-        mouseMotion.cancel();
-        pendingWheelDelta += delta;
-      }
+      const generation = panInputGeneration;
+      const directDrag = isDragging && activePrimerHandle;
+      const applyPan = (deferred = false) => {
+        if (generation !== panInputGeneration || !acceptsInput()) return;
+        if (!directDrag && shouldAnimateWheel(e, canvas.ownerDocument)) {
+          mouseMotion.add(delta, state.viewOffset, performance.now(), clampScrollOffset);
+        } else {
+          mouseMotion.cancel();
+          pendingWheelDelta += delta;
+        }
+        if (deferred) handle.requestInteractionFrame?.();
+      };
+      if (directDrag || !whenWheelPrecisionKnown(e, () => applyPan(true))) applyPan();
     }
   };
 

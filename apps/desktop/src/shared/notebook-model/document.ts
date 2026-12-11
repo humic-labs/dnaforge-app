@@ -24,6 +24,12 @@ export function notebookDocumentModelSchema(): Schema {
   ]));
 }
 
+export function parseNotebookDocument(content: JSONContent) {
+  const doc = notebookDocumentModelSchema().nodeFromJSON(content);
+  doc.check();
+  return doc;
+}
+
 export class NotebookDocumentModel {
   state: EditorState;
   private cachedContent: JSONContent | undefined;
@@ -34,13 +40,7 @@ export class NotebookDocumentModel {
     content: JSONContent,
     public title: string
   ) {
-    const document = notebookDocumentModelSchema().nodeFromJSON(content);
-    document.check();
-    this.state = EditorState.create({
-      schema: notebookDocumentModelSchema(),
-      doc: document,
-      plugins: [history()],
-    });
+    this.state = EditorState.create({ doc: parseNotebookDocument(content), plugins: [history()] });
   }
   fork(): NotebookDocumentModel {
     const candidate = new NotebookDocumentModel(this.content, this.title);

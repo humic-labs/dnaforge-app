@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { showProjectFiles } from './helpers/project-files';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
 import {
@@ -652,8 +653,7 @@ test.describe('managed alignment-index lifecycle', () => {
         }),
       ]);
       await closeActiveTab(page);
-      if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-        await page.getByTestId('files-button').click();
+      await showProjectFiles(page);
       const projectRoot = page
         .getByRole('tree', { name: 'Project files' })
         .locator(`[data-entry-path=${JSON.stringify(workspace.dir)}]`);
