@@ -48,10 +48,12 @@ import { injectReadyAssembly } from './helpers/ready-assembly';
 import {
   resolveMigratedFixtureSequence,
   sequenceFixtureCatalogPath,
+  sequenceFixtureTreeItem,
   waitForPackagedSequence,
 } from './helpers/workspace-file-tree-readiness';
 import {
   dblclickOpenableFileTreeRow,
+  mountWorkspaceSequence,
   waitForWorkspaceReconcileIdle,
 } from './helpers/openable-workspace-sequence';
 import {
@@ -2302,16 +2304,9 @@ test.describe('native Find target presentation', () => {
     try {
       const page = await app.firstWindow();
       await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-      await page.waitForFunction(
-        () =>
-          typeof (window as unknown as { __test?: { mountFolderInPlace?: unknown } }).__test
-            ?.mountFolderInPlace === 'function'
-      );
-      await page.evaluate(async (root) => {
-        await (
-          window as unknown as { __test: { mountFolderInPlace(root: string): Promise<void> } }
-        ).__test.mountFolderInPlace(root);
-      }, workspace.dir);
+      const sourcePath = join(workspace.dir, PRIVATE_FILE_NAME);
+      await mountWorkspaceSequence(page, workspace.dir, sourcePath);
+      await waitForPackagedSequence(workspace.dir, sourcePath);
       await page.getByTestId('files-button').click();
       if ((await page.getByTestId('files-sidebar').getAttribute('aria-hidden')) === 'true')
         await page.getByTestId('files-button').click();
@@ -2319,7 +2314,7 @@ test.describe('native Find target presentation', () => {
       const rootRow = root.getByRole('treeitem').first();
       await expect(rootRow).toBeVisible();
       if ((await rootRow.getAttribute('aria-expanded')) !== 'true') await rootRow.click();
-      await fileTreeItemByName(page, PRIVATE_FILE_NAME).dblclick();
+      await dblclickOpenableFileTreeRow(sequenceFixtureTreeItem(page, workspace.dir, sourcePath));
       await selectNativeOrfSurface(page, 'sequence_canvas');
       const viewer = page.getByTestId('sequence-viewer-container');
       await expect(viewer.getByTestId('sequence-canvas-main')).toBeVisible();
