@@ -203,16 +203,17 @@ test.describe('accepted assembly lifecycle over real MCP', () => {
     );
     expect(defaultListed).toContain('finalize_design_assembly');
 
+    // A client lists only the tools its grant can run; the read-only grant sees no writes.
     const narrowListed = (await listAllTools(narrowCompanion)).tools.map((entry) => entry.name);
     expect(narrowListed).toEqual(
       expect.arrayContaining([
         'preview_finalize_design_assembly',
-        'finalize_design_assembly',
         'get_construct_lineage',
         'get_accepted_assembly',
-        'reopen_accepted_assembly',
       ])
     );
+    expect(narrowListed).not.toContain('finalize_design_assembly');
+    expect(narrowListed).not.toContain('reopen_accepted_assembly');
     const deniedFinalize = await narrowCompanion.callTool({
       name: 'finalize_design_assembly',
       arguments: {

@@ -47,11 +47,6 @@
       "since": "2026-12-11",
       "reason": "Fails only after earlier specs in the same job. In the full suite's macOS group 1, where it runs after the agent capability, jobs and provider-continuation specs, choosing the reference in Add reference closes the dialog but the genome tab never opens and no error is logged (https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214). The same spec passes alone on CI (https://github.com/humic-labs/dnaforge-app/actions/runs/48680457855) and passes locally after that same sequence of specs."
     },
-    "e2e/electron/assembly-primer-saved-oligos.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Expects the earlier saved-oligo link contract. Since #752, editing a linked primer withdraws its link and save_design_primers reports `withdrawn` instead of `unresolved`, so \"assembly primers stay linked to their saved oligos from the design and from the oligo\" fails at `inspected.unresolved` (undefined) in https://github.com/humic-labs/dnaforge-app/actions/runs/48468112800. The spec needs its draft-primer-changed expectations rewritten for withdrawn links."
-    },
     "e2e/electron/assistant-route-default-and-memory.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "2 of 8 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"a fresh profile sends through its computed CLI default and records that exact route\": Error: expect(received).toEqual(expected) // deep equality / - Expected  - 1 / + Received  + 0",
@@ -157,20 +152,10 @@
       "reason": "7 of 23 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"startup clears a deleted-project safety candidate and repairs an exact package-backed Registry row\": TypeError: The \"path\" argument must be of type string or an instance of Buffer or URL. Received undefined.",
       "since": "2026-12-10"
     },
-    "e2e/electron/mcp-accepted-assembly-lifecycle.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Reads every tools/list page now, but the narrow-grant MCP client does not list preview_finalize_design_assembly, finalize_design_assembly, get_construct_lineage, get_accepted_assembly or reopen_accepted_assembly (https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409)."
-    },
     "e2e/electron/mcp-accepted-reopen-retry.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"an exact reopen retry preserves the edited draft warm, stale, restarted, unloaded, and refuses resur\": Error: a tool call returned an error result."
-    },
-    "e2e/electron/mcp-primer-lifecycle.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Reads every tools/list page now, but the narrow-grant MCP client does not list the primer lifecycle tools (configure_primer_tm, create_primer, update_primer and others) (https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409)."
     },
     "e2e/electron/molstar-clear-cross-surface.e2e.ts": {
       "owner": "@pnciaccia",
