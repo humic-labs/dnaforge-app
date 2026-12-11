@@ -182,11 +182,6 @@
       "reason": "Intermittent: passed in 2 of 3 official-build runs. In https://github.com/humic-labs/dnaforge-app/actions/runs/48500748007 \"restarting the same profile observes a saved native action after writer death\" timed out double-clicking the pUC19 file-tree item, which stayed in the DOM but never became visible after the restart.",
       "since": "2026-12-10"
     },
-    "e2e/electron/notebook-at-registry-search.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-11",
-      "reason": "With the notebook package fixture fixed, 1 of 2 tests still fails on the official build: typing @ and a registered strain's note text (\"registry search acceptance\") lists no Registry row for that strain, so the expected row \"Atlas BL21 test strain\" with its Registry ID never appears."
-    },
     "e2e/electron/notebook-markdown-authority.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
