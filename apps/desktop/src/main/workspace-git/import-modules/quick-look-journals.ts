@@ -55,6 +55,7 @@ const QUICK_LOOK_PROMOTION_RECORD_SCHEMA = 'dnaforge.quick-look-promotion.v2';
 const QUICK_LOOK_WORKSPACE_PREPARATION_SCHEMA = 'dnaforge.quick-look-workspace-preparation.v1';
 const QUICK_LOOK_WORKSPACE_OWNER_FILE = '.dnaforge-quick-look-workspace.json';
 
+const ownerTokenSchema = z.object({ token: z.string() });
 const journalDigest = z.string().regex(/^[0-9a-f]{64}$/u);
 const journalFile = z.object({ relativePath: z.string(), sha256: z.string() });
 const promotionState = z.enum(['active', 'completed']);
@@ -107,18 +108,26 @@ function workspacePreparationRecordFromUnknown(
   return workspacePreparationRecordSchema.safeParse(value).data ?? null;
 }
 
-async function readPromotionRecord(path: string): Promise<QuickLookPromotionRecord | null> {
+async function readRecoveryValue<T>(
+  path: string,
+  label: string,
+  schema: z.ZodType<T>
+): Promise<T | null> {
   try {
-    return promotionRecordSchema.safeParse(JSON.parse(await readFile(path, 'utf8'))).data ?? null;
+    return schema.safeParse(JSON.parse(await readFile(path, 'utf8'))).data ?? null;
   } catch (error) {
     if (!isMissingPathError(error)) {
       console.warn(
-        `[workspace-git] Failed to read Quick Look promotion record at ${path}:`,
+        `[workspace-git] Failed to read ${label} at ${path}:`,
         error instanceof Error ? error.message : String(error)
       );
     }
     return null;
   }
+}
+
+async function readPromotionRecord(path: string): Promise<QuickLookPromotionRecord | null> {
+  return readRecoveryValue(path, 'Quick Look promotion record', promotionRecordSchema);
 }
 
 async function writeQuickLookJournal(
@@ -175,22 +184,13 @@ function promotionRecordMatchesSnapshot(
   );
 }
 
-async function ownerToken(candidateRoot: string): Promise<string | null> {
-  const tokenPath = join(candidateRoot, QUICK_LOOK_PROMOTION_OWNER_FILE);
-  try {
-    const value = JSON.parse(await readFile(tokenPath, 'utf8')) as unknown;
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    const token = (value as Record<string, unknown>).token;
-    return typeof token === 'string' ? token : null;
-  } catch (error) {
-    if (!isMissingPathError(error)) {
-      console.warn(
-        `[workspace-git] Failed to read Quick Look owner token at ${tokenPath}:`,
-        error instanceof Error ? error.message : String(error)
-      );
-    }
-    return null;
-  }
+async function ownerToken(
+  root: string,
+  file = QUICK_LOOK_PROMOTION_OWNER_FILE
+): Promise<string | null> {
+  const label = file === QUICK_LOOK_WORKSPACE_OWNER_FILE ? 'prepared workspace' : 'Quick Look';
+  const owner = await readRecoveryValue(join(root, file), `${label} owner token`, ownerTokenSchema);
+  return owner?.token ?? null;
 }
 
 async function physicalDirectoryIdentity(
@@ -296,7 +296,7 @@ function isCanonicalPromotionCandidate(record: QuickLookPromotionRecord): boolea
 }
 
 async function targetIsCurrentlyAdmitted(
-  record: QuickLookPromotionRecord,
+  record: { readonly realTarget: string },
   deps: ImportFileIntoWorkspaceDeps
 ): Promise<boolean> {
   try {
@@ -442,33 +442,20 @@ export async function recoverQuickLookPackagePromotions(
       await rm(join(journalRoot, entry.name), { force: true });
       continue;
     }
-    if (/^set-[0-9a-f]{64}\.json$/u.test(entry.name)) {
-      const path = join(journalRoot, entry.name);
-      const record = await readQuickLookSetRecord(path);
-      if (!record) {
-        await recoverQuickLookSetPromotionRecord(path, deps);
-        continue;
-      }
-      const mutationRoot = findManagedRepoRoot(record.realTarget) ?? record.realTarget;
-      await withQuickLookWorkspacePublicationLock(deps.db, mutationRoot, () =>
-        recoverQuickLookSetPromotionRecord(path, deps)
-      );
-      continue;
-    }
-    if (!/^[0-9a-f]{64}\.json$/u.test(entry.name)) continue;
+    const journal = packagePromotionJournal(entry.name);
+    if (!journal) continue;
     const path = join(journalRoot, entry.name);
-    const record = await readPromotionRecord(path);
+    const record = await journal.read(path);
     if (!record) {
-      await recoverPromotionRecord(path, deps);
+      await journal.recover(path, deps);
       continue;
     }
     const mutationRoot = findManagedRepoRoot(record.realTarget) ?? record.realTarget;
     await withQuickLookWorkspacePublicationLock(deps.db, mutationRoot, () =>
-      recoverPromotionRecord(path, deps)
+      journal.recover(path, deps)
     );
   }
 }
-
 
 async function importQuickLookPackageIntoWorkspaceRootInternal(
   snapshot: VerifiedQuickLookPackageSnapshot,
@@ -773,19 +760,16 @@ const setPromotionRecordSchema = z
 type QuickLookSetPromotionRecord = z.infer<typeof setPromotionRecordSchema>;
 
 async function readQuickLookSetRecord(path: string): Promise<QuickLookSetPromotionRecord | null> {
-  try {
-    return (
-      setPromotionRecordSchema.safeParse(JSON.parse(await readFile(path, 'utf8'))).data ?? null
-    );
-  } catch (error) {
-    if (!isMissingPathError(error)) {
-      console.warn(
-        `[workspace-git] Failed to read Quick Look set record at ${path}:`,
-        error instanceof Error ? error.message : String(error)
-      );
-    }
-    return null;
-  }
+  return readRecoveryValue(path, 'Quick Look set record', setPromotionRecordSchema);
+}
+
+function packagePromotionJournal(name: string) {
+  const match = /^(set-)?([0-9a-f]{64})\.json$/u.exec(name);
+  if (!match) return null;
+  const key = match[2];
+  return match[1]
+    ? { key, read: readQuickLookSetRecord, recover: recoverQuickLookSetPromotionRecord }
+    : { key, read: readPromotionRecord, recover: recoverPromotionRecord };
 }
 
 function quickLookSetRecordKey(
@@ -896,15 +880,6 @@ function isCanonicalQuickLookSetRecord(record: QuickLookSetPromotionRecord): boo
   const recordIds = new Set<string>();
   return record.records.every((entry) => {
     const filePaths = new Set<string>();
-    let productPathIsSafe = false;
-    try {
-      productPathIsSafe = fromPackageRelative(
-        entry.productRelativePath,
-        record.realTarget
-      ).startsWith(`${record.realTarget}${sep}`);
-    } catch {
-      productPathIsSafe = false;
-    }
     if (
       !/^[0-9a-f]{64}$/u.test(entry.recordId) ||
       basename(entry.childName) !== entry.childName ||
@@ -913,7 +888,6 @@ function isCanonicalQuickLookSetRecord(record: QuickLookSetPromotionRecord): boo
       childNames.has(entry.childName) ||
       recordIds.has(entry.recordId) ||
       entry.files.length === 0 ||
-      !productPathIsSafe ||
       !entry.files.some((file) => file.relativePath === '.forge/plasmid.json') ||
       !entry.files.some((file) => file.relativePath === entry.productRelativePath)
     ) {
@@ -939,21 +913,6 @@ function isCanonicalQuickLookSetRecord(record: QuickLookSetPromotionRecord): boo
   });
 }
 
-async function quickLookSetTargetIsCurrentlyAdmitted(
-  record: QuickLookSetPromotionRecord,
-  deps: ImportFileIntoWorkspaceDeps
-): Promise<boolean> {
-  try {
-    const currentTarget = await realpath(record.realTarget);
-    return (
-      currentTarget === record.realTarget &&
-      (await isAdmittedWorkspaceDestination(deps.db, deps.managedRootDir, currentTarget))
-    );
-  } catch {
-    return false;
-  }
-}
-
 async function recoverQuickLookSetPromotionRecord(
   journalPath: string,
   deps: ImportFileIntoWorkspaceDeps
@@ -969,7 +928,7 @@ async function recoverQuickLookSetPromotionRecord(
     );
     return;
   }
-  if (!(await quickLookSetTargetIsCurrentlyAdmitted(record, deps))) {
+  if (!(await targetIsCurrentlyAdmitted(record, deps))) {
     console.warn(
       `[quick-look-set-promotion] Retaining recovery state while its target is unavailable or untrusted: ${record.realTarget}`
     );
@@ -1261,7 +1220,6 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
   });
 }
 
-
 function preparedWorkspaceIdentityMatches(
   workspace: PreparedQuickLookWorkspace,
   identity: { device: string; inode: string } | null
@@ -1273,26 +1231,6 @@ function preparedWorkspaceIdentityMatches(
   );
 }
 
-async function readPreparedWorkspaceOwnerToken(
-  workspace: PreparedQuickLookWorkspace
-): Promise<string | null> {
-  const tokenPath = join(workspace.workspaceContainerPath, QUICK_LOOK_WORKSPACE_OWNER_FILE);
-  try {
-    const value = JSON.parse(await readFile(tokenPath, 'utf8')) as unknown;
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-    const token = (value as Record<string, unknown>).token;
-    return typeof token === 'string' ? token : null;
-  } catch (error) {
-    if (!isMissingPathError(error)) {
-      console.warn(
-        `[workspace-git] Failed to read prepared workspace owner token at ${tokenPath}:`,
-        error instanceof Error ? error.message : String(error)
-      );
-    }
-    return null;
-  }
-}
-
 async function retirePackagePromotionRecordsForWorkspace(
   workspaceRoot: string,
   packagePromotionJournalRoot: string
@@ -1301,23 +1239,16 @@ async function retirePackagePromotionRecordsForWorkspace(
     () => []
   );
   for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+    if (!entry.isFile()) continue;
+    const journal = packagePromotionJournal(entry.name);
+    if (!journal) continue;
     const path = join(packagePromotionJournalRoot, entry.name);
-    const record = await readPromotionRecord(path);
+    const record = await journal.read(path);
     if (
       record &&
-      entry.name === `${record.recordKey}.json` &&
-      isSameOrDescendant(workspaceRoot, record.realTarget)
-    ) {
-      await rm(path, { force: true });
-      continue;
-    }
-    const setRecord = await readQuickLookSetRecord(path);
-    if (
-      setRecord &&
-      entry.name === `set-${setRecord.recordKey}.json` &&
-      isCanonicalQuickLookSetRecord(setRecord) &&
-      isSameOrDescendant(workspaceRoot, setRecord.realTarget)
+      record.recordKey === journal.key &&
+      isSameOrDescendant(workspaceRoot, record.realTarget) &&
+      (record.schema !== QUICK_LOOK_SET_PROMOTION_SCHEMA || isCanonicalQuickLookSetRecord(record))
     ) {
       await rm(path, { force: true });
     }
@@ -1419,7 +1350,10 @@ export async function activatePreparedQuickLookDestinationWorkspace(
   if (!preparedWorkspaceIdentityMatches(workspace, identity)) {
     throw new Error('Prepared Quick Look destination was replaced before activation.');
   }
-  if ((await readPreparedWorkspaceOwnerToken(workspace)) !== workspace.ownerToken) {
+  if (
+    (await ownerToken(workspace.workspaceContainerPath, QUICK_LOOK_WORKSPACE_OWNER_FILE)) !==
+    workspace.ownerToken
+  ) {
     throw new Error('Prepared Quick Look destination lost its owner marker before activation.');
   }
   const journal = workspacePreparationRecordFromUnknown(
@@ -1487,7 +1421,10 @@ export async function discardPreparedQuickLookDestinationWorkspace(
     if (!preparedWorkspaceIdentityMatches(workspace, identity)) {
       throw new Error('Refusing to discard a replaced Quick Look destination project.');
     }
-    if ((await readPreparedWorkspaceOwnerToken(workspace)) !== workspace.ownerToken) {
+    if (
+      (await ownerToken(workspace.workspaceContainerPath, QUICK_LOOK_WORKSPACE_OWNER_FILE)) !==
+      workspace.ownerToken
+    ) {
       throw new Error('Refusing to discard an unowned Quick Look destination project.');
     }
     const row = deps.db
@@ -1603,7 +1540,10 @@ async function recoverQuickLookDestinationWorkspaceRecord(
     releaseMutationBlock,
   };
   try {
-    const token = await readPreparedWorkspaceOwnerToken(workspace);
+    const token = await ownerToken(
+      workspace.workspaceContainerPath,
+      QUICK_LOOK_WORKSPACE_OWNER_FILE
+    );
     if (token === null) {
       try {
         await rmdir(record.workspaceContainerPath);
