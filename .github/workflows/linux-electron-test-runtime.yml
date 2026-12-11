@@ -1,0 +1,65 @@
+name: Linux Electron test runtime
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/linux-electron-test-runtime.yml
+      - scripts/ci/pack-linux-electron-runtime.sh
+  push:
+    branches: [dev]
+    paths:
+      - .github/workflows/linux-electron-test-runtime.yml
+      - scripts/ci/pack-linux-electron-runtime.sh
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build and verify Linux Electron runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      DNAFORGE_DISTRIBUTION: official
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: 0.13.5
+      - name: Install native tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools samtools libsecret-1-dev
+          rustup target add x86_64-unknown-linux-musl
+      - name: Build Electron and check native bindings
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir apps/desktop rebuild electron dugite
+          node node_modules/electron/install.js
+          node apps/desktop/scripts/install-test-sqlite.cjs
+          EXPLICIT_REBUILD=1 REQUIRE_ELECTRON_ABI_VERIFY=1 node apps/desktop/scripts/rebuild-native.cjs
+          pnpm --dir apps/desktop run build:e2e
+          node apps/desktop/scripts/build-helpers.cjs dna-indexer dna-coverage
+      - name: Install pinned Python
+        run: node scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
+      - name: Build the compute runtime
+        working-directory: apps/api
+        run: uv sync --frozen --no-editable --no-dev --extra genome --python "$VIRTUAL_ENV/bin/python"
+      - name: Pack and verify the native runtime
+        run: bash scripts/ci/pack-linux-electron-runtime.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-electron-test-runtime
+          path: |
+            ${{ runner.temp }}/linux-electron-runtime.tar.zst
+            ${{ runner.temp }}/linux-electron-runtime.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
