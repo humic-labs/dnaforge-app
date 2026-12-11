@@ -12,8 +12,7 @@ const test = testWithWorkspace({ name: 'large-text-file-viewer' }, (ws) => {
   const reads = makeFastqAtLeastBytes(TEN_MB);
   writeFileSync(join(ws.dir, 'reads.txt'), reads, 'utf-8');
   writeFileSync(join(ws.dir, 'reads.fastq'), reads, 'utf-8');
-  ws.git('add reads.txt reads.fastq');
-  ws.git('commit -m "Add large text and FASTQ fixtures"');
+  ws.commit('Add large text and FASTQ fixtures', 'reads.txt', 'reads.fastq');
 });
 
 function makeFastqAtLeastBytes(targetBytes: number): string {

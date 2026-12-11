@@ -129,8 +129,7 @@ test.describe('accepted assembly reopen retry over real MCP', () => {
       await expect
         .poll(() => workspace.git('status --porcelain'), { timeout: 5_000 })
         .toContain('.wpdesign.json');
-      workspace.git('add .');
-      workspace.git('commit -m "Add E2E-2697 assembly draft"');
+      workspace.commit('Add E2E-2697 assembly draft');
 
       const preview = await callStdioTool<{
         canFinalize: boolean;

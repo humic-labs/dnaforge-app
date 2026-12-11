@@ -31,8 +31,7 @@ test('Recently edited survives Home ↔ Files switches with no tabs', async ({
 }) => {
   const fileName = 'e2e-switch-recent.txt';
   writeFileSync(join(workspace.dir, fileName), 'keep me across view switches');
-  workspace.git('add -A');
-  workspace.git('commit -m "e2e: recently edited must survive Home/Files switches"');
+  workspace.commit('e2e: recently edited must survive Home/Files switches', '-A');
 
   const homeView = page.locator('[data-testid="home-panel"]');
   const sidebar = page.locator('[data-testid="files-sidebar"]');
@@ -63,8 +62,7 @@ test('Recently edited survives Search, Settings, LIMS, and a file tab', async ({
 }) => {
   const fileName = 'e2e-switch-recent.txt';
   writeFileSync(join(workspace.dir, fileName), 'keep me across other views');
-  workspace.git('add -A');
-  workspace.git('commit -m "e2e: recently edited must survive other activity views"');
+  workspace.commit('e2e: recently edited must survive other activity views', '-A');
 
   const homeView = page.locator('[data-testid="home-panel"]');
   const homeButton = page.locator('[data-testid="home-button"]');

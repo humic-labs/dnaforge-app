@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { basename } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { fileTreeItemByName, test as base } from './electron-fixtures';
+import { collectPageErrors, fileTreeItemByName, test as base } from './electron-fixtures';
 import { createTestWorkspace, FIXTURE_FILES } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
@@ -24,8 +24,7 @@ test('DNAForge keeps compute priority and memory-cache protection', async ({
   workspace,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('response', (response) => {
     const url = new URL(response.url());
     if (response.status() >= 500 && url.hostname === '127.0.0.1')

@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
 import fixture from './fixtures/notebook-pre4209-shape.json';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
@@ -13,8 +13,7 @@ test('a closed historical notebook conflict preserves both real versions and res
   workspace,
   relaunchElectron,
 }) => {
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   const created = await page.evaluate(
     async ({ title, root }) => {
       const result = await window.electronAPI.notebook.create({

@@ -30,8 +30,7 @@ export function declareStandaloneGenBank(workspace: TestWorkspace, relativePath:
 export const standaloneGenBankTest = base.extend({
   workspace: async ({ workspace }, use) => {
     declareStandaloneGenBank(workspace, basename(workspace.gbFile));
-    workspace.git('add -- .forge/catalog.json');
-    workspace.git('commit -m "Declare standalone sequence file"');
+    workspace.commit('Declare standalone sequence file', '--', '.forge/catalog.json');
     await use(workspace);
   },
 });

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import type { LimsEntity } from '../../apps/desktop/src/shared/lims';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { openLimsRegistry, expandLimsRegistry } from './lims-shared';
 
 async function openRegistry(page: Page, name: string): Promise<void> {
@@ -30,8 +30,7 @@ test('notebook rename, external move, Registry open, and archive retain identity
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   page.on('console', (message) => {
     if (
       ['error', 'warning'].includes(message.type()) &&

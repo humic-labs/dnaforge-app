@@ -54,8 +54,7 @@ export function seedMocloNotebookWorkspace(ws: TestWorkspace): void {
   mkdirSync(join(definitionDest, '..'), { recursive: true });
   cpSync(definitionSrc, definitionDest);
 
-  ws.git('add .');
-  ws.git('commit -m "seed MoClo Golden Gate notebook from standard-samples"');
+  ws.commit('seed MoClo Golden Gate notebook from standard-samples');
 }
 
 export function seedYtkMocloFactoryWorkspace(ws: TestWorkspace): void {
@@ -77,8 +76,7 @@ export function seedYtkMocloFactoryWorkspace(ws: TestWorkspace): void {
   cpSync(kitSrc, kitDest, { recursive: true });
   cpSync(definitionSrc, definitionDest);
 
-  ws.git('add .');
-  ws.git('commit -m "seed complete YTK MoClo factory from standard-samples"');
+  ws.commit('seed complete YTK MoClo factory from standard-samples');
 }
 
 export function loadMocloNotebookTipTapDoc(): unknown {

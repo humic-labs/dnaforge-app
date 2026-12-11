@@ -1,6 +1,6 @@
 // @electron-lane linux
 
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 
 const ROUTER_MODEL = 'router/research';
 
@@ -23,8 +23,7 @@ test('manual router selection survives model discovery and renderer reload', asy
   page,
   electronApp,
 }, testInfo) => {
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const pageErrors = collectPageErrors(page);
   await electronApp.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('keyring:hasPassword');
     ipcMain.handle('keyring:hasPassword', (_event, _service, name) => name === 'openai_api_key');

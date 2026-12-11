@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import {
+  collectPageErrors,
   assertFixtureLaunchCustody,
   closeAndVerifyExited,
   expect,
@@ -40,8 +41,7 @@ test('a reference row expands details while its Open button opens the indexed vi
   writeFileSync(gffPath, gunzipSync(readFileSync(join(fixtureDirectory, 'pUC19.gff3.gz'))));
   await installOpenDialogQueue(electronApp, [[fastaPath]]);
 
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   page.on('console', (message) => {
     if (message.type() === 'error' && /genome|reference|viewer|webgl/iu.test(message.text())) {
       failures.push(message.text());

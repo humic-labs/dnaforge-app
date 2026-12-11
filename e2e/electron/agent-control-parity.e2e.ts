@@ -12,7 +12,7 @@ import {
 } from '../../apps/desktop/src/db/notebook-markdown-codec';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { scoreAgentControlScenario } from '../../apps/desktop/scripts/lib/agent-control-scorer.cjs';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { sequenceFixtureTreeItem } from './helpers/workspace-file-tree-readiness';
 
@@ -48,8 +48,7 @@ test('an agent creates, renames, closes, archives, restores and reopens a native
   electronApp,
 }) => {
   test.setTimeout(180_000);
-  const rendererErrors: string[] = [];
-  page.on('pageerror', (error) => rendererErrors.push(error.message));
+  const rendererErrors = collectPageErrors(page);
   async function call(
     operation: Record<string, unknown>,
     allowFailure = false,
@@ -303,8 +302,7 @@ test('an agent edits the human draft and saves a reopenable sequence with native
       { timeout: 45_000 }
     )
     .toBe('ready');
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await sequenceFixtureTreeItem(page, workspace.dir, workspace.gbFile).dblclick();
   await expect(page.getByTestId('sequence-viewer-container')).toBeVisible();
   const documentId = await page.evaluate(

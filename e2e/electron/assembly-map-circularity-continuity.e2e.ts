@@ -1,6 +1,6 @@
 // @electron-lane linux
 import type { Locator, Page } from '@playwright/test';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { injectReadyAssembly } from './helpers/ready-assembly';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
@@ -70,8 +70,7 @@ test('assembly map stays continuous across circularity with side-by-side sequenc
   page,
   workspace,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.evaluate(() => window.__test!.closeAllTabs());
   await expect(page.getByTestId('sequence-minimap')).toHaveCount(0);

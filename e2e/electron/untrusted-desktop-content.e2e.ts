@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as nativeTest, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test as nativeTest, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 
 const test = nativeTest.extend({
@@ -53,8 +53,7 @@ test('opening project files never executes repository helpers', async ({
   page,
   workspace,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const notes = fileTreeItemByName(page, 'notes.txt');
   await expect(notes).toBeVisible();
   await notes.dblclick();
@@ -94,8 +93,7 @@ test('opening project files never executes repository helpers', async ({
 test('scripted HTML cannot obtain sidecar authority while the app can', async ({
   page,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const report = fileTreeItemByName(page, 'report.html');
   await expect(report).toBeVisible();
   await report.dblclick();

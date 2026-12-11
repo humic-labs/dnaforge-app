@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { test as base, expect } from './electron-fixtures';
+import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createNcbiDatasetsReferenceFixture } from './custom-reference-import/fixtures';
 import {
   installOpenDialogQueue,
@@ -21,8 +21,7 @@ test('the Mutations drawer keeps the genome drawing area at a 1024 px window', a
   referenceZipPath,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const pageErrors = collectPageErrors(page);
   await electronApp.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.setContentSize(1024, 768);
   });

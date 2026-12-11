@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool } from './helpers/accepted-assembly-mcp';
 import { runGibsonAgentWorkflow } from '../helpers/gibson-agent-workflow.mjs';
@@ -12,8 +12,7 @@ test('assembly drafting and acceptance retain full tailed primers without source
   page,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const client = new Client({ name: 'assembly-primer-ownership', version: '1.0.0' });
   await withLocalMcpGrant(
     page,

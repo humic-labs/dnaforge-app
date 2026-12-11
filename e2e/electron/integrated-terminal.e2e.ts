@@ -1,6 +1,6 @@
 // @electron-lane linux
 import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
-import { test as base, expect } from './electron-fixtures';
+import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { randomUUID } from 'node:crypto';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
@@ -104,8 +104,7 @@ print('UNICODE_TEXT:' + text, flush=True)
 `
     );
     workspace.files.push(literalPath, linkPath, commandPath, emulationPath, mousePath, scriptPath);
-    workspace.git('add .');
-    workspace.git('commit -m "Terminal file fixtures"');
+    workspace.commit('Terminal file fixtures');
     const previousZdotdir = process.env.ZDOTDIR;
     const fixtureZdotdir = mkdtempSync(join(tmpdir(), 'e2e3347-terminal-fixture-zsh-'));
     try {
@@ -491,8 +490,7 @@ test('command decorations follow real status, actions, preferences, reload and c
 test('live terminal groups reorder, join and unsplit without replacing their panes or processes', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await openDockTerminal(page);
   const first = page.getByTestId('terminal-pane').first();
   await command(page, first, "printf 'GROUP_%s\\n' 'FIRST'");
@@ -780,8 +778,7 @@ test('a floating shell remains durable after its original main window closes', a
   relaunchElectron,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await openDockTerminal(page);
   const opened = electronApp.waitForEvent('window');
   await (await terminalControl(page, 'button', 'Move terminal to new window')).click();
@@ -821,8 +818,7 @@ test('editor selection, current line and new-terminal execution preserve documen
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const path = join(workspace.dir, 'terminal-commands.txt');
   const original = readFileSync(path, 'utf8');
   await page.getByRole('treeitem', { name: /terminal-commands/ }).dblclick();
@@ -871,8 +867,7 @@ test('live split terminals transfer to a native window with isolated input and r
   page,
   electronApp,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await openDockTerminal(page);
   await command(page, page.getByTestId('terminal-pane').first(), "printf 'WINDOW_%s\\n' 'ORIGIN'");
   await expect
@@ -927,8 +922,7 @@ test('live split terminals transfer to a native window with isolated input and r
 test('moving a running terminal into the editor and back preserves the process and unfinished input', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.getByRole('treeitem', { name: /terminal-link/ }).dblclick();
   await expect(page.locator('[data-tab-type="text"]')).toBeVisible();
   await openDockTerminal(page);
@@ -1188,8 +1182,7 @@ test('native shell, splits, resize, interrupt and renderer reconnect through the
   workspace,
   electronApp,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await useLifecycleDefaultShell(page, workspace.dir);
   await openDockTerminal(page);
   await expect(page.getByTestId('terminal-pane')).toHaveCount(1);
@@ -1476,8 +1469,7 @@ test('configured shell profiles, literal file drops and file links use the real 
 test('large native output retains a contiguous bounded tail and remains interruptible', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await openDockTerminal(page);
   const pane = page.getByTestId('terminal-pane');
   await expect(pane.locator('.dnaforge-terminal-emulator .xterm-screen')).toBeVisible();
@@ -1708,8 +1700,7 @@ test('fixed native dimensions survive resize, reload, app restart and window mov
 test('real shell bells identify their own session and are not replayed as new alerts', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await openDockTerminal(page);
   const first = page.getByTestId('terminal-pane').first();
   await (await terminalControl(page, 'button', 'Terminal settings')).click();
@@ -1754,8 +1745,7 @@ test('Unicode cursor replies, true color and Vim mouse input cross the real term
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await openDockTerminal(page);
   await useDomRenderer(page);
   const pane = page.getByTestId('terminal-pane');
@@ -1808,8 +1798,7 @@ test('Unicode cursor replies, true color and Vim mouse input cross the real term
 test('long-form login profiles keep native Bash integration and their saved default', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await openDockTerminal(page);
   await expect(page.getByTestId('terminal-pane')).toHaveCount(1);
   const original = (await nativeSessions(page))[0]!;
@@ -1854,8 +1843,7 @@ test('Run saved file executes its literal path and preserves the active shell an
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const name = 'terminal script;$(not-run).sh';
   const path = join(workspace.dir, name);
   const original = readFileSync(path, 'utf8');
@@ -1897,8 +1885,7 @@ test('Run saved file executes its literal path and preserves the active shell an
 test('standard split shortcuts insert balanced panes beside their parent and target the editor group', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await openDockTerminal(page);
   await expect(page.getByTestId('terminal-pane')).toHaveCount(1);
   const original = (await nativeSessions(page))[0]!;
@@ -1992,8 +1979,7 @@ test('standard split shortcuts insert balanced panes beside their parent and tar
 test('recent command history filters, runs and inserts into the same panel or editor shell', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await openDockTerminal(page);
   const pane = page.getByTestId('terminal-pane');
   const marker = randomUUID();
@@ -2103,8 +2089,7 @@ test('word fallback resolves project filenames without changing native shells or
   workspace,
   electronApp,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await useFixtureBash(page, workspace.dir);
   await openDockTerminal(page);
   const pane = page.getByTestId('terminal-pane');
@@ -2227,8 +2212,7 @@ for (const shell of ['default shell', 'Bash'] as const) {
     page,
     workspace,
   }, testInfo) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     if (shell === 'Bash')
       await useFixtureBash(
         page,
@@ -2374,8 +2358,7 @@ test('native completion inserts commands, Git options and refs, and literal file
   page,
   workspace,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   workspace.git('branch completion-branch');
   const file = join(workspace.dir, 'literal name;$(not-run).txt');
   const original = readFileSync(file);
@@ -2602,8 +2585,7 @@ test('Git quick fixes use selected native error output and require a choice', as
   page,
   workspace,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const files = await Promise.all(
     workspace.files.map(async (path) =>
       isSupportedSequencePath(path)
@@ -2663,8 +2645,7 @@ test('additional Git quick fixes fast-forward a real branch, set upstream and ex
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const root = mkdtempSync(join(homedir(), '.waypoint-test', 'terminal-git-remote-'));
   outsideFixtureFolders.set(workspace.dir, [root]);
   const remote = join(root, 'origin.git');
@@ -2759,8 +2740,7 @@ test('occupied-port quick fix confirms and interrupts only the owned foreground 
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const root = mkdtempSync(join(homedir(), '.waypoint-test', 'terminal-port-owner-'));
   outsideFixtureFolders.set(workspace.dir, [root]);
   const script = join(root, 'server.cjs');
@@ -2828,8 +2808,7 @@ test('outside folder links mount the original directory and preserve native sess
   page,
   workspace,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const outside = mkdtempSync(join(dirname(workspace.dir), 'outside terminal folder-'));
   outsideFixtureFolders.set(workspace.dir, [outside]);
   const note = join(outside, 'outside-note.txt');
@@ -3223,8 +3202,7 @@ test('native restart retains saved output without automatically starting disable
   electronApp,
   relaunchElectron,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const protectedStorage = await electronApp.evaluate(({ safeStorage }) => ({
     available: safeStorage.isEncryptionAvailable(),
     backend:
@@ -3303,8 +3281,7 @@ test('native session policies control environment, emulation, history and startu
   workspace,
   electronApp,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await electronApp.evaluate(() => {
     process.env.E2E3347_POLICY_PRIVATE = 'excluded-fixture-value';
   });
@@ -3474,8 +3451,7 @@ test('confirming busy-close preserves another shell exit that arrived while the 
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await useFixtureBash(page, workspace.dir);
   await page.evaluate(async () => {
     const terminal = window.electronAPI.terminal!;
@@ -3536,8 +3512,7 @@ test('optional busy-close confirmation preserves a cancelled shell and nonzero e
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await useFixtureBash(page, workspace.dir);
   await openDockTerminal(page);
   const pane = page.getByTestId('terminal-pane').first();
@@ -3589,8 +3564,7 @@ test('graphics and joined symbols preserve literal output, clipboard, fallback a
   page,
   electronApp,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   let restoreNativeClipboard: Awaited<ReturnType<typeof preserveTerminalClipboard>> | null = null;
   const originalClipboard =
     process.platform !== 'darwin'
@@ -3674,8 +3648,7 @@ test('repeated app theme changes repaint active and returning terminal tabs with
   electronApp,
 }, testInfo) => {
   test.setTimeout(120000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const nativeWindow = await electronApp.browserWindow(page);
   await useFixtureBash(page, workspace.dir);
   await openDockTerminal(page);
@@ -3858,8 +3831,7 @@ test('returning terminal tabs preserve CLI colors after another tab changes the 
   page,
   workspace,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await useFixtureBash(page, workspace.dir);
   await openDockTerminal(page);
   await useDomRenderer(page);
@@ -3952,8 +3924,7 @@ test('display controls change real terminal typography and preserve the native s
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await useFixtureBash(page, workspace.dir);
   await openDockTerminal(page);
   await useDomRenderer(page);

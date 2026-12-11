@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 
 const PDB =
   'HEADER    LEGACY COMPUTE RESULT\nATOM      1  CA  MET A   1       0.000   0.000   0.000  1.00 90.00           C\nEND\n';
@@ -57,8 +57,7 @@ test('deferred legacy compute results retain bytes, file visibility and saved id
   relaunchElectron,
 }, info) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const root = await page.evaluate(async () => {
     const workspace = await window.electronAPI.workspace.createEmptyWorkspace({
       name: 'Legacy compute preservation',
