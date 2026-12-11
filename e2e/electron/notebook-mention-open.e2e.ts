@@ -2,7 +2,11 @@
 import { testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  readNotebookPackage,
+  writeNotebookPackageContent,
+} from './helpers/notebook-package-content';
+import { cpSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 
 const BUNDLE = join(
@@ -11,12 +15,10 @@ const BUNDLE = join(
 );
 
 const NB_DIR = 'notebooks/MoClo Golden Gate — red fluorescent transcription unit';
-const NOTEBOOK_JSON = `${NB_DIR}/.forge/notebook.json`;
 const DESIGN_REL = 'designs/EGFP expression cassette.wpdesign.json';
 
 const CONTENT = [
-  NOTEBOOK_JSON,
-  `${NB_DIR}/MoClo Golden Gate — red fluorescent transcription unit.md`,
+  NB_DIR,
   DESIGN_REL,
   'sequences/kits/moclo-cidar/J23106_AB',
   'sequences/kits/moclo-cidar/B0034m_BC',
@@ -32,11 +34,10 @@ const test = testWithWorkspace({ name: 'notebook-mention' }, (ws) => {
     cpSync(join(BUNDLE, rel), dest, { recursive: true });
   }
 
-  const nbPath = join(ws.dir, NOTEBOOK_JSON);
-  const notebook = JSON.parse(readFileSync(nbPath, 'utf8')) as {
-    content: { content: unknown[] };
-  };
-  notebook.content.content.push({
+  const packageRoot = join(ws.dir, NB_DIR);
+  const { content } = readNotebookPackage(packageRoot);
+  const paragraphs = [...(content.content ?? [])];
+  paragraphs.push({
     type: 'paragraph',
     content: [
       { type: 'text', text: 'Assembled construct — ' },
@@ -52,7 +53,7 @@ const test = testWithWorkspace({ name: 'notebook-mention' }, (ws) => {
       { type: 'text', text: '.' },
     ],
   });
-  writeFileSync(nbPath, JSON.stringify(notebook, null, 2));
+  writeNotebookPackageContent(packageRoot, { ...content, content: paragraphs });
 
   ws.commit('add notebook, design, sequences');
 });
