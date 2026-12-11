@@ -1,4 +1,46 @@
 import { test, expect } from './fixtures';
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
+import {
+  createEmptyConversationState,
+  type ConversationState,
+  type ConversationSummary,
+} from '../../apps/desktop/src/features/ai/orchestration/chat-store-types';
+import type { ChatMessage } from '../../apps/desktop/src/features/ai/orchestration/chat-types';
+
+function historyConversation(
+  id: string,
+  title: string,
+  timestamp: number,
+  message?: Pick<ChatMessage, 'id' | 'role' | 'content'>
+) {
+  const summary: ConversationSummary = {
+    id,
+    title,
+    workspacePath: null,
+    pinned: false,
+    provider: null,
+    model: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  const state = createEmptyConversationState();
+  if (message) state.messages.push({ ...message, createdAt: 1 });
+  return { summary, state };
+}
+
+function historyState(first: ReturnType<typeof historyConversation>, ...others: (typeof first)[]) {
+  const entries = [first, ...others];
+  const active = createEmptyConversationState();
+  if (first.state.messages.length) {
+    active.messages = first.state.messages;
+    active.turns = first.state.turns;
+  }
+  return {
+    active: { ...active, currentConversationId: first.summary.id },
+    conversations: entries.map(({ summary }) => summary),
+    states: entries.map(({ summary, state }): [string, ConversationState] => [summary.id, state]),
+  };
+}
 
 test.describe('History Sidebar — split panes', () => {
   test('the entire painted conversation row is a first-click navigation target', async ({
@@ -8,81 +50,39 @@ test.describe('History Sidebar — split panes', () => {
     await desktopPage.waitForFunction(
       () => typeof window.__scenarios?.applyScenarioDev === 'function'
     );
-    await desktopPage.evaluate(async () => {
-      await window.__scenarios!.applyScenarioDev({
-        canvas: {
-          tabs: [{ type: 'chat', entityId: 'edge-source-chat', label: 'Edge source' }],
-          activeTabIndex: 0,
-        },
-      });
-
-      const conversationSlice = (id: string, content: string) => ({
-        messages: [{ id, role: 'assistant' as const, content, createdAt: 1 }],
-        turns: {},
-        activeTurnId: null,
-        streamingBlocks: [],
-        isLoading: false,
-        isStreaming: false,
-        error: null,
-        queuedMessages: [],
-      });
-      const source = conversationSlice('edge-source-message', 'EDGE-SOURCE-TRANSCRIPT');
-      const upper = conversationSlice('edge-upper-message', 'EDGE-UPPER-TRANSCRIPT');
-      const lower = conversationSlice('edge-lower-message', 'EDGE-LOWER-TRANSCRIPT');
-      const chatStore = (
-        window as unknown as {
-          __chatStore: { setState: (patch: Record<string, unknown>) => void };
-        }
-      ).__chatStore;
-      chatStore.setState({
-        currentConversationId: 'edge-source-chat',
-        conversations: [
-          {
-            id: 'edge-source-chat',
-            title: 'Edge source',
-            workspacePath: null,
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 1,
-            updatedAt: 1,
+    await desktopPage.evaluate(
+      async ({ active, conversations, states }) => {
+        await window.__scenarios!.applyScenarioDev({
+          canvas: {
+            tabs: [{ type: 'chat', entityId: 'edge-source-chat', label: 'Edge source' }],
+            activeTabIndex: 0,
           },
-          {
-            id: 'edge-upper-chat',
-            title: 'Edge upper',
-            workspacePath: null,
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 2,
-            updatedAt: 2,
-          },
-          {
-            id: 'edge-lower-chat',
-            title: 'Edge lower',
-            workspacePath: null,
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 3,
-            updatedAt: 3,
-          },
-        ],
-        messages: source.messages,
-        turns: source.turns,
-        activeTurnId: null,
-        streamingBlocks: [],
-        isLoading: false,
-        isStreaming: false,
-        error: null,
-        queuedMessages: [],
-        _convStates: new Map([
-          ['edge-source-chat', source],
-          ['edge-upper-chat', upper],
-          ['edge-lower-chat', lower],
-        ]),
-      });
-    });
+        });
+        const chatStore = (window as unknown as AppDevStores).__chatStore;
+        chatStore.setState({
+          ...active,
+          conversations,
+          _convStates: new Map(states),
+        });
+      },
+      historyState(
+        historyConversation('edge-source-chat', 'Edge source', 1, {
+          id: 'edge-source-message',
+          role: 'assistant',
+          content: 'EDGE-SOURCE-TRANSCRIPT',
+        }),
+        historyConversation('edge-upper-chat', 'Edge upper', 2, {
+          id: 'edge-upper-message',
+          role: 'assistant',
+          content: 'EDGE-UPPER-TRANSCRIPT',
+        }),
+        historyConversation('edge-lower-chat', 'Edge lower', 3, {
+          id: 'edge-lower-message',
+          role: 'assistant',
+          content: 'EDGE-LOWER-TRANSCRIPT',
+        })
+      )
+    );
 
     const clickPaintedRowEdge = async (
       conversationId: string,
@@ -183,103 +183,54 @@ test.describe('History Sidebar — split panes', () => {
     await desktopPage.waitForFunction(
       () => typeof window.__scenarios?.applyScenarioDev === 'function'
     );
-    await desktopPage.evaluate(async () => {
-      await window.__scenarios!.applyScenarioDev({
-        canvas: {
-          tabs: [
-            { type: 'chat', entityId: 'history-source-chat', label: 'History source' },
-            { type: 'chat', entityId: 'other-pane-chat', label: 'Other pane' },
-          ],
-          activeTabIndex: 0,
-          layout: 'split-vertical',
-        },
-      });
-
-      const conversationSlice = (id: string, content: string) => ({
-        messages: [{ id, role: 'assistant' as const, content, createdAt: 1 }],
-        turns: {},
-        activeTurnId: null,
-        streamingBlocks: [],
-        isLoading: false,
-        isStreaming: false,
-        error: null,
-        queuedMessages: [],
-      });
-      const source = conversationSlice('history-source-message', 'SOURCE-TRANSCRIPT');
-      const target = conversationSlice('history-target-message', 'TARGET-TRANSCRIPT');
-      const other = conversationSlice('other-pane-message', 'OTHER-PANE-TRANSCRIPT');
-      type SwitchConversation = (
-        id: string,
-        options?: { sourceConversationId?: string | null; workspacePath?: string | null }
-      ) => Promise<'applied' | 'available' | 'stale'>;
-      const chatStore = (
-        window as unknown as {
-          __chatStore: {
-            getState: () => { switchConversation: SwitchConversation };
-            setState: (patch: Record<string, unknown>) => void;
-          };
-        }
-      ).__chatStore;
-      const originalSwitch = chatStore.getState().switchConversation;
-      let releaseTarget!: () => void;
-      const targetGate = new Promise<void>((resolve) => {
-        releaseTarget = resolve;
-      });
-      (window as unknown as { __releaseHistoryTarget?: () => void }).__releaseHistoryTarget =
-        releaseTarget;
-      chatStore.setState({
-        currentConversationId: 'history-source-chat',
-        conversations: [
-          {
-            id: 'history-source-chat',
-            title: 'History source',
-            workspacePath: null,
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 1,
-            updatedAt: 1,
+    await desktopPage.evaluate(
+      async ({ active, conversations, states }) => {
+        await window.__scenarios!.applyScenarioDev({
+          canvas: {
+            tabs: [
+              { type: 'chat', entityId: 'history-source-chat', label: 'History source' },
+              { type: 'chat', entityId: 'other-pane-chat', label: 'Other pane' },
+            ],
+            activeTabIndex: 0,
+            layout: 'split-vertical',
           },
-          {
-            id: 'history-target-chat',
-            title: 'History target',
-            workspacePath: null,
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 2,
-            updatedAt: 2,
+        });
+        const chatStore = (window as unknown as AppDevStores).__chatStore;
+        const originalSwitch = chatStore.getState().switchConversation;
+        let releaseTarget!: () => void;
+        const targetGate = new Promise<void>((resolve) => {
+          releaseTarget = resolve;
+        });
+        (window as unknown as { __releaseHistoryTarget?: () => void }).__releaseHistoryTarget =
+          releaseTarget;
+        chatStore.setState({
+          ...active,
+          conversations,
+          _convStates: new Map(states),
+          switchConversation: (id: string, options?: Parameters<typeof originalSwitch>[1]) => {
+            if (id !== 'history-target-chat') return originalSwitch(id, options);
+            return targetGate.then(() => 'available' as const);
           },
-          {
-            id: 'other-pane-chat',
-            title: 'Other pane',
-            workspacePath: null,
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 3,
-            updatedAt: 3,
-          },
-        ],
-        messages: source.messages,
-        turns: source.turns,
-        activeTurnId: null,
-        streamingBlocks: [],
-        isLoading: false,
-        isStreaming: false,
-        error: null,
-        queuedMessages: [],
-        _convStates: new Map([
-          ['history-source-chat', source],
-          ['history-target-chat', target],
-          ['other-pane-chat', other],
-        ]),
-        switchConversation: (id: string, options?: Parameters<SwitchConversation>[1]) => {
-          if (id !== 'history-target-chat') return originalSwitch(id, options);
-          return targetGate.then(() => 'available' as const);
-        },
-      });
-    });
+        });
+      },
+      historyState(
+        historyConversation('history-source-chat', 'History source', 1, {
+          id: 'history-source-message',
+          role: 'assistant',
+          content: 'SOURCE-TRANSCRIPT',
+        }),
+        historyConversation('history-target-chat', 'History target', 2, {
+          id: 'history-target-message',
+          role: 'assistant',
+          content: 'TARGET-TRANSCRIPT',
+        }),
+        historyConversation('other-pane-chat', 'Other pane', 3, {
+          id: 'other-pane-message',
+          role: 'assistant',
+          content: 'OTHER-PANE-TRANSCRIPT',
+        })
+      )
+    );
 
     const leftPane = desktopPage.locator('[data-testid="panel-left"][data-panel-focused]');
     const rightPane = desktopPage.locator('[data-testid="panel-right"][data-panel-focused]');
@@ -417,84 +368,38 @@ test.describe('History Sidebar — split panes', () => {
     await desktopPage.waitForFunction(
       () => typeof window.__scenarios?.applyScenarioDev === 'function'
     );
-    await desktopPage.evaluate(async () => {
-      await window.__scenarios!.applyScenarioDev({
-        canvas: {
-          tabs: [
-            { type: 'chat', entityId: 'left-chat', label: 'Left chat' },
-            { type: 'chat', entityId: 'right-chat', label: 'Right chat' },
-          ],
-          activeTabIndex: 0,
-          layout: 'split-vertical',
-        },
-      });
-      type ConversationSlice = {
-        messages: Array<{ id: string; role: 'user'; content: string; createdAt: number }>;
-        turns: Record<string, never>;
-        activeTurnId: null;
-        streamingBlocks: [];
-        isLoading: false;
-        isStreaming: false;
-        error: null;
-        queuedMessages: [];
-      };
-      const slice = (id: string, content: string): ConversationSlice => ({
-        messages: [{ id, role: 'user', content, createdAt: 1 }],
-        turns: {},
-        activeTurnId: null,
-        streamingBlocks: [],
-        isLoading: false,
-        isStreaming: false,
-        error: null,
-        queuedMessages: [],
-      });
-      const chatStore = (
-        window as unknown as {
-          __chatStore: {
-            setState: (patch: Record<string, unknown>) => void;
-          };
-        }
-      ).__chatStore;
-      const left = slice('left-user', 'Transcript owned by left');
-      const right = slice('right-user', 'Transcript owned by right');
-      chatStore.setState({
-        currentConversationId: 'left-chat',
-        conversations: [
-          {
-            id: 'left-chat',
-            title: 'Left chat',
-            workspacePath: null,
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 1,
-            updatedAt: 1,
+    await desktopPage.evaluate(
+      async ({ active, conversations, states }) => {
+        await window.__scenarios!.applyScenarioDev({
+          canvas: {
+            tabs: [
+              { type: 'chat', entityId: 'left-chat', label: 'Left chat' },
+              { type: 'chat', entityId: 'right-chat', label: 'Right chat' },
+            ],
+            activeTabIndex: 0,
+            layout: 'split-vertical',
           },
-          {
-            id: 'right-chat',
-            title: 'Right chat',
-            workspacePath: null,
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 1,
-            updatedAt: 1,
-          },
-        ],
-        messages: left.messages,
-        turns: left.turns,
-        activeTurnId: null,
-        streamingBlocks: [],
-        isLoading: false,
-        isStreaming: false,
-        error: null,
-        queuedMessages: [],
-        _convStates: new Map([
-          ['left-chat', left],
-          ['right-chat', right],
-        ]),
-      });
-    });
+        });
+        const chatStore = (window as unknown as AppDevStores).__chatStore;
+        chatStore.setState({
+          ...active,
+          conversations,
+          _convStates: new Map(states),
+        });
+      },
+      historyState(
+        historyConversation('left-chat', 'Left chat', 1, {
+          id: 'left-user',
+          role: 'user',
+          content: 'Transcript owned by left',
+        }),
+        historyConversation('right-chat', 'Right chat', 1, {
+          id: 'right-user',
+          role: 'user',
+          content: 'Transcript owned by right',
+        })
+      )
+    );
 
     const leftPane = desktopPage.locator('[data-testid="panel-left"][data-panel-focused]');
     const rightPane = desktopPage.locator('[data-testid="panel-right"][data-panel-focused]');
@@ -525,60 +430,28 @@ test.describe('History Sidebar — split panes', () => {
     await desktopPage.waitForFunction(
       () => typeof window.__scenarios?.applyScenarioDev === 'function'
     );
-    await desktopPage.evaluate(async () => {
-      await window.__scenarios!.applyScenarioDev({
-        canvas: {
-          tabs: [
-            { type: 'chat', entityId: 'known-chat', label: 'Known chat' },
-            { type: 'chat', entityId: 'fresh-unresolved-chat', label: 'Fresh chat' },
-          ],
-          activeTabIndex: 0,
-          layout: 'split-vertical',
-        },
-      });
-      const knownSlice = {
-        messages: [],
-        turns: {},
-        activeTurnId: null,
-        streamingBlocks: [],
-        isLoading: false,
-        isStreaming: false,
-        error: null,
-        queuedMessages: [],
-      };
-      const chatStore = (
-        window as unknown as {
-          __chatStore: {
-            setState: (patch: Record<string, unknown>) => void;
-          };
-        }
-      ).__chatStore;
-      chatStore.setState({
-        currentConversationId: 'known-chat',
-        conversations: [
-          {
-            id: 'known-chat',
-            title: 'Known chat',
-            workspacePath: null,
-            pinned: false,
-            provider: null,
-            model: null,
-            createdAt: 1,
-            updatedAt: 1,
+    await desktopPage.evaluate(
+      async ({ active, conversations, states }) => {
+        await window.__scenarios!.applyScenarioDev({
+          canvas: {
+            tabs: [
+              { type: 'chat', entityId: 'known-chat', label: 'Known chat' },
+              { type: 'chat', entityId: 'fresh-unresolved-chat', label: 'Fresh chat' },
+            ],
+            activeTabIndex: 0,
+            layout: 'split-vertical',
           },
-        ],
-        messages: [],
-        turns: {},
-        activeTurnId: null,
-        streamingBlocks: [],
-        isLoading: false,
-        isStreaming: false,
-        error: null,
-        queuedMessages: [],
-        composerDrafts: new Map(),
-        _convStates: new Map([['known-chat', knownSlice]]),
-      });
-    });
+        });
+        const chatStore = (window as unknown as AppDevStores).__chatStore;
+        chatStore.setState({
+          ...active,
+          conversations,
+          _convStates: new Map(states),
+          composerDrafts: new Map(),
+        });
+      },
+      historyState(historyConversation('known-chat', 'Known chat', 1))
+    );
 
     const knownPane = desktopPage.locator('[data-testid="panel-left"][data-panel-focused]');
     const freshPane = desktopPage.locator('[data-testid="panel-right"][data-panel-focused]');
