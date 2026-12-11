@@ -16,11 +16,6 @@
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",
       "since": "2026-12-10"
-    },
-    "e2e/electron/structure-ask-agent-loop.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-11",
-      "reason": "Intermittent in the full suite: \"local multi-chain PDB drop keeps the residue inventory usable @evidence\" failed in all four macOS suite runs after its lift, each at a different step: a 120 s test timeout during the Mol* canvas screenshot in https://github.com/humic-labs/dnaforge-app/actions/runs/48661723736, during a structure snapshot poll in https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, at the legacy notebook check in dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48674547215, and a notebook deep-equality mismatch in https://github.com/humic-labs/dnaforge-app/actions/runs/48672781653. The same test passes alone in about 37 s (https://github.com/humic-labs/dnaforge-app/actions/runs/48656056988)."
     }
   }
 }

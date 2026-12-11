@@ -437,7 +437,7 @@ test.describe('structure Ask-Agent closed loop', () => {
     electronApp,
     mountedWorkspace,
   }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const catalogBindingErrors: string[] = [];
     page.on('console', (message) => {
       const text = message.text();
@@ -628,7 +628,8 @@ test.describe('structure Ask-Agent closed loop', () => {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
     // Mol*'s default "Focus and zoom" binding: dragging upward with the middle button
-    // moves the camera toward its target.
+    // moves the camera toward its target. Long drags keep the number of rendered frames
+    // low, which matters on runners that draw this structure slowly.
     const zoomBox = await selectionZoomCanvas.boundingBox();
     if (!zoomBox) throw new Error('The Mol* canvas has no bounds to zoom within.');
     const zoomX = zoomBox.x + zoomBox.width / 2;
@@ -640,7 +641,7 @@ test.describe('structure Ask-Agent closed loop', () => {
     ) {
       await page.mouse.move(zoomX, zoomY);
       await page.mouse.down({ button: 'middle' });
-      await page.mouse.move(zoomX, zoomY - zoomBox.height * 0.1, { steps: 4 });
+      await page.mouse.move(zoomX, zoomY - zoomBox.height * 0.3, { steps: 4 });
       await page.mouse.up({ button: 'middle' });
       await page.evaluate(
         () =>
