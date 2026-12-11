@@ -1,7 +1,12 @@
 // @electron-lane linux
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { collectPageErrors, test, expect } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  test,
+  expect,
+} from './electron-fixtures';
 
 let previousDeadline: string | undefined;
 test.beforeAll(() => {
@@ -21,9 +26,7 @@ test.beforeEach(async ({ electronApp }) => {
             (await electronApp.evaluate(
               () =>
                 (
-                  globalThis as unknown as {
-                    __waypointTest?: { getSidecarSessionState(): { state: string } };
-                  }
+                  globalThis as unknown as Partial<InstalledMainTestGlobals>
                 ).__waypointTest?.getSidecarSessionState().state
             )) ?? 'starting'
           );
@@ -66,11 +69,8 @@ test('retains noncancelable sidecar work and reconciles a committed document aft
   const apiUrl = await page.evaluate(() => window.electronAPI!.config.getApiUrl());
   const token = await electronApp.evaluate(
     () =>
-      (
-        globalThis as unknown as {
-          __waypointTest: { getSidecarSessionState(): { token: string } };
-        }
-      ).__waypointTest.getSidecarSessionState().token
+      (globalThis as unknown as InstalledMainTestGlobals).__waypointTest.getSidecarSessionState()
+        .token
   );
   const headers = {
     'Content-Type': 'application/json',
@@ -204,11 +204,7 @@ test('main-owned Stop before execution leaves no document and returns confirmed 
   const before = readdirSync(workspace.dir, { recursive: true }).map(String);
   await page.evaluate(() => window.__test!.armRendererOperationBarrier('before-handler'));
   const caller = electronApp.evaluate(async () =>
-    (
-      globalThis as unknown as {
-        __waypointTest: { callRendererToolForTest(request: object): Promise<unknown> };
-      }
-    ).__waypointTest.callRendererToolForTest({
+    (globalThis as unknown as InstalledMainTestGlobals).__waypointTest.callRendererToolForTest({
       actionId: 'native-canceled-action',
       turnId: 'native-main-turn',
       toolName: 'create_design',
@@ -230,9 +226,7 @@ test('main-owned Stop before execution leaves no document and returns confirmed 
       .toBeGreaterThan(0);
     const stopped = await electronApp.evaluate(() =>
       (
-        globalThis as unknown as {
-          __waypointTest: { cancelRendererToolCallsForTurn(turnId: string): number };
-        }
+        globalThis as unknown as InstalledMainTestGlobals
       ).__waypointTest.cancelRendererToolCallsForTurn('native-main-turn')
     );
     expect(stopped).toBe(1);

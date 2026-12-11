@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { test, expect } from './electron-fixtures';
+import { type InstalledMainTestGlobals, test, expect } from './electron-fixtures';
 import { updateIPC } from './helpers/update-ipc';
 import { interceptDialog, restoreDialog, getDialogCallCount } from './helpers/dialog-intercept';
 
@@ -10,11 +10,7 @@ test('Restart approval cannot install a replacement download', async ({ electron
       const confirm = dialog.showMessageBox;
       dialog.showMessageBox = (async (...args: unknown[]) => {
         const response = await Reflect.apply(confirm, dialog, args);
-        const bridge = (
-          globalThis as typeof globalThis & {
-            __waypointTest: { setUpdateDownloaded(value: boolean, version: string): void };
-          }
-        ).__waypointTest;
+        const bridge = (globalThis as InstalledMainTestGlobals).__waypointTest;
         bridge.setUpdateDownloaded(true, '2.2.0');
         BrowserWindow.getAllWindows()[0]?.webContents.send('update:downloaded', {
           version: '2.2.0',
@@ -28,9 +24,7 @@ test('Restart approval cannot install a replacement download', async ({ electron
     await expect
       .poll(() =>
         electronApp.evaluate(() => {
-          const { __waypointTest } = globalThis as typeof globalThis & {
-            __waypointTest: { getDirtyState(): { hasDirtyWork: boolean; details: string } };
-          };
+          const { __waypointTest } = globalThis as InstalledMainTestGlobals;
           return __waypointTest.getDirtyState();
         })
       )

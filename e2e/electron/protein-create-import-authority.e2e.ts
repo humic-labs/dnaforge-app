@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { ElectronApplication, Page } from '@playwright/test';
 import * as XLSX from 'xlsx';
-import { expect, test } from './electron-fixtures';
+import { type InstalledMainTestGlobals, expect, test } from './electron-fixtures';
 import { WORKSPACE_SYNC_DATABASE_BUSY_MESSAGE } from '../../apps/desktop/src/shared/workspace-sync-errors';
 import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
@@ -277,11 +277,7 @@ async function sidecarConnection(
 ): Promise<{ apiUrl: string; sessionToken: string }> {
   const apiUrl = await page.evaluate(() => window.electronAPI?.config?.getApiUrl?.());
   const sessionToken = await electronApp.evaluate(() => {
-    const bridge = (
-      globalThis as typeof globalThis & {
-        __waypointTest?: { getSidecarSessionState(): { token: string } };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
     return bridge?.getSidecarSessionState().token ?? null;
   });
   if (!apiUrl || !sessionToken) throw new Error('E2E-2242 sidecar connection is unavailable.');

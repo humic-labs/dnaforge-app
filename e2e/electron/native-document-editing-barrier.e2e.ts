@@ -2,19 +2,17 @@
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  test,
+  expect,
+  fileTreeItemByName,
+} from './electron-fixtures';
 
 async function probe(app: ElectronApplication, documentId: string, workspaceRoot: string) {
   return app.evaluate(
     async (_electron, input) => {
-      const runtime = globalThis as typeof globalThis & {
-        __waypointTest: {
-          probeNativeDocumentMutationForTest(input: {
-            documentId: string;
-            workspaceRoot: string;
-          }): Promise<{ documentId: string; sourcePath: string; display: string }>;
-        };
-      };
+      const runtime = globalThis as InstalledMainTestGlobals;
       return runtime.__waypointTest.probeNativeDocumentMutationForTest(input);
     },
     { documentId, workspaceRoot }

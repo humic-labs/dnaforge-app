@@ -3,7 +3,12 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  test,
+  expect,
+  fileTreeItemByName,
+} from './electron-fixtures';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 import { API_DIR, ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
 import { jsonAttachment } from '../helpers/test-attachments';
@@ -36,9 +41,7 @@ for (const windowless of [false, true]) {
             electronApp.evaluate(
               () =>
                 (
-                  globalThis as unknown as {
-                    __waypointTest: { getSidecarSessionState(): { state: string } };
-                  }
+                  globalThis as unknown as InstalledMainTestGlobals
                 ).__waypointTest.getSidecarSessionState().state
             ),
           { timeout: 45_000 }
