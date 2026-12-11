@@ -115,23 +115,6 @@ function adjustSpacersForSingleRegionMove(
     .filter((spacer) => spacer.junctionIndex >= 0 && spacer.junctionIndex <= maxJunction);
 }
 
-export function resolveAssemblyMapInsertionSlot(
-  ranges: ReadonlyArray<Readonly<{ start: number; end: number }>>,
-  targetBp: number
-): number | null {
-  if (ranges.length === 0 || !Number.isFinite(targetBp)) return null;
-  const boundaries = [
-    { position: ranges[0].start, slot: 0 },
-    ...ranges.slice(1).map((range, index) => ({ position: range.start, slot: index + 1 })),
-    { position: ranges[ranges.length - 1].end, slot: ranges.length },
-  ];
-  return boundaries.reduce((nearest, candidate) =>
-    Math.abs(candidate.position - targetBp) < Math.abs(nearest.position - targetBp)
-      ? candidate
-      : nearest
-  ).slot;
-}
-
 export function reorderGroupByInsertionSlot<T>(
   items: readonly T[],
   fromIndices: readonly number[],

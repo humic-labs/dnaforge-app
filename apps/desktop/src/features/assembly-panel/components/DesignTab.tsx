@@ -13,7 +13,6 @@ import type { PrimerDisplay } from '@waypoint/workspace-editor';
 import {
   recordWebGLSelectionDebug,
   type BackbonePartHitPayload,
-  type BackbonePartReorderPreview,
 } from '@waypoint/genome-renderer';
 import { WorkspaceViewer } from '../../sequence/components/WorkspaceViewer';
 import { Button, TextField } from '../../../components/ui/controls';
@@ -86,13 +85,6 @@ import type {
 } from '../../sequence/components/useWebglMapInteractions';
 import { projectWebglPrimerPbsBoundary } from '../../sequence/components/useWebglMapInteractions';
 import type { WebglMapCursorNavigation } from '../../sequence/components/useWebglMapKeyboardNavigation';
-import {
-  adjustSpacersForReorder,
-  detectSingleRegionMove,
-  isGoldenGateFixedRegionOrderCompatible,
-  reorderByInsertionSlot,
-  resolveAssemblyMapInsertionSlot,
-} from '../../design/assembly-rail-reorder';
 
 interface DesignTabProps {
   designId: string;
@@ -100,8 +92,6 @@ interface DesignTabProps {
   panelId?: string;
   onExitToSequence?: () => void;
 }
-
-const ASSEMBLY_MAP_PART_REORDER_ENABLED = false;
 
 type AssemblyMapSelection =
   | { kind: 'part'; regionId: string }
@@ -176,7 +166,6 @@ export function DesignTab({ designId, tab, panelId, onExitToSequence }: DesignTa
   const insertRegionAt = useDesignStore((state) => state.insertRegionAt);
   const updateRegion = useDesignStore((state) => state.updateRegion);
   const setGoldenGateSchema = useDesignStore((state) => state.setGoldenGateSchema);
-  const reorderRegions = useDesignStore((state) => state.reorderRegions);
   const reverseComplementRegion = useDesignStore((state) => state.reverseComplementRegion);
   const setActiveDesign = useDesignStore((state) => state.setActiveDesign);
   const clearScrollPosition = useDesignStore((state) => state.clearScrollPosition);
@@ -1017,35 +1006,6 @@ export function DesignTab({ designId, tab, panelId, onExitToSequence }: DesignTa
     [design, partRanges]
   );
 
-  const previewAssemblyMapPartReorder = useCallback(
-    (part: BackbonePartHitPayload, targetBp: number): BackbonePartReorderPreview | null => {
-      const currentDesign = useDesignStore.getState().designs[designId];
-      return currentDesign
-        ? (projectAssemblyMapPartReorder(currentDesign, part.regionId, targetBp)?.preview ?? null)
-        : null;
-    },
-    [designId]
-  );
-
-  const commitAssemblyMapPartReorder = useCallback(
-    (part: BackbonePartHitPayload, targetBp: number) => {
-      const currentDesign = useDesignStore.getState().designs[designId];
-      if (!currentDesign) return;
-      const projection = projectAssemblyMapPartReorder(currentDesign, part.regionId, targetBp);
-      if (!projection) return;
-      reorderRegions(designId, projection.orderedRegionIds);
-      setAssemblyMapSelection({ kind: 'part', regionId: part.regionId });
-      recordWebGLSelectionDebug('DesignTab.partReorderCommit', {
-        regionId: part.regionId,
-        sourceIndex: projection.sourceIndex,
-        insertionSlot: projection.insertionSlot,
-        targetBp,
-        reorderedIds: projection.orderedRegionIds,
-      });
-    },
-    [designId, reorderRegions]
-  );
-
   const commitAssemblyMapPartReverseComplement = useCallback(
     (part: BackbonePartHitPayload) => {
       const currentDesign = useDesignStore.getState().designs[designId];
@@ -1479,12 +1439,6 @@ export function DesignTab({ designId, tab, panelId, onExitToSequence }: DesignTa
         assemblyMapSelection?.kind === 'part' ? assemblyMapSelection.regionId : null
       }
       onMapPartSelect={handleAssemblyMapPartSelect}
-      onMapPartReorderPreview={
-        ASSEMBLY_MAP_PART_REORDER_ENABLED ? previewAssemblyMapPartReorder : undefined
-      }
-      onMapPartReorderCommit={
-        ASSEMBLY_MAP_PART_REORDER_ENABLED ? commitAssemblyMapPartReorder : undefined
-      }
       onMapPartReverseComplement={commitAssemblyMapPartReverseComplement}
       primers={sequenceViewerPrimers}
       scrollToPosition={design.scrollToPosition}
@@ -1653,55 +1607,6 @@ function assemblyMapPartRanges(
     start = end + (boundaries.get(index)?.spacer?.sequence.length ?? 0);
   }
   return ranges;
-}
-
-function projectAssemblyMapPartReorder(
-  design: SequenceDesign,
-  regionId: string,
-  targetBp: number
-): {
-  sourceIndex: number;
-  insertionSlot: number;
-  orderedRegionIds: string[];
-  preview: BackbonePartReorderPreview;
-} | null {
-  const currentRanges = assemblyMapPartRanges(design);
-  const sourceIndex = design.regions.findIndex((region) => region.id === regionId);
-  const insertionSlot = resolveAssemblyMapInsertionSlot(currentRanges, targetBp);
-  if (sourceIndex < 0 || insertionSlot === null) return null;
-
-  const currentRegionIds = design.regions.map((region) => region.id);
-  const orderedRegionIds = reorderByInsertionSlot(currentRegionIds, sourceIndex, insertionSlot);
-  if (orderedRegionIds.every((candidate, index) => candidate === currentRegionIds[index])) {
-    return null;
-  }
-
-  const regionById = new Map(design.regions.map((region) => [region.id, region]));
-  const reorderedRegions = orderedRegionIds.flatMap((candidate) => {
-    const region = regionById.get(candidate);
-    return region ? [region] : [];
-  });
-  if (reorderedRegions.length !== design.regions.length) return null;
-  if (!isGoldenGateFixedRegionOrderCompatible(design, reorderedRegions)) return null;
-  const move = detectSingleRegionMove(currentRegionIds, orderedRegionIds);
-  const projectedDesign: SequenceDesign = {
-    ...design,
-    regions: reorderedRegions,
-    spacers: adjustSpacersForReorder(design.spacers, reorderedRegions, move, design.topology),
-  };
-
-  return {
-    sourceIndex,
-    insertionSlot,
-    orderedRegionIds,
-    preview: {
-      ranges: assemblyMapPartRanges(projectedDesign).map((range) => ({
-        regionId: range.regionId,
-        rangeStart: range.start,
-        rangeEnd: range.end,
-      })),
-    },
-  };
 }
 
 function assemblyMapEditableCrossoverSides(
