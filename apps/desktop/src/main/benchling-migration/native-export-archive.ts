@@ -240,6 +240,10 @@ export async function walkNativeExportArchive(
   }
 }
 
+function missingRequestedEntry(message: string, entryPath: string): NativeExportArchiveError {
+  return new NativeExportArchiveError('native_export_control_entry_missing', message, entryPath);
+}
+
 export async function readNativeExportArchiveEntries(
   archive: ValidatedNativeExportArchive,
   entryPaths: readonly string[],
@@ -260,11 +264,7 @@ export async function readNativeExportArchiveEntries(
   for (const entryPath of requested) {
     const expected = expectedByPath.get(entryPath);
     if (!expected || expected.isDirectory) {
-      throw new NativeExportArchiveError(
-        'native_export_control_entry_missing',
-        `Requested control entry ${entryPath} is absent.`,
-        entryPath
-      );
+      throw missingRequestedEntry(`Requested control entry ${entryPath} is absent.`, entryPath);
     }
     if (isBenchlingRootSupportStylesheet(archive.source, expected)) {
       throw new NativeExportArchiveError(
@@ -301,11 +301,7 @@ export async function readNativeExportArchiveEntries(
     }
     const consumed = await read({ kind: 'full', maxBytes: maxEntryBytes });
     if (!consumed.captured) {
-      throw new NativeExportArchiveError(
-        'native_export_control_entry_missing',
-        `Control entry ${entry.path} could not be captured.`,
-        entry.path
-      );
+      throw missingRequestedEntry(`Control entry ${entry.path} could not be captured.`, entry.path);
     }
     result.set(entry.path, consumed.captured);
   });
@@ -331,43 +327,44 @@ export async function readNativeExportArchiveEntryPreview(
   maxBytes: number
 ): Promise<NativeExportArchiveEntryPreview> {
   positiveSafeInteger(maxBytes, 'entry preview byte limit');
-  const expected = archive.entries.find((entry) => entry.path === entryPath);
-  if (!expected || expected.isDirectory) {
-    throw new NativeExportArchiveError(
-      'native_export_control_entry_missing',
-      `Requested source entry ${entryPath} is absent.`,
-      entryPath
-    );
-  }
-  let result: NativeExportArchiveEntryPreview | null = null;
-  await visitInspectedEntries(
+  const previews = await readNativeExportArchiveEntryPreviews(
     archive,
-    'entry_preview',
-    new Map([[entryPath, expected]]),
-    async (entry, read) => {
-      const consumed = await read({ kind: 'prefix', maxBytes });
-      if (!consumed.captured) {
-        throw new NativeExportArchiveError(
-          'native_export_control_entry_missing',
-          `Source entry ${entry.path} could not be captured.`,
-          entry.path
-        );
-      }
-      result = {
-        evidence: { ...entry, sha256: consumed.sha256, actualSize: consumed.actualSize },
-        bytes: consumed.captured,
-        truncated: consumed.actualSize > consumed.captured.byteLength,
-      };
-    }
+    new Map([[entryPath, maxBytes]])
   );
-  if (!result) {
-    throw new NativeExportArchiveError(
-      'native_export_control_entry_missing',
-      `Requested source entry ${entryPath} could not be read.`,
-      entryPath
-    );
+  return previews.get(entryPath)!;
+}
+
+export async function readNativeExportArchiveEntryPreviews(
+  archive: ValidatedNativeExportArchive,
+  limits: ReadonlyMap<string, number>
+): Promise<Map<string, NativeExportArchiveEntryPreview>> {
+  const previews = new Map<string, NativeExportArchiveEntryPreview>();
+  if (!limits.size) return previews;
+  const expected = new Map(
+    archive.entries
+      .filter((entry) => limits.has(entry.path) && !entry.isDirectory)
+      .map((entry) => [entry.path, entry])
+  );
+  for (const [path, maxBytes] of limits) {
+    nonNegativeSafeInteger(maxBytes, 'entry preview byte limit');
+    if (!expected.has(path))
+      throw missingRequestedEntry(`Requested source entry ${path} is absent.`, path);
   }
-  return result;
+  await visitInspectedEntries(archive, 'entry_preview', expected, async (entry, read) => {
+    const consumed = await read({ kind: 'prefix', maxBytes: limits.get(entry.path)! });
+    if (!consumed.captured)
+      throw missingRequestedEntry(`Source entry ${entry.path} could not be captured.`, entry.path);
+    previews.set(entry.path, {
+      evidence: { ...entry, sha256: consumed.sha256, actualSize: consumed.actualSize },
+      bytes: consumed.captured,
+      truncated: consumed.actualSize > consumed.captured.byteLength,
+    });
+  });
+  for (const path of limits.keys()) {
+    if (!previews.has(path))
+      throw missingRequestedEntry(`Requested source entry ${path} could not be read.`, path);
+  }
+  return previews;
 }
 
 export async function persistNativeExportArchiveEntries(
@@ -1084,17 +1081,15 @@ async function consumeEntry(
   try {
     for await (const chunk of verifiedNativeExportEntryChunks(stream, entry, limits)) {
       hash.update(chunk);
-      if (capture.kind === 'full') {
-        chunks.push(chunk);
-        capturedBytes += chunk.byteLength;
-      } else if (capture.kind === 'prefix' && capturedBytes < capture.maxBytes) {
-        const remaining = capture.maxBytes - capturedBytes;
-        const prefix = chunk.subarray(0, remaining);
-        if (prefix.byteLength > 0) {
-          chunks.push(prefix);
-          capturedBytes += prefix.byteLength;
-        }
-      }
+      if (
+        capture.kind === 'none' ||
+        (capture.kind === 'prefix' && capturedBytes >= capture.maxBytes)
+      )
+        continue;
+      const bytes =
+        capture.kind === 'full' ? chunk : chunk.subarray(0, capture.maxBytes - capturedBytes);
+      chunks.push(bytes);
+      capturedBytes += bytes.byteLength;
     }
   } catch (error) {
     if (error instanceof NativeExportArchiveError) throw error;

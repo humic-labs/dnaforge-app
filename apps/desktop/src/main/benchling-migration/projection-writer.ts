@@ -6,8 +6,6 @@ import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import type {
-  ExternalZipEntryEvidence,
-  ExternalZipSource,
   ProjectionReceipt,
   ValidationDestinationArtifactEvidence,
   ValidationDestinationIntegrityEvidence,
@@ -30,14 +28,10 @@ import {
 import { isSafeWorkspaceRelativePath } from './safe-workspace-path';
 import { fingerprintExistingDestination } from './destination-name-allocator';
 import { dnaBasesScientificFingerprint } from './native-exact-match';
+import { inspectExternalZipSource, type SelectedExternalZipSource } from './external-zip-source';
 import {
-  externalZipDecoderSource,
-  verifyExternalZipSource,
-  type SelectedExternalZipSource,
-} from './external-zip-source';
-import {
-  inspectNativeExportArchive,
-  readNativeExportArchiveEntryPreview,
+  readNativeExportArchiveEntryPreviews,
+  type NativeExportArchiveEntryPreview,
 } from './native-export-archive';
 
 type ExternalProjectionAssets = Readonly<{
@@ -562,20 +556,40 @@ export async function writeFreshProjectionBatch(input: {
   }
 }
 
-function indexExternalAttachments(external: ExternalProjectionAssets) {
-  const candidates = new Map<string, { source: ExternalZipSource; entry: ExternalZipEntryEvidence }>();
+function externalAttachmentReaders(
+  external: ExternalProjectionAssets,
+  hashes: ReadonlySet<string>
+) {
+  const readers = new Map<string, () => Promise<Uint8Array>>();
   for (const { source, entries } of external.sources) {
+    const limits = new Map<string, number>();
+    let batch: Map<string, NativeExportArchiveEntryPreview> | undefined;
     for (const entry of entries) {
       if (
-        entry.sourceId === source.sourceId &&
-        entry.sourceObjectId === external.sourceObjectId &&
-        !candidates.has(entry.entrySha256)
-      ) {
-        candidates.set(entry.entrySha256, { source, entry });
-      }
+        entry.sourceId !== source.sourceId ||
+        entry.sourceObjectId !== external.sourceObjectId ||
+        !hashes.has(entry.entrySha256) ||
+        readers.has(entry.entrySha256)
+      )
+        continue;
+      limits.set(entry.entryPath, Math.max(1, entry.sizeBytes, limits.get(entry.entryPath) ?? 0));
+      readers.set(entry.entrySha256, async () => {
+        batch ??= await readNativeExportArchiveEntryPreviews(
+          await inspectExternalZipSource(source),
+          limits
+        );
+        const result = batch.get(entry.entryPath)!;
+        if (
+          result.truncated ||
+          result.evidence.sha256 !== entry.entrySha256 ||
+          result.evidence.actualSize !== entry.sizeBytes
+        )
+          throw new Error('Projection attachment failed external source integrity verification.');
+        return Buffer.from(result.bytes);
+      });
     }
   }
-  return candidates;
+  return readers;
 }
 
 export async function hydrateProjectionPlanAssets(
@@ -585,7 +599,12 @@ export async function hydrateProjectionPlanAssets(
 ): Promise<ProjectionPlan> {
   if (!plan.attachmentAssets?.length) return plan;
   const workspacePath = resolve(workspacePathInput);
-  const candidates = external && indexExternalAttachments(external);
+  const externalReaders =
+    external &&
+    externalAttachmentReaders(
+      external,
+      new Set(plan.attachmentAssets.map((asset) => `sha256:${asset.archiveSha256}`))
+    );
   const files = [...plan.files];
   for (const asset of plan.attachmentAssets) {
     if (!/^[a-f0-9]{64}$/u.test(asset.archiveSha256)) {
@@ -594,42 +613,15 @@ export async function hydrateProjectionPlanAssets(
     if (!isSafeWorkspaceRelativePath(asset.relativePath)) {
       throw new Error('Projection attachment destination is unsafe.');
     }
-    if (candidates) {
-      const candidate = candidates.get(`sha256:${asset.archiveSha256}`);
-      if (!candidate) throw new Error('Projection attachment has no verified external source.');
-      await verifyExternalZipSource(candidate.source);
-      const archive = await inspectNativeExportArchive(externalZipDecoderSource(candidate.source));
-      const result = await readNativeExportArchiveEntryPreview(
-        archive,
-        candidate.entry.entryPath,
-        Math.max(1, candidate.entry.sizeBytes)
-      );
-      if (
-        result.truncated ||
-        result.evidence.sha256 !== candidate.entry.entrySha256 ||
-        result.evidence.actualSize !== candidate.entry.sizeBytes
-      )
-        throw new Error('Projection attachment failed external source integrity verification.');
-      files.push({ relativePath: asset.relativePath, bytes: Buffer.from(result.bytes) });
+    if (externalReaders) {
+      const read = externalReaders.get(`sha256:${asset.archiveSha256}`);
+      if (!read) throw new Error('Projection attachment has no verified external source.');
+      files.push({ relativePath: asset.relativePath, bytes: await read() });
       continue;
     }
-    const archivePath = resolve(
-      workspacePath,
-      '.dnaforge',
-      'migration',
-      'archive',
-      'blobs',
-      'sha256',
-      asset.archiveSha256.slice(0, 2),
-      asset.archiveSha256
-    );
-    assertContainedPath(workspacePath, archivePath);
-    await assertNoSymlinkSegmentsExisting(
-      workspacePath,
-      relative(workspacePath, archivePath).replaceAll('\\', '/'),
-      'file'
-    );
-    const bytes = await readFile(archivePath);
+    const blobPath = `.dnaforge/migration/archive/blobs/sha256/${asset.archiveSha256.slice(0, 2)}/${asset.archiveSha256}`;
+    await assertNoSymlinkSegmentsExisting(workspacePath, blobPath, 'file');
+    const bytes = await readFile(resolve(workspacePath, blobPath));
     const actual = createHash('sha256').update(bytes).digest('hex');
     if (actual !== asset.archiveSha256) {
       throw new Error(`Projection attachment failed integrity verification: ${asset.relativePath}`);

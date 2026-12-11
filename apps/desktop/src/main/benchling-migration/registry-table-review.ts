@@ -12,7 +12,7 @@ import {
 } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { localBundleProvenanceUrn } from './native-export-decoder';
 import {
-  readNativeExportArchiveEntryPreview,
+  readNativeExportArchiveEntryPreviews,
   type ValidatedNativeExportArchive,
 } from './native-export-archive';
 import {
@@ -38,18 +38,23 @@ export async function surveyRegistryTableReviews(
   if (tables.length > 100)
     throw new Error('Registry table review supports at most 100 tables per ZIP.');
   let captureBytes = 0;
+  const limits = new Map<string, number>();
+  for (const entry of tables) {
+    if (
+      entry.uncompressedSize <= REGISTRY_TABLE_MAX_ENTRY_BYTES &&
+      captureBytes + entry.uncompressedSize <= REGISTRY_TABLE_MAX_TOTAL_BYTES
+    ) {
+      limits.set(entry.path, Math.max(1, entry.uncompressedSize));
+      captureBytes += entry.uncompressedSize;
+    } else {
+      limits.set(entry.path, 0);
+    }
+  }
+  const previews = await readNativeExportArchiveEntryPreviews(archive, limits);
   let previewBytes = 0;
   const candidates: RegistryTableReviewCandidate[] = [];
-  for (const entry of tables) {
-    const entryPath = entry.path;
-    const canCapture =
-      entry.uncompressedSize <= REGISTRY_TABLE_MAX_ENTRY_BYTES &&
-      captureBytes + entry.uncompressedSize <= REGISTRY_TABLE_MAX_TOTAL_BYTES;
-    const preview = await readNativeExportArchiveEntryPreview(
-      archive,
-      entryPath,
-      canCapture ? Math.max(1, entry.uncompressedSize) : 1
-    );
+  for (const { path: entryPath } of tables) {
+    const preview = previews.get(entryPath)!;
     const bytes = preview.bytes;
     const source = {
       archiveSha256: archive.sha256.replace(/^sha256:/u, ''),
@@ -57,7 +62,7 @@ export async function surveyRegistryTableReviews(
       entrySha256: preview.evidence.sha256.replace(/^sha256:/u, ''),
       entrySizeBytes: preview.evidence.actualSize,
     };
-    if (!canCapture) {
+    if (preview.truncated) {
       candidates.push({
         ...source,
         status: 'unavailable',
@@ -66,7 +71,6 @@ export async function surveyRegistryTableReviews(
       });
       continue;
     }
-    captureBytes += bytes.byteLength;
     try {
       const table = decodeRegistryTable(entryPath, bytes);
       const previewRows = table.rows
