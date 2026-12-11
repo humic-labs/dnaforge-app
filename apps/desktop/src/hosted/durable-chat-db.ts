@@ -1,5 +1,5 @@
 import { createPublicationQueue } from '../shared/publication-queue';
-import { commitBrowserWrite, HostedStorageConnection } from './storage-connection';
+import { commitBrowserWrite, openHostedStorage } from './storage-connection';
 import {
   appendStoredChatMessage,
   deleteStoredChatMessage,
@@ -131,7 +131,7 @@ export function createHostedDurableChatDb(options: {
 }): ChatDb {
   const factory = options.factory === undefined ? globalThis.indexedDB : options.factory;
   const dbName = options.name ?? 'dnaforge-hosted-chat-v1';
-  const connection = new HostedStorageConnection(factory, dbName, ['accounts'], {
+  const connection = openHostedStorage(factory, dbName, ['accounts'], {
     unavailable: 'Durable browser chat storage is unavailable.',
     open: 'Browser chat storage could not be opened.',
     blocked: 'Browser chat storage is blocked by another tab.',

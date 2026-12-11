@@ -1,3 +1,5 @@
+import { createIndexedDbConnection } from './indexed-db-connection';
+
 interface IndexedDbStoreOptions {
   databaseName: string;
   version: number;
@@ -13,29 +15,18 @@ export function createIndexedDbStore({
   keyPath,
   description,
 }: IndexedDbStoreOptions) {
-  let dbPromise: Promise<IDBDatabase> | null = null;
-
-  function open(): Promise<IDBDatabase> {
-    if (dbPromise) return dbPromise;
-    if (typeof indexedDB === 'undefined') return Promise.reject(new Error('IndexedDB unavailable'));
-    const pending = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(databaseName, version);
-      request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains(storeName)) {
-          request.result.createObjectStore(storeName, { keyPath });
-        }
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error ?? new Error(`${description} database failed`));
-      request.onblocked = () => reject(new Error(`${description} database is blocked`));
-    });
-    const tracked = pending.catch((error: unknown) => {
-      if (dbPromise === tracked) dbPromise = null;
-      throw error;
-    });
-    dbPromise = tracked;
-    return tracked;
-  }
+  const { open, close } = createIndexedDbConnection(
+    () => {
+      if (typeof indexedDB === 'undefined') throw new Error('IndexedDB unavailable');
+      return indexedDB.open(databaseName, version);
+    },
+    (db) => {
+      if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName, { keyPath });
+    },
+    (error) => error ?? new Error(`${description} database failed`),
+    (db) => db,
+    `${description} database is blocked`
+  );
 
   async function run<T>(
     mode: IDBTransactionMode,
@@ -57,10 +48,5 @@ export function createIndexedDbStore({
     });
   }
 
-  function reset(): void {
-    void dbPromise?.then((db) => db.close()).catch(() => undefined);
-    dbPromise = null;
-  }
-
-  return { open, run, reset };
+  return { open, run, reset: close };
 }

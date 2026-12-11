@@ -1,4 +1,4 @@
-import { commitBrowserWrite, HostedStorageConnection } from './storage-connection';
+import { commitBrowserWrite, openHostedStorage } from './storage-connection';
 import type {
   WorkspaceSessionFileWrite,
   WorkspaceSessionIndex,
@@ -85,7 +85,7 @@ function keySignature(key: readonly [string, string, string, string]): string {
 }
 
 export class HostedSyncStore {
-  private readonly connection: HostedStorageConnection;
+  private readonly connection: ReturnType<typeof openHostedStorage>;
   private readonly maxBytesCacheSize: number;
   private readonly maxBytesCacheEntries: number;
   private touchSequence = 0;
@@ -95,7 +95,7 @@ export class HostedSyncStore {
     factory: IDBFactory | undefined = globalThis.indexedDB,
     options: HostedSyncStoreOptions = {}
   ) {
-    this.connection = new HostedStorageConnection(
+    this.connection = openHostedStorage(
       factory,
       name,
       ['metadata', 'workspaces', 'bytes'],
