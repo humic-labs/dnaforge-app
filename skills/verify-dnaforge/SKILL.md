@@ -103,6 +103,16 @@ workspace.
 `apps/desktop/scripts/palette-enzyme-journey.mjs` attaches through Playwright to
 the debug port in the checkout's settings. Run it with Node as shown above.
 
+## Live notebook PDB lookup
+
+Use an isolated desktop profile with a writable My Project and an empty structure cache. Run:
+
+```sh
+node apps/desktop/scripts/pdb-id-lookup-journey.mjs DEBUG_PORT /absolute/evidence/directory
+```
+
+The journey inserts **3D Structure** in a new notebook, selects **PDB**, and enters RCSB’s extended alias `pdb_00001k4c`. It requires successful live metadata and coordinate requests for `1K4C`, the KcsA title and chain C, and a rendered canvas. Keep the request receipt and screenshot. A saved KcsA scene skips the lookup and cannot substitute for this journey.
+
 ## Chat pane resizing
 
 With the isolated scenario app running, use
