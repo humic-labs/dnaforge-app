@@ -30,6 +30,7 @@ jobs:
           - { arch: x64, runner: macos-15-intel, target: x86_64-apple-darwin, compiler_jobs: 2 }
     env:
       ARCH: ${{ matrix.arch }}
+      APP_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
       SIDECAR_NUITKA_JOBS: ${{ matrix.compiler_jobs }}
       WAYPOINT_SKIP_NOTARIZE: '1'
     steps:
@@ -48,7 +49,9 @@ jobs:
           enable-cache: false
       - run: pnpm install --frozen-lockfile
       - name: Package an unstamped app
-        run: node apps/desktop/scripts/package-unsigned.mjs
+        run: |
+          test "$(git rev-parse HEAD)" = "$APP_SOURCE"
+          GITHUB_SHA="$APP_SOURCE" node apps/desktop/scripts/package-unsigned.mjs
       - name: Verify the bundled runtime and renderer
         working-directory: apps/desktop
         env:
@@ -81,6 +84,7 @@ jobs:
         working-directory: apps/desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          DNAFORGE_DISTRIBUTION: official
           DNAFORGE_RELEASE_BUILD: '1'
           DNAFORGE_QUALIFICATION_EPHEMERAL_AUTH: '0'
           DNAFORGE_HOSTED_AI_RELEASE_A_DISABLED: '1'
@@ -89,9 +93,9 @@ jobs:
           version=$(node -p "require('./package.json').version")
           export DNAFORGE_BUILD_TAG="v$version"
           pnpm exec electron-vite build
-          node scripts/verify-package.cjs --bundle-stamp-only out/main/index.js --require-release-stamp
+          node scripts/verify-package.cjs --bundle-stamp-only out/main/index.js --expected-source-commit "$APP_SOURCE" --require-release-stamp
           node scripts/run-electron-builder.cjs --mac --dir -c.mac.identity=- -c.afterPack=scripts/after-pack-unsigned.cjs --publish never
-          node scripts/verify-package.cjs --arch "$ARCH" --require-release-stamp
+          node scripts/verify-package.cjs --arch "$ARCH" --expected-source-commit "$APP_SOURCE" --require-release-stamp
       - name: Open the stamped app and check migrations and authentication
         env:
           DNAFORGE_EXPECT_RELEASE_BUILD: '1'
