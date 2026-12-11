@@ -1,0 +1,24 @@
+{
+  "name": "@dnaforge/tiny-native-updater-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "app-builder-lib": "26.15.3",
+    "builder-util": "26.15.3",
+    "electron": "45.1.0",
+    "electron-builder": "26.15.3",
+    "electron-updater": "6.8.3",
+    "esbuild": "0.27.3",
+    "typescript": "5.8.3",
+    "electron-builder-squirrel-windows": "26.15.3"
+  },
+  "pnpm": {
+    "patchedDependencies": {
+      "app-builder-lib@26.15.3": "../../../../patches/app-builder-lib@26.15.3.patch",
+      "electron@45.1.0": "../../../../patches/electron@45.1.0.patch"
+    },
+    "overrides": {
+      "builder-util-runtime@^9": "9.7.0"
+    }
+  }
+}
