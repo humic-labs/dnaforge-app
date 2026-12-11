@@ -19,8 +19,8 @@
     },
     "e2e/electron/agent-scientific-authoring.e2e.ts": {
       "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Reads every tools/list page now, but \"external agents preserve native drafts, exact oligos, notebook tables and scoped links\" fails in https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409: the chromosome V source never becomes an inspectable sequence document within 60 s."
+      "since": "2026-12-11",
+      "reason": "With list_files recommending the chromosome V document again, the spec gets past discovery and now fails later in \"external agents preserve native drafts, exact oligos, notebook tables and scoped links\": after a table is pasted into the notebook, get_notebook reads back all 4 tables, but the notebook stays marked unsaved for more than 15 s."
     },
     "e2e/electron/agent-shell-supervision.e2e.ts": {
       "owner": "@pnciaccia",
