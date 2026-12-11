@@ -25,6 +25,14 @@ import {
 } from '../../../entity-ref/reference-generation';
 import type { Cell, CellPosition } from '../types';
 
+const defaultEvents = {
+  onCellClick: () => {},
+  onCellDoubleClick: () => {},
+  onEditingValueChange: () => {},
+  onEditCommit: () => {},
+  onEditCancel: () => {},
+};
+
 const baseCell: Cell = { value: '', type: 'text' };
 const pos: CellPosition = { row: 0, col: 0 };
 
@@ -52,11 +60,7 @@ it.each([false, true])(
         isFocused={false}
         isEditing={false}
         editingValue=""
-        onCellClick={() => {}}
-        onCellDoubleClick={() => {}}
-        onEditingValueChange={() => {}}
-        onEditCommit={() => {}}
-        onEditCancel={() => {}}
+        events={defaultEvents}
         cellRef={() => {}}
       />
     );
@@ -87,11 +91,7 @@ it('shows saved provenance instead of the ordinary formula corner', () => {
       isFocused={false}
       isEditing={false}
       editingValue=""
-      onCellClick={() => {}}
-      onCellDoubleClick={() => {}}
-      onEditingValueChange={() => {}}
-      onEditCommit={() => {}}
-      onEditCancel={() => {}}
+      events={defaultEvents}
       cellRef={() => {}}
     />
   );
@@ -118,11 +118,7 @@ function renderEditingCell({ editingValue }: RenderOpts) {
       isEditing={true}
       editingValue={editingValue}
       editInputRef={editInputRef}
-      onCellClick={() => {}}
-      onCellDoubleClick={() => {}}
-      onEditingValueChange={onEditingValueChange}
-      onEditCommit={onEditCommit}
-      onEditCancel={onEditCancel}
+      events={{ ...defaultEvents, onEditingValueChange, onEditCommit, onEditCancel }}
       cellRef={() => {}}
     />
   );
@@ -217,11 +213,7 @@ describe('TableCell — autocomplete still open after the value leaves a bare pr
       isEditing: true as const,
       editingValue,
       editInputRef,
-      onCellClick: () => {},
-      onCellDoubleClick: () => {},
-      onEditingValueChange,
-      onEditCommit,
-      onEditCancel: () => {},
+      events: { ...defaultEvents, onEditingValueChange, onEditCommit },
       cellRef: () => {},
     });
 
@@ -307,11 +299,7 @@ describe('TableCell — persisted formatting', () => {
         isFocused={false}
         isEditing={false}
         editingValue=""
-        onCellClick={() => {}}
-        onCellDoubleClick={() => {}}
-        onEditingValueChange={() => {}}
-        onEditCommit={() => {}}
-        onEditCancel={() => {}}
+        events={defaultEvents}
         cellRef={() => {}}
       />
     );
@@ -338,11 +326,7 @@ describe('TableCell — native workspace reference', () => {
         isEditing={false}
         editingValue=""
         referenceWorkspaceRoot="/lab"
-        onCellClick={() => {}}
-        onCellDoubleClick={() => {}}
-        onEditingValueChange={() => {}}
-        onEditCommit={() => {}}
-        onEditCancel={() => {}}
+        events={defaultEvents}
         cellRef={() => {}}
       />
     );
@@ -375,11 +359,7 @@ describe('TableCell — native workspace reference', () => {
         isEditing={false}
         editingValue=""
         referenceWorkspaceRoot="/lab"
-        onCellClick={() => {}}
-        onCellDoubleClick={() => {}}
-        onEditingValueChange={() => {}}
-        onEditCommit={() => {}}
-        onEditCancel={() => {}}
+        events={defaultEvents}
         cellRef={() => {}}
       />
     );
@@ -413,11 +393,7 @@ describe('TableCell — external Benchling destination', () => {
         isEditing={false}
         editingValue=""
         referenceWorkspaceRoot={referenceWorkspaceRoot}
-        onCellClick={() => {}}
-        onCellDoubleClick={() => {}}
-        onEditingValueChange={() => {}}
-        onEditCommit={() => {}}
-        onEditCancel={() => {}}
+        events={defaultEvents}
         cellRef={() => {}}
       />
     );

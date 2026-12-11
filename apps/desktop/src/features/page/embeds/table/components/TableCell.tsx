@@ -40,6 +40,26 @@ import {
   tableCellWrapperClasses,
 } from './table-cell-presentation';
 
+interface TableCellEvents {
+  onCellClick: (pos: CellPosition, shiftKey: boolean) => void;
+  onCellDoubleClick: (pos: CellPosition) => void;
+  onEditingValueChange: (value: string, cursorPosition: number) => void;
+  onEditCommit: (
+    navigateDirection?: 'down' | 'right',
+    options?: { restoreFocus?: boolean }
+  ) => void;
+  onEditCancel: () => void;
+
+  onFillStart?: () => void;
+  onFillMove?: (pos: CellPosition) => void;
+  onFillEnd?: () => void;
+  onFillDoubleClick?: () => void;
+
+  onDragSelectStart?: () => void;
+  onDragSelectMove?: (pos: CellPosition) => void;
+  onDragSelectEnd?: () => void;
+}
+
 interface TableCellProps {
   cell: Cell;
   position: CellPosition;
@@ -58,24 +78,7 @@ interface TableCellProps {
   referenceWorkspaceRoot?: string;
   referenceNotebookPageId?: string;
 
-  onCellClick: (pos: CellPosition, shiftKey: boolean) => void;
-  onCellDoubleClick: (pos: CellPosition) => void;
-  onEditingValueChange: (value: string, cursorPosition: number) => void;
-  onEditCommit: (
-    navigateDirection?: 'down' | 'right',
-    options?: { restoreFocus?: boolean }
-  ) => void;
-  onEditCancel: () => void;
-
-  onFillStart?: () => void;
-  onFillMove?: (pos: CellPosition) => void;
-  onFillEnd?: () => void;
-  onFillDoubleClick?: () => void;
-
-  onDragSelectStart?: () => void;
-  onDragSelectMove?: (pos: CellPosition) => void;
-  onDragSelectEnd?: () => void;
-
+  events: TableCellEvents;
   cellRef: React.RefCallback<HTMLDivElement>;
 }
 
@@ -96,18 +99,7 @@ const CELL_VALUE_PROPS = {
   editInputRef: true,
   referenceWorkspaceRoot: true,
   referenceNotebookPageId: true,
-  onCellClick: true,
-  onCellDoubleClick: true,
-  onEditingValueChange: true,
-  onEditCommit: true,
-  onEditCancel: true,
-  onFillStart: true,
-  onFillMove: true,
-  onFillEnd: true,
-  onFillDoubleClick: true,
-  onDragSelectStart: true,
-  onDragSelectMove: true,
-  onDragSelectEnd: true,
+  events: true,
   cellRef: true,
 } satisfies Record<
   Exclude<keyof TableCellProps, 'position' | 'selectionBounds' | 'cutBounds'>,
@@ -162,34 +154,13 @@ export const TableCell = React.memo(function TableCell({
   editInputRef,
   referenceWorkspaceRoot,
   referenceNotebookPageId,
-  onCellClick,
-  onCellDoubleClick,
-  onEditingValueChange,
-  onEditCommit,
-  onEditCancel,
-  onFillStart,
-  onFillMove,
-  onFillEnd,
-  onFillDoubleClick,
-  onDragSelectStart,
-  onDragSelectMove,
-  onDragSelectEnd,
+  events,
   cellRef,
 }: TableCellProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const dragEvents = useRef(events);
+  dragEvents.current = events;
   const dragCleanupRef = useRef<(() => void) | null>(null);
-
-  const onFillMoveRef = useRef(onFillMove);
-  const onFillEndRef = useRef(onFillEnd);
-  const onFillDoubleClickRef = useRef(onFillDoubleClick);
-  const onDragSelectMoveRef = useRef(onDragSelectMove);
-  const onDragSelectEndRef = useRef(onDragSelectEnd);
-
-  onFillMoveRef.current = onFillMove;
-  onFillEndRef.current = onFillEnd;
-  onFillDoubleClickRef.current = onFillDoubleClick;
-  onDragSelectMoveRef.current = onDragSelectMove;
-  onDragSelectEndRef.current = onDragSelectEnd;
 
   const [showAutocomplete, setShowAutocomplete] = useState(false);
   const [autocompletePosition, setAutocompletePosition] = useState<{
@@ -286,40 +257,40 @@ export const TableCell = React.memo(function TableCell({
       if (e.target instanceof HTMLInputElement) return;
       e.preventDefault();
       e.stopPropagation();
-      onCellClick(position, e.shiftKey);
+      events.onCellClick(position, e.shiftKey);
 
-      onDragSelectStart?.();
+      events.onDragSelectStart?.();
       beginPointerDrag(
-        (pos) => onDragSelectMoveRef.current?.(pos),
-        () => onDragSelectEndRef.current?.()
+        (pos) => dragEvents.current.onDragSelectMove?.(pos),
+        () => dragEvents.current.onDragSelectEnd?.()
       );
     },
-    [position, onCellClick, onDragSelectStart, beginPointerDrag]
+    [position, events, beginPointerDrag]
   );
 
   const handleDoubleClick = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
-      onCellDoubleClick(position);
+      events.onCellDoubleClick(position);
     },
-    [position, onCellDoubleClick]
+    [position, events]
   );
 
   const handleInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const input = e.target;
-      onEditingValueChange(input.value, input.selectionStart ?? input.value.length);
+      events.onEditingValueChange(input.value, input.selectionStart ?? input.value.length);
     },
-    [onEditingValueChange]
+    [events]
   );
 
   const handleFormulaSelect = useCallback(
     (formula: string) => {
-      onEditingValueChange(formula, formula.length);
+      events.onEditingValueChange(formula, formula.length);
       setShowAutocomplete(false);
       safeFocus(editInputRef?.current);
     },
-    [onEditingValueChange, editInputRef]
+    [events, editInputRef]
   );
 
   const handleInputKeyDown = useCallback(
@@ -358,45 +329,38 @@ export const TableCell = React.memo(function TableCell({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onEditCancel();
+        events.onEditCancel();
         return;
       }
 
       if (e.key === 'Enter') {
         e.preventDefault();
         setShowAutocomplete(false);
-        onEditCommit('down');
+        events.onEditCommit('down');
         return;
       }
 
       if (e.key === 'Tab') {
         e.preventDefault();
         setShowAutocomplete(false);
-        onEditCommit('right');
+        events.onEditCommit('right');
         return;
       }
     },
-    [
-      autocompleteOpen,
-      filteredOptions,
-      autocompleteSelectedIndex,
-      handleFormulaSelect,
-      onEditCommit,
-      onEditCancel,
-    ]
+    [autocompleteOpen, filteredOptions, autocompleteSelectedIndex, handleFormulaSelect, events]
   );
 
   const handleFillHandleMouseDown = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      onFillStart?.();
+      events.onFillStart?.();
       beginPointerDrag(
-        (pos) => onFillMoveRef.current?.(pos),
-        () => onFillEndRef.current?.()
+        (pos) => dragEvents.current.onFillMove?.(pos),
+        () => dragEvents.current.onFillEnd?.()
       );
     },
-    [onFillStart, beginPointerDrag]
+    [events, beginPointerDrag]
   );
 
   const mergedWrapperRef = useCallback(
@@ -580,7 +544,7 @@ export const TableCell = React.memo(function TableCell({
             onBlur={(e) => {
               setShowAutocomplete(false);
               if (stayInTableOnBlur(e.relatedTarget)) return;
-              onEditCommit(undefined, { restoreFocus: false });
+              events.onEditCommit(undefined, { restoreFocus: false });
             }}
             className="w-full px-1.5 py-0.5 text-xs bg-transparent border-0 outline-none"
           />
@@ -615,7 +579,7 @@ export const TableCell = React.memo(function TableCell({
             onDoubleClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              onFillDoubleClickRef.current?.();
+              events.onFillDoubleClick?.();
             }}
             title="Drag to fill, double-click to auto-fill"
           />

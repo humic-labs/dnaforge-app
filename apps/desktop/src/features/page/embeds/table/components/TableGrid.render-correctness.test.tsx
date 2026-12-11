@@ -20,11 +20,13 @@ function cellProps(): ComponentProps<typeof TableCell> {
     isFocused: false,
     isEditing: false,
     editingValue: '',
-    onCellClick: vi.fn(),
-    onCellDoubleClick: vi.fn(),
-    onEditingValueChange: vi.fn(),
-    onEditCommit: vi.fn(),
-    onEditCancel: vi.fn(),
+    events: {
+      onCellClick: vi.fn(),
+      onCellDoubleClick: vi.fn(),
+      onEditingValueChange: vi.fn(),
+      onEditCommit: vi.fn(),
+      onEditCancel: vi.fn(),
+    },
     cellRef: vi.fn(),
   };
 }
@@ -35,10 +37,12 @@ describe('Table rendering preserves current behavior', () => {
     const view = render(<TableCell {...props} />);
     const nextDoubleClick = vi.fn();
 
-    view.rerender(<TableCell {...props} onCellDoubleClick={nextDoubleClick} />);
+    view.rerender(
+      <TableCell {...props} events={{ ...props.events, onCellDoubleClick: nextDoubleClick }} />
+    );
     fireEvent.doubleClick(screen.getByLabelText('Cell row 2, column 2'));
 
-    expect(props.onCellDoubleClick).not.toHaveBeenCalled();
+    expect(props.events.onCellDoubleClick).not.toHaveBeenCalled();
     expect(nextDoubleClick).toHaveBeenCalledWith({ row: 1, col: 1 });
   });
 

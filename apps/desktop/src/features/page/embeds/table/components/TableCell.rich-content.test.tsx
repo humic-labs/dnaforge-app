@@ -50,11 +50,13 @@ it('renders mixed inline formatting and opens the exact saved target through the
       isEditing={false}
       editingValue=""
       referenceNotebookPageId="source-notebook"
-      onCellClick={onCellClick}
-      onCellDoubleClick={vi.fn()}
-      onEditingValueChange={vi.fn()}
-      onEditCommit={vi.fn()}
-      onEditCancel={vi.fn()}
+      events={{
+        onCellClick,
+        onCellDoubleClick: vi.fn(),
+        onEditingValueChange: vi.fn(),
+        onEditCommit: vi.fn(),
+        onEditCancel: vi.fn(),
+      }}
       cellRef={vi.fn()}
     />
   );
