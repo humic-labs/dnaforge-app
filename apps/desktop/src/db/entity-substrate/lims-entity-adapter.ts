@@ -1,3 +1,4 @@
+import { sha256Hex } from '../../shared/sha256';
 import { platform } from '../../platform';
 import { entityArtifactProjectionFingerprint } from '../../shared/entity-artifact-projection';
 import {
@@ -22,10 +23,7 @@ async function publishMatchingLegacySource(
   ctx?: EntityReconcileContext
 ): Promise<void> {
   if (!ctx?.mutationToken || !ctx.workspaceRoot || ctx.workspaceId == null) return;
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(bytes));
-  const expectedContentHash = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('');
+  const expectedContentHash = await sha256Hex(bytes);
   await platform().lims.upgradeLegacyEntityArtifact(
     {
       workspaceRoot: ctx.workspaceRoot,

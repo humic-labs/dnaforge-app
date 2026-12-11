@@ -1,3 +1,4 @@
+import { sha256BufferHex } from '../shared/sha256';
 import {
   fromPackageRelative,
   parseSequencePackageDocument,
@@ -73,10 +74,7 @@ export async function readSequencePackageUserAttachment(input: {
   await requireOwned(input.fs, input.workspaceRoot, path);
   try {
     const bytes = await input.fs.readFileBounded(path, MAX_WORKSPACE_BINARY_WRITE_BYTES);
-    const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes));
-    const actual = `sha256:${Array.from(new Uint8Array(digest))
-      .map((byte) => byte.toString(16).padStart(2, '0'))
-      .join('')}`;
+    const actual = `sha256:${await sha256BufferHex(Uint8Array.from(bytes))}`;
     if (actual !== attachment.sha256) throw new Error('digest mismatch');
     return {
       status: 'available',
@@ -227,10 +225,7 @@ async function readVerifiedArtifact(
   await requireOwned(input.fs, input.workspaceRoot, path);
   if (!input.fs.readFile) throw new Error('Binary evidence verification is unavailable.');
   const bytes = await input.fs.readFile(path);
-  const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(bytes));
-  const actual = `sha256:${Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('')}`;
+  const actual = `sha256:${await sha256BufferHex(Uint8Array.from(bytes))}`;
   if (actual !== expectedSha256) throw new Error('Evidence artifact digest changed.');
   return bytes;
 }

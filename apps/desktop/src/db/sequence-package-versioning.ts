@@ -1,3 +1,4 @@
+import { sha256Hex } from '../shared/sha256';
 import {
   SEQUENCE_PACKAGE_HISTORY_SCHEMA,
   sequenceManagedMemberPath,
@@ -230,11 +231,7 @@ async function snapshotFor(content: string): Promise<{
   sha256: string;
   content: string;
 }> {
-  const bytes = new TextEncoder().encode(content);
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-  const hex = [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
+  const hex = await sha256Hex(content);
   return {
     path: sequenceManagedMemberPath(`sequence-snapshot-${hex}.gb`),
     sha256: `sha256:${hex}`,

@@ -1,3 +1,4 @@
+import { sha256BufferHex, sha256Hex } from '../shared/sha256';
 import { SEQUENCE_PACKAGE_MIGRATORS } from './sequence-package-contract';
 import {
   assertKnownSequenceMemberRole,
@@ -372,10 +373,7 @@ export async function addSequencePackageMember(input: {
       throw new Error('A user attachment requires byte verification before registration.');
     }
     const bytes = await input.fs.readFile(destPath);
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', Uint8Array.from(bytes));
-    userAttachmentSha256 = `sha256:${[...new Uint8Array(digest)]
-      .map((byte) => byte.toString(16).padStart(2, '0'))
-      .join('')}`;
+    userAttachmentSha256 = `sha256:${await sha256BufferHex(Uint8Array.from(bytes))}`;
   }
   const next = await appendMemberAfterPlacement({
     fs: input.fs,
@@ -471,10 +469,7 @@ async function replacePackageMarker(
   if (!fs.writeWorkspaceTextFileAtomic) {
     throw new Error('Sequence package marker writes require compare-and-swap authority.');
   }
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(before));
-  const expectedContentHash = [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
+  const expectedContentHash = await sha256Hex(before);
   await fs.writeWorkspaceTextFileAtomic({
     workspaceRoot,
     path: metaPath,

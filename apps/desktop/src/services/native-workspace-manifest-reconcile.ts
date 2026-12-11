@@ -1,3 +1,4 @@
+import { sha256Hex } from '../shared/sha256';
 import { mapPortableRecordRelationships } from '../shared/portable-record-relationships';
 import {
   hasScientificSequenceField,
@@ -688,8 +689,7 @@ async function reconcileNativeRecordsIfPresent({
   atomicSequenceRawIds,
 }: ReconcileNativeRecordsIfPresentArgs): Promise<void> {
   if (recordRawIds.size === 0 && atomicSequenceRawIds.size === 0) return;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(manifestText));
-  const expectedManifestSha256 = `sha256:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+  const expectedManifestSha256 = `sha256:${await sha256Hex(manifestText)}`;
   await platform().workspace.reconcileNativeRecords({
     workspaceRoot,
     expectedManifestSha256,

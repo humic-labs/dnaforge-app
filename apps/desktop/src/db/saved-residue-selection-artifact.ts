@@ -1,3 +1,4 @@
+import { sha256Hex } from '../shared/sha256';
 import { createPublicationQueue } from '../shared/publication-queue';
 import {
   SAVED_RESIDUE_SELECTION_SCHEMA,
@@ -256,7 +257,7 @@ async function writeSavedResidueSelectionArtifactRevisionUnlocked(
     path: input.path,
     content,
     mode: 'replace',
-    expectedContentHash: await sha256Text(existingContent),
+    expectedContentHash: await sha256Hex(existingContent),
   });
   const stat = await platform().fs.stat(input.path);
   const warnings: ArtifactProjectionWarning[] = [];
@@ -312,11 +313,6 @@ async function writeSavedResidueSelectionArtifactRevisionUnlocked(
     selection: input.document,
     ...(warnings.length > 0 ? { warnings } : {}),
   };
-}
-
-async function sha256Text(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export async function resolveSavedResidueSelectionArtifact(input: {
