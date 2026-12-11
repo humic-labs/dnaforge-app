@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from ...http_retry_after import nonnegative_retry_after_seconds
 from ..contract import (
     Capability,
     FetchOptions,
@@ -157,7 +158,7 @@ class PaperSourceProvider:
             if response.status_code == 429:
                 raise ProviderRateLimitError(
                     "Paper source rate-limited the request",
-                    retry_after_s=_parse_retry_after(
+                    retry_after_s=nonnegative_retry_after_seconds(
                         response.headers.get("Retry-After")
                     ),
                 )
@@ -323,16 +324,6 @@ def _parse_content_length(value: str | None) -> int | None:
         return None
     try:
         parsed = int(value)
-    except ValueError:
-        return None
-    return parsed if parsed >= 0 else None
-
-
-def _parse_retry_after(value: str | None) -> float | None:
-    if value is None:
-        return None
-    try:
-        parsed = float(value)
     except ValueError:
         return None
     return parsed if parsed >= 0 else None

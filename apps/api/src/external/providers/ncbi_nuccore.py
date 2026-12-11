@@ -29,6 +29,7 @@ from typing import Any
 
 import httpx
 
+from ...http_retry_after import numeric_retry_after_seconds
 from ..contract import (
     Capability,
     FetchOptions,
@@ -146,7 +147,7 @@ class NcbiNuccoreProvider:
         if response.status_code == 429:
             raise ProviderRateLimitError(
                 f"NCBI rate-limited fetch for {accession}",
-                retry_after_s=_parse_retry_after(response.headers.get("Retry-After")),
+                retry_after_s=numeric_retry_after_seconds(response.headers.get("Retry-After")),
             )
         if response.status_code >= 400:
             raise ProviderHttpError(
@@ -204,15 +205,6 @@ class NcbiNuccoreProvider:
 
     def declared_capabilities(self) -> list[Capability]:
         return [Capability.EXTERNAL_FETCH_ANNOTATION]
-
-
-def _parse_retry_after(header: str | None) -> float | None:
-    if not header:
-        return None
-    try:
-        return float(header)
-    except ValueError:
-        return None
 
 
 _LOCUS_RE = re.compile(

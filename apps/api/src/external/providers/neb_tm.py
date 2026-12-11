@@ -26,6 +26,7 @@ from typing import Any
 
 import httpx
 
+from ...http_retry_after import numeric_retry_after_seconds
 from ..contract import (
     Capability,
     FetchOptions,
@@ -152,7 +153,7 @@ class NebTmProvider:
         if response.status_code == 429:
             raise ProviderRateLimitError(
                 "NEB Tm rate-limited",
-                retry_after_s=_parse_retry_after(response.headers.get("Retry-After")),
+                retry_after_s=numeric_retry_after_seconds(response.headers.get("Retry-After")),
             )
         if response.status_code >= 400:
             raise ProviderHttpError(
@@ -239,7 +240,7 @@ class NebTmProvider:
         if response.status_code == 429:
             raise ProviderRateLimitError(
                 "NEB Tm rate-limited",
-                retry_after_s=_parse_retry_after(response.headers.get("Retry-After")),
+                retry_after_s=numeric_retry_after_seconds(response.headers.get("Retry-After")),
             )
         if response.status_code >= 400:
             raise ProviderHttpError(
@@ -341,12 +342,3 @@ def _parse_oligo(entry: Any) -> NebTmOligo | None:
         length=int(first.get("len", 0)),
         seq=str(first.get("seq", "")),
     )
-
-
-def _parse_retry_after(header: str | None) -> float | None:
-    if not header:
-        return None
-    try:
-        return float(header)
-    except ValueError:
-        return None

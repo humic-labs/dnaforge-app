@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from ..http_retry_after import numeric_retry_after_seconds as _parse_retry_after
 from .contract import (
     FetchOptions,
     ProviderContractError,
@@ -98,8 +99,6 @@ async def validate_afdb_exists(
         ) from exc
 
     if response.status_code == 429:
-        from .providers.uniprot import _parse_retry_after
-
         raise ProviderRateLimitError(
             f"AFDB validate rate-limited for {canonical}",
             retry_after_s=_parse_retry_after(response.headers.get("Retry-After")),
@@ -261,12 +260,6 @@ def _entry_model_id(entry: dict[str, object]) -> str | None:
         if match:
             return f"AF-{match.group(1).upper()}-{match.group(2).upper()}-model_v{match.group(3)}"
     return None
-
-
-def _parse_retry_after(header: str | None) -> float | None:  # pragma: no cover
-    from .providers.uniprot import _parse_retry_after as _impl
-
-    return _impl(header)
 
 
 __all__ = ["AfdbHit", "validate_afdb_exists", "LICENSE", "ATTRIBUTION"]

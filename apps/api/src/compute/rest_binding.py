@@ -16,6 +16,7 @@ from typing import Any, Mapping
 
 import httpx
 
+from ..http_retry_after import numeric_retry_after_seconds
 from .contract import (
     BadCredentialError,
     BudgetExhaustedError,
@@ -29,15 +30,6 @@ from .contract import (
 from .manifests import ProviderManifest
 
 DEFAULT_TIMEOUT = httpx.Timeout(30.0, read=330.0)
-
-
-def _retry_after_seconds(value: str | None) -> float | None:
-    if not value:
-        return None
-    try:
-        return float(value)
-    except ValueError:
-        return None
 
 
 def _body_text(response: httpx.Response, limit: int = 400) -> str:
@@ -145,7 +137,7 @@ class RestProviderBinding:
         if status == 429:
             return ComputeRateLimitError(
                 f"{self.provider_id}: rate limited",
-                retry_after_s=_retry_after_seconds(response.headers.get("Retry-After")),
+                retry_after_s=numeric_retry_after_seconds(response.headers.get("Retry-After")),
             )
         if status == 404:
             return UnknownJobError(
