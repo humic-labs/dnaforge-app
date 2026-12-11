@@ -115,14 +115,7 @@ export async function offerUnsavedNewDrafts(
   }
 }
 
-export function fingerprintText(text: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return `${text.length}:${(hash >>> 0).toString(16)}`;
-}
+export { fingerprintText } from '../shared/content-fingerprint';
 
 function logFailure(action: string) {
   return (error: unknown) => console.warn(`[UnsavedDraftRecovery] ${action} failed:`, error);
