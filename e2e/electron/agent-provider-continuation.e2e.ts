@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { waitForSidecar } from './helpers/sidecar-health';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -6,10 +7,8 @@ import {
   type CapabilityCodexInvocation,
 } from './fixtures/agent-capability-codex';
 
-import { ELECTRON_E2E_API_PORT, expect, test } from './electron-fixtures';
+import { expect, test } from './electron-fixtures';
 
-const TEST_API_PORT = Number(ELECTRON_E2E_API_PORT);
-const HEALTH_URL = `http://127.0.0.1:${TEST_API_PORT}/health`;
 const FIRST_MARKER = 'E2E2228_CONTINUITY_FIRST';
 const SECOND_MARKER = 'E2E2228_CONTINUITY_SECOND';
 const FIRST_ANSWER = 'E2E2228_CONTINUITY_FIRST_DONE';
@@ -34,18 +33,6 @@ function createContinuationCodexCli() {
       { includes: FIRST_MARKER, answer: FIRST_RESPONSE },
     ],
   });
-}
-
-async function waitForSidecar(): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        fetch(HEALTH_URL)
-          .then((response) => response.ok)
-          .catch(() => false),
-      { timeout: 60_000, message: `sidecar /health never came up at ${HEALTH_URL}` }
-    )
-    .toBe(true);
 }
 
 function readInvocations(path: string): InvocationRecord[] {

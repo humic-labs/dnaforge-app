@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { waitForSidecarHttpStatus } from './helpers/sidecar-health';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { basename, join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
@@ -169,7 +170,7 @@ test.describe('primer lifecycle over real MCP', () => {
     });
 
     const connection = await sidecarConnection(page, electronApp);
-    await waitForSidecar(connection.apiUrl);
+    await waitForSidecarHttpStatus(connection.apiUrl);
     await fileTreeItemByName(page, basename(workspace.gbFile)).first().dblclick();
     await expect(page.getByTestId('sequence-viewer-container')).toBeVisible({ timeout: 20_000 });
     const targetDocumentId = await resolveSequenceDocumentId(page, workspace.gbFile, 'registered');
@@ -903,22 +904,6 @@ async function sidecarConnection(
   });
   if (!apiUrl || !sessionToken) throw new Error('E2E-2049 sidecar connection is unavailable.');
   return { apiUrl, sessionToken };
-}
-
-async function waitForSidecar(apiUrl: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        try {
-          const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/health`);
-          return response.ok ? 'ok' : `http-${response.status}`;
-        } catch (error) {
-          return error instanceof Error ? error.message : String(error);
-        }
-      },
-      { timeout: 45_000, intervals: [250, 500, 1_000] }
-    )
-    .toBe('ok');
 }
 
 type ActionResource = {

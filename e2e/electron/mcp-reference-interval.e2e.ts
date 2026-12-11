@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { waitForSidecar } from './helpers/sidecar-health';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -240,20 +241,4 @@ async function getApiUrl(page: Page): Promise<string> {
   const apiUrl = await page.evaluate(() => window.electronAPI?.config?.getApiUrl?.());
   if (!apiUrl) throw new Error('E2E-2425 sidecar URL is unavailable.');
   return apiUrl;
-}
-
-async function waitForSidecar(apiUrl: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        try {
-          const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/health`);
-          return response.ok;
-        } catch {
-          return false;
-        }
-      },
-      { timeout: 45_000, intervals: [250, 500, 1_000] }
-    )
-    .toBe(true);
 }

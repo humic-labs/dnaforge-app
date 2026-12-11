@@ -1,3 +1,4 @@
+export { waitForSidecarHttpStatus as waitForSidecar } from './sidecar-health';
 import { createHash } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -190,22 +191,6 @@ export async function getApiUrl(page: Page): Promise<string> {
     if (!url) throw new Error('Electron config bridge did not return an API URL.');
     return url;
   });
-}
-
-export async function waitForSidecar(apiUrl: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        try {
-          const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/health`);
-          return response.ok ? 'ok' : `http-${response.status}`;
-        } catch (error) {
-          return error instanceof Error ? error.message : String(error);
-        }
-      },
-      { timeout: 45_000, intervals: [250, 500, 1000] }
-    )
-    .toBe('ok');
 }
 
 export function sha256(bytes: Buffer): string {

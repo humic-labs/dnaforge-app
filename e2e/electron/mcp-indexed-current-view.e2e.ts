@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { waitForSidecar } from './helpers/sidecar-health';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -585,22 +586,6 @@ async function sidecarConnection(
   });
   if (!apiUrl || !sessionToken) throw new Error('E2E-2425 sidecar connection is unavailable.');
   return { apiUrl, sessionToken };
-}
-
-async function waitForSidecar(apiUrl: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        try {
-          const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/health`);
-          return response.ok;
-        } catch {
-          return false;
-        }
-      },
-      { timeout: 45_000, intervals: [250, 500, 1_000] }
-    )
-    .toBe(true);
 }
 
 async function waitForElectronMcpStdioTransport(

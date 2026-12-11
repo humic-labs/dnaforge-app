@@ -1,13 +1,12 @@
 // @electron-lane macos-gpu
+import { waitForSidecar } from './helpers/sidecar-health';
 import { basename } from 'node:path';
 import type { Page } from '@playwright/test';
-import { ELECTRON_E2E_API_PORT, expect, fileTreeItemByName, test } from './electron-fixtures';
+import { expect, fileTreeItemByName, test } from './electron-fixtures';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 import { canonicalToolCalls, type ProviderTraceEvent } from './helpers/agent-trace-oracle';
 import { assertDevMcpStdioLaunchAvailable } from './helpers/mcp-stdio-launch';
 
-const TEST_API_PORT = Number(ELECTRON_E2E_API_PORT);
-const HEALTH_URL = `http://127.0.0.1:${TEST_API_PORT}/health`;
 const TURN_TIMEOUT_MS = 6 * 60_000;
 
 interface CliScenario {
@@ -37,18 +36,6 @@ const TITLE_PROMPT_PREFIX = 'Name this conversation for a chat history list.';
 interface TraceEnvelope {
   type: 'trace';
   event?: ProviderTraceEvent;
-}
-
-async function waitForSidecar(): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        fetch(HEALTH_URL)
-          .then((response) => response.ok)
-          .catch(() => false),
-      { timeout: 60_000, message: `sidecar /health never came up at ${HEALTH_URL}` }
-    )
-    .toBe(true);
 }
 
 function providerEvents(trace: TraceEnvelope[]): ProviderTraceEvent[] {

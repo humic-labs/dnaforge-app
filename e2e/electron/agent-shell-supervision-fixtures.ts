@@ -1,11 +1,8 @@
+export { waitForSidecar } from './helpers/sidecar-health';
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ELECTRON_E2E_API_PORT, expect } from './electron-fixtures';
-
-const TEST_API_PORT = Number(ELECTRON_E2E_API_PORT);
-const HEALTH_URL = `http://127.0.0.1:${TEST_API_PORT}/health`;
 export const SHELL_SENTINEL = 'E2E2228_DEFAULT_SHELL_READ_OK';
 export const QUEUE_ONE_SENTINEL = 'E2E2228_QUEUE_ONE_DONE';
 const QUEUE_TWO_SENTINEL = 'E2E2228_QUEUE_TWO_DONE';
@@ -524,16 +521,4 @@ process.stdin.on('end', () => {
     queueBlockRecordPath,
     emptyQueueBlockRecordPath,
   };
-}
-
-export async function waitForSidecar(): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        fetch(HEALTH_URL)
-          .then((response) => response.ok)
-          .catch(() => false),
-      { timeout: 60_000, message: `sidecar /health never came up at ${HEALTH_URL}` }
-    )
-    .toBe(true);
 }

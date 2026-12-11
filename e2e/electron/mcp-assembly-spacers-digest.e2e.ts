@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { waitForSidecarHttpStatus } from './helpers/sidecar-health';
 import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import {
@@ -145,7 +146,7 @@ test.describe('assembly spacers + virtual digest over real MCP', () => {
   }, testInfo) => {
     test.setTimeout(180_000);
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     await waitForPackagedSequence(workspace.dir, workspace.gbFile);
     const documentId = await resolveSequenceDocumentId(page, workspace.gbFile, 'registered');
 
@@ -281,7 +282,7 @@ test.describe('assembly spacers + virtual digest over real MCP', () => {
   }) => {
     test.setTimeout(120_000);
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     await waitForPackagedSequence(workspace.dir, workspace.gbFile);
     const documentId = await resolveSequenceDocumentId(page, workspace.gbFile, 'registered');
 
@@ -340,7 +341,7 @@ test.describe('assembly spacers + virtual digest over real MCP', () => {
   }) => {
     test.setTimeout(180_000);
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     await waitForPackagedSequence(workspace.dir, workspace.gbFile);
     const documentId = await resolveSequenceDocumentId(page, workspace.gbFile, 'registered');
 
@@ -391,7 +392,7 @@ test.describe('assembly spacers + virtual digest over real MCP', () => {
   }) => {
     test.setTimeout(180_000);
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     await waitForPackagedSequence(workspace.dir, workspace.gbFile);
     const documentId = await resolveSequenceDocumentId(page, workspace.gbFile, 'registered');
 
@@ -506,7 +507,7 @@ test.describe('assembly spacers + virtual digest over real MCP', () => {
   }) => {
     test.setTimeout(240_000);
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
 
     const scenarios: Array<{
       presetId: string;
@@ -646,7 +647,7 @@ test.describe('assembly spacers + virtual digest over real MCP', () => {
   }) => {
     test.setTimeout(180_000);
     const apiUrl = await getApiUrl(page);
-    await waitForSidecar(apiUrl);
+    await waitForSidecarHttpStatus(apiUrl);
     await waitForPackagedSequence(workspace.dir, workspace.gbFile);
     const documentId = await resolveSequenceDocumentId(page, workspace.gbFile, 'registered');
 
@@ -853,20 +854,4 @@ async function getApiUrl(page: Page): Promise<string> {
     if (!url) throw new Error('Electron config bridge did not return an API URL.');
     return url;
   });
-}
-
-async function waitForSidecar(apiUrl: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        try {
-          const response = await fetch(`${apiUrl.replace(/\/+$/, '')}/health`);
-          return response.ok ? 'ok' : `http-${response.status}`;
-        } catch (error) {
-          return error instanceof Error ? error.message : String(error);
-        }
-      },
-      { timeout: 45_000, intervals: [250, 500, 1000] }
-    )
-    .toBe('ok');
 }
