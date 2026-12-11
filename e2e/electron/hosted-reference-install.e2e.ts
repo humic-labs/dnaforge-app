@@ -171,6 +171,17 @@ async function expectViewerReady(
     )
     .toBe('ready');
   await expect(tab).toHaveAttribute('data-validation-state', 'strong_match', { timeout });
+  // The sequence, annotation products and search index are all installed and usable.
+  await expect
+    .poll(
+      async () => [
+        await tab.getAttribute('data-assembly-source-readiness'),
+        await tab.getAttribute('data-assembly-annotation-products-readiness'),
+        await tab.getAttribute('data-assembly-search-readiness'),
+      ],
+      { timeout, intervals: [250, 500, 1_000] }
+    )
+    .toEqual(['ready', 'ready', 'ready']);
   await expect(page.getByTestId('hosted-reference-background-preparation')).toHaveCount(0, {
     timeout,
   });
@@ -201,7 +212,14 @@ async function findAnnotation(page: Page, pattern: string, expectedText: string)
   await expect(page.getByRole('button', { name: 'Search mode: AA and features' })).toBeVisible();
   await page.getByLabel('Search pattern').fill(pattern);
   const result = page.getByTestId('findbar-aa-result-row').filter({ hasText: expectedText }).first();
-  await expect(result).toBeVisible({ timeout: SEARCH_TIMEOUT_MS });
+  try {
+    await expect(result).toBeVisible({ timeout: SEARCH_TIMEOUT_MS });
+  } catch (cause) {
+    const shown = await findBar.innerText().catch(() => '<find bar unreadable>');
+    throw new Error(`No result for ${pattern} showed ${expectedText}; the find bar showed: ${shown}`, {
+      cause,
+    });
+  }
   await page.getByRole('button', { name: 'Close find bar' }).click();
   await expect(findBar).toBeHidden();
 }
