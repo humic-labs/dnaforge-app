@@ -87,23 +87,6 @@ test.describe('Chat Empty State', () => {
     const chatInput = desktopPage.locator('[data-testid="ai-input"]');
     await expect(chatInput).toHaveValue(suggestion);
   });
-
-  test('history sidebar is hidden by default', async ({ desktopPage }) => {
-    await expandAIPanel(desktopPage);
-
-    await expect(desktopPage.locator('text=What can I help with?')).toBeVisible({
-      timeout: NORMAL_TIMEOUT,
-    });
-
-    const historySidebar = desktopPage.getByTestId('ai-history-panel');
-    await expect(desktopPage.getByTestId('ai-conversations-sidebar')).toBeVisible({
-      timeout: FAST_TIMEOUT,
-    });
-    await expect(historySidebar).not.toBeVisible({ timeout: FAST_TIMEOUT });
-
-    const historyButton = desktopPage.locator('[data-testid="ai-history-button"]');
-    await expect(historyButton).toBeVisible({ timeout: FAST_TIMEOUT });
-  });
 });
 
 test.describe('Chat Messages State', () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
-import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnnotatedSequence } from '@waypoint/sequence-utils';
 import type { CutSitesState } from '@waypoint/workspace-editor';
 import type { TabViewState } from '../../canvas/types';
@@ -97,7 +97,6 @@ beforeEach(() => {
   capture.sinkThrows = false;
   capture.events = [];
 });
-afterEach(cleanup);
 
 describe('real viewer digest state and result ownership', () => {
   it('accepts single and ordered multi activation, and toggles the identical set off', () => {

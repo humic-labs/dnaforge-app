@@ -5,7 +5,12 @@ import type { PathMapper } from '../shared/path-mapper';
 import type { CurvedLabelRenderer } from '../shared/curved-label';
 import type { FeaturePrimitiveSink } from '../overview/feature-primitive-sink';
 import type { HitRecord } from './hit-testing';
-import type { OutlineCommand } from './annotation-feature-geometry';
+import {
+  transcriptViewportBounds,
+  transcriptIntronGapRanges,
+  transcriptIntronLineOutlineCommands,
+  type OutlineCommand,
+} from './annotation-feature-geometry';
 import type { AnnotationDrawAuditDecision } from './annotation-draw-audit';
 import { renderImmediateFeature as renderImmediateFeatureFn } from './indexed-annotation-draw-immediate';
 import {
@@ -71,8 +76,6 @@ export type AnnotationImmediateDrawGlue = {
   scaledBarHeight(): number;
   cdsDetailProgress(): number;
   acquireLabel(): Text;
-  directionalArrowWidth(pixelWidth: number, barHeight: number): number;
-  cdsDirectionGlyph(feature: Feature): string | null;
   cdsExonLabelAlpha(): number;
   shouldRenderFeatureText(path: PathMapper): boolean;
   pillStartForTextCenter(
@@ -92,31 +95,6 @@ export type AnnotationImmediateDrawGlue = {
     record: { kind: string; featureId: number; text: string },
     force?: boolean
   ): boolean;
-  drawLaneBandWithGaps(
-    g: Graphics,
-    path: PathMapper,
-    startBp: number,
-    endBp: number,
-    offset: number,
-    halfHeight: number,
-    color: number,
-    alpha: number,
-    gaps: Array<{ startBp: number; endBp: number }>
-  ): void;
-  strokeOutlineCommands(
-    g: Graphics,
-    path: PathMapper,
-    commands: OutlineCommand[],
-    color: number,
-    alpha: number
-  ): void;
-  strokeDraftOutlineCommands(
-    g: Graphics,
-    path: PathMapper,
-    commands: OutlineCommand[],
-    color: number,
-    alpha: number
-  ): void;
   cdsLabelStripOutlineCommand(
     path: PathMapper,
     pillStartBp: number,
@@ -126,25 +104,6 @@ export type AnnotationImmediateDrawGlue = {
     barHalfH: number,
     connectorHalfH: number
   ): OutlineCommand[];
-  drawPillSeparator(
-    g: Graphics,
-    path: PathMapper,
-    startBp: number,
-    offsetPx: number,
-    offset: number,
-    barH: number,
-    alpha: number
-  ): void;
-  pushPillHit(
-    feature: Feature,
-    startBp: number,
-    width: number,
-    offset: number,
-    halfH: number,
-    rangeStart: number,
-    rangeEnd: number,
-    path: PathMapper
-  ): void;
   lanePillOutlineCommand(
     path: PathMapper,
     startBp: number,
@@ -163,46 +122,6 @@ export type AnnotationImmediateDrawGlue = {
     alpha: number
   ): void;
   overviewLabelAlpha(): number;
-  standardFeatureDrawPoints(
-    feature: Feature,
-    endBp: number,
-    pixelWidth: number,
-    path: PathMapper,
-    hitPts: number[],
-    halfHeight?: number
-  ): number[];
-  renderCurvedLabel(
-    labelText: string,
-    centerBp: number,
-    textWidth: number,
-    feature: Feature,
-    endBp: number,
-    color: number,
-    offset: number,
-    path: PathMapper,
-    alpha: number,
-    rangeStartBp: number,
-    rangeEndBp: number,
-    textColor?: number
-  ): void;
-  featureLevelLabelCenterBp(
-    feature: Feature,
-    featureLen: number,
-    hitPts: number[],
-    state: RenderState
-  ): number;
-  cdsTransitionHalfHeight(detailProgress: number): number;
-  strokeCurrentPath(g: Graphics, path: PathMapper, color: number, alpha: number): void;
-  transcriptViewportBounds(path: PathMapper): { visLo: number; visHi: number };
-  transcriptIntronGapRanges(
-    feature: Feature,
-    path: PathMapper
-  ): Array<{ startBp: number; endBp: number }>;
-  transcriptIntronLineOutlineCommands(
-    feature: Feature,
-    path: PathMapper,
-    offset: number
-  ): OutlineCommand[];
 };
 
 function idleImmediateDrawGlue(): AnnotationImmediateDrawGlue {
@@ -221,30 +140,15 @@ function idleImmediateDrawGlue(): AnnotationImmediateDrawGlue {
     scaledBarHeight: () => 0,
     cdsDetailProgress: () => 0,
     acquireLabel: () => ({}) as Text,
-    directionalArrowWidth: () => 0,
-    cdsDirectionGlyph: () => null,
     cdsExonLabelAlpha: () => 1,
     shouldRenderFeatureText: () => false,
     pillStartForTextCenter: () => 0,
     scaledCdsLineHeight: () => 0,
     reservePillBounds: () => false,
-    drawLaneBandWithGaps() {},
-    strokeOutlineCommands() {},
-    strokeDraftOutlineCommands() {},
     cdsLabelStripOutlineCommand: () => [],
-    drawPillSeparator() {},
-    pushPillHit() {},
     lanePillOutlineCommand: () => [],
     strokeLanePill() {},
     overviewLabelAlpha: () => 1,
-    standardFeatureDrawPoints: () => [],
-    renderCurvedLabel() {},
-    featureLevelLabelCenterBp: () => 0,
-    cdsTransitionHalfHeight: () => 0,
-    strokeCurrentPath() {},
-    transcriptViewportBounds: () => ({ visLo: 0, visHi: 0 }),
-    transcriptIntronGapRanges: () => [],
-    transcriptIntronLineOutlineCommands: () => [],
   };
 }
 
@@ -302,9 +206,6 @@ export class AnnotationImmediateDrawController
       scaledBarHeight: () => collaborators.layout.scaledBarHeight(),
       cdsDetailProgress: () => collaborators.layout.cdsDetailProgress(),
       acquireLabel: () => collaborators.retained.acquireLabel(),
-      directionalArrowWidth: (pixelWidth, barHeight) =>
-        collaborators.immediateDraw.directionalArrowWidth(pixelWidth, barHeight),
-      cdsDirectionGlyph: (feature) => collaborators.immediateDraw.cdsDirectionGlyph(feature),
       cdsExonLabelAlpha: () => collaborators.layout.cdsExonLabelAlpha(),
       shouldRenderFeatureText: (path) => collaborators.layout.shouldRenderFeatureText(path),
       pillStartForTextCenter: (path, centerBp, textCenterOffsetPx, offset) =>
@@ -321,22 +222,6 @@ export class AnnotationImmediateDrawController
           record,
           force
         ),
-      drawLaneBandWithGaps: (g, path, startBp, endBp, offset, halfHeight, color, alpha, gaps) =>
-        collaborators.immediateDraw.drawLaneBandWithGaps(
-          g,
-          path,
-          startBp,
-          endBp,
-          offset,
-          halfHeight,
-          color,
-          alpha,
-          gaps
-        ),
-      strokeOutlineCommands: (g, path, commands, color, alpha) =>
-        collaborators.immediateDraw.strokeOutlineCommands(g, path, commands, color, alpha),
-      strokeDraftOutlineCommands: (g, path, commands, color, alpha) =>
-        collaborators.immediateDraw.strokeDraftOutlineCommands(g, path, commands, color, alpha),
       cdsLabelStripOutlineCommand: (
         path,
         pillStartBp,
@@ -355,81 +240,11 @@ export class AnnotationImmediateDrawController
           barHalfH,
           connectorHalfH
         ),
-      drawPillSeparator: (g, path, startBp, offsetPx, offset, barH, alpha) =>
-        collaborators.immediateDraw.drawPillSeparator(
-          g,
-          path,
-          startBp,
-          offsetPx,
-          offset,
-          barH,
-          alpha
-        ),
-      pushPillHit: (feature, startBp, width, offset, halfH, rangeStart, rangeEnd, path) =>
-        collaborators.immediateDraw.pushPillHit(
-          feature,
-          startBp,
-          width,
-          offset,
-          halfH,
-          rangeStart,
-          rangeEnd,
-          path
-        ),
       lanePillOutlineCommand: (path, startBp, widthPx, offset, halfH) =>
         collaborators.layout.lanePillOutlineCommand(path, startBp, widthPx, offset, halfH),
       strokeLanePill: (g, path, startBp, widthPx, offset, halfH, color, alpha) =>
         collaborators.layout.strokeLanePill(g, path, startBp, widthPx, offset, halfH, color, alpha),
       overviewLabelAlpha: () => collaborators.layout.overviewLabelAlpha(),
-      standardFeatureDrawPoints: (feature, endBp, pixelWidth, path, hitPts, halfHeight) =>
-        collaborators.immediateDraw.standardFeatureDrawPoints(
-          feature,
-          endBp,
-          pixelWidth,
-          path,
-          hitPts,
-          halfHeight
-        ),
-      renderCurvedLabel: (
-        labelText,
-        centerBp,
-        textWidth,
-        feature,
-        endBp,
-        color,
-        offset,
-        path,
-        alpha,
-        rangeStartBp,
-        rangeEndBp,
-        textColor
-      ) =>
-        collaborators.immediateDraw.renderCurvedLabel(
-          labelText,
-          centerBp,
-          textWidth,
-          feature,
-          endBp,
-          color,
-          offset,
-          path,
-          alpha,
-          rangeStartBp,
-          rangeEndBp,
-          textColor
-        ),
-      featureLevelLabelCenterBp: (feature, featureLen, hitPts, state) =>
-        collaborators.immediateDraw.featureLevelLabelCenterBp(feature, featureLen, hitPts, state),
-      cdsTransitionHalfHeight: (detailProgress) =>
-        collaborators.immediateDraw.cdsTransitionHalfHeight(detailProgress),
-      strokeCurrentPath: (g, path, color, alpha) =>
-        collaborators.immediateDraw.strokeCurrentPath(g, path, color, alpha),
-      transcriptViewportBounds: (path) =>
-        collaborators.immediateDraw.transcriptViewportBounds(path),
-      transcriptIntronGapRanges: (feature, path) =>
-        collaborators.immediateDraw.transcriptIntronGapRanges(feature, path),
-      transcriptIntronLineOutlineCommands: (feature, path, offset) =>
-        collaborators.immediateDraw.transcriptIntronLineOutlineCommands(feature, path, offset),
     } as AnnotationImmediateDrawGlue;
   }
 
@@ -691,63 +506,20 @@ export class AnnotationImmediateDrawController
     strokeCurrentPathFn(g, path, color, alpha);
   }
   transcriptViewportBounds(path: PathMapper): { visLo: number; visHi: number } {
-    const visStart = path.viewStartBp;
-    const visEnd = path.viewEndBp;
-    const visMargin = Math.max(1, visEnd - visStart);
-    return {
-      visLo: visStart - visMargin,
-      visHi: visEnd + visMargin,
-    };
+    return transcriptViewportBounds(path);
   }
   transcriptIntronGapRanges(
     feature: Feature,
     path: PathMapper
   ): Array<{ startBp: number; endBp: number }> {
-    const exons = feature.exons ?? [];
-    if (exons.length <= 1) return [];
-    const { visLo, visHi } = this.transcriptViewportBounds(path);
-    const ranges: Array<{ startBp: number; endBp: number }> = [];
-    for (let i = 0; i < exons.length - 1; i++) {
-      const intronStart = exons[i].end;
-      const intronEnd = exons[i + 1].start - 1;
-      const startBp = Math.max(intronStart, visLo);
-      const endBp = Math.min(intronEnd, visHi);
-      if (endBp <= startBp) continue;
-      ranges.push({ startBp, endBp });
-    }
-    return ranges;
-  }
-  private laneCenterlinePoints(
-    path: PathMapper,
-    startBp: number,
-    endBp: number,
-    offset: number
-  ): number[] {
-    if (!path.isArcMode) {
-      const y = path.featureLabelPosAt(startBp, offset).y;
-      return [path.bpLeftX(startBp), y, path.bpLeftX(endBp), y];
-    }
-    const pixelWidth = Math.abs(endBp - startBp) * Math.max(path.pixelsPerBp, 1e-6);
-    const steps = Math.max(1, Math.min(96, Math.ceil(pixelWidth / 10)));
-    const pts: number[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const bp = startBp + ((endBp - startBp) * i) / steps;
-      const p = path.featureLabelPosAt(bp, offset);
-      pts.push(p.x, p.y);
-    }
-    return pts;
+    return transcriptIntronGapRanges(feature, path);
   }
   transcriptIntronLineOutlineCommands(
     feature: Feature,
     path: PathMapper,
     offset: number
   ): OutlineCommand[] {
-    return this.transcriptIntronGapRanges(feature, path)
-      .map(({ startBp, endBp }) => ({
-        kind: 'polyline' as const,
-        pts: this.laneCenterlinePoints(path, startBp, endBp, offset),
-      }))
-      .filter((command) => command.pts.length >= 4);
+    return transcriptIntronLineOutlineCommands(feature, path, offset);
   }
   transcriptGlyphOutlineCommands(feature: Feature, path: PathMapper): OutlineCommand[] {
     return transcriptGlyphOutlineCommandsFn(this, feature, path);

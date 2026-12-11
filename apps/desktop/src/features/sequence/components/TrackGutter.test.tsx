@@ -1,7 +1,7 @@
 import { firePointerAt, mockGutterBounds } from '../../../test/fixtures/track-gutter-geometry';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, type ComponentProps } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { IndexedPixiLinearRenderer } from '@waypoint/genome-renderer';
 
 import type { GutterRow } from './track-gutter-rows';
@@ -15,8 +15,6 @@ const {
   TrackGutterHeader,
   trackReorderPlacementFromPointerY,
 } = trackGutterModule;
-
-afterEach(cleanup);
 
 function referenceRow(over: Partial<GutterRow> = {}): GutterRow {
   return {

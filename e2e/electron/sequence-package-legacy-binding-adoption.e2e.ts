@@ -4,6 +4,7 @@ import fs, { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import git from 'isomorphic-git';
 import Database from 'better-sqlite3';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import {
   parseSequencePackageDocument,
   serializeSequencePackageDocument,
@@ -31,11 +32,7 @@ for (const kind of ['file', 'design'] as const) {
     await page.waitForFunction(() =>
       Boolean((window as ScenarioWindow).__scenarios?.applyDevScenarioPreset)
     );
-    await page.evaluate(async () => {
-      await (window as ScenarioWindow).__scenarios!.applyDevScenarioPreset(
-        'sequence-package-metadata'
-      );
-    });
+    await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
     const workspaceRoot = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
     const packageRoot = join(workspaceRoot, 'sequences', 'pUC19-package');
     const marker = join(packageRoot, '.forge', 'plasmid.json');

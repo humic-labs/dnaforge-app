@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-presentation';
 import { parseSequencePackageDocument } from '../../apps/desktop/src/db/sequence-package';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
@@ -241,9 +242,7 @@ test('ordinary Save publishes a regular managed package with its marker and immu
   page,
   relaunchElectron,
 }) => {
-  await page.evaluate(async () => {
-    await window.__scenarios!.applyDevScenarioPreset('sequence-package-metadata');
-  });
+  await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
   const root = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
   const packageRoot = join(root, 'sequences', 'pUC19-package');
   const source = join(packageRoot, 'physical-pUC19.gb');

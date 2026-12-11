@@ -1,4 +1,3 @@
-import type { ImmediateDrawHost } from './indexed-annotation-draw-host';
 import { buildAnnotationMutationPaint } from './annotation-mutation-paint';
 import {
   renderAnnotationMutationSectors,
@@ -22,7 +21,6 @@ import {
   type AnnotationBodyFrameAuthoritySnapshotV1,
   type AnnotationBodyFrameOwnerKind,
   type AnnotationBodyPresenterEligibility,
-  type AnnotationBodyReplacementReadiness,
 } from './annotation-body-presentation-authority';
 import {
   type AnnotationFlatPresentationSnapshot,
@@ -38,14 +36,11 @@ import {
   isOutlineOnlyFeature as annotationFeatureIsOutlineOnly,
   isSplicedFeature as annotationFeatureIsSpliced,
   isTranscript as annotationFeatureIsTranscript,
-  normalizeAnnotationLayerTypes as annotationFeatureNormalizeLayerTypes,
 } from './annotation-feature-semantics';
 import {
   cdsLabelStripOutlineCommand as annotationCdsLabelStripOutlineCommand,
-  lanePillOutlineCommand as annotationLanePillOutlineCommand,
   type OutlineCommand,
 } from './annotation-feature-geometry';
-import { visibleCenterFromPolygon as annotationVisibleCenterFromPolygon } from './annotation-label-geometry';
 import { type OverlayPresenterCollaborators } from './indexed-annotation-overlay-collaborators';
 import { AnnotationBodyFrameController } from './indexed-annotation-body-frame-controller';
 import { AnnotationResidentPageController } from './indexed-annotation-resident-page-controller';
@@ -54,7 +49,6 @@ import { AnnotationHitTestController } from './indexed-annotation-hit-test-contr
 import { AnnotationImmediateDrawController } from './indexed-annotation-immediate-draw-controller';
 import { AnnotationInteractionOutlineController } from './indexed-annotation-interaction-outline-controller';
 
-import { type AnnotationResidentPageRecord } from '../../../annotation-resident-page-store';
 
 import { type RetainedOverviewAnnotationStyle } from './annotation-lod-policy';
 
@@ -67,7 +61,6 @@ import {
 import { retainedOverviewAnnotationsEnabled } from '../overview/retained-overview-style';
 import {
   type GenomeWideTextureCacheLayer,
-  type GenomeWideTextureCompositeArgs,
   type PrebuiltGenomeWideTextureMeta,
 } from '../overview/genome-wide-texture-cache-layer';
 import { type AnnotationSidecarRasterExternalSources } from '../overview/annotation-sidecar-raster-presenter';
@@ -83,7 +76,6 @@ import {
   type CompiledBroadSurfaceCellAdmissionResultV2,
   type CompiledBroadSurfacePixiPresenterV2,
 } from '../overview/compiled-broad-surface-pixi-presenter';
-import { PartitionedInstancedTranscriptLayer } from '../overview/partitioned-instanced-transcript-layer';
 import { type CompiledBroadSurfaceDemandV2 } from './indexed-compiled-broad-demand';
 import { type CompiledBroadSurfaceTrackOwnerV2 } from './indexed-compiled-broad-frame';
 import {
@@ -92,13 +84,7 @@ import {
 } from './indexed-prepacked-scene-controller';
 import { CompiledBroadSurfaceController } from './indexed-compiled-broad-surface-controller';
 import { RetainedLinearPresenter } from './indexed-retained-linear-presenter';
-import { type CdsLabelStripDrawHost } from './indexed-annotation-draw-cds';
-import { type TranscriptGlyphDrawHost } from './indexed-annotation-draw-transcript';
-import { type PrepackedInteractionGeometryHost } from './indexed-prepacked-interaction-geometry';
-import { type StandardFeatureDrawHost } from './indexed-annotation-draw-standard';
-import { renderImmediateFeature as renderImmediateFeatureFn } from './indexed-annotation-draw-immediate';
 
-import { type ResidentPageFeatureResident } from './indexed-annotation-resident-pages';
 import {
   getColdGestureSnapshot as getColdGestureSnapshotFn,
   getDebugSnapshot as getDebugSnapshotFn,
@@ -114,10 +100,8 @@ import { setAnnotationFlatPresentationSnapshot as setAnnotationFlatPresentationS
 import { type CompiledBroadSurfaceResidentLeaseReconcileResultV1 } from './indexed-compiled-broad-owner-lifecycle';
 import {
   beginDrawAudit as beginDrawAuditFn,
-  beginDrawAuditIfDiagnosticsEnabled as beginDrawAuditIfDiagnosticsEnabledFn,
   buildPresentationDebugSnapshot as buildPresentationDebugSnapshotFn,
   recordDrawAuditDecision as recordDrawAuditDecisionFn,
-  renderSetLayerTypesForAudit as renderSetLayerTypesForAuditFn,
 } from './indexed-annotation-presentation-audit';
 import { commitPrebuiltGenomeWideTexturePolicy as commitPrebuiltGenomeWideTexturePolicyFn } from './indexed-prepacked-prebuilt-texture-policy';
 
@@ -128,13 +112,10 @@ import {
 } from './indexed-annotation-draft-outlines';
 
 import {
-  applyPrepackedAnnotationLaneEnvelope as applyPrepackedAnnotationLaneEnvelopeFn,
   commitAnnotationLaneEnvelope as commitAnnotationLaneEnvelopeFn,
   reconcileAnnotationLaneEnvelopeAuthority as reconcileAnnotationLaneEnvelopeAuthorityFn,
 } from './indexed-annotation-lane-envelope';
 import {
-  prepackedPolicyTrackLaneForPrimitive as prepackedPolicyTrackLaneForPrimitiveFn,
-  prepackedRendererIdForCanonicalIdentity as prepackedRendererIdForCanonicalIdentityFn,
   prepackedResidentTrackOffsetPx as prepackedResidentTrackOffsetPxFn,
 } from './indexed-prepacked-policy-lane';
 import {
@@ -152,23 +133,13 @@ import {
 } from './indexed-annotation-lifecycle';
 import {
   cdsDetailProgress as cdsDetailProgressFn,
-  cdsTransitionHalfHeight as cdsTransitionHalfHeightFn,
-  directionalArrowWidth as directionalArrowWidthFn,
   featureEnvelope as featureEnvelopeFn,
   featureOffset as featureOffsetFn,
   getFeatureRenderOffset as getFeatureRenderOffsetFn,
-  overviewLabelAlpha as overviewLabelAlphaFn,
   overviewLaneScale as overviewLaneScaleFn,
-  prepackedAnnotationCenterScreenY as prepackedAnnotationCenterScreenYFn,
-  prepackedAnnotationTrackBaseOffsetPx as prepackedAnnotationTrackBaseOffsetPxFn,
-  renderKeyChangeReasons as renderKeyChangeReasonsFn,
-  renderKeyFromParts as renderKeyFromPartsFn,
-  renderKeyParts as renderKeyPartsFn,
-  retainedLinearTranscriptFeatureKey as retainedLinearTranscriptFeatureKeyFn,
   retainedLinearTranscriptLayoutKey as retainedLinearTranscriptLayoutKeyFn,
   scaledBarHeight as scaledBarHeightFn,
   setOverlayLayout as setOverlayLayoutFn,
-  type AnnotationRenderKeyParts,
 } from './indexed-annotation-layout';
 
 import {
@@ -192,7 +163,6 @@ import {
 } from './indexed-compiled-broad-admit';
 import {
   resolvePrepackedAnnotationSearchFocusTarget as resolvePrepackedAnnotationSearchFocusTargetFn,
-  type SearchFocusHost,
   type SearchFocusTargetResident,
 } from './indexed-annotation-search-focus';
 import {
@@ -231,19 +201,17 @@ import {
   type PrepackedAnnotationSceneStatus,
 } from '../overview/prepacked-annotation-scene';
 import {
-  type AnnotationPolicyGpuTrackLaneMaximaV1,
   type AnnotationPolicyGpuRuntimeV1,
 } from '../overview/annotation-policy-gpu-instances-v1';
 import { decodeAnnotationPolicyProjectionFeatureV1 } from '../overview/annotation-policy-projection-v1';
 
-import { type FeaturePrimitiveSink } from '../overview/feature-primitive-sink';
 import {
   type AnnotationOverviewCacheContext,
   type OverviewAggregationCache,
   type OverviewBin,
 } from './annotation-overview-cache';
 import { type AnnotationPresentationDebugSnapshot } from './annotation-presentation-debug';
-import { type AnnotationPrebuiltRasterEligibility } from './annotation-lod-ownership';
+import type { AnnotationPrebuiltRasterEligibility } from './annotation-lod-ownership';
 
 import {
   type AnnotationDrawAuditDecision,
@@ -259,8 +227,6 @@ const getColor = annotationFeatureGetColor;
 const isOutlineOnlyFeature = annotationFeatureIsOutlineOnly;
 const isSplicedFeature = annotationFeatureIsSpliced;
 const isTranscript = annotationFeatureIsTranscript;
-const normalizeAnnotationLayerTypes = annotationFeatureNormalizeLayerTypes;
-const visibleCenterFromPolygon = annotationVisibleCenterFromPolygon;
 
 export type { PrepackedAnnotationFinePreparationResult };
 export { COMPILED_BROAD_SURFACE_DEMAND_LEASE_V1 } from './indexed-compiled-broad-lease';
@@ -317,7 +283,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
   getImmediateDrawControllerForTest(): AnnotationImmediateDrawController {
     return this.immediateDraw;
   }
-  private prepackedInteractionGeometryHostCache: PrepackedInteractionGeometryHost | null = null;
   private readonly searchFocus = new AnnotationSearchFocusController();
   getSearchFocusControllerForTest(): AnnotationSearchFocusController {
     return this.searchFocus;
@@ -387,25 +352,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     return scaledBarHeightFn();
   }
 
-  private prepackedAnnotationTrackBaseOffsetPx(): number | null {
-    return prepackedAnnotationTrackBaseOffsetPxFn(this.layoutState);
-  }
-
-  private prepackedAnnotationCenterScreenY(
-    path: PathMapper,
-    localOffsetCenter: number
-  ): number | null {
-    return prepackedAnnotationCenterScreenYFn(this.layoutState, path, localOffsetCenter);
-  }
-
-  private directionalArrowWidth(pixelWidth: number, barHeight: number): number {
-    return directionalArrowWidthFn(pixelWidth, barHeight);
-  }
-
-  private cdsTransitionHalfHeight(detailProgress: number): number {
-    return cdsTransitionHalfHeightFn(detailProgress);
-  }
-
   getFeatureRenderOffset(feature: Feature): number | null {
     return getFeatureRenderOffsetFn(this.layoutState, feature);
   }
@@ -420,10 +366,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
 
   private retainedLinearTranscriptLayoutKey(state: RenderState): string {
     return retainedLinearTranscriptLayoutKeyFn(this.layoutState, state);
-  }
-
-  private retainedLinearTranscriptFeatureKey(featuresToRender: readonly Feature[]): string {
-    return retainedLinearTranscriptFeatureKeyFn(this.layoutState, featuresToRender);
   }
 
   private hashRetainedLinearTranscriptFeatureKey(featuresToRender: readonly Feature[]): string {
@@ -462,31 +404,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     );
   }
 
-  private beginDrawAuditIfDiagnosticsEnabled(
-    path: PathMapper,
-    state: RenderState,
-    featuresToRender: readonly Feature[],
-    useOverviewAggregation: boolean,
-    overviewCache: Parameters<IndexedAnnotationOverlay['beginDrawAudit']>[4]
-  ): AnnotationDrawAuditSnapshot | null {
-    return beginDrawAuditIfDiagnosticsEnabledFn(
-      this.retainedLinear,
-      path,
-      state,
-      featuresToRender,
-      useOverviewAggregation,
-      overviewCache
-    );
-  }
-
-  private renderSetLayerTypesForAudit(featuresToRender: readonly Feature[]): string[] {
-    return renderSetLayerTypesForAuditFn(
-      { annotationLayerTypesForPresentation: () => this.annotationLayerTypesForPresentation() },
-      featuresToRender,
-      normalizeAnnotationLayerTypes
-    );
-  }
-
   private recordDrawAuditDecision(
     audit: AnnotationDrawAuditSnapshot,
     feature: Feature,
@@ -502,26 +419,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
 
   private overviewLaneScale(): number {
     return overviewLaneScaleFn(this.layoutState);
-  }
-
-  private overviewLabelAlpha(): number {
-    return overviewLabelAlphaFn(this.layoutState);
-  }
-
-  private renderKeyParts(state: RenderState): AnnotationRenderKeyParts {
-    return renderKeyPartsFn(this.layoutState, state);
-  }
-
-  private renderKeyFromParts(parts: AnnotationRenderKeyParts): string {
-    return renderKeyFromPartsFn(parts);
-  }
-
-  private renderKeyChangeReasons(next: AnnotationRenderKeyParts): string[] {
-    return renderKeyChangeReasonsFn(this.layoutState, next);
-  }
-
-  private resetRenderStats(): void {
-    this.retainedLinear.resetRenderStats();
   }
 
   private resetImmediateDrawStats(): void {
@@ -624,41 +521,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     ) as ResidentCompiledBroadAnnotationInteractionV1 | null;
   }
 
-  private prepackedAnnotationSceneResidentForTrack(
-    trackId: string
-  ): ResidentPrepackedAnnotationScene | null {
-    return this.compiledBroad.prepackedAnnotationSceneResidentForTrack(
-      trackId
-    ) as ResidentPrepackedAnnotationScene | null;
-  }
-
-  private requestedPrepackedAnnotationSceneResidentForTrack(
-    trackId: string
-  ): ResidentPrepackedAnnotationScene | null {
-    return this.compiledBroad.requestedPrepackedAnnotationSceneResidentForTrack(
-      trackId
-    ) as ResidentPrepackedAnnotationScene | null;
-  }
-
-  private compiledBroadSurfaceProvenanceIsCurrent(
-    manifest: CompiledBroadSurfaceManifestV2 | null,
-    provenance: CompiledBroadSurfaceAdmissionProvenanceV1 | null
-  ): boolean {
-    return this.compiledBroad.compiledBroadSurfaceProvenanceIsCurrent(manifest, provenance);
-  }
-
-  private compiledBroadSurfaceAdmissionIdentityMatches(
-    owner: CompiledBroadSurfaceTrackOwnerV2,
-    manifest: CompiledBroadSurfaceManifestV2,
-    provenance: CompiledBroadSurfaceAdmissionProvenanceV1
-  ): boolean {
-    return this.compiledBroad.compiledBroadSurfaceAdmissionIdentityMatches(
-      owner,
-      manifest,
-      provenance
-    );
-  }
-
   private compiledBroadSurfaceOwnerRosterForTheme(
     requestedLayerTypes: readonly string[],
     requestedThemeMode: 'light' | 'dark'
@@ -672,10 +534,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
       requestedLayerTypes,
       requestedThemeMode
     );
-  }
-
-  private searchFocusHost(): SearchFocusHost {
-    return this.searchFocus;
   }
 
   loadCompiledBroadSurfaceManifest(
@@ -775,28 +633,8 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     return this.compiledBroad.compiledBroadSurfaceAdmissionOwner(manifestFingerprint);
   }
 
-  private compiledBroadSurfaceAdmissionLeaseFailure(
-    demandLeaseId: string | undefined,
-    manifestFingerprint: string,
-    cellId: string
-  ): string | null {
-    return this.compiledBroad.compiledBroadSurfaceAdmissionLeaseFailure(
-      demandLeaseId,
-      manifestFingerprint,
-      cellId
-    );
-  }
-
-  private disposeCompiledBroadSurfaceCandidate(): void {
-    this.compiledBroad.disposeCompiledBroadSurfaceCandidate();
-  }
-
   private disposeCompiledBroadSurfaceTrackOwner(owner: CompiledBroadSurfaceTrackOwnerV2): void {
     this.compiledBroad.disposeCompiledBroadSurfaceTrackOwner(owner);
-  }
-
-  private destroyCompiledBroadSurfaceOwnedTextures(manifestFingerprint: string): void {
-    this.compiledBroad.destroyCompiledBroadSurfaceOwnedTextures(manifestFingerprint);
   }
 
   private ensureRetainedOverviewLayer(): RetainedOverviewAnnotationLayer {
@@ -930,19 +768,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     return commitAnnotationPresentationPolicyFn(this.prepacked, policy);
   }
 
-  private applyAnnotationPresentationPolicy(
-    policy: AnnotationPolicyGpuRuntimeV1
-  ): boolean | 'deferred' {
-    return this.prepacked.applyPolicy(policy);
-  }
-
-  private applyPrepackedAnnotationLaneEnvelope(
-    policy: AnnotationPolicyGpuRuntimeV1,
-    maxima: AnnotationPolicyGpuTrackLaneMaximaV1
-  ): void {
-    applyPrepackedAnnotationLaneEnvelopeFn(this.layoutState, policy, maxima);
-  }
-
   private commitAnnotationLaneEnvelope(maxAnnotationLane: number, maxCdsLane: number): void {
     commitAnnotationLaneEnvelopeFn(this.layoutState, maxAnnotationLane, maxCdsLane);
   }
@@ -968,41 +793,11 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     });
   }
 
-  private noteAnnotationBodyPresentationCommit(input?: {
-    orderedVisibleTrackIds?: readonly string[];
-    sourceFingerprint?: string | null;
-    placementFingerprint?: string | null;
-    productKind?: AnnotationBodyFrameOwnerKind;
-    productFingerprints?: readonly string[];
-  }): void {
-    return this.bodyFrame.noteAnnotationBodyPresentationCommit(input);
-  }
-
-  private annotationBodyProductFingerprintsMatchCurrentGeneration(
-    committed: readonly string[],
-    productKind: AnnotationBodyFrameOwnerKind,
-    orderedVisibleTrackIds: readonly string[],
-    explicit: readonly string[] | undefined
-  ): boolean {
-    return this.bodyFrame.annotationBodyProductFingerprintsMatchCurrentGeneration(
-      committed,
-      productKind,
-      orderedVisibleTrackIds,
-      explicit
-    );
-  }
-
   private noteAnnotationBodyFrameOwner(
     frameOwner: AnnotationBodyFrameOwnerKind,
     probedEligibility?: AnnotationBodyPresenterEligibility
   ): void {
     this.bodyFrame.noteAnnotationBodyFrameOwner(frameOwner, probedEligibility);
-  }
-
-  private primeInactivePrepackedAnnotationSceneResident(
-    resident: ResidentPrepackedAnnotationScene
-  ): void {
-    this.prepacked.primeInactivePrepackedAnnotationSceneResident(resident);
   }
 
   private destroyPrepackedAnnotationSceneResident(
@@ -1011,27 +806,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     recordOwnerChange = true
   ): void {
     this.prepacked.destroyPrepackedAnnotationSceneResident(ownerKey, status, recordOwnerChange);
-  }
-
-  private commitPrepackedAnnotationSceneReplacement(
-    replacement: ResidentPrepackedAnnotationScene
-  ): void {
-    this.prepacked.commitPrepackedAnnotationSceneReplacement(replacement);
-  }
-
-  private evictPrepackedAnnotationSceneResidentsToLimit(): void {
-    this.prepacked.evictPrepackedAnnotationSceneResidentsToLimit();
-  }
-
-  private evictCompiledBroadAnnotationInteractionResidentsToLimit(): void {
-    this.compiledBroad.evictCompiledBroadAnnotationInteractionResidentsToLimit();
-  }
-
-  private disposePrepackedAnnotationSceneLayer(
-    layer: PartitionedInstancedTranscriptLayer,
-    wasLastComplete: boolean
-  ): void {
-    this.prepacked.disposePrepackedAnnotationSceneLayer(layer, wasLastComplete);
   }
 
   releaseRetiredGpuResourcesAfterPresent(force = false): void {
@@ -1043,17 +817,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     recordOwnerChange = true
   ): void {
     this.prepacked.dispose(status, recordOwnerChange);
-  }
-
-  private ensureGenomeWideTextureCacheLayer(): GenomeWideTextureCacheLayer {
-    return this.retainedLinear.ensureGenomeWideTextureCacheLayer();
-  }
-
-  private buildGenomeWideCompositeArgs(
-    path: PathMapper,
-    state: RenderState
-  ): GenomeWideTextureCompositeArgs | null {
-    return this.retainedLinear.buildGenomeWideCompositeArgs(path, state);
   }
 
   async buildAndExtractGenomeWideTexturePng(): Promise<{
@@ -1100,10 +863,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     this.retainedLinear.setPresentationVisible(visible);
   }
 
-  private resetRetainedOverviewDebug(opts: { preserveTranscriptMesh?: boolean } = {}): void {
-    this.retainedLinear.resetRetainedOverviewDebug(opts);
-  }
-
   private retainedOverviewFallback(reason: RetainedOverlayFallbackReason): false {
     return this.retainedLinear.retainedOverviewFallback(reason);
   }
@@ -1116,30 +875,12 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     this.retainedLinear.resetAllPresentersToHidden();
   }
 
-  private hideAllPresentationSurfaces(): void {
-    this.retainedLinear.hideAllPresentationSurfaces();
-  }
-
   private forceMeshOverview(): boolean {
     return this.retainedLinear.forceMeshOverview();
   }
 
-  private prebuiltRasterTexelsPerDevicePx(camera: RetainedOverlayCameraState): number {
-    return this.retainedLinear.prebuiltRasterTexelsPerDevicePx(camera);
-  }
-
-  private prebuiltRasterEligibility(
-    camera: RetainedOverlayCameraState
-  ): AnnotationPrebuiltRasterEligibility {
-    return this.retainedLinear.prebuiltRasterEligibility(camera);
-  }
-
   buildRetainedData(_genome: Genome): void {
     this.retainedLinear.buildRetainedData();
-  }
-
-  private resetTilePyramid(opts: { retainRtt?: boolean } = {}): void {
-    this.tilePyramid.reset(opts);
   }
 
   private syncRetainedLinearOverviewLayers(
@@ -1153,20 +894,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
       state,
       overviewCache,
       featuresToRender
-    );
-  }
-
-  private runInvariantGuardAfterRetainedSync(
-    transcripts: Feature[],
-    blockCount: number,
-    transcriptKey: string,
-    path: PathMapper
-  ): void {
-    this.retainedLinear.runInvariantGuardAfterRetainedSync(
-      transcripts,
-      blockCount,
-      transcriptKey,
-      path
     );
   }
 
@@ -1199,32 +926,10 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     );
   }
 
-  private recordCompiledBroadSurfaceCameraRequest(
-    camera: RetainedOverlayCameraState,
-    viewportStartBp: number,
-    viewportEndBp: number,
-    viewportCssWidthPx: number,
-    devicePixelRatio: number,
-    viewportCssHeightPx: number
-  ): void {
-    this.compiledBroad.recordCompiledBroadSurfaceCameraRequest(
-      camera,
-      viewportStartBp,
-      viewportEndBp,
-      viewportCssWidthPx,
-      devicePixelRatio,
-      viewportCssHeightPx
-    );
-  }
-
   private compiledBroadSurfaceOwnerForTrack(
     trackId: string
   ): CompiledBroadSurfaceTrackOwnerV2 | null {
     return this.compiledBroad.compiledBroadSurfaceOwnerForTrack(trackId);
-  }
-
-  private compiledBroadSurfaceManifestFingerprintForTrack(trackId: string): string | null {
-    return this.compiledBroad.compiledBroadSurfaceManifestFingerprintForTrack(trackId);
   }
 
   private compiledBroadSurfaceCandidateOwnerForTrack(
@@ -1235,22 +940,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
 
   private installCompiledBroadSurfaceActiveOwner(owner: CompiledBroadSurfaceTrackOwnerV2): void {
     this.compiledBroad.installCompiledBroadSurfaceActiveOwner(owner);
-  }
-
-  private installCompiledBroadSurfaceCandidateOwner(owner: CompiledBroadSurfaceTrackOwnerV2): void {
-    this.compiledBroad.installCompiledBroadSurfaceCandidateOwner(owner);
-  }
-
-  private disposeCompiledBroadSurfaceRegisteredCandidate(
-    owner: CompiledBroadSurfaceTrackOwnerV2
-  ): void {
-    this.compiledBroad.disposeCompiledBroadSurfaceRegisteredCandidate(owner);
-  }
-
-  private finalizeCompiledBroadSurfaceCandidateOwner(
-    owner: CompiledBroadSurfaceTrackOwnerV2
-  ): void {
-    this.compiledBroad.finalizeCompiledBroadSurfaceCandidateOwner(owner);
   }
 
   private compiledBroadSurfaceLaneStart(
@@ -1284,74 +973,19 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     return this.retainedLinear.sealCompiledBroadPresentedFrame(camera, options);
   }
 
-  private tryPresentRequestedCompiledBroadSurfaces(
-    camera: RetainedOverlayCameraState,
-    requestedLayerTypes: readonly string[]
-  ): AnnotationBodyReplacementReadiness {
-    return this.compiledBroad.tryPresentRequestedCompiledBroadSurfaces(camera, requestedLayerTypes);
-  }
-
-  private tryRetainLastCompleteCompiledBroadSurfaceFrame(
-    camera: RetainedOverlayCameraState,
-    policy: AnnotationPolicyGpuRuntimeV1
-  ): boolean {
-    return this.compiledBroad.tryRetainLastCompleteCompiledBroadSurfaceFrame(camera, policy);
-  }
-
   private finalizeCompiledBroadSurfaceFrame(camera: RetainedOverlayCameraState): true {
     return this.sealCompiledBroadPresentedFrame(camera, { clearImmediate: true });
   }
 
-  private tryPresentPrepackedAnnotationScene(
-    camera: RetainedOverlayCameraState,
-    style: RetainedOverviewAnnotationStyle,
-    prebuiltRasterEligibility: AnnotationPrebuiltRasterEligibility
-  ): AnnotationBodyReplacementReadiness {
-    return this.prepacked.present(camera, style, prebuiltRasterEligibility);
-  }
-
   private probeAnnotationBodyPresenterEligibility(
     camera: RetainedOverlayCameraState,
-    prebuiltRasterEligibility: ReturnType<IndexedAnnotationOverlay['prebuiltRasterEligibility']>,
+    prebuiltRasterEligibility: AnnotationPrebuiltRasterEligibility,
     priorFrameHadCompleteBroadOwnership: boolean
   ): AnnotationBodyPresenterEligibility {
     return this.bodyFrame.probeAnnotationBodyPresenterEligibility(
       camera,
       prebuiltRasterEligibility,
       priorFrameHadCompleteBroadOwnership
-    );
-  }
-
-  private presentExclusiveAnnotationBodyFrame(
-    camera: RetainedOverlayCameraState,
-    style: RetainedOverviewAnnotationStyle,
-    prebuiltRasterEligibility: ReturnType<IndexedAnnotationOverlay['prebuiltRasterEligibility']>,
-    priorFrameHadCompleteBroadOwnership: boolean
-  ): boolean {
-    return this.bodyFrame.presentExclusiveAnnotationBodyFrame(
-      camera,
-      style,
-      prebuiltRasterEligibility,
-      priorFrameHadCompleteBroadOwnership
-    );
-  }
-
-  private finalizeCompiledAnnotationBodyPresent(
-    camera: RetainedOverlayCameraState,
-    style: RetainedOverviewAnnotationStyle
-  ): void {
-    this.retainedLinear.finalizeCompiledAnnotationBodyPresent(camera, style);
-  }
-
-  private tryPresentPrebuiltRasterBody(
-    camera: RetainedOverlayCameraState,
-    style: RetainedOverviewAnnotationStyle,
-    prebuiltRasterEligibility: ReturnType<IndexedAnnotationOverlay['prebuiltRasterEligibility']>
-  ): boolean {
-    return this.retainedLinear.tryPresentPrebuiltRasterBody(
-      camera,
-      style,
-      prebuiltRasterEligibility
     );
   }
 
@@ -1367,17 +1001,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
       overviewVisibleBp,
       prebuiltLayer
     );
-  }
-
-  private updateRetainedLinearCameraInner(camera: RetainedOverlayCameraState): boolean {
-    return this.retainedLinear.updateRetainedLinearCameraInner(camera);
-  }
-
-  private finalizeRetainedImmediateLinearFrame(
-    camera: RetainedOverlayCameraState,
-    style: RetainedOverviewAnnotationStyle
-  ): boolean {
-    return this.retainedLinear.finalizeRetainedImmediateLinearFrame(camera, style);
   }
 
   updateRetainedCamera(camera: RetainedOverlayCameraState): boolean {
@@ -1459,35 +1082,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     );
   }
 
-  private activeResidentPublicationOwnsAnnotationBodyFallback(): boolean {
-    return this.residentPages.activeResidentPublicationOwnsAnnotationBodyFallback();
-  }
-
-  private projectResidentAnnotationFeatures(
-    records: ReadonlyArray<AnnotationResidentPageRecord>,
-    annotationSearchFocus: RenderState['annotationSearchFocus']
-  ): Feature[] | null {
-    return this.residentPages.projectResidentAnnotationFeatures(records, annotationSearchFocus);
-  }
-
-  private prepackedPolicyFeatureIndexForResidentFeature(
-    resident: ResidentPageFeatureResident,
-    feature: Feature,
-    canonicalIdentity: string
-  ): number | null {
-    return this.residentPages.prepackedPolicyFeatureIndexForResidentFeature(
-      resident,
-      feature,
-      canonicalIdentity
-    );
-  }
-
-  private residentAnnotationPolicyProjectionKey(
-    annotationSearchFocus: RenderState['annotationSearchFocus']
-  ): string {
-    return this.residentPages.residentAnnotationPolicyProjectionKey(annotationSearchFocus);
-  }
-
   private applyAnnotationGenome(genome: Genome): void {
     applyAnnotationGenomeFn(this.layoutState, genome);
   }
@@ -1496,21 +1090,8 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     return featuresInRangeFn(this.layoutState, viewStartBp, viewEndBp);
   }
 
-  private wrappedFeatureOverlapsRange(
-    feature: Feature,
-    viewStartBp: number,
-    viewEndBp: number
-  ): boolean {
-    return this.layoutState.wrappedFeatureOverlapsRange(feature, viewStartBp, viewEndBp);
-  }
-
   private hasFeaturesInRange(viewStartBp: number, viewEndBp: number): boolean {
     return hasFeaturesInRangeFn(this.layoutState, viewStartBp, viewEndBp);
-  }
-
-  private clearDrawState(): void {
-    this.outlines.clearChangeDecorations();
-    this.layoutState.clearDrawState();
   }
 
   private overviewCacheContext(): AnnotationOverviewCacheContext {
@@ -1596,54 +1177,12 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     );
   }
 
-  private immediateDrawHost(): ImmediateDrawHost {
-    return this.immediateDraw;
-  }
-
-  private renderImmediateFeature(
-    sink: FeaturePrimitiveSink,
-    feature: Feature,
-    path: PathMapper,
-    state: RenderState,
-    useOverviewAggregation: boolean,
-    forceTinyFeatureShapes = false,
-    alphaScale = 1
-  ): AnnotationDrawAuditDecision {
-    return renderImmediateFeatureFn(
-      this.immediateDrawHost(),
-      sink,
-      feature,
-      path,
-      state,
-      useOverviewAggregation,
-      forceTinyFeatureShapes,
-      alphaScale
-    );
-  }
-
   private setFeatureOutline(featureId: number, commands: OutlineCommand[]): void {
     setFeatureOutlineFn(this.immediateDraw.outlineCache, featureId, commands);
   }
 
   private addFeatureOutline(featureId: number, command: OutlineCommand): void {
     addFeatureOutlineFn(this.immediateDraw.outlineCache, featureId, command);
-  }
-
-  private lanePillOutlineCommand(
-    path: PathMapper,
-    startBp: number,
-    widthPx: number,
-    offset: number,
-    halfHeight: number
-  ): OutlineCommand[] {
-    return annotationLanePillOutlineCommand(
-      path,
-      startBp,
-      widthPx,
-      offset,
-      halfHeight,
-      this.layoutState.genomeLength
-    );
   }
 
   private cdsLabelStripOutlineCommand(
@@ -1742,43 +1281,12 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
       : 'filtered';
   }
 
-  private prepackedInteractionGeometryHost(): PrepackedInteractionGeometryHost {
-    if (this.prepackedInteractionGeometryHostCache)
-      return this.prepackedInteractionGeometryHostCache;
-    this.prepackedInteractionGeometryHostCache = ((
-      overlay: this
-    ): PrepackedInteractionGeometryHost => ({
-      prepackedPolicyTrackLaneForPrimitive: (primitiveIndex, input) =>
-        overlay.prepackedPolicyTrackLaneForPrimitive(primitiveIndex, input),
-      prepackedAnnotationCenterScreenY: (path, offsetPx) =>
-        overlay.prepackedAnnotationCenterScreenY(path, offsetPx),
-    }))(this);
-    return this.prepackedInteractionGeometryHostCache;
-  }
-
-  private prepackedPolicyTrackLaneForPrimitive(
-    primitiveIndex: number,
-    input: PrepackedAnnotationSceneLoadInput | null = this.prepacked.prepackedAnnotationSceneInput
-  ): number | null | undefined {
-    return prepackedPolicyTrackLaneForPrimitiveFn(this.prepacked, primitiveIndex, input);
-  }
-
   private prepackedResidentTrackOffsetPx(
     resident: ResidentPrepackedAnnotationScene,
     requestedLayerTypes: readonly string[],
     policy: AnnotationPolicyGpuRuntimeV1
   ): number {
     return prepackedResidentTrackOffsetPxFn(this.prepacked, resident, requestedLayerTypes, policy);
-  }
-
-  private prepackedRendererIdForCanonicalIdentity(
-    canonicalIdentity: string
-  ): Readonly<{ ownerKey: string; rendererId: number }> | null {
-    return prepackedRendererIdForCanonicalIdentityFn(this.prepacked, canonicalIdentity);
-  }
-
-  private invalidateCameraDependentInteractionOutline(featureId: number): void {
-    this.outlines.invalidateCameraDependentInteractionOutline(featureId);
   }
 
   private strokeCurrentPath(
@@ -1791,16 +1299,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     strokeCurrentPathFn(g, path, color, alpha, width);
   }
 
-  private featureLevelLabelCenterBp(
-    feature: Feature,
-    featureLen: number,
-    hitPts: number[],
-    state: RenderState
-  ): number {
-    const { fraction } = visibleCenterFromPolygon(hitPts, state.width, state.height);
-    return feature.start + featureLen * fraction;
-  }
-
   private shouldRenderFeatureText(path: PathMapper): boolean {
     return shouldRenderFeatureTextAtLod({
       sequenceVisible: path.sequenceVisible,
@@ -1808,14 +1306,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
       pixelsPerBp: path.pixelsPerBp,
       isArcMode: path.isArcMode,
     });
-  }
-
-  private cdsLabelStripHost(): CdsLabelStripDrawHost {
-    return this.immediateDraw;
-  }
-
-  private standardFeatureDrawHost(): StandardFeatureDrawHost {
-    return this.immediateDraw;
   }
 
   private transcriptViewportBounds(path: PathMapper): { visLo: number; visHi: number } {
@@ -1846,32 +1336,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
       ranges.push({ startBp, endBp });
     }
     return ranges;
-  }
-
-  private laneCenterlinePoints(
-    path: PathMapper,
-    startBp: number,
-    endBp: number,
-    offset: number
-  ): number[] {
-    if (!path.isArcMode) {
-      const y = path.featureLabelPosAt(startBp, offset).y;
-      return [path.bpLeftX(startBp), y, path.bpLeftX(endBp), y];
-    }
-
-    const pixelWidth = Math.abs(endBp - startBp) * Math.max(path.pixelsPerBp, 1e-6);
-    const steps = Math.max(1, Math.min(96, Math.ceil(pixelWidth / 10)));
-    const pts: number[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const bp = startBp + ((endBp - startBp) * i) / steps;
-      const p = path.featureLabelPosAt(bp, offset);
-      pts.push(p.x, p.y);
-    }
-    return pts;
-  }
-
-  private transcriptGlyphHost(): TranscriptGlyphDrawHost {
-    return this.immediateDraw;
   }
 
   private buildPresentationDebugSnapshot(): AnnotationPresentationDebugSnapshot {
@@ -1948,20 +1412,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
     return this.hits.hitTest(screenX, screenY, path);
   }
 
-  private hitTestCompiledBroadAnnotationInteraction(
-    screenX: number,
-    screenY: number,
-    path: PathMapper,
-    presentationLayerTypes: readonly string[]
-  ): OverlayHitResult | null {
-    return this.hits.hitTestCompiledBroadAnnotationInteraction(
-      screenX,
-      screenY,
-      path,
-      presentationLayerTypes
-    );
-  }
-
   private recordPrepackedAnnotationInteraction(
     visitedNodes: number,
     primitiveCandidates: number,
@@ -1972,14 +1422,6 @@ export class IndexedAnnotationOverlay implements RetainedOverlayTrack {
 
   private prepackedAnnotationInteractionP99Ms(): number {
     return this.hits.prepackedAnnotationInteractionP99Ms();
-  }
-
-  private hitTestRetainedLinearTranscripts(
-    screenX: number,
-    screenY: number,
-    path: PathMapper
-  ): OverlayHitResult | null {
-    return this.hits.hitTestRetainedLinearTranscripts(screenX, screenY, path);
   }
 
   getChangeDecorationSnapshot(): { commandCount: number; featureIds: readonly number[] } {

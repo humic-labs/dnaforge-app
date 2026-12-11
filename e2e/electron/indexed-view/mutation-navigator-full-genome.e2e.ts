@@ -4,6 +4,7 @@ import { statSync } from 'node:fs';
 
 import { closeIndexedApp, launchIndexedApp, waitForViewerAlive, type IndexedApp } from './harness';
 import type { WebGLSnapshot } from '../../../packages/core/genome-renderer/src/index';
+import { isScenarioPresetReady } from '../../helpers/desktop-test-window';
 import {
   GENOME_ASSETS_ROOT,
   GENOME_ASSETS_SKIP_REASON,
@@ -27,14 +28,7 @@ const CODING_POSITION_0_BASED = CODING_POSITION_1_BASED - 1;
 const EXPECTED_CODING_VIEWPORT = [924_472, 924_592] as const;
 
 async function applyFullSourcePreset(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __scenarios?: { applyDevScenarioPreset?: unknown };
-        }
-      ).__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   const result = await page.evaluate(async (preset) => {
     const apply = (
       window as unknown as {

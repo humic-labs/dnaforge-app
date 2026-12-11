@@ -1,13 +1,8 @@
 export { KeyedTextPool, TextPool } from './text-pool';
-export { truncateLabel, formatRulerLabel } from './label-utils';
-export {
-  computeFeatureDrawDecision,
-  cdsLabelBlockWidth,
-  type FeatureDrawDecision,
-} from './feature-drawing';
+export { formatRulerLabel } from './label-utils';
+export * from './theme';
 export {
   computeTickStep,
   generateTickPositions,
   enumerateCircularRulerTickBps,
 } from './ruler-utils';
-export * from './theme';

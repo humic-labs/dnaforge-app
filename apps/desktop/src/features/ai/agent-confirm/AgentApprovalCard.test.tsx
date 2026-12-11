@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AgentApprovalCard } from './AgentApprovalCard';
 
@@ -22,8 +22,6 @@ function renderCard(onChoose = vi.fn()) {
 }
 
 describe('AgentApprovalCard', () => {
-  afterEach(cleanup);
-
   it('never takes focus when it appears', () => {
     renderCard();
     expect(document.activeElement).toBe(screen.getByLabelText('Chat composer'));

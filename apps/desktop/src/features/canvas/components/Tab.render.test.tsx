@@ -2,8 +2,8 @@
  * @vitest-environment jsdom
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { Tab, getTabIconForTab } from './Tab';
 import { projectTabStripTab } from '../tab-menu-presentation';
 import type { Tab as TabData } from '../types';
@@ -46,8 +46,6 @@ function renderTab(overrides: Partial<TabData> = {}, props: Record<string, unkno
 }
 
 describe('Tab — unsaved-edits indicator ', () => {
-  afterEach(() => cleanup());
-
   it('renders a neutral (fg-muted) dirty dot — NOT the accent green', () => {
     renderTab({ isDirty: true });
     const dot = screen.getByTestId('tab-dirty-t1');
@@ -130,8 +128,6 @@ describe('Tab — unsaved-edits indicator ', () => {
 });
 
 describe('Tab — icon per tab type ', () => {
-  afterEach(cleanup);
-
   it('keeps the indexed-sequence icon for a presentation caller', () => {
     const tab = makeTab({
       type: 'sequence',
@@ -182,8 +178,6 @@ describe('Tab — icon per tab type ', () => {
 });
 
 describe('Tab title extension default ', () => {
-  afterEach(() => cleanup());
-
   it('describes external preview tabs without adding visible text beside the filename', () => {
     renderTab({
       type: 'file',

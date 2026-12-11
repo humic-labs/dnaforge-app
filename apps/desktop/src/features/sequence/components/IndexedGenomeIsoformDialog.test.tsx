@@ -1,13 +1,11 @@
 import { userMessage } from '@waypoint/user-messages';
 /** @vitest-environment jsdom */
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { IndexedGenomeIsoformDialog } from './IndexedGenomeIsoformDialog';
 import type { IndexedTranscriptIsoform } from './indexed-transcript-isoforms';
-
-afterEach(cleanup);
 
 const ISOFORMS: IndexedTranscriptIsoform[] = [
   {

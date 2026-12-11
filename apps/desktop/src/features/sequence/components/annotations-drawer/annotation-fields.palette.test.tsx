@@ -1,10 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ColorPaletteSelector } from './annotation-fields';
 import { initAddState, initEditState } from './helpers';
-
-afterEach(cleanup);
 
 describe('annotation color selection', () => {
   it('retains named palettes and applies the selected palette swatch', () => {

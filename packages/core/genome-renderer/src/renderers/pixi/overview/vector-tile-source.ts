@@ -3,7 +3,7 @@ import type { DirectionalBlock } from './transcript-glyph-vertices';
 import { type TileCoord, tileKey } from './tile-pyramid-coords';
 import { vectorTileDataKey } from './vector-tile-coords';
 
-export { vectorTileDataKey, blocksOverlappingRange } from './vector-tile-coords';
+export { vectorTileDataKey };
 
 export interface VectorTileSourceDeps {
   makeLayer: () => RetainedLinearTranscriptLayer;

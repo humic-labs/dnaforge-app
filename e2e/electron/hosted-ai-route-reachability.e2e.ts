@@ -31,6 +31,7 @@ import { basename, dirname, join } from 'path';
 import { parseSequencePackageDocument } from '../../apps/desktop/src/db/sequence-package';
 import { hostedCodexStoppedAnswer } from '../../apps/desktop/src/shared/hosted-codex-stopped-answer';
 import type { HostedCodexTurnJournalRecord } from '../../apps/desktop/src/main/hosted-codex/turn-journal';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import rendererToolManifest from '../../packages/core/agent-tools/renderer-tool-manifest.json';
 import {
   closeAndVerifyExited,
@@ -1410,9 +1411,7 @@ for (const restoreDecision of ['approved', 'denied', 'mismatched-preview'] as co
       const page = await app.firstWindow();
       page.on('pageerror', (error) => pageErrors.push(error.message));
       await page.waitForFunction(() => Boolean(window.__scenarios?.applyDevScenarioPreset));
-      await page.evaluate(async () => {
-        await window.__scenarios.applyDevScenarioPreset('sequence-package-metadata');
-      });
+      await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
       const root = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
       const drawer = page.getByTestId('sequence-metadata-drawer');
       await expect(page.getByTestId('sequence-loaded')).toBeVisible();

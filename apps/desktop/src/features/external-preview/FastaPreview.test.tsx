@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { FastaPreview } from './FastaPreview';
 import { SourceFileViewer } from './SourceFileViewer';
 
@@ -29,7 +29,6 @@ vi.mock('../../stores/workspaceStore', () => ({ useWorkspaceStore: () => [] }));
 vi.mock('../canvas/store', () => ({ useCanvasStore: { getState: () => ({ panels: {} }) } }));
 vi.mock('./StructurePreview', () => ({ StructurePreview: () => null }));
 vi.mock('./ChromatogramPreview', () => ({ ChromatogramPreview: () => null }));
-afterEach(cleanup);
 
 it('shows import beside the external record selector and removes it in a project', async () => {
   const bytes = new TextEncoder().encode('>first\nACGT\n>second\nTTAA\n');
