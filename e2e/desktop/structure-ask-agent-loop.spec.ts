@@ -281,21 +281,16 @@ test('@evidence durable selection refs hydrate, restore active selection, and fa
   expect(seeded).toEqual({ ok: true });
 
   const panel = desktopPage.getByTestId('structure-3d-panel');
-  const activeStructureId = await panel.getAttribute('data-structure-id');
-  expect(activeStructureId).toBe(viewerId);
-  await panel.getByRole('button', { name: 'Selections (1)', exact: true }).click();
-  const row = panel.locator(`[data-testid="highlight-group-${selectionId}"]`);
-  await expect(row).toBeVisible();
-  await expect(row).toHaveAttribute('data-action', 'restore-selection');
-  await expect(row).toContainText('Browser durable pocket');
-  await expect(row).toContainText('A:1');
-
-  await row.click();
+  await expect(panel).toHaveAttribute('data-structure-id', viewerId);
+  const legend = panel.getByRole('group', { name: 'Structure color key' });
+  const row = legend.getByTestId('structure-saved-selection-row');
+  await expect(row).toHaveAttribute('data-selection-id', selectionId);
+  await row.getByRole('button', { name: 'Select Browser durable pocket', exact: true }).click();
   await expect
     .poll(() =>
       desktopPage.evaluate(
         (id) => (window as unknown as DesktopTestWindow).__test.getStructureInteractionState(id),
-        activeStructureId!
+        viewerId
       )
     )
     .toMatchObject({ selectedCount: 1, selected: [{ chain: 'A', position: 1 }] });
@@ -305,10 +300,10 @@ test('@evidence durable selection refs hydrate, restore active selection, and fa
         const attrs = await (
           window as unknown as DesktopTestWindow
         ).__test.getStructureAttrsForTest(id);
-        return attrs?.savedSelectionRefs?.[0]?.visible;
+        return attrs?.savedSelectionRefs;
       }, viewerId)
     )
-    .toBe(true);
+    .toEqual([{ selectionId, revisionId, artifactPath, visible: true }]);
 
   const missing = await desktopPage.evaluate(async (id) => {
     const current = await (window as unknown as DesktopTestWindow).__test.getStructureAttrsForTest(
@@ -326,8 +321,8 @@ test('@evidence durable selection refs hydrate, restore active selection, and fa
     });
   }, viewerId);
   expect(missing).toEqual({ ok: true });
-  await expect(panel.getByTestId('saved-selection-load-errors')).toBeVisible();
-  await expect(panel.getByTestId('saved-selection-load-errors')).toContainText(
-    'missing.wpselection.json'
+  await expect(legend.getByRole('alert')).toHaveText(
+    'We couldn’t display this structure. Try opening it again.'
   );
+  await expect(row).toHaveCount(0);
 });
