@@ -10,14 +10,8 @@ import type {
   ExternalProviderSourceResult,
 } from '@waypoint/scientific-artifacts/shared/benchling-migration-raw-source';
 import { isExactProviderStableId } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
+import { ExternalZipSourceError, inspectExternalZipSource } from './external-zip-source';
 import {
-  ExternalZipSourceError,
-  externalZipDecoderSource,
-  verifyExternalZipSource,
-} from './external-zip-source';
-import {
-  inspectNativeExportArchive,
-  NativeExportArchiveError,
   readNativeExportArchiveEntryPreview,
   type ValidatedNativeExportArchive,
 } from './native-export-archive';
@@ -107,8 +101,7 @@ export async function viewExternalProviderSource(
   const [entry] = candidates;
 
   try {
-    await verifyExternalZipSource(history.source);
-    const archive = await inspectNativeExportArchive(externalZipDecoderSource(history.source));
+    const archive = await inspectExternalZipSource(history.source);
     if (authorized.reviewedTable)
       return await previewReviewedTableRow(
         archive,
@@ -173,9 +166,6 @@ export async function viewExternalProviderSource(
         sourceDisplayName,
         message: error.message,
       };
-    }
-    if (error instanceof NativeExportArchiveError) {
-      return integrityFailure(originalPath, sourceDisplayName);
     }
     return integrityFailure(originalPath, sourceDisplayName);
   }

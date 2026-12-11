@@ -155,6 +155,17 @@ export async function verifyExternalZipSource(source: ExternalZipSource): Promis
   return source.originalPath;
 }
 
+export async function inspectExternalZipSource(
+  source: ExternalZipSource
+): Promise<ValidatedNativeExportArchive> {
+  try {
+    return await inspectNativeExportArchive(externalZipDecoderSource(source));
+  } catch (error) {
+    await verifyExternalZipSource(source);
+    throw error;
+  }
+}
+
 export function restoreExternalZipArtifact(
   source: ExternalZipSource,
   entries: readonly ExternalZipEntryEvidence[],
