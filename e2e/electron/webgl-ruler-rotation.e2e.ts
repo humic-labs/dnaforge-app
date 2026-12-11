@@ -9,7 +9,7 @@ import {
 } from './electron-fixtures';
 import { sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
 import { webglMapZoomToSliderValue } from '../../apps/desktop/src/features/sequence/components/SequenceMapPaneControls';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 async function readRuler(page: Page) {
   return page.evaluate(() => {
@@ -133,10 +133,7 @@ test('circular ruler ticks and labels stay fixed as the circular map rotates', a
   expect(travel).toBeGreaterThan(1);
   const pixels = await sampleCanvasBand(page, 'sequence-minimap');
   expect(pixels.nonBackground).toBeGreaterThan(100);
-  await test.info().attach('rotation-frames', {
-    body: Buffer.from(JSON.stringify(frames, null, 2)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), 'rotation-frames', frames, 2);
   await test.info().attach('after-rotation', pngAttachment(await page.screenshot()));
 
   await page.locator('.sequence-map-topology-marker[data-marker="linear"]').click();

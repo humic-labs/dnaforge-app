@@ -10,7 +10,7 @@ import {
   parseNotebookMarkdown,
 } from '../../apps/desktop/src/db/notebook-markdown-codec';
 import type { JSONContent } from '@tiptap/core';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 const title = 'Closed native notebook';
 const test = testWithWorkspace({ name: 'agent-notebook-document' });
@@ -309,10 +309,7 @@ test('a closed retained notebook draft is listed and survives a renderer reload 
       arguments: { pageId, operation: { kind: 'inspect' } },
     });
     await expect(page.getByTestId('files-button')).toBeVisible();
-    await test.info().attach('post-reload-inspect', {
-      body: Buffer.from(JSON.stringify(inspected)),
-      contentType: 'application/json',
-    });
+    await attachJson(test.info(), 'post-reload-inspect', inspected);
     await test.info().attach('closed-draft-after-reload', pngAttachment(await page.screenshot()));
     expect(inspected.isError, JSON.stringify(inspected)).not.toBe(true);
     notebook = (inspected.structuredContent as { result: Result }).result;

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
@@ -152,20 +153,16 @@ test('Find follows distinct equal-length source documents and their current Wrap
       appPath: app.getAppPath(),
       executable: process.execPath,
     }));
-    await info.attach('actual-equal-source-find-ownership', {
-      body: Buffer.from(
-        JSON.stringify(
-          {
-            runtime,
-            snapshots,
-            scope:
-              'Two synthetic same-length same-LOCUS native source files and final current Wrap destination; not every transient frame, Sanger, saved external revision or whole-parent qualification',
-          },
-          null,
-          2
-        )
-      ),
-      contentType: 'application/json',
-    });
+    await attachJson(
+      info,
+      'actual-equal-source-find-ownership',
+      {
+        runtime,
+        snapshots,
+        scope:
+          'Two synthetic same-length same-LOCUS native source files and final current Wrap destination; not every transient frame, Sanger, saved external revision or whole-parent qualification',
+      },
+      2
+    );
   }
 });

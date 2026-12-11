@@ -1,3 +1,4 @@
+import { attachJson } from '../helpers/test-attachments';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -492,10 +493,7 @@ export function registerUpdaterOperationRecoveryTests(): void {
         String(operationId),
         persisted.measurement.terminalEventId
       );
-      await test.info().attach('updater-positive-restart-authority', {
-        body: Buffer.from(JSON.stringify(recoveredAuthority)),
-        contentType: 'application/json',
-      });
+      await attachJson(test.info(), 'updater-positive-restart-authority', recoveredAuthority);
       expect(recoveredAuthority.consent).toEqual({
         enabled: true,
         version: '3',
@@ -519,25 +517,20 @@ export function registerUpdaterOperationRecoveryTests(): void {
               persisted.measurement.terminalEventId
             );
             diagnosticStage = 'authority attachment';
-            await test.info().attach('updater-positive-terminal-outbox-after-timeout', {
-              body: Buffer.from(
-                JSON.stringify({
-                  ...authority,
-                  acceptedEvents: collector
-                    .eventsSince(cursor)
-                    .slice(0, 40)
-                    .map(({ event, properties }) => ({
-                      event,
-                      phase: properties?.action_phase,
-                      matchesInstall: properties?.operation_id === operationId,
-                    })),
-                  responseStatuses: collector
-                    .requestsSince(cursor)
-                    .slice(0, 40)
-                    .map((row) => row.responseStatus),
-                })
-              ),
-              contentType: 'application/json',
+            await attachJson(test.info(), 'updater-positive-terminal-outbox-after-timeout', {
+              ...authority,
+              acceptedEvents: collector
+                .eventsSince(cursor)
+                .slice(0, 40)
+                .map(({ event, properties }) => ({
+                  event,
+                  phase: properties?.action_phase,
+                  matchesInstall: properties?.operation_id === operationId,
+                })),
+              responseStatuses: collector
+                .requestsSince(cursor)
+                .slice(0, 40)
+                .map((row) => row.responseStatus),
             });
           } catch (diagnosticError) {
             try {
@@ -550,15 +543,10 @@ export function registerUpdaterOperationRecoveryTests(): void {
               void ignoredError;
             }
             try {
-              await test.info().attach('updater-positive-terminal-diagnostic-failed', {
-                body: Buffer.from(
-                  JSON.stringify({
-                    status: 'failed',
-                    stage: diagnosticStage,
-                    thrownType: diagnosticError === null ? 'null' : typeof diagnosticError,
-                  })
-                ),
-                contentType: 'application/json',
+              await attachJson(test.info(), 'updater-positive-terminal-diagnostic-failed', {
+                status: 'failed',
+                stage: diagnosticStage,
+                thrownType: diagnosticError === null ? 'null' : typeof diagnosticError,
               });
             } catch (attachmentError) {
               try {
@@ -617,26 +605,21 @@ export function registerUpdaterOperationRecoveryTests(): void {
               undefined,
               String(retry.properties?.operation_id)
             );
-            await test.info().attach('updater-retry-cancellation-outbox-after-timeout', {
-              body: Buffer.from(
-                JSON.stringify({
-                  ...authority,
-                  acceptedInstallEvents: collector
-                    .eventsSince(cursor)
-                    .filter(({ event }) => event === 'app_update_install_attempt')
-                    .slice(0, 40)
-                    .map(({ properties }) => ({
-                      phase: properties?.action_phase,
-                      outcome: properties?.outcome,
-                      matchesRetry: properties?.operation_id === retry.properties?.operation_id,
-                    })),
-                  responseStatuses: collector
-                    .requestsSince(cursor)
-                    .slice(0, 40)
-                    .map((request) => request.responseStatus),
-                })
-              ),
-              contentType: 'application/json',
+            await attachJson(test.info(), 'updater-retry-cancellation-outbox-after-timeout', {
+              ...authority,
+              acceptedInstallEvents: collector
+                .eventsSince(cursor)
+                .filter(({ event }) => event === 'app_update_install_attempt')
+                .slice(0, 40)
+                .map(({ properties }) => ({
+                  phase: properties?.action_phase,
+                  outcome: properties?.outcome,
+                  matchesRetry: properties?.operation_id === retry.properties?.operation_id,
+                })),
+              responseStatuses: collector
+                .requestsSince(cursor)
+                .slice(0, 40)
+                .map((request) => request.responseStatus),
             });
           } catch (diagnosticError) {
             void diagnosticError;
@@ -808,16 +791,11 @@ export function registerUpdaterOperationRecoveryTests(): void {
         { after: cursor }
       );
       expect(start.properties).not.toHaveProperty('download_operation_id');
-      await test.info().attach('updater-real-rotation-authority', {
-        body: Buffer.from(
-          JSON.stringify({
-            before,
-            rotated,
-            acceptedMeasurement: intent.measurement,
-            observedSdkStart: start.properties,
-          })
-        ),
-        contentType: 'application/json',
+      await attachJson(test.info(), 'updater-real-rotation-authority', {
+        before,
+        rotated,
+        acceptedMeasurement: intent.measurement,
+        observedSdkStart: start.properties,
       });
 
       const pid = electronApp.process().pid;
@@ -895,10 +873,7 @@ export function registerUpdaterOperationRecoveryTests(): void {
           ignoreReplay: true,
         })
       ).toEqual([]);
-      await test.info().attach('updater-retired-origin-product-recovery', {
-        body: Buffer.from(JSON.stringify(recovered)),
-        contentType: 'application/json',
-      });
+      await attachJson(test.info(), 'updater-retired-origin-product-recovery', recovered);
     } catch (value) {
       firstFailure ??= { value };
       throw value;

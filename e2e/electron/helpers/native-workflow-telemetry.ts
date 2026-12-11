@@ -1,3 +1,4 @@
+import { attachJson } from '../../helpers/test-attachments';
 import { loadPostHogTestCollector } from './load-posthog-test-collector';
 import type { InstalledRendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { join } from 'node:path';
@@ -79,10 +80,7 @@ export const test = base.extend<{
           }
         },
         report: async (evidence) => {
-          await testInfo.attach('native-workflow-complete-wire-privacy', {
-            body: Buffer.from(JSON.stringify(evidence)),
-            contentType: 'application/json',
-          });
+          await attachJson(testInfo, 'native-workflow-complete-wire-privacy', evidence);
           await testInfo.attach('native-workflow-complete-wire', {
             path: ledgerPath,
             contentType: 'application/x-ndjson',

@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { attachJson } from '../helpers/test-attachments';
 import { chmodSync, existsSync, readFileSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, basename, dirname, relative } from 'node:path';
@@ -114,27 +115,21 @@ test('@tripwire saved sequence survives real Git failure; Retry history commits 
           gitReadLifecycle,
         };
       }, documentId);
-      await test.info().attach('history-retry-failure-state.json', {
-        body: Buffer.from(
-          JSON.stringify(
-            {
-              state,
-              beforeCommits: before,
-              currentCommits: log(),
-              savedSha256: createHash('sha256').update(saved).digest('hex'),
-              currentSha256: createHash('sha256')
-                .update(readFileSync(workspace.gbFile))
-                .digest('hex'),
-              gitIndexSha256: createHash('sha256')
-                .update(readFileSync(join(workspace.dir, '.git', 'index')))
-                .digest('hex'),
-            },
-            null,
-            2
-          )
-        ),
-        contentType: 'application/json',
-      });
+      await attachJson(
+        test.info(),
+        'history-retry-failure-state.json',
+        {
+          state,
+          beforeCommits: before,
+          currentCommits: log(),
+          savedSha256: createHash('sha256').update(saved).digest('hex'),
+          currentSha256: createHash('sha256').update(readFileSync(workspace.gbFile)).digest('hex'),
+          gitIndexSha256: createHash('sha256')
+            .update(readFileSync(join(workspace.dir, '.git', 'index')))
+            .digest('hex'),
+        },
+        2
+      );
       throw error;
     }
     expect(readFileSync(workspace.gbFile, 'utf8')).toBe(saved);
@@ -178,10 +173,7 @@ test('@tripwire saved sequence survives real Git failure; Retry history commits 
         }),
         documentId
       );
-      await test.info().attach('native-reopen-state.json', {
-        body: Buffer.from(JSON.stringify(state, null, 2)),
-        contentType: 'application/json',
-      });
+      await attachJson(test.info(), 'native-reopen-state.json', state, 2);
       throw error;
     }
     expect(

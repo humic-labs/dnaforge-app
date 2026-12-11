@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -305,25 +306,21 @@ test('indexed Find ignores a held DNA reply after switching to current feature s
       appPath: app.getAppPath(),
       executable: process.execPath,
     }));
-    await info.attach('indexed-find-mode-owned-native-destination', {
-      body: Buffer.from(
-        JSON.stringify(
-          {
-            runtime,
-            coordinateJumpAfterSearchFailure: { before: beforeJump, after: afterJump },
-            beforeRelease,
-            retired,
-            acknowledged,
-            heldSearch: await readHeldSearch(electronApp, controlKey),
-            scope:
-              'One rejected DNA IPC reply, then one held reply across mode replacement. Coordinate navigation, current feature search and rendering use the real local reference fixture.',
-          },
-          null,
-          2
-        )
-      ),
-      contentType: 'application/json',
-    });
+    await attachJson(
+      info,
+      'indexed-find-mode-owned-native-destination',
+      {
+        runtime,
+        coordinateJumpAfterSearchFailure: { before: beforeJump, after: afterJump },
+        beforeRelease,
+        retired,
+        acknowledged,
+        heldSearch: await readHeldSearch(electronApp, controlKey),
+        scope:
+          'One rejected DNA IPC reply, then one held reply across mode replacement. Coordinate navigation, current feature search and rendering use the real local reference fixture.',
+      },
+      2
+    );
   } finally {
     if (installed)
       await electronApp.evaluate((_electron, key) => {

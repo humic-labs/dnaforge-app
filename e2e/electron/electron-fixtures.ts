@@ -88,7 +88,7 @@ import type { useWorkspaceStore } from '../../apps/desktop/src/stores/workspaceS
 import { redactTelemetryText } from '../../apps/desktop/src/shared/redact-telemetry';
 
 import type {} from '../desktop/types/window';
-import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { attachJson, jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 declare global {
   interface Window {
@@ -1173,18 +1173,13 @@ async function attachRecordedFeatureFinalState(
       )
         throw new Error('Recorded terminal state has an unavailable native window');
       if (snapshot.window.crashed) {
-        await testInfo.attach('recorded-feature-terminal-state', {
-          body: Buffer.from(
-            JSON.stringify({
-              kind: 'expected-renderer-crash',
-              png: 'unavailable-renderer-crashed',
-              mainPid: snapshot.mainPid,
-              rendererPid: asserted.rendererPid,
-              windowId: snapshot.window.id,
-              sourceAttachment: 'native-renderer-crash-telemetry',
-            })
-          ),
-          contentType: 'application/json',
+        await attachJson(testInfo, 'recorded-feature-terminal-state', {
+          kind: 'expected-renderer-crash',
+          png: 'unavailable-renderer-crashed',
+          mainPid: snapshot.mainPid,
+          rendererPid: asserted.rendererPid,
+          windowId: snapshot.window.id,
+          sourceAttachment: 'native-renderer-crash-telemetry',
         });
         return;
       }
@@ -1241,10 +1236,7 @@ async function attachRecordedFeatureFinalState(
     throw value;
   } finally {
     try {
-      await testInfo.attach('recorded-feature-final-capture-decision', {
-        body: Buffer.from(JSON.stringify(decision)),
-        contentType: 'application/json',
-      });
+      await attachJson(testInfo, 'recorded-feature-final-capture-decision', decision);
     } catch (value) {
       if (!primary) throw value;
     }

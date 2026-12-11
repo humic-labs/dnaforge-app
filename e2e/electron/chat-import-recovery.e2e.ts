@@ -2,7 +2,7 @@
 
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import { setupAIChat } from './helpers/ai-chat-mock';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 import {
   approveExpectedToolMutations,
   DISCOVER_TOOLS_WIRE_NAME,
@@ -242,10 +242,7 @@ test('a closed sequence import is immediately readable and its explanatory answe
   expect(snapshot.bindings).toEqual([{ entity_id: snapshot.documentId }]);
   expect(snapshot.open).toBe(false);
   expect(snapshot.reads.some((read) => read.exists === true && Number(read.length) > 0)).toBe(true);
-  await test.info().attach('immediate-readback', {
-    body: Buffer.from(JSON.stringify(snapshot)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), 'immediate-readback', snapshot);
   await test.info().attach('closed-import-answer', pngAttachment(await page.screenshot()));
   await page.reload();
   await expect(page.getByTestId('assistant-message').last()).toContainText(answerText);

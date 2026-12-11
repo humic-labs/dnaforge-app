@@ -1,3 +1,4 @@
+import { attachJson } from '../../helpers/test-attachments';
 import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -105,17 +106,12 @@ export class FeedbackRendererBodyTiming {
   async attach(testInfo: TestInfo): Promise<void> {
     const name = 'feedback-relaunch-renderer-body-timing';
     try {
-      await testInfo.attach(name, {
-        contentType: 'application/json',
-        body: Buffer.from(
-          JSON.stringify({
-            status: this.status,
-            entry: this.entry,
-            method: 'Network.getResponseBody',
-            timeOriginMs: performance.timeOrigin,
-            reads: this.reads,
-          })
-        ),
+      await attachJson(testInfo, name, {
+        status: this.status,
+        entry: this.entry,
+        method: 'Network.getResponseBody',
+        timeOriginMs: performance.timeOrigin,
+        reads: this.reads,
       });
     } catch {
       testInfo.annotations.push({ type: 'diagnostic-unavailable', description: name });

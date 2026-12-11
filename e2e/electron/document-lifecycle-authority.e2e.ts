@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, testWithWorkspace } from './electron-fixtures';
@@ -48,10 +49,7 @@ test('protein edit participates in cancel and save before closing', async ({
   const artifact = rows[0].fields.artifact as { relativePath: string };
   const saved = JSON.parse(readFileSync(join(workspace.dir, artifact.relativePath), 'utf8'));
   expect(saved.fields.sequence.aminoAcids).toBe('MPEPTIDEAC');
-  await test.info().attach('protein-save-close-native-file', {
-    body: Buffer.from(JSON.stringify(saved)),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), 'protein-save-close-native-file', saved);
 });
 
 test('protocol Save in the close dialog persists then closes', async ({

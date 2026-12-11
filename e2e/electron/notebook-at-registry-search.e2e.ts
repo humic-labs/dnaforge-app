@@ -5,7 +5,7 @@ import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinat
 import { randomUUID } from 'node:crypto';
 import { cpSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 const BUNDLE = join(
   __dirname,
@@ -117,10 +117,7 @@ test('sidebar search recovers entries missed while index maintenance was absent'
   expect(failures).toEqual([]);
   await expect(reopened.getByTestId('canvas-missing-file-tab')).toHaveCount(0);
   await expect(reopened.getByTestId('canvas-error-file-tab')).toHaveCount(0);
-  await test.info().attach('repaired-index-state', {
-    body: Buffer.from(JSON.stringify({ before, after, failures })),
-    contentType: 'application/json',
-  });
+  await attachJson(test.info(), 'repaired-index-state', { before, after, failures });
 });
 
 test('notebook @ search finds Registry records and project files, and their links open', async ({
@@ -241,9 +238,10 @@ test('notebook @ search finds Registry records and project files, and their link
   expect(searchErrors).toEqual([]);
   await expect(page.getByTestId('canvas-missing-file-tab')).toHaveCount(0);
   await expect(page.getByTestId('canvas-error-file-tab')).toHaveCount(0);
-  await test.info().attach('indexed-search-state', {
-    body: Buffer.from(JSON.stringify({ indexEvidence, searchErrors, strainId: strain.id })),
-    contentType: 'application/json',
+  await attachJson(test.info(), 'indexed-search-state', {
+    indexEvidence,
+    searchErrors,
+    strainId: strain.id,
   });
   await test.info().attach('indexed-search-opened-results', pngAttachment(await page.screenshot()));
 });

@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { attachJson } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { userMessage } from '../../packages/core/user-messages/src/index';
 import { parseImportSetManifest } from '../../apps/desktop/src/shared/registry-artifacts/import-set-core';
@@ -99,10 +100,7 @@ test('a saved native protein import closes its review when Registry refresh fail
     );
     expect(existsSync(join(workspace.dir, 'refresh-safe-protein.csv'))).toBe(false);
     expect(errors).toEqual([]);
-    await test.info().attach('saved-native-import-after-refresh-failure', {
-      body: Buffer.from(JSON.stringify(document)),
-      contentType: 'application/json',
-    });
+    await attachJson(test.info(), 'saved-native-import-after-refresh-failure', document);
   } finally {
     const hits = await electronApp.evaluate(() => {
       const fault = (

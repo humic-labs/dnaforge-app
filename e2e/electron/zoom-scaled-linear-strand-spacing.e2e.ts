@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { attachJson } from '../helpers/test-attachments';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import type { ToolboxStatusResponse } from '../../packages/core/api-client/src/generated/models/toolboxStatusResponse';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
@@ -488,9 +489,12 @@ async function expectSustainedZoomAndPanWithinFrameBudget(
   const evidence = await motion.evaluate((probe) => probe.evidence);
   await motion.dispose();
   const admitted = (await forwarded()) - before;
-  await test.info().attach('native-zoom-pan.json', {
-    body: Buffer.from(JSON.stringify({ admitted, evidence, timestamps, packets, intervalMs })),
-    contentType: 'application/json',
+  await attachJson(test.info(), 'native-zoom-pan.json', {
+    admitted,
+    evidence,
+    timestamps,
+    packets,
+    intervalMs,
   });
   expect(timestamps).toHaveLength(packets.length);
   expect(evidence.graphics).not.toMatch(/swiftshader|llvmpipe|softpipe|software/i);

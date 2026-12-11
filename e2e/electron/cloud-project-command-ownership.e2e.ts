@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { test, expect } from './electron-fixtures';
 import { deriveWorkspaceSyncStatus } from '../../apps/desktop/src/shared/cloud-sync-status';
@@ -133,24 +134,20 @@ test('changing the active project retires its cloud command without releasing th
       appPath: app.getAppPath(),
       executable: process.execPath,
     }));
-    await info.attach('cloud-active-project-native-command-ownership', {
-      body: Buffer.from(
-        JSON.stringify(
-          {
-            runtime,
-            fromWorkspaceUuid: first.uuid,
-            toWorkspaceUuid: second.uuid,
-            retired,
-            final,
-            scope:
-              'Two real synthetic managed projects and actual mounted-root selection; synthetic renderer identity and task-owned cloud IPC replies; UI ownership only',
-          },
-          null,
-          2
-        )
-      ),
-      contentType: 'application/json',
-    });
+    await attachJson(
+      info,
+      'cloud-active-project-native-command-ownership',
+      {
+        runtime,
+        fromWorkspaceUuid: first.uuid,
+        toWorkspaceUuid: second.uuid,
+        retired,
+        final,
+        scope:
+          'Two real synthetic managed projects and actual mounted-root selection; synthetic renderer identity and task-owned cloud IPC replies; UI ownership only',
+      },
+      2
+    );
   } finally {
     await page.evaluate(() => window.__test.setAuthState({ status: 'signed-out' }));
     await electronApp.evaluate(({ ipcMain }, channel) => ipcMain.emit(channel), controls.dispose);

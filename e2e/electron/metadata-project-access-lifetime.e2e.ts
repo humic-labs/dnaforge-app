@@ -6,7 +6,7 @@ import {
   readMetadataSetupOperation,
   setMetadataProjectAccess,
 } from './helpers/metadata-project-access';
-import { pngAttachment } from '../helpers/test-attachments';
+import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
 test('native project access setup survives collection while its reply is pending', async ({
   page,
@@ -61,10 +61,7 @@ test('native project access setup survives collection while its reply is pending
       return rows[0] ?? null;
     }, root);
     if (archived) {
-      await test.info().attach('archived-project-row', {
-        body: Buffer.from(JSON.stringify(saved)),
-        contentType: 'application/json',
-      });
+      await attachJson(test.info(), 'archived-project-row', saved);
       await test.info().attach('archived-drawer', pngAttachment(await page.screenshot()));
     }
     if (archived || access === 'reference') {

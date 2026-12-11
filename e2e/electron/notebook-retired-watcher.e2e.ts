@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { attachJson } from '../helpers/test-attachments';
 import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -139,10 +140,7 @@ test('a retired notebook read failure cannot displace the reconciled notebook', 
 
     await electronApp.evaluate((_electron, key) => Reflect.get(globalThis, key).release(), key);
     await expect.poll(readBoundary).toMatchObject({ delivered: true });
-    await info.attach('notebook-retired-read-boundary', {
-      body: Buffer.from(JSON.stringify(await readBoundary())),
-      contentType: 'application/json',
-    });
+    await attachJson(info, 'notebook-retired-read-boundary', await readBoundary());
     await expect(page.getByTestId('notebook-external-reload-error')).toHaveCount(0);
     await expect(editor).toContainText('Reconciled notebook revision');
     expect(readFileSync(markdownPath, 'utf8')).toBe(current);
