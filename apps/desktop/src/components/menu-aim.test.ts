@@ -11,6 +11,17 @@ const submenuOnRight = {
   bottom: 180,
 };
 
+function mockSubmenuBounds(submenu: HTMLElement): void {
+  vi.spyOn(submenu, 'getBoundingClientRect').mockReturnValue({
+    ...submenuOnRight,
+    x: submenuOnRight.left,
+    y: submenuOnRight.top,
+    width: submenuOnRight.right - submenuOnRight.left,
+    height: submenuOnRight.bottom - submenuOnRight.top,
+    toJSON: () => ({}),
+  });
+}
+
 describe('submenu pointer grace', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -60,14 +71,7 @@ describe('submenu pointer grace', () => {
     vi.useFakeTimers();
     const activate = vi.fn();
     const submenu = document.createElement('div');
-    vi.spyOn(submenu, 'getBoundingClientRect').mockReturnValue({
-      ...submenuOnRight,
-      x: submenuOnRight.left,
-      y: submenuOnRight.top,
-      width: submenuOnRight.right - submenuOnRight.left,
-      height: submenuOnRight.bottom - submenuOnRight.top,
-      toJSON: () => ({}),
-    });
+    mockSubmenuBounds(submenu);
     const { result, unmount } = renderHook(() => useMenuAim());
 
     act(() => {
@@ -96,14 +100,7 @@ describe('submenu pointer grace', () => {
     vi.useFakeTimers();
     const activate = vi.fn();
     const submenu = document.createElement('div');
-    vi.spyOn(submenu, 'getBoundingClientRect').mockReturnValue({
-      ...submenuOnRight,
-      x: submenuOnRight.left,
-      y: submenuOnRight.top,
-      width: submenuOnRight.right - submenuOnRight.left,
-      height: submenuOnRight.bottom - submenuOnRight.top,
-      toJSON: () => ({}),
-    });
+    mockSubmenuBounds(submenu);
     const { result, unmount } = renderHook(() => useMenuAim());
 
     act(() => {
@@ -128,14 +125,7 @@ describe('submenu pointer grace', () => {
     vi.useFakeTimers();
     const activate = vi.fn();
     const submenu = document.createElement('div');
-    vi.spyOn(submenu, 'getBoundingClientRect').mockReturnValue({
-      ...submenuOnRight,
-      x: submenuOnRight.left,
-      y: submenuOnRight.top,
-      width: submenuOnRight.right - submenuOnRight.left,
-      height: submenuOnRight.bottom - submenuOnRight.top,
-      toJSON: () => ({}),
-    });
+    mockSubmenuBounds(submenu);
     const { result, unmount } = renderHook(() => useMenuAim());
 
     act(() => {
@@ -169,14 +159,7 @@ describe('submenu intent lifetime', () => {
       const activate = vi.fn();
       const submenu = document.createElement('div');
       document.body.append(submenu);
-      vi.spyOn(submenu, 'getBoundingClientRect').mockReturnValue({
-        ...submenuOnRight,
-        x: submenuOnRight.left,
-        y: submenuOnRight.top,
-        width: submenuOnRight.right - submenuOnRight.left,
-        height: submenuOnRight.bottom - submenuOnRight.top,
-        toJSON: () => ({}),
-      });
+      mockSubmenuBounds(submenu);
       let candidateCurrent = true;
       const { result, rerender, unmount } = renderHook(
         ({ session, enabled }) => useMenuAim({ session, enabled }),
