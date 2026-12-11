@@ -270,7 +270,7 @@ test('identity helpers parse real security output and refuse ambiguity', () => {
   );
 });
 
-test('cleanup removes trust, restores the keychain list and deletes the keychain', () => {
+test('cleanup restores the keychain list and deletes the keychain with the key', () => {
   const calls = [];
   deleteThrowawayMacSigningIdentity(
     {
@@ -280,23 +280,17 @@ test('cleanup removes trust, restores the keychain list and deletes the keychain
       sha1: 'C'.repeat(40),
       keychainCreated: true,
       searchList: ['/Users/runner/Library/Keychains/login.keychain-db'],
-      trusted: true,
     },
-    {
-      run: (command, args, options) => {
-        calls.push([command, ...args, ...(options?.input ? ['<original rule>'] : [])].join(' '));
-        return args.includes('read') ? '<plist version="1.0"><dict/></plist>' : '';
-      },
-    }
+    { run: (command, args) => calls.push([command, ...args].join(' ')) }
   );
   assert.deepEqual(calls, [
-    '/usr/bin/sudo -n /usr/bin/security authorizationdb read com.apple.trust-settings.admin',
-    '/usr/bin/sudo -n /usr/bin/security authorizationdb write com.apple.trust-settings.admin allow',
-    '/usr/bin/sudo -n /usr/bin/security remove-trusted-cert -d /nonexistent/signing-x/certificate.pem',
-    '/usr/bin/sudo -n /usr/bin/security authorizationdb write com.apple.trust-settings.admin <original rule>',
     '/usr/bin/security list-keychains -d user -s /Users/runner/Library/Keychains/login.keychain-db',
     '/usr/bin/security delete-keychain /nonexistent/signing-x/proof.keychain-db',
   ]);
+});
+
+test('the proof signs without a timestamp authority', () => {
+  assert.match(read(RUNNER), /notarize: false,\n\s+timestamp: 'none',/);
 });
 
 test('the fixture installs the production toolchain with the production patches', () => {

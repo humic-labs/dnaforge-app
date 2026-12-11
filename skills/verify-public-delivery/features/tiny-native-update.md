@@ -18,8 +18,8 @@
   installation anyway.
 - macOS signs both versions with a self-signed identity created for the run.
   That identity lives in a temporary keychain and is trusted only for code
-  signing, and the proof deletes it and its trust setting when it ends. This
-  exercises Squirrel.Mac's signature check without the release certificate.
+  signing. The proof deletes the keychain, with the private key, when it ends.
+  This exercises Squirrel.Mac's signature check without the release certificate.
 - A Linux job first drives real Chromium transport failures (refused, reset,
   HTTP 503, unresolvable host) through the production updater fallback.
 - A night whose `dev` head already passed this proof runs nothing.
@@ -45,5 +45,11 @@ updater log.
 
 The macOS proof refuses to run outside a GitHub-hosted runner. It needs
 passwordless `sudo` to trust its certificate and must never prompt on a person's
-Mac. Release signing, notarization and the customer update feed are covered by
-the [desktop release build](desktop-release.md), not here.
+Mac. Signing uses no timestamp authority, because Apple's server does not
+reliably timestamp self-signed signatures. The certificate's code-signing trust
+record stays on the runner until the machine is discarded. Removing admin trust
+needs an interactive authorization that the runner denies even to root. Deleting
+the keychain destroys the only copy of the private key. Every signing command
+has a one-minute time limit, so a prompt fails the job instead of hanging it.
+Release signing, notarization and the customer update feed are covered by the
+[desktop release build](desktop-release.md), not here.

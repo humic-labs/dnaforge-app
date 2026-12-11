@@ -288,6 +288,7 @@ function builderConfig(output) {
       category: 'public.app-category.developer-tools',
       target: [{ target: 'zip', arch: [arch] }],
       notarize: false,
+      timestamp: 'none',
     },
     win: {
       target: [{ target: 'nsis', arch: ['x64'] }],

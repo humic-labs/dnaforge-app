@@ -1,8 +1,10 @@
 // A per-run, self-signed code-signing identity for the tiny native update proof.
 // Squirrel.Mac only installs an update whose signature satisfies the running app's
 // designated requirement, so both tiny versions are signed with this identity. It
-// never touches a release certificate: the key is generated on the runner, lives in a
-// temporary keychain and is deleted with its trust setting when the proof ends.
+// never touches a release certificate: the key is generated on the runner and lives
+// only in a temporary keychain, which the proof deletes when it ends. The runner keeps
+// the certificate's code-signing trust record until the machine is discarded, because
+// removing admin trust needs an interactive authorization the runner denies.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -86,7 +88,6 @@ export function createThrowawayMacSigningIdentity({
     name,
     keychainCreated: false,
     searchList: null,
-    trusted: false,
   };
   try {
     writeFileSync(config, opensslCodeSigningConfig(name));
@@ -193,7 +194,6 @@ export function createThrowawayMacSigningIdentity({
       keychainFile,
       certificate,
     ]);
-    identity.trusted = true;
     const listed = requireSingleValidIdentity(
       run('/usr/bin/security', ['find-identity', '-v', '-p', 'codesigning', keychainFile]),
       name
@@ -212,26 +212,6 @@ export function createThrowawayMacSigningIdentity({
   }
 }
 
-const TRUST_RIGHT = 'com.apple.trust-settings.admin';
-
-// Adding admin trust works non-interactively on the runner, but removing it asks for
-// the trust-settings right. Allow that right only for the removal, then restore it.
-function removeAdminTrust(certificate, run) {
-  const security = (...args) => run('/usr/bin/sudo', ['-n', '/usr/bin/security', ...args]);
-  const original = security('authorizationdb', 'read', TRUST_RIGHT);
-  if (!String(original).includes('<plist')) {
-    throw new Error(`could not read the ${TRUST_RIGHT} rule`);
-  }
-  security('authorizationdb', 'write', TRUST_RIGHT, 'allow');
-  try {
-    security('remove-trusted-cert', '-d', certificate);
-  } finally {
-    run('/usr/bin/sudo', ['-n', '/usr/bin/security', 'authorizationdb', 'write', TRUST_RIGHT], {
-      input: original,
-    });
-  }
-}
-
 export function deleteThrowawayMacSigningIdentity(identity, { run = defaultRun } = {}) {
   const failures = [];
   const attempt = (operation) => {
@@ -241,9 +221,6 @@ export function deleteThrowawayMacSigningIdentity(identity, { run = defaultRun }
       failures.push(error.message);
     }
   };
-  if (identity.trusted) {
-    attempt(() => removeAdminTrust(identity.certificate, run));
-  }
   if (identity.searchList) {
     attempt(() =>
       run('/usr/bin/security', ['list-keychains', '-d', 'user', '-s', ...identity.searchList])
