@@ -22,6 +22,7 @@ const {
   mockConvertLoose,
   mockOpenPackage,
   mockReconcileAfterFilesChanged,
+  mockReportEntityMigrationIssues,
 } = vi.hoisted(() => ({
   mockStat: vi.fn(),
   mockReveal: vi.fn(),
@@ -37,6 +38,7 @@ const {
   mockConvertLoose: vi.fn(),
   mockOpenPackage: vi.fn(),
   mockReconcileAfterFilesChanged: vi.fn(),
+  mockReportEntityMigrationIssues: vi.fn(),
 }));
 
 vi.mock('../workspace-loader/project-edit-folders', async (importOriginal) => ({
@@ -67,6 +69,10 @@ vi.mock('./managed-sequence-repository', () => ({
 
 vi.mock('../../services/workspace-operations', () => ({
   reconcileWorkspaceAfterFilesChanged: mockReconcileAfterFilesChanged,
+}));
+
+vi.mock('../../services/workspace-reconcile-report', () => ({
+  reportEntityMigrationIssues: mockReportEntityMigrationIssues,
 }));
 
 vi.mock('../../shared/developer-import-sources', async (importOriginal) => {
@@ -238,6 +244,54 @@ describe('openSequenceFile  Layer A)', () => {
     });
     expect(mockRegisterWorkspaceFile).not.toHaveBeenCalled();
     expect(totalTabCount()).toBe(0);
+  });
+
+  it('opens a file a declared entity owns without reporting it as needing attention', async () => {
+    const root = '/projects/declared';
+    const source = `${root}/declared.gb`;
+    setMockSize(100);
+    mockExists.mockResolvedValue(true);
+    mockListProjectFolders.mockResolvedValue([
+      { path: root, name: 'Declared', pinned: false, lifecycle: 'active' },
+    ]);
+    useWorkspaceStore.setState({ folders: [{ path: root, name: 'Declared', addedAt: 1 }] });
+    mockInspectLoose.mockResolvedValue({ state: 'convertible', reason: null });
+    mockConvertLoose.mockResolvedValue({
+      converted: false,
+      packageRoots: [],
+      reason: 'This file already belongs to an entity and was left unchanged.',
+      disposition: 'owned',
+    });
+
+    await expect(
+      openSequenceFileResult({ filePath: source, label: 'Declared' })
+    ).resolves.toMatchObject({ status: 'presented' });
+    expect(mockReportEntityMigrationIssues).not.toHaveBeenCalled();
+    expect(findTabByPath(source)).toBeDefined();
+  });
+
+  it('reports a refused automatic conversion of a file nobody owns', async () => {
+    const root = '/projects/migration';
+    const source = `${root}/incoming.gb`;
+    setMockSize(100);
+    mockExists.mockResolvedValue(true);
+    mockListProjectFolders.mockResolvedValue([
+      { path: root, name: 'Migration', pinned: false, lifecycle: 'active' },
+    ]);
+    useWorkspaceStore.setState({ folders: [{ path: root, name: 'Migration', addedAt: 1 }] });
+    mockInspectLoose.mockResolvedValue({ state: 'convertible', reason: null });
+    mockConvertLoose.mockResolvedValue({
+      converted: false,
+      packageRoots: [],
+      reason: 'The source changed during conversion.',
+    });
+
+    await openSequenceFileResult({ filePath: source, label: 'Incoming' });
+    expect(mockReportEntityMigrationIssues).toHaveBeenCalledWith(root, {
+      migrationIssues: [
+        { path: source, reason: 'The source changed during conversion.', kind: 'refused' },
+      ],
+    });
   });
 
   it.each(['fasta', 'gbff'])(

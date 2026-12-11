@@ -27,11 +27,6 @@
       "reason": "Intermittent: \"native preference wire distinguishes focus, menu, noop, keyboard changes and system following\" passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723 and failed locally on the official build on 2026-12-11 with the same deep-equality difference as in https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227.",
       "since": "2026-12-10"
     },
-    "e2e/electron/docs-lims-register-open-sequence.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Intermittent on the official build: passed 2 of 3 runs. In https://github.com/humic-labs/dnaforge-app/actions/runs/48535937390, \"registers and previews the exact sequence from the LIMS guide\" timed out after 30 s waiting to click the sequence metadata drawer's Save button."
-    },
     "e2e/electron/entity-create-primer.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: \"existing primer schema fields edit and survive a restart without Add field\" fails the deep-equality check on the saved schema fields in https://github.com/humic-labs/dnaforge-app/actions/runs/48503960698 and dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48488035559, and passes in other runs.",
