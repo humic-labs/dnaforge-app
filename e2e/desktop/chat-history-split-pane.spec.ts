@@ -1,3 +1,4 @@
+import { expectSplitHistoryLayout } from './helpers/chat-history-layout';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
@@ -189,83 +190,10 @@ test.describe('History Sidebar — split panes', () => {
     test(`right-pane history stays inside a ${viewportWidth}px viewport and leases only the missing width`, async ({
       desktopPage,
     }) => {
-      const expectClose = (actual: number, expected: number): void => {
-        expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1);
-      };
       await desktopPage.setViewportSize({ width: viewportWidth, height: 720 });
       await openChatPanes(desktopPage);
 
-      const leftPane = desktopPage.locator('[data-testid="panel-left"][data-panel-focused]');
-      const rightPane = desktopPage.locator('[data-testid="panel-right"][data-panel-focused]');
-      const rightRoot = rightPane.locator('[data-chat-drop-zone]');
-      await rightRoot.getByTestId('ai-input').click();
-      await expect(rightPane).toHaveAttribute('data-panel-focused', 'true');
-      const naturalLeftPane = await leftPane.boundingBox();
-      const naturalRightPane = await rightPane.boundingBox();
-      const naturalRoot = await rightRoot.boundingBox();
-      const naturalComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
-      expect(naturalLeftPane).not.toBeNull();
-      expect(naturalRightPane).not.toBeNull();
-      expect(naturalRoot).not.toBeNull();
-      expect(naturalComposer).not.toBeNull();
-      expect(naturalRoot!.width).toBeLessThan(583);
-
-      const launcher = desktopPage.getByTestId('ai-history-launcher');
-      const launcherBox = await launcher.boundingBox();
-      expect(launcherBox).not.toBeNull();
-      await desktopPage.mouse.move(launcherBox!.x + 16, launcherBox!.y + 16);
-      const history = desktopPage.getByTestId('ai-history-panel');
-      await expect(history).toHaveAttribute('data-history-mode', 'floating');
-      const floatingHistory = await history.boundingBox();
-      const hoveredComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
-      expect(floatingHistory).not.toBeNull();
-      expect(hoveredComposer).not.toBeNull();
-      expectClose(floatingHistory!.width, Math.min(320, viewportWidth - 16 - floatingHistory!.x));
-      expect(floatingHistory!.x).toBeGreaterThanOrEqual(16);
-      expect(floatingHistory!.x + floatingHistory!.width).toBeLessThanOrEqual(viewportWidth - 16);
-      expectClose(hoveredComposer!.x, naturalComposer!.x);
-      expectClose(hoveredComposer!.width, naturalComposer!.width);
-
-      await desktopPage.mouse.click(launcherBox!.x + 16, launcherBox!.y + 16);
-      await expect(history).toHaveAttribute('data-history-mode', 'pinned');
-      await expect
-        .poll(async () => (await rightRoot.boundingBox())?.width)
-        .toBeGreaterThanOrEqual(583);
-      const pinnedHistory = await history.boundingBox();
-      const pinnedComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
-      const pinnedRoot = await rightRoot.boundingBox();
-      expect(pinnedHistory).not.toBeNull();
-      expect(pinnedComposer).not.toBeNull();
-      expect(pinnedRoot).not.toBeNull();
-      expectClose(pinnedHistory!.width, 320);
-      expectClose(pinnedComposer!.x - (pinnedHistory!.x + pinnedHistory!.width), 16);
-      expect(pinnedComposer!.width).toBeGreaterThanOrEqual(224);
-      expectClose(pinnedRoot!.width, 583);
-      expect(
-        await desktopPage.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-        )
-      ).toBeLessThanOrEqual(1);
-
-      await desktopPage.getByTestId('ai-history-button').click();
-      await desktopPage.mouse.move(16, 700);
-      await expect
-        .poll(async () => (await rightRoot.boundingBox())?.width)
-        .toBeCloseTo(naturalRoot!.width, 0);
-      const restoredLeftPane = await leftPane.boundingBox();
-      const restoredRightPane = await rightPane.boundingBox();
-      const restoredComposer = await rightRoot.getByTestId('chat-composer').boundingBox();
-      expectClose(restoredLeftPane!.width, naturalLeftPane!.width);
-      expectClose(restoredRightPane!.width, naturalRightPane!.width);
-      expectClose(
-        restoredComposer!.x - restoredRightPane!.x,
-        naturalComposer!.x - naturalRightPane!.x
-      );
-      expectClose(
-        restoredComposer!.x,
-        Math.min(naturalComposer!.x, viewportWidth - 16 - naturalComposer!.width)
-      );
-      expectClose(restoredComposer!.width, naturalComposer!.width);
+      await expectSplitHistoryLayout(desktopPage, 'right', viewportWidth);
     });
   }
 
