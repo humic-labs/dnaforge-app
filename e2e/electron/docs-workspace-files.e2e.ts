@@ -3,26 +3,19 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import { TextEditorTab } from '../page-objects/components/TextEditorTab';
 
 const SAMPLE_TEXT = 'Synthetic local file\nSample A: unchanged';
 const NOTES_BEFORE = 'Local text note\nSample A: pending';
 const NOTES_AFTER = 'Local text note\nSample A: recorded\nReviewer: documentation';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'docs-workspace-files' });
-    writeFileSync(join(workspace.dir, 'sample.txt'), SAMPLE_TEXT);
-    writeFileSync(join(workspace.dir, 'keep.txt'), 'Untouched sibling fixture\n');
-    writeFileSync(join(workspace.dir, 'notes.txt'), NOTES_BEFORE);
-    workspace.git('add sample.txt keep.txt notes.txt');
-    workspace.git('commit -m "add workspace guide fixtures"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'docs-workspace-files' }, (workspace) => {
+  writeFileSync(join(workspace.dir, 'sample.txt'), SAMPLE_TEXT);
+  writeFileSync(join(workspace.dir, 'keep.txt'), 'Untouched sibling fixture\n');
+  writeFileSync(join(workspace.dir, 'notes.txt'), NOTES_BEFORE);
+  workspace.git('add sample.txt keep.txt notes.txt');
+  workspace.git('commit -m "add workspace guide fixtures"');
 });
 
 function fileRow(page: Page, path: string): Locator {

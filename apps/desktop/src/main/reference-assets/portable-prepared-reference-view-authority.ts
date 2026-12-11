@@ -51,10 +51,9 @@ import {
 import {
   ASSEMBLY_PROTEIN_SEARCH_COMPILER_SEMANTICS_V2,
   ASSEMBLY_PROTEIN_SEARCH_LEGACY_COMPILER_SEMANTICS_V2,
-  ASSEMBLY_PROTEIN_SEARCH_MAX_QUARANTINE_DIAGNOSTICS_V1,
+  isProteinSearchCompilerWorkV1,
   ASSEMBLY_PROTEIN_SEARCH_PREVIOUS_COMPILER_SEMANTICS_V2,
   type ProteinSearchCompilerWorkV1,
-  type ProteinSearchIsoformQuarantineReasonV1,
 } from '../ipc/assembly-protein-search-compiler';
 import { resolveAssemblyProteinSearchSourceRevisionV1 } from '../ipc/assembly-protein-search-source';
 import { type AssemblyAnnotationProductSetManifestV2 } from '../ipc/assembly-annotation-product-set-manifest';
@@ -1677,74 +1676,6 @@ async function assertPortableSourcePath(
       )
   );
   if (!allowed) throw new Error('Portable search source path is outside its admitted generation.');
-}
-
-const PROTEIN_SEARCH_QUARANTINE_REASONS_V1: ReadonlySet<ProteinSearchIsoformQuarantineReasonV1> =
-  new Set([
-    'unknown-strand',
-    'invalid-cds-bounds',
-    'overlapping-cds-segments',
-    'invalid-genetic-code',
-    'conflicting-genetic-codes',
-    'unsupported-genetic-code',
-    'invalid-leading-frame',
-    'invalid-source-translation',
-    'source-translation-exceeds-cds',
-    'empty-derived-translation',
-    'fasta-read-length-mismatch',
-  ]);
-
-function isProteinSearchCompilerWorkV1(
-  value: unknown,
-  featureCount: unknown
-): value is ProteinSearchCompilerWorkV1 {
-  if (!value || typeof value !== 'object') return false;
-  const work = value as Partial<ProteinSearchCompilerWorkV1>;
-  if (
-    !isNonnegativeSafeInteger(featureCount) ||
-    !isNonnegativeSafeInteger(work.transcriptCount) ||
-    !isNonnegativeSafeInteger(work.sourceTranslationCount) ||
-    !isNonnegativeSafeInteger(work.derivedTranslationCount) ||
-    !isNonnegativeSafeInteger(work.skippedEmptyTranslationCount) ||
-    !isNonnegativeSafeInteger(work.quarantinedIsoformCount) ||
-    !Array.isArray(work.quarantinedIsoforms) ||
-    work.quarantinedIsoforms.length > ASSEMBLY_PROTEIN_SEARCH_MAX_QUARANTINE_DIAGNOSTICS_V1 ||
-    typeof work.quarantineDiagnosticsTruncated !== 'boolean' ||
-    work.sourceTranslationCount + work.derivedTranslationCount !== featureCount ||
-    work.transcriptCount !== featureCount + work.quarantinedIsoformCount ||
-    work.skippedEmptyTranslationCount > work.quarantinedIsoformCount ||
-    work.quarantinedIsoforms.length !==
-      Math.min(
-        work.quarantinedIsoformCount,
-        ASSEMBLY_PROTEIN_SEARCH_MAX_QUARANTINE_DIAGNOSTICS_V1
-      ) ||
-    work.quarantineDiagnosticsTruncated !==
-      work.quarantinedIsoformCount > ASSEMBLY_PROTEIN_SEARCH_MAX_QUARANTINE_DIAGNOSTICS_V1
-  ) {
-    return false;
-  }
-  return work.quarantinedIsoforms.every((diagnostic) => {
-    if (!diagnostic || typeof diagnostic !== 'object') return false;
-    const candidate = diagnostic as Partial<
-      ProteinSearchCompilerWorkV1['quarantinedIsoforms'][number]
-    >;
-    return (
-      typeof candidate.chrom === 'string' &&
-      candidate.chrom.length > 0 &&
-      typeof candidate.source === 'string' &&
-      candidate.source.length > 0 &&
-      typeof candidate.isoformId === 'string' &&
-      candidate.isoformId.length > 0 &&
-      typeof candidate.reason === 'string' &&
-      PROTEIN_SEARCH_QUARANTINE_REASONS_V1.has(
-        candidate.reason as ProteinSearchIsoformQuarantineReasonV1
-      )
-    );
-  });
-}
-
-function isNonnegativeSafeInteger(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {

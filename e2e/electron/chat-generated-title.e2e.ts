@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test, expect } from './electron-fixtures';
 import { applyProviderConfig, createTextSSE, sendWhenReady } from './helpers/ai-tool-call-mock';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
@@ -124,15 +125,7 @@ test('a new chat gets a descriptive history title while its first answer is stil
     })
   ).toBeVisible();
   const reloadedTitles = await page.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __chatStore: {
-          getState: () => {
-            conversations: Array<{ title: string }>;
-          };
-        };
-      }
-    ).__chatStore;
+    const store = (window as unknown as AppDevStores).__chatStore;
     return store.getState().conversations.map((conversation) => conversation.title);
   });
   expect(reloadedTitles).toContain('RNA Sequencing vs qPCR');

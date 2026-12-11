@@ -4,20 +4,24 @@ import { useWorkspaceStore } from '../stores/workspaceStore';
 import { useChatStore } from '../features/ai/hooks/useChat';
 import { useAISettingsStore } from '../features/ai/settings';
 
-export type AppDevTestWindow = Window & {
-  __chatStore?: unknown;
-  __canvasStore?: unknown;
-  __workspaceStore?: unknown;
-  __aiSettingsStore?: unknown;
-  __attachedReadsStore?: unknown;
-  __storeRefs?: Record<string, unknown>;
-  __scenarios?: Record<string, unknown>;
-  __test?: Record<string, unknown>;
-  __perfEntries?: () => unknown[];
-  __dumpWebGLSelectionDebug?: () => unknown[];
-  __shellPreparedAt?: number;
-  __webglMapRenderCount?: number;
-};
+export interface AppDevStores {
+  __chatStore: typeof useChatStore;
+  __canvasStore: typeof useCanvasStore;
+  __workspaceStore: typeof useWorkspaceStore;
+  __aiSettingsStore: typeof useAISettingsStore;
+}
+
+export type AppDevTestWindow = Window &
+  Partial<AppDevStores> & {
+    __attachedReadsStore?: unknown;
+    __storeRefs?: Record<string, unknown>;
+    __scenarios?: Record<string, unknown>;
+    __test?: Record<string, unknown>;
+    __perfEntries?: () => unknown[];
+    __dumpWebGLSelectionDebug?: () => unknown[];
+    __shellPreparedAt?: number;
+    __webglMapRenderCount?: number;
+  };
 
 function getDevTestWindow(): AppDevTestWindow | null {
   return typeof window === 'undefined' ? null : (window as AppDevTestWindow);
@@ -56,6 +60,7 @@ export function installAppDevBridge(): void {
     if (!liveWindow) return;
     liveWindow.__scenarios = {
       ...(liveWindow.__scenarios || {}),
+      getDevScenarioPresetById: mod.getDevScenarioPresetById,
       applyScenarioDev: mod.applyScenarioDev,
       applyDevScenarioPreset: mod.applyDevScenarioPreset,
       replayLastAppliedDevScenario: mod.replayLastAppliedDevScenario,

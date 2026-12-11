@@ -5,23 +5,7 @@ import { CURRENT_SCHEMA_VERSION } from './helpers/application-schema-version';
 
 async function nativeConnection(page: Page) {
   return page.evaluate(async () => {
-    const api = (
-      window as unknown as {
-        electronAPI: {
-          db: {
-            health(): Promise<{
-              ok: boolean;
-              error: string | null;
-              connection: {
-                journalMode: string;
-                foreignKeys: number;
-                schemaVersion: number;
-              } | null;
-            }>;
-          };
-        };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     const health = await api.db.health();
     if (!health.ok || health.error) throw new Error(health.error ?? 'Native database is unhealthy');
     return health.connection;
@@ -37,16 +21,7 @@ test.describe('SQLite Lifecycle', () => {
       schemaVersion: CURRENT_SCHEMA_VERSION,
     });
     const refusals = await page.evaluate(async () => {
-      const db = (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              execute(sql: string): Promise<unknown>;
-              select(sql: string): Promise<unknown>;
-            };
-          };
-        }
-      ).electronAPI.db;
+      const db = window.electronAPI.db;
       const errors: string[] = [];
       for (const operation of [
         () => db.execute('CREATE TEMP TABLE e2e4268_forbidden_schema (value TEXT)'),
@@ -75,20 +50,7 @@ test.describe('SQLite Lifecycle', () => {
 
   test('database health check passes — native module loads and DB works', async ({ page }) => {
     const health = await page.evaluate(async () => {
-      return await (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              health: () => Promise<{
-                ok: boolean;
-                dbPath: string;
-                nativeModuleArch: string | null;
-                error: string | null;
-              }>;
-            };
-          };
-        }
-      ).electronAPI.db.health();
+      return await window.electronAPI.db.health();
     });
 
     expect(health.ok).toBe(true);
@@ -102,9 +64,7 @@ test.describe('SQLite Lifecycle', () => {
 
   test('database health check accessible via renderer IPC', async ({ page }) => {
     const health = await page.evaluate(async () => {
-      return await (
-        window as unknown as { electronAPI: { db: { health: () => Promise<unknown> } } }
-      ).electronAPI.db.health();
+      return await window.electronAPI.db.health();
     });
 
     const h = health as { ok: boolean; dbPath: string; error: string | null };
@@ -189,11 +149,7 @@ test.describe('SQLite Lifecycle', () => {
     expect(userVersion).toBe(CURRENT_SCHEMA_VERSION);
 
     const settingsResult = await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: { db: { select: <T>(sql: string) => Promise<T> } };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       return api.db.select<Array<{ value: string }>>(
         "SELECT value FROM settings WHERE key = 'analytics_consent'"
       );

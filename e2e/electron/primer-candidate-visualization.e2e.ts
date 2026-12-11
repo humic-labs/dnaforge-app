@@ -1,6 +1,6 @@
 // @electron-lane linux
 import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { type TestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import {
   cleanupWebGLElectron,
   createWebGLUserData,
@@ -15,18 +15,10 @@ const test = base.extend<{
   electronApp: ElectronApplication;
   page: Page;
 }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'e2e-791-candidate-viz',
-      fixture: 'linearSfgfpCds',
-    });
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+  workspace: workspaceFixture({
+    name: 'e2e-791-candidate-viz',
+    fixture: 'linearSfgfpCds',
+  }),
   electronApp: async ({ workspace }, use, testInfo) => {
     const userData = createWebGLUserData(
       `electron-userdata-e2e-791-candidate-viz-${process.pid}-${testInfo.workerIndex}`

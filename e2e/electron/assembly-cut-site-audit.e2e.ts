@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { Page } from '@playwright/test';
 import { test, expect } from './electron-fixtures';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
@@ -73,11 +74,7 @@ async function ensureAssemblyDrawerOpen(page: Page): Promise<void> {
 
 function readAudit(page: Page) {
   return page.evaluate((id) => {
-    const d = (
-      window as unknown as {
-        __test?: { getDesignStore?: () => { designs: Record<string, SequenceDesign> } };
-      }
-    ).__test?.getDesignStore?.().designs[id];
+    const d = (window as unknown as RendererTestWindow).__test?.getDesignStore?.().designs[id];
     return {
       activeCutSiteIndex: d?.activeCutSiteIndex ?? null,
       scrollToPosition: d?.scrollToPosition ?? null,

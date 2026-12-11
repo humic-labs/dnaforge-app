@@ -1,4 +1,9 @@
 import './workspace-sync-test-environment';
+import {
+  holdNextUpload,
+  readyUploadVersion,
+  testUploadStoragePolicy,
+} from './workspace-sync-upload-fixture';
 import { syncBundle, syncTextFile } from './workspace-sync-bundle-fixture';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -105,17 +110,8 @@ const CONTENT_B = bundleFor('workspace-b').provenance.contentSha256;
 const BASE_CONTENT = 'b'.repeat(64);
 const REMOTE_WORKSPACE_ID = '11111111-1111-4111-8111-111111111111';
 const REMOTE_VERSION_ID = '22222222-2222-4222-8222-222222222222';
-const TEST_STORAGE_POLICY = {
-  schemaVersion: 1 as const,
-  policyKey: 'test-expanded',
-  revision: 1,
-  maxFileBytes: 12 * 1024 ** 3,
-  maxProjectBytes: 120 * 1024 ** 3,
-  maxFiles: 2000,
-  storageQuotaBytes: 240 * 1024 ** 3,
-};
 
-function publicationPolicy(policy = TEST_STORAGE_POLICY): WorkspaceSyncPublicationPolicy {
+function publicationPolicy(policy = testUploadStoragePolicy): WorkspaceSyncPublicationPolicy {
   return {
     schema: 'dnaforge.workspace-sync-publication-policy/v1',
     policy,
@@ -267,7 +263,7 @@ describe('manifest upload scheduling', () => {
       schemaVersion: 3,
       files: [{ ...base.files[0], sizeBytes: 8 * 1024 ** 3, content: '', encoding: 'blob' }],
     };
-    let policy = TEST_STORAGE_POLICY;
+    let policy = testUploadStoragePolicy;
     let reserves = 0;
     let publications = 0;
     const reads: string[] = [];
@@ -323,7 +319,7 @@ describe('manifest upload scheduling', () => {
   it('fails closed on malformed policy data before any storage request', async () => {
     const base = bundleFor('missing-policy');
     const requestJson = vi.fn(async () =>
-      publicationPolicy({ ...TEST_STORAGE_POLICY, maxFileBytes: 0 })
+      publicationPolicy({ ...testUploadStoragePolicy, maxFileBytes: 0 })
     );
     const client = createWorkspaceSyncUploadClient({ requestJson } as unknown as DesktopSyncClient);
     await expect(
@@ -1462,7 +1458,7 @@ describe('workspace sync upload worker', () => {
 
   it('retries identical legacy bytes with a new stable request key after an allowance revision', async () => {
     const bundle = bundleFor('legacy-policy-retry');
-    let policy = TEST_STORAGE_POLICY;
+    let policy = testUploadStoragePolicy;
     const keys: string[] = [];
     const bodies: unknown[] = [];
     const requestJson = vi.fn(
@@ -1533,7 +1529,7 @@ describe('workspace sync upload worker', () => {
         .update(workspaceSyncBundleHashInput(bundle))
         .digest('hex'),
     };
-    let policy = TEST_STORAGE_POLICY;
+    let policy = testUploadStoragePolicy;
     const publications: Array<{ key: string; body: Record<string, unknown> }> = [];
     const requestJson = vi.fn(
       async (
@@ -1721,13 +1717,7 @@ describe('workspace sync upload worker', () => {
       enqueueWorkspaceAUpload(db, { id: 'queue-a', baseRemoteVersionId: 'remote-base-a', nowMs });
       let localHeadSha = 'head-a';
       let workingTreeDirty = false;
-      let releaseUpload: (() => void) | undefined;
-      createVersion.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            releaseUpload = () => resolve(readyVersion('remote-version-a', 2, CONTENT_A));
-          })
-      );
+      const pendingUpload = holdUpload();
       const worker = new WorkspaceSyncUploadWorker(db, {
         ...baseDeps(),
         getCurrentLocalHeadSha: () => localHeadSha,
@@ -1744,7 +1734,7 @@ describe('workspace sync upload worker', () => {
       workingTreeDirty = true;
       nextJobId = 'queue-b';
       worker.scheduleWorkspaceChanged('workspace-a');
-      invokeDeferred(releaseUpload);
+      pendingUpload.release();
 
       await expect(uploading).resolves.toMatchObject({ status: 'uploaded' });
       expect(queueStatus(db, 'queue-a')).toBe('succeeded');
@@ -1806,19 +1796,13 @@ describe('workspace sync upload worker', () => {
       snapshot: snapshot('workspace-a', CONTENT_A, 'head-a'),
       nowMs: 50,
     });
-    let releaseUpload: (() => void) | undefined;
-    createVersion.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseUpload = () => resolve(readyVersion('remote-version-a', 2, CONTENT_A));
-        })
-    );
+    const pendingUpload = holdUpload();
     const worker = makeWorker();
 
     const background = worker.runNext();
     await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
     const foreground = worker.flushWorkspace('workspace-a');
-    invokeDeferred(releaseUpload);
+    pendingUpload.release();
 
     await expect(background).resolves.toMatchObject({
       status: 'uploaded',
@@ -2125,24 +2109,15 @@ describe('workspace sync upload worker', () => {
   });
 
   it('does not grant a remote-pull lease while an upload flush is in flight', async () => {
-    let releaseUpload: (() => void) | null = null;
-    const uploadStarted = new Promise<void>((resolve) => {
-      createVersion.mockImplementationOnce(
-        () =>
-          new Promise((resolveUpload) => {
-            releaseUpload = () => resolveUpload(readyVersion('remote-version-a', 2, CONTENT_A));
-            resolve();
-          })
-      );
-    });
+    const pendingUpload = holdUpload();
     const worker = makeWorker();
 
     const flush = worker.flushWorkspace('workspace-a');
-    await uploadStarted;
+    await pendingUpload.started;
 
     expect(worker.beginRemotePull('workspace-a')).toBe(false);
 
-    invokeDeferred(releaseUpload);
+    pendingUpload.release();
     await flush;
     expect(queueStatus(db, 'queue-a')).toBe('succeeded');
   });
@@ -2494,10 +2469,10 @@ describe('workspace sync upload worker', () => {
           if (path.endsWith('/storage-policy?fileSelectionVersion=1'))
             return {
               schema: 'dnaforge.workspace-sync-publication-policy/v1',
-              policy: TEST_STORAGE_POLICY,
+              policy: testUploadStoragePolicy,
               fileSelection: { supportedVersion: 1, requiredVersion: 0 },
             } as T;
-          if (path.endsWith('/storage-policy')) return TEST_STORAGE_POLICY as T;
+          if (path.endsWith('/storage-policy')) return testUploadStoragePolicy as T;
           if (path.endsWith('/blobs/reserve')) {
             const body = options.body as { contentSha256: string; sizeBytes: number };
             return { status: 'ready', blobId: REMOTE_VERSION_ID, ...body } as T;
@@ -2954,16 +2929,7 @@ describe('workspace sync upload worker', () => {
     ).run();
 
     let head = 'head-a';
-    let releaseUpload: (() => void) | null = null;
-    const uploadStarted = new Promise<void>((resolve) => {
-      createVersion.mockImplementationOnce(
-        () =>
-          new Promise((resolveUpload) => {
-            releaseUpload = () => resolveUpload(readyVersion('remote-version-a', 1, CONTENT_A));
-            resolve();
-          })
-      );
-    });
+    const pendingUpload = holdUpload(() => readyVersion('remote-version-a', 1, CONTENT_A));
 
     nextJobId = 'queue-a';
     const worker = new WorkspaceSyncUploadWorker(db, {
@@ -2977,7 +2943,7 @@ describe('workspace sync upload worker', () => {
     });
 
     const firstFlush = worker.flushWorkspace('workspace-a');
-    await uploadStarted;
+    await pendingUpload.started;
 
     head = 'head-b';
     const secondFlush = worker.flushWorkspace('workspace-a');
@@ -2989,7 +2955,7 @@ describe('workspace sync upload worker', () => {
       local_head_sha: 'head-a',
     });
 
-    invokeDeferred(releaseUpload);
+    pendingUpload.release();
     await expect(Promise.all([firstFlush, secondFlush])).resolves.toHaveLength(2);
 
     expect(queueStatus(db, 'queue-a')).toBe('succeeded');
@@ -3130,7 +3096,7 @@ describe('workspace sync upload worker', () => {
       uploadSnapshotRoot: uploads,
       client: {
         supportsManifest: true,
-        readStoragePolicy: async () => TEST_STORAGE_POLICY,
+        readStoragePolicy: async () => testUploadStoragePolicy,
         createVersion,
       },
       verifyUploadCaptureMatchesCommit: async (capture, head) => {
@@ -3230,7 +3196,7 @@ describe('workspace sync upload worker', () => {
       uploadSnapshotRoot: uploads,
       client: {
         supportsManifest: true,
-        readStoragePolicy: async () => TEST_STORAGE_POLICY,
+        readStoragePolicy: async () => testUploadStoragePolicy,
         createVersion: publish,
       },
       verifyUploadCaptureMatchesCommit: async (capture, head) => {
@@ -3415,13 +3381,7 @@ describe('workspace sync upload worker', () => {
   });
 
   it('waits for a direct upload before stop completes and rejects later admission', async () => {
-    let releaseUpload: (() => void) | undefined;
-    createVersion.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseUpload = () => resolve(readyVersion('remote-version-a', 2, CONTENT_A));
-        })
-    );
+    const pendingUpload = holdUpload();
     const worker = makeWorker();
     const flush = worker.flushWorkspace('workspace-a');
     await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
@@ -3434,7 +3394,7 @@ describe('workspace sync upload worker', () => {
 
     expect(stopped).toBe(false);
     await expect(worker.flushWorkspace('workspace-a')).resolves.toEqual({ status: 'idle' });
-    invokeDeferred(releaseUpload);
+    pendingUpload.release();
     await Promise.all([flush, stopping]);
     expect(stopped).toBe(true);
   });
@@ -3455,13 +3415,7 @@ describe('workspace sync upload worker', () => {
   });
 
   it('waits for a renderer transaction to settle before acknowledging a remote upload', async () => {
-    let releaseUpload: (() => void) | undefined;
-    createVersion.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseUpload = () => resolve(readyVersion('remote-version-a', 2, CONTENT_A));
-        })
-    );
+    const pendingUpload = holdUpload();
     const worker = makeWorker();
     let settled = false;
     const upload = worker.flushWorkspace('workspace-a').then((result) => {
@@ -3471,7 +3425,7 @@ describe('workspace sync upload worker', () => {
     await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
 
     db.exec('BEGIN TRANSACTION');
-    invokeDeferred(releaseUpload);
+    pendingUpload.release();
     await Promise.resolve();
     await Promise.resolve();
     expect(settled).toBe(false);
@@ -3483,13 +3437,7 @@ describe('workspace sync upload worker', () => {
   });
 
   it('owns an upload started by a debounce callback until stop settles', async () => {
-    let releaseUpload: (() => void) | undefined;
-    createVersion.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseUpload = () => resolve(readyVersion('remote-version-a', 2, CONTENT_A));
-        })
-    );
+    const pendingUpload = holdUpload();
     const worker = makeWorker();
     worker.scheduleWorkspaceChanged('workspace-a');
     const timer = timers.at(-1);
@@ -3504,7 +3452,7 @@ describe('workspace sync upload worker', () => {
     await Promise.resolve();
 
     expect(stopped).toBe(false);
-    invokeDeferred(releaseUpload);
+    pendingUpload.release();
     await Promise.all([Promise.resolve(debounced), stopping]);
     expect(stopped).toBe(true);
   });
@@ -3537,23 +3485,16 @@ describe('workspace sync upload worker', () => {
       ...snapshot(workspaceUuid, CONTENT_A, 'head-a'),
       workspaceId: workspaceUuid === 'workspace-b' ? 2 : 1,
     }));
-    let releaseUpload: (() => void) | undefined;
-    createVersion.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseUpload = () =>
-            resolve({
+    const pendingUpload = holdUpload(() => ({
               ...readyVersion('remote-version-b', 2, CONTENT_B),
               workspaceId: 'remote-workspace-b',
-            });
-        })
-    );
+            }));
     const worker = makeWorker();
     const first = worker.runNext();
     await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
 
     worker.beginStopping();
-    invokeDeferred(releaseUpload);
+    pendingUpload.release();
     await first;
 
     expect(queueStatus(db, 'queue-b-first')).toBe('succeeded');
@@ -3734,13 +3675,7 @@ describe('workspace sync upload worker', () => {
   });
 
   it('does not acknowledge a response after another worker reclaims its upload lease', async () => {
-    let releaseUpload: (() => void) | undefined;
-    createVersion.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseUpload = () => resolve(readyVersion('remote-version-a', 2, CONTENT_A));
-        })
-    );
+    const pendingUpload = holdUpload();
     const worker = makeWorker();
     const upload = worker.flushWorkspace('workspace-a');
     await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
@@ -3756,7 +3691,7 @@ describe('workspace sync upload worker', () => {
            updated_at = 200
        WHERE id = 'queue-a'`
     ).run();
-    invokeDeferred(releaseUpload);
+    pendingUpload.release();
 
     await expect(upload).resolves.toMatchObject({
       status: 'retry_wait',
@@ -3770,6 +3705,10 @@ describe('workspace sync upload worker', () => {
     expect(uploadSnapshotCount(db, 'queue-a')).toBe(1);
   });
 
+  function holdUpload(response = () => readyVersion('remote-version-a', 2, CONTENT_A)) {
+    return holdNextUpload(createVersion, response);
+  }
+
   function makeWorker(): WorkspaceSyncUploadWorker {
     return new WorkspaceSyncUploadWorker(db, baseDeps());
   }
@@ -3781,7 +3720,7 @@ describe('workspace sync upload worker', () => {
       getActiveAccountId: () => 'account-a',
       getCurrentLocalHeadSha: () => 'head-a',
       snapshotWorkspace,
-      client: { createVersion, readStoragePolicy: async () => TEST_STORAGE_POLICY },
+      client: { createVersion, readStoragePolicy: async () => testUploadStoragePolicy },
       nowMs: () => nowMs,
       debounceMs: 1000,
       retryBaseDelayMs: 5000,
@@ -3838,18 +3777,9 @@ function snapshot(workspaceUuid: string, contentSha256: string, localHeadSha: st
 function readyVersion(remoteVersionId: string, versionNumber: number, contentSha256: string) {
   const metadata = BUNDLE_METADATA.get(contentSha256) ?? BUNDLE_METADATA.get(CONTENT_A);
   if (!metadata) throw new Error('Missing default test bundle metadata.');
-  return {
-    status: 'ready' as const,
-    workspaceId: 'remote-workspace-a',
-    version: {
-      id: remoteVersionId,
-      versionNumber,
-      contentSha256,
-      sizeBytes: metadata.sizeBytes,
-      fileCount: metadata.fileCount,
-      createdAt: '2026-07-08T00:00:00.000Z',
-    },
-  };
+  return readyUploadVersion(
+    remoteVersionId, versionNumber, contentSha256, metadata.sizeBytes, metadata.fileCount
+  );
 }
 
 function bundleFor(workspaceUuid: string): WorkspaceSyncBundleV1 {
@@ -3943,11 +3873,6 @@ function queueStatus(db: Database.Database, id: string): string {
   const status = queueRow(db, id).status;
   if (typeof status !== 'string') throw new Error(`Expected queue status for ${id}.`);
   return status;
-}
-
-function invokeDeferred(release: (() => void) | null | undefined): void {
-  if (!release) throw new Error('Expected deferred operation to be releasable.');
-  release();
 }
 
 function uploadSnapshotCount(db: Database.Database, jobId: string): number {

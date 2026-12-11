@@ -44,9 +44,9 @@ import {
 
 type PageSaveForTest = ReturnType<typeof usePageStore.getState>['savePage'];
 
-export type RendererTestWindow = Window & {
+export type RendererTestWindow = Omit<Window, '__test'> & {
   __webglExposeForTests?: boolean;
-  __test?: Record<string, unknown>;
+  __test?: Partial<RendererTestApi> & Record<string, unknown>;
 };
 
 export interface RendererTestBridgeOptions {
@@ -54,53 +54,30 @@ export interface RendererTestBridgeOptions {
   rebindRendererAgentBridge: () => Promise<void>;
 }
 
+export type RendererTestApi = ReturnType<typeof createRendererTestMethods> &
+  ReturnType<typeof createStructureTestMethods> & {
+    rebindRendererAgentBridgeForTest: RendererTestBridgeOptions['rebindRendererAgentBridge'];
+  };
+
+export type InstalledRendererTestWindow = Omit<Window, '__test'> & { __test: RendererTestApi };
+
 export function installRendererTestBridge(options: RendererTestBridgeOptions): void {
   if (import.meta.env.MODE === 'test') {
     options.addDisposer(disposeAnalyticsPreidentityDiagnosticsForTest);
   }
   (window as RendererTestWindow).__webglExposeForTests = true;
-  const structureHoverBridgeDisposers = new Map<string, () => void>();
-  const structureSelectionBridgeDisposers = new Map<string, () => void>();
-  const structureHoverBridgeKey = (entityId: string, structureId: string, ownerId?: string) =>
-    `${entityId}\u0000${structureId}\u0000${ownerId ?? ''}`;
-  const sameStructureHoverForTestBridge = (
-    a: { chain: string; position: number; compId?: string; operator?: string } | null | undefined,
-    b: { chain: string; position: number; compId?: string; operator?: string } | null | undefined
-  ): boolean => {
-    if (!a || !b) return a === b;
-    return (
-      a.chain === b.chain &&
-      a.position === b.position &&
-      a.compId === b.compId &&
-      a.operator === b.operator
-    );
-  };
-  const resolveStructureRegistrationKeyForTestBridge = (
-    structureId: string,
-    expandedStructures: Record<string, { data: Structure3dAttrs }>
-  ): string => {
-    if (expandedStructures[structureId]) return structureId;
-    return (
-      Object.entries(expandedStructures).find(
-        ([, entry]) =>
-          entry.data.structureBinding?.structureId === structureId ||
-          entry.data.structureArtifactRef?.structureId === structureId
-      )?.[0] ?? structureId
-    );
-  };
-  const resolveStructureInteractionKeyForTestBridge = (
-    structureId: string,
-    expandedStructures: Record<string, { data: Structure3dAttrs }>
-  ): string => {
-    const registrationKey = resolveStructureRegistrationKeyForTestBridge(
-      structureId,
-      expandedStructures
-    );
-    return expandedStructures[registrationKey]?.data.structureBinding?.bindingId ?? structureId;
-  };
-
   const testWindow = window as RendererTestWindow;
   testWindow.__test = Object.assign(testWindow.__test ?? {}, {
+    ...createRendererTestMethods(),
+    rebindRendererAgentBridgeForTest: async () => {
+      await options.rebindRendererAgentBridge();
+    },
+    ...createStructureTestMethods(),
+  });
+}
+
+function createRendererTestMethods() {
+  return {
     hostedToolRequiresUserApproval: async (toolName: string) =>
       (
         await import('../features/ai/orchestration/hosted-policy-tools')
@@ -902,9 +879,51 @@ export function installRendererTestBridge(options: RendererTestBridgeOptions): v
         await import('../features/agent-bridge/renderer-operation-test-barrier')
       ).releaseRendererOperationBarrier();
     },
-    rebindRendererAgentBridgeForTest: async () => {
-      await options.rebindRendererAgentBridge();
-    },
+  };
+}
+
+function createStructureTestMethods() {
+  const structureHoverBridgeDisposers = new Map<string, () => void>();
+  const structureSelectionBridgeDisposers = new Map<string, () => void>();
+  const structureHoverBridgeKey = (entityId: string, structureId: string, ownerId?: string) =>
+    `${entityId}\u0000${structureId}\u0000${ownerId ?? ''}`;
+  const sameStructureHoverForTestBridge = (
+    a: { chain: string; position: number; compId?: string; operator?: string } | null | undefined,
+    b: { chain: string; position: number; compId?: string; operator?: string } | null | undefined
+  ): boolean => {
+    if (!a || !b) return a === b;
+    return (
+      a.chain === b.chain &&
+      a.position === b.position &&
+      a.compId === b.compId &&
+      a.operator === b.operator
+    );
+  };
+  const resolveStructureRegistrationKeyForTestBridge = (
+    structureId: string,
+    expandedStructures: Record<string, { data: Structure3dAttrs }>
+  ): string => {
+    if (expandedStructures[structureId]) return structureId;
+    return (
+      Object.entries(expandedStructures).find(
+        ([, entry]) =>
+          entry.data.structureBinding?.structureId === structureId ||
+          entry.data.structureArtifactRef?.structureId === structureId
+      )?.[0] ?? structureId
+    );
+  };
+  const resolveStructureInteractionKeyForTestBridge = (
+    structureId: string,
+    expandedStructures: Record<string, { data: Structure3dAttrs }>
+  ): string => {
+    const registrationKey = resolveStructureRegistrationKeyForTestBridge(
+      structureId,
+      expandedStructures
+    );
+    return expandedStructures[registrationKey]?.data.structureBinding?.bindingId ?? structureId;
+  };
+
+  return {
     getStructureFileSnapshotCacheDiagnostics: async () => {
       const { getStructureFileSnapshotCacheDiagnostics } =
         await import('../features/structure-files/structure-file-snapshots');
@@ -2081,5 +2100,5 @@ export function installRendererTestBridge(options: RendererTestBridgeOptions): v
         await import('../features/structure-drawer/state/use-structure-link-registry');
       useStructureLinkRegistry.setState({ links: {} });
     },
-  });
+  };
 }

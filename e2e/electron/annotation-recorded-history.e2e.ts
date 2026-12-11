@@ -1,9 +1,8 @@
 // @electron-lane linux
 import { test, expect } from './electron-fixtures';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import type { Page } from '@playwright/test';
+import { dirname } from 'node:path';
+import { createJobTelemetry, enableJobTelemetry } from './helpers/job-telemetry';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
@@ -114,96 +113,9 @@ test('a receipt adds reported Jobs history without analysis or document edits', 
   expect(scientificSubmissions).toEqual([]);
 });
 
-type J1Event = { event: string; properties?: Record<string, unknown> };
-interface J1Collector {
-  url: string;
-  cursor(): number;
-  trafficCursor(): number;
-  eventsSince(after?: number): J1Event[];
-  waitForAcceptedEvent(
-    predicate: (row: J1Event) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<J1Event>;
-  findLeaks(values: string[], options?: { after?: number; trafficAfter?: number }): unknown[];
-  close(): Promise<void>;
-}
-let j1Collector: J1Collector;
-let j1PreviousEnv: Record<string, string | undefined>;
-// eslint-disable-next-line no-empty-pattern -- Playwright requires fixture destructuring.
-test.beforeAll(async ({}, info) => {
-  const ingestionLedger = info.outputPath('posthog-ingestion.jsonl');
-  writeFileSync(ingestionLedger, '', { mode: 0o600 });
-  const load = new Function('url', 'return import(url)') as (url: string) => Promise<{
-    startPostHogTestCollector(options: {
-      apiKey: string;
-      allowedOrigin: string;
-      ledgerPath: string;
-    }): Promise<J1Collector>;
-  }>;
-  const module = await load(
-    pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs')).href
-  );
-  const apiKey = ['phc', 'e2e3377', 'jobs', 'management'].join('_');
-  j1Collector = await module.startPostHogTestCollector({
-    apiKey,
-    allowedOrigin: 'file://',
-    ledgerPath: ingestionLedger,
-  });
-  const env = {
-    POSTHOG_API_KEY: apiKey,
-    POSTHOG_HOST: j1Collector.url,
-    DNAFORGE_TELEMETRY_CANARY_ID: '33770000-0000-4000-8000-000000000059',
-  };
-  j1PreviousEnv = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
-  Object.assign(process.env, env);
-});
-test.afterAll(async () => {
-  for (const [key, value] of Object.entries(j1PreviousEnv ?? {})) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-  await j1Collector?.close();
-});
-async function j1Enable(page: Page) {
-  expect(
-    await page.evaluate(() =>
-      (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(true)
-    )
-  ).toBe(true);
-}
-async function j1Event(
-  action: string,
-  stage: string,
-  result: string,
-  after: number,
-  operationId?: unknown
-) {
-  return j1Collector.waitForAcceptedEvent(
-    (row) =>
-      row.event === 'job_management_observed' &&
-      row.properties?.jobs_action === action &&
-      row.properties?.jobs_stage === stage &&
-      row.properties?.jobs_result === result &&
-      (operationId === undefined || row.properties?.operation_id === operationId),
-    { after, timeoutMs: 15_000 }
-  );
-}
-function j1Once(after: number, operationId: unknown) {
-  const rows = j1Collector
-    .eventsSince(after)
-    .filter(
-      (row) =>
-        row.event === 'job_management_observed' && row.properties?.operation_id === operationId
-    );
-  for (const stage of ['intent', 'confirmation', 'request', 'record'])
-    expect(rows.filter((row) => row.properties?.jobs_stage === stage).length).toBeLessThanOrEqual(
-      1
-    );
-  for (const row of rows)
-    expect(row.properties?.jobs_operation_relation).toBe('action_only_native_not_exported');
-}
+const jobsTelemetry = createJobTelemetry();
+test.beforeAll(jobsTelemetry.start);
+test.afterAll(jobsTelemetry.stop);
 
 test('J1 records history, declines Release, then releases retained output with durable history', async ({
   page,
@@ -212,9 +124,9 @@ test('J1 records history, declines Release, then releases retained output with d
   relaunchElectron,
 }, testInfo) => {
   test.setTimeout(120_000);
-  await j1Enable(page);
-  const after = j1Collector.cursor();
-  const trafficAfter = j1Collector.trafficCursor();
+  await enableJobTelemetry(page);
+  const after = jobsTelemetry.collector.cursor();
+  const trafficAfter = jobsTelemetry.collector.trafficCursor();
   const receipt = await recordedAnnotationReceipt();
   const path = testInfo.outputPath('J1-private-recorded-receipt.json');
   mkdirSync(dirname(path), { recursive: true });
@@ -275,7 +187,12 @@ test('J1 records history, declines Release, then releases retained output with d
   const dialog = page.getByRole('alertdialog', { name: 'Release retained result?' });
   await expect(dialog).toContainText('execution history');
   await dialog.getByRole('button', { name: 'Keep result', exact: true }).click();
-  const declined = await j1Event('release', 'request', 'confirmation_cancelled', after);
+  const declined = await jobsTelemetry.waitForEvent(
+    'release',
+    'request',
+    'confirmation_cancelled',
+    after
+  );
   expect(releaseRequests).toEqual([]);
   const afterDecline = page.waitForResponse(
     (value) => value.request().method() === 'GET' && new URL(value.url()).pathname === historyPath
@@ -327,9 +244,24 @@ test('J1 records history, declines Release, then releases retained output with d
   await expect(row.locator('ol')).toContainText('Human');
   expect(scientificSubmissions).toEqual([]);
   expect(readFileSync(workspace.gbFile, 'utf8')).toBe(sourceBefore);
-  const added = await j1Event('record_completed', 'request', 'recorded_history_added', after);
-  const releaseEvent = await j1Event('release', 'request', 'release_returned', after);
-  const historyEvent = await j1Event('history', 'request', 'history_returned', after);
+  const added = await jobsTelemetry.waitForEvent(
+    'record_completed',
+    'request',
+    'recorded_history_added',
+    after
+  );
+  const releaseEvent = await jobsTelemetry.waitForEvent(
+    'release',
+    'request',
+    'release_returned',
+    after
+  );
+  const historyEvent = await jobsTelemetry.waitForEvent(
+    'history',
+    'request',
+    'history_returned',
+    after
+  );
   expect(added.properties).toMatchObject({
     jobs_origin: 'recorded',
     jobs_execution_mode: 'recorded',
@@ -342,9 +274,9 @@ test('J1 records history, declines Release, then releases retained output with d
   });
   expect(historyEvent.properties?.jobs_authority).toBe('owner_history_return');
   for (const event of [declined, added, releaseEvent, historyEvent])
-    j1Once(after, event.properties?.operation_id);
+    jobsTelemetry.expectOnce(after, event.properties?.operation_id);
   expect(
-    j1Collector.findLeaks(
+    jobsTelemetry.collector.findLeaks(
       [
         operation.id,
         receipt.run_id,
@@ -360,12 +292,12 @@ test('J1 records history, declines Release, then releases retained output with d
   ).toEqual([]);
 
   page = await relaunchElectron();
-  await j1Enable(page);
+  await enableJobTelemetry(page);
   if (!(await page.getByTestId('jobs-sidebar').isVisible()))
     await page.getByTestId('jobs-button').click();
   row = page.getByTestId(`job-row-${operation.id}`);
   await expect(row).toBeVisible({ timeout: 30_000 });
-  const restartedHistoryAfter = j1Collector.cursor();
+  const restartedHistoryAfter = jobsTelemetry.collector.cursor();
   const restartedHistoryNotBefore = await page.evaluate(() => Date.now());
   const reopenedHistory = page.waitForResponse(
     (value) => value.request().method() === 'GET' && new URL(value.url()).pathname === historyPath
@@ -379,7 +311,7 @@ test('J1 records history, declines Release, then releases retained output with d
   expect(retained.actions).toEqual(history.actions);
   expect(readFileSync(workspace.gbFile, 'utf8')).toBe(sourceBefore);
 
-  await j1Collector.waitForAcceptedEvent(
+  await jobsTelemetry.collector.waitForAcceptedEvent(
     (event) =>
       event.event === 'job_management_observed' &&
       event.properties?.jobs_action === 'history' &&
@@ -391,7 +323,7 @@ test('J1 records history, declines Release, then releases retained output with d
     { after: restartedHistoryAfter, timeoutMs: 15_000 }
   );
   expect(
-    j1Collector.findLeaks(
+    jobsTelemetry.collector.findLeaks(
       [
         operation.id,
         receipt.run_id,

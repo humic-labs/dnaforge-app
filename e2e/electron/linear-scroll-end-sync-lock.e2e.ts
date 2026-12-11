@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   test as base,
   expect,
@@ -8,7 +9,7 @@ import {
 } from '@playwright/test';
 import { copyFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { createTestWorkspace, fixturePath, type TestWorkspace } from './fixtures/git-workspace';
+import { fixturePath, type TestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import { waitForPaintFlush } from '../helpers/wait-for-settled';
@@ -28,18 +29,11 @@ const test = base.extend<{
   page: Page;
   linearFixture: string;
 }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'linear-end-center', empty: true });
+  workspace: workspaceFixture({ name: 'linear-end-center', empty: true }, (workspace) => {
     copyFileSync(LINEAR_FIXTURE, join(workspace.dir, basename(LINEAR_FIXTURE)));
     workspace.git('add .');
     workspace.git('commit -m "Add linear fixture"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+  }),
   electronApp: async ({ workspace }, use, testInfo) => {
     const userData = createWebGLUserData(
       `electron-userdata-linear-end-center-${process.pid}-${testInfo.workerIndex}`
@@ -93,8 +87,7 @@ test.describe('linear sequence — last bp must be reachable at viewport center'
     test.setTimeout(120_000);
 
     await page.waitForFunction(
-      () =>
-        !!(window as unknown as { __test?: { openSequenceTab?: unknown } }).__test?.openSequenceTab,
+      () => !!(window as unknown as RendererTestWindow).__test?.openSequenceTab,
       null,
       { timeout: 30_000 }
     );

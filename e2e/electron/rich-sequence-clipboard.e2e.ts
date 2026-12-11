@@ -1,11 +1,17 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, relative, sep } from 'node:path';
 import type { Page } from '@playwright/test';
 import { parseGenBankFull, serializeSequenceForInPlaceSave } from '@waypoint/sequence-utils';
-import { test as electronTest, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import {
+  test as electronTest,
+  expect,
+  fileTreeItemByName,
+  testWithWorkspace,
+} from './electron-fixtures';
+import { createTestWorkspace } from './fixtures/git-workspace';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
 import {
@@ -17,16 +23,9 @@ import {
   locateSequencePackageMetaPath,
 } from '../../apps/desktop/src/db/sequence-package-io';
 
-const test = electronTest.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'rich-sequence-clipboard',
-      additionalFiles: ['linearSfgfpCds'],
-    });
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({
+  name: 'rich-sequence-clipboard',
+  additionalFiles: ['linearSfgfpCds'],
 });
 
 async function openSequence(page: Page, path: string, workspaceRoot?: string): Promise<string> {
@@ -151,16 +150,7 @@ test.describe('Rich sequence clipboard', () => {
 
     const primerSeed = await page.evaluate(
       async (input) => {
-        const bridge = (
-          window as unknown as {
-            __test: {
-              seedBoundPrimerArtifact: (seed: typeof input) => Promise<{
-                primerId: string;
-                artifactPath: string;
-              }>;
-            };
-          }
-        ).__test;
+        const bridge = (window as unknown as InstalledRendererTestWindow).__test;
         return bridge.seedBoundPrimerArtifact(input);
       },
       {
@@ -189,11 +179,7 @@ test.describe('Rich sequence clipboard', () => {
     };
     const readRichClipboard = () =>
       page.evaluate(() =>
-        (
-          window as unknown as {
-            __test: { getRichSequenceClipboard: () => ClipboardSnapshot | null };
-          }
-        ).__test.getRichSequenceClipboard()
+        (window as unknown as InstalledRendererTestWindow).__test.getRichSequenceClipboard()
       );
     await expect.poll(readRichClipboard, { timeout: 5_000 }).not.toBeNull();
     const copied = await readRichClipboard();
@@ -290,11 +276,7 @@ test.describe('Rich sequence clipboard', () => {
       await page.evaluate(
         () =>
           Object.keys(
-            (
-              window as unknown as {
-                __test: { getDesignStore: () => { designs: Record<string, unknown> } };
-              }
-            ).__test.getDesignStore().designs
+            (window as unknown as InstalledRendererTestWindow).__test.getDesignStore().designs
           ).length
       )
     ).toBe(0);
@@ -592,11 +574,7 @@ dirtyCopyTest(
       );
       type RichCopy = { sequence: string };
       const rich = await page.evaluate(() =>
-        (
-          window as unknown as {
-            __test: { getRichSequenceClipboard: () => RichCopy | null };
-          }
-        ).__test.getRichSequenceClipboard()
+        (window as unknown as InstalledRendererTestWindow).__test.getRichSequenceClipboard()
       );
       expect(rich?.sequence).toBe(bases);
     } finally {

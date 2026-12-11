@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   resolveWorkspaceSyncBundleLimits,
-  workspaceSyncBundleHashInput,
+  workspaceSyncBundleSha256,
   type WorkspaceSyncBundle,
   type WorkspaceSyncBundleV1,
   type WorkspaceSyncFile,
@@ -68,9 +68,7 @@ export function testSnapshot(content: string): WorkspaceSyncSnapshot {
     appVersion: '0.8.1',
     limits: resolveWorkspaceSyncBundleLimits(),
   });
-  const contentSha256 = createHash('sha256')
-    .update(workspaceSyncBundleHashInput(bundle), 'utf8')
-    .digest('hex');
+  const contentSha256 = workspaceSyncBundleSha256(bundle);
   bundle.provenance.contentSha256 = contentSha256;
   return {
     workspaceId: 1,

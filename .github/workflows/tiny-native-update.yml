@@ -1,0 +1,144 @@
+name: Tiny native update proof
+# Nightly proof that the production updater code replaces an installed N-1 app with N
+# through the real platform installers: Squirrel.Mac on macOS arm64 and x64, NSIS on
+# Windows x64. A tiny Electron app bundles the shipping startup-update, boot-log and
+# update-status modules, so the proof needs no full product build. It uses no secrets:
+# each macOS run signs both versions with a throwaway identity it creates and deletes.
+# It runs nightly, on demand and on pull requests that change the proof.
+on:
+  # A pull request that changes the proof itself runs every lane before it merges.
+  pull_request:
+    branches: [dev]
+    paths:
+      - .github/workflows/tiny-native-update.yml
+      - tools/devops/fixtures/tiny-native-updater/**
+      - tools/devops/scripts/tiny-native-updater-test.mjs
+      - tools/devops/scripts/lib/tiny-updater-signing.mjs
+      - scripts/lib/tiny-native-updater-proof.mjs
+      - scripts/lib/updater-predecessor-policy.mjs
+      - scripts/updater-network-probe.mjs
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: 'Platform to prove; all runs every lane'
+        type: choice
+        default: all
+        options: [all, mac-arm64, mac-x64, win-x64]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tiny-native-update-${{ github.ref }}-${{ github.event_name }}-${{ inputs.lane || 'all' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.unchanged.outputs.run }}
+      lanes: ${{ steps.lanes.outputs.lanes }}
+    steps:
+      - id: unchanged
+        name: Skip a nightly with nothing new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            tested="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/tiny-native-update.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.total_count')"
+            if [ "$tested" != 0 ]; then
+              run=false
+              echo "Commit $GITHUB_SHA already passed this proof; nothing changed since." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - id: lanes
+        name: Select the lanes
+        env:
+          LANE: ${{ inputs.lane || 'all' }}
+        run: |
+          set -euo pipefail
+          all='[{"lane":"mac-arm64","runner":"macos-latest"},{"lane":"mac-x64","runner":"macos-15-intel"},{"lane":"win-x64","runner":"windows-latest"}]'
+          echo "lanes=$(jq -c --arg lane "$LANE" 'map(select($lane == "all" or .lane == $lane))' <<< "$all")" >> "$GITHUB_OUTPUT"
+
+  network:
+    name: Real updater transport failures
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: tools/devops/fixtures/tiny-native-updater/pnpm-lock.yaml
+      - name: Install only the tiny updater runtime
+        run: |
+          pnpm --dir tools/devops/fixtures/tiny-native-updater install --modules-dir ../../../../node_modules --virtual-store-dir ../../../../node_modules/.pnpm --frozen-lockfile --ignore-workspace --ignore-scripts
+          node node_modules/electron/install.js
+      - name: Exercise real Chromium failures through the production updater code
+        timeout-minutes: 2
+        run: xvfb-run -a node scripts/updater-network-probe.mjs
+      - name: Keep the transport evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: updater-network-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            test-results/updater-network/**/receipt.json
+            test-results/updater-network/**/failure.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  native-update:
+    name: ${{ matrix.lane }} N-1 -> N native replacement
+    needs: [plan, network]
+    if: needs.plan.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.lanes) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: tools/devops/fixtures/tiny-native-updater/pnpm-lock.yaml
+      - name: Install only the tiny updater runtime
+        shell: bash
+        run: |
+          pnpm --dir tools/devops/fixtures/tiny-native-updater install --modules-dir ../../../../node_modules --virtual-store-dir ../../../../node_modules/.pnpm --frozen-lockfile --ignore-workspace --ignore-scripts
+          node node_modules/electron/install.js
+      - name: Prove tiny native update
+        id: updater
+        timeout-minutes: 30
+        env:
+          DNAFORGE_TINY_UPDATER_BUDGET_MS: '300000'
+          DNAFORGE_TINY_UPDATER_TOTAL_BUDGET_MS: '1500000'
+        run: node tools/devops/scripts/tiny-native-updater-test.mjs
+      - name: Keep the receipt
+        if: always() && (steps.updater.outcome == 'success' || steps.updater.outcome == 'failure')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tiny-native-updater-${{ matrix.lane }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            test-results/tiny-native-updater/**/receipt.json
+            test-results/tiny-native-updater/**/timings.json
+            test-results/tiny-native-updater/**/updater.log
+          if-no-files-found: error
+          retention-days: 14

@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { workspaceFixture } from './fixtures/git-workspace';
 import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import {
   NATIVE_WORKSPACE_MANIFEST_PATH,
@@ -50,44 +50,37 @@ type Projection = {
   status: string;
 };
 const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'e2e3661-protein-discovery', empty: true });
-    try {
-      for (const source of sources) writeFileSync(join(workspace.dir, source.name), fasta(source));
-      const manifestPath = join(workspace.dir, NATIVE_WORKSPACE_MANIFEST_PATH);
-      mkdirSync(dirname(manifestPath), { recursive: true });
-      writeFileSync(
-        manifestPath,
-        serializeNativeWorkspaceManifest({
-          schema: NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
-          entities: sources.flatMap((source) =>
-            source.rawId
-              ? [
-                  {
-                    id: source.rawId,
-                    type: source.type,
-                    name: source.name,
-                    placement: {
-                      kind: 'file' as const,
-                      relativePath: source.name,
-                      fileKind: 'fasta',
-                    },
+  workspace: workspaceFixture({ name: 'e2e3661-protein-discovery', empty: true }, (workspace) => {
+    for (const source of sources) writeFileSync(join(workspace.dir, source.name), fasta(source));
+    const manifestPath = join(workspace.dir, NATIVE_WORKSPACE_MANIFEST_PATH);
+    mkdirSync(dirname(manifestPath), { recursive: true });
+    writeFileSync(
+      manifestPath,
+      serializeNativeWorkspaceManifest({
+        schema: NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
+        entities: sources.flatMap((source) =>
+          source.rawId
+            ? [
+                {
+                  id: source.rawId,
+                  type: source.type,
+                  name: source.name,
+                  placement: {
+                    kind: 'file' as const,
+                    relativePath: source.name,
+                    fileKind: 'fasta',
                   },
-                ]
-              : []
-          ),
-          links: [],
-        }),
-        { flag: 'wx' }
-      );
-      workspace.git('add .');
-      workspace.git('commit -m "Seed native FASTA discovery sources"');
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+                },
+              ]
+            : []
+        ),
+        links: [],
+      }),
+      { flag: 'wx' }
+    );
+    workspace.git('add .');
+    workspace.git('commit -m "Seed native FASTA discovery sources"');
+  }),
   page: async ({ electronApp }, use) => {
     const page = await electronApp.firstWindow();
     await page.waitForLoadState('domcontentloaded');

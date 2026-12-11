@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test, expect } from './scenario-fixtures';
 import { encodeAgentActivityMessage } from '../../apps/desktop/src/features/ai/agent-activity-message';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
@@ -332,18 +333,7 @@ test.describe('/Ask AI thread export @evidence', () => {
 
     await desktopPage.evaluate(
       ({ conversationId, workspacePath }) => {
-        (
-          window as unknown as {
-            __chatStore: {
-              getState: () => {
-                setAskAiInlineChat: (value: {
-                  conversationId: string;
-                  workspacePath: string;
-                }) => void;
-              };
-            };
-          }
-        ).__chatStore
+        (window as unknown as AppDevStores).__chatStore
           .getState()
           .setAskAiInlineChat({ conversationId, workspacePath });
       },

@@ -273,6 +273,22 @@ export function createTestWorkspace(options?: TestWorkspaceOptions): TestWorkspa
   return workspace;
 }
 
+export function workspaceFixture(
+  options: TestWorkspaceOptions,
+  prepare?: (workspace: TestWorkspace) => void | Promise<void>
+) {
+  // eslint-disable-next-line no-empty-pattern
+  return async ({}, use: (workspace: TestWorkspace) => Promise<void>) => {
+    const workspace = createTestWorkspace(options);
+    try {
+      if (prepare) await prepare(workspace);
+      await use(workspace);
+    } finally {
+      workspace.cleanup();
+    }
+  };
+}
+
 export function createStagedWorkspace(options?: {
   name?: string;
   fixture?: FixtureKey;

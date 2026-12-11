@@ -1,6 +1,7 @@
 // @electron-lane linux
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
-import { test, expect, _electron, type ElectronApplication } from '@playwright/test';
+import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
+import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
+import { test, expect, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
 import {
   mkdtempSync,
@@ -41,32 +42,12 @@ type TestBridge = {
   triggerImportWizard?: (paths: string[]) => Promise<unknown>;
 };
 
-function launchEnv(): NodeJS.ProcessEnv {
-  const { DESKTOP_DEV_PORT: _unused, ...rest } = process.env;
-  return rest;
-}
-
-async function launchElectron(userDataDir: string): Promise<ElectronApplication> {
-  return _electron.launch({
-    args: [
-      ELECTRON_MAIN,
-      `--user-data-dir=${userDataDir}`,
-      '--e2e',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-    env: { ...launchEnv(), ELECTRON_DISABLE_GPU: '1', NODE_ENV: 'test', WAYPOINT_TEST: '1' },
-    timeout: 30_000,
-  });
-}
-
 async function bootWithWorkspace(
   app: ElectronApplication,
   sourceDir: string,
   mode: 'managed' | 'in-place' = 'managed'
 ) {
-  const page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
+  const page = await waitForFilesWindow(app);
   await page.waitForFunction(
     () => {
       const bridge = (window as unknown as { __test?: TestBridge }).__test;
@@ -135,7 +116,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir);
       const boot = await bootWithWorkspace(app, sourceDir, 'in-place');
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -233,7 +214,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir);
       const boot = await bootWithWorkspace(app, sourceDir, 'in-place');
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -383,7 +364,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir);
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -459,7 +440,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir);
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -540,7 +521,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir);
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -586,7 +567,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir);
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -644,7 +625,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir);
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;
@@ -688,7 +669,7 @@ test.describe('import wizard (L3)', () => {
     let app: ElectronApplication | null = null;
     let realUserData = '';
     try {
-      app = await launchElectron(userDataDir);
+      app = await launchStandaloneElectron(userDataDir);
       const boot = await bootWithWorkspace(app, sourceDir);
       realUserData = boot.realUserData;
       const { page, repoPath } = boot;

@@ -1,3 +1,4 @@
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { ensureWorkspaceSelected, expect, test } from './base-fixtures';
 
 test.describe('standalone coordinate files', () => {
@@ -27,27 +28,7 @@ test.describe('standalone coordinate files', () => {
     await expect(desktopPage.locator('[data-testid="text-editor"], .cm-editor')).toHaveCount(0);
 
     const initialState = await desktopPage.evaluate(() => {
-      const bridge = (
-        window as unknown as {
-          __test: {
-            getCanvasStore: () => {
-              panels: Record<
-                string,
-                {
-                  tabs: Array<{
-                    type: string;
-                    entityId: string;
-                    initialStructureAttrs?: {
-                      structureArtifactRef?: { format?: string };
-                      structureViewIdentity?: { bindingId?: string | null };
-                    };
-                  }>;
-                }
-              >;
-            };
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       const tabs = Object.values(bridge.getCanvasStore().panels).flatMap((panel) => panel.tabs);
       return tabs.filter((tab) => tab.type === 'structure');
     });
@@ -61,15 +42,7 @@ test.describe('standalone coordinate files', () => {
     await expect
       .poll(async () =>
         desktopPage.evaluate(() => {
-          const store = (
-            window as unknown as {
-              __test: {
-                getCanvasStore: () => {
-                  panels: Record<string, { tabs: Array<{ type: string }> }>;
-                };
-              };
-            }
-          ).__test.getCanvasStore();
+          const store = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
           return Object.values(store.panels)
             .flatMap((panel) => panel.tabs)
             .filter((tab) => tab.type === 'structure').length;

@@ -956,6 +956,20 @@ function featureDetailsResponse() {
   };
 }
 
+function mockViewerBounds() {
+  return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    x: 0,
+    y: 0,
+    left: 0,
+    top: 0,
+    right: 960,
+    bottom: 480,
+    width: 960,
+    height: 480,
+    toJSON: () => ({}),
+  } as DOMRect);
+}
+
 describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () => {
   beforeAll(async () => {
     mockCanvasGetContext.mockReturnValue(canvasContext);
@@ -6052,17 +6066,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
       sequenceWindowResponse(sessionId, request, requestId)
     );
-    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      x: 0,
-      y: 0,
-      left: 0,
-      top: 0,
-      right: 960,
-      bottom: 480,
-      width: 960,
-      height: 480,
-      toJSON: () => ({}),
-    } as DOMRect);
+    const rectSpy = mockViewerBounds();
     const debugWindow = window as unknown as {
       __webglExposeForTests?: boolean;
       __indexedGenomeViewerDebug?: {
@@ -6327,17 +6331,7 @@ describe('IndexedGenomeViewer cold-start deferred load  perf regression)', () =>
     mockGetSequenceWindow.mockImplementation(async (sessionId, request, requestId) =>
       sequenceWindowResponse(sessionId, request, requestId)
     );
-    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      x: 0,
-      y: 0,
-      left: 0,
-      top: 0,
-      right: 960,
-      bottom: 480,
-      width: 960,
-      height: 480,
-      toJSON: () => ({}),
-    } as DOMRect);
+    const rectSpy = mockViewerBounds();
     const debugWindow = window as unknown as {
       __webglExposeForTests?: boolean;
       __indexedGenomeViewerDebug?: {

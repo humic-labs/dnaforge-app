@@ -1,43 +1,38 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { basename, extname, join } from 'path';
 import type { Locator, Page } from '@playwright/test';
 
-import { expect, test as base, fileTreeItemByName } from './electron-fixtures';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-presentation';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { createTestWorkspace } from './fixtures/git-workspace';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { sequenceFixtureTreeItem } from './helpers/workspace-file-tree-readiness';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'file-explorer-new-menu' });
-    const nestedDir = join(ws.dir, 'nested');
-    mkdirSync(nestedDir);
-    writeFileSync(join(nestedDir, 'inside.txt'), 'inside nested folder\n');
-    writeFileSync(join(ws.dir, 'delete-me.txt'), 'delete me\n');
-    const kitDir = join(ws.dir, '.forge', 'moclo-kits');
-    mkdirSync(kitDir, { recursive: true });
-    copyFileSync(
-      join(
-        __dirname,
-        '../../apps/desktop/resources/sample-workspaces/standard-samples/workspace/.forge/moclo-kits/ytk.json'
-      ),
-      join(kitDir, 'ytk.json')
-    );
-    const deepDir = join(ws.dir, 'deep', 'level-1', 'level-2', 'level-3', 'level-4');
-    mkdirSync(deepDir, { recursive: true });
-    writeFileSync(join(deepDir, 'deep-target.txt'), 'deep target\n');
+const test = testWithWorkspace({ name: 'file-explorer-new-menu' }, (ws) => {
+  const nestedDir = join(ws.dir, 'nested');
+  mkdirSync(nestedDir);
+  writeFileSync(join(nestedDir, 'inside.txt'), 'inside nested folder\n');
+  writeFileSync(join(ws.dir, 'delete-me.txt'), 'delete me\n');
+  const kitDir = join(ws.dir, '.forge', 'moclo-kits');
+  mkdirSync(kitDir, { recursive: true });
+  copyFileSync(
+    join(
+      __dirname,
+      '../../apps/desktop/resources/sample-workspaces/standard-samples/workspace/.forge/moclo-kits/ytk.json'
+    ),
+    join(kitDir, 'ytk.json')
+  );
+  const deepDir = join(ws.dir, 'deep', 'level-1', 'level-2', 'level-3', 'level-4');
+  mkdirSync(deepDir, { recursive: true });
+  writeFileSync(join(deepDir, 'deep-target.txt'), 'deep target\n');
 
-    for (let i = 0; i < 60; i++) {
-      writeFileSync(join(deepDir, `aaa-filler-${String(i).padStart(3, '0')}.txt`), `filler ${i}\n`);
-    }
-    ws.git('add .');
-    ws.git('commit -m "Add nested folder"');
-    await use(ws);
-    ws.cleanup();
-  },
+  for (let i = 0; i < 60; i++) {
+    writeFileSync(join(deepDir, `aaa-filler-${String(i).padStart(3, '0')}.txt`), `filler ${i}\n`);
+  }
+  ws.git('add .');
+  ws.git('commit -m "Add nested folder"');
 });
 
 async function menuItemLabels(menu: Locator) {
@@ -133,21 +128,13 @@ async function expandNestedFolder(page: Page) {
 
 async function openSyntheticFileTab(page: Page, entityId: string, label: string) {
   await page.waitForFunction(() => {
-    const w = window as unknown as {
-      __test?: { getCanvasStore?: () => unknown };
-    };
+    const w = window as unknown as RendererTestWindow;
     return Boolean(w.__test?.getCanvasStore);
   });
 
   await page.evaluate(
     ({ entityId: tabEntityId, label: tabLabel }) => {
-      const w = window as unknown as {
-        __test?: {
-          getCanvasStore?: () => {
-            openInFocusedPanel: (type: 'file', entityId: string, label: string) => string;
-          };
-        };
-      };
+      const w = window as unknown as RendererTestWindow;
       const canvasStore = w.__test?.getCanvasStore?.();
       if (!canvasStore) throw new Error('window.__test.getCanvasStore is not available');
       canvasStore.openInFocusedPanel('file', tabEntityId, tabLabel);

@@ -1,5 +1,6 @@
 import { chmodSync, closeSync, fsyncSync, openSync, statSync } from 'node:fs';
-import { chmod, open, stat } from 'node:fs/promises';
+import { chmod, mkdir, open, rename, stat } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 export async function syncDirectory(path: string): Promise<void> {
   if (process.platform === 'win32') return;
@@ -9,6 +10,29 @@ export async function syncDirectory(path: string): Promise<void> {
   } finally {
     await handle.close();
   }
+}
+
+export async function writeSyncedPrivateFile(
+  path: string,
+  flag: 'w' | 'wx',
+  contents: () => string | Uint8Array
+): Promise<void> {
+  const file = await open(path, flag, 0o600);
+  try {
+    await file.writeFile(contents());
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+}
+
+export async function replacePrivateJournal(path: string, contents: () => string): Promise<void> {
+  const directory = dirname(path);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const temporary = path + '.tmp';
+  await writeSyncedPrivateFile(temporary, 'w', contents);
+  await rename(temporary, path);
+  await syncDirectory(directory);
 }
 
 export function flushFileSync(path: string, platform: NodeJS.Platform = process.platform): void {

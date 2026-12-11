@@ -1,7 +1,8 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test as base } from './electron-fixtures';
 import { expect, type Page } from '@playwright/test';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { sequenceFixtureCatalogPath } from './helpers/workspace-file-tree-readiness';
 import {
   cpSync,
@@ -114,15 +115,11 @@ function stageCorpus(root: string): void {
 }
 
 const test = base.extend<{ decoy: { dir: string } }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'corpus-owner' });
+  workspace: workspaceFixture({ name: 'corpus-owner' }, (ws) => {
     stageCorpus(ws.dir);
     ws.git('add .');
     ws.git('commit -m "notebook corpus + referenced parts"');
-    await use(ws);
-    ws.cleanup();
-  },
+  }),
 });
 
 test.describe('shipped notebook corpus', () => {
@@ -233,23 +230,7 @@ test.describe('shipped notebook corpus', () => {
     await page.waitForSelector('[data-testid="file-tree-item"]', { timeout: 60_000 });
     await page.evaluate(
       ({ label, packagePath, title }) =>
-        (
-          window as unknown as {
-            __test: {
-              seedNotebookReferencePage: (input: {
-                title: string;
-                open: boolean;
-                refs: Array<{
-                  label: string;
-                  entityType: string;
-                  entityId: string;
-                  path: null;
-                  contentHash: null;
-                }>;
-              }) => Promise<string>;
-            };
-          }
-        ).__test.seedNotebookReferencePage({
+        (window as unknown as InstalledRendererTestWindow).__test.seedNotebookReferencePage({
           title,
           open: false,
           refs: [

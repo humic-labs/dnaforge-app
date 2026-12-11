@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { test as base } from './electron-fixtures';
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
+import { testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
-import { createTestWorkspace } from './fixtures/git-workspace';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import {
@@ -33,20 +33,14 @@ const CONTENT = [
   'sequences/kits/moclo-cidar/DVA_AE/DVA_AE.gb',
 ];
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'notebook-reference-chips' });
-    for (const rel of CONTENT) {
-      const dest = join(ws.dir, rel);
-      mkdirSync(dirname(dest), { recursive: true });
-      cpSync(join(BUNDLE, rel), dest);
-    }
-    ws.git('add .');
-    ws.git('commit -m "flagship notebook + CIDAR parts"');
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({ name: 'notebook-reference-chips' }, (ws) => {
+  for (const rel of CONTENT) {
+    const dest = join(ws.dir, rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    cpSync(join(BUNDLE, rel), dest);
+  }
+  ws.git('add .');
+  ws.git('commit -m "flagship notebook + CIDAR parts"');
 });
 
 async function openFlagshipNotebook(page: import('@playwright/test').Page) {
@@ -165,12 +159,7 @@ test('a real TipTap chip supports pointer and keyboard Reveal without opening a 
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (
-            window as unknown as {
-              __workspaceStore: { getState: () => { selectedPath: string | null } };
-            }
-          ).__workspaceStore.getState().selectedPath
+        () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
       )
     )
     .toBe(packageRoot);

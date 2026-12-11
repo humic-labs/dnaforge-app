@@ -37,8 +37,8 @@ import {
   resolveWorkspaceSyncEncodedBundleMaxBytes,
   validateWorkspaceSyncBundle,
   validateWorkspaceSyncUploadAdmission,
-  workspaceSyncManifestHashInput,
-  workspaceSyncBundleHashInput,
+  workspaceSyncManifestSha256,
+  workspaceSyncBundleSha256,
   type ShareBundleLimits,
   type WorkspaceSyncBundle,
   type WorkspaceSyncBundleV2,
@@ -526,7 +526,7 @@ export async function buildWorkspaceSyncRecoveryCapture(
       files.map((file) => ({ relativePath: file.path, sizeBytes: file.sizeBytes }))
     );
     assertWorkspaceSyncSelectionActive(selection);
-    const fileManifestSha256 = sha256Hex(workspaceSyncManifestHashInput(parsed.manifest));
+    const fileManifestSha256 = workspaceSyncManifestSha256(parsed.manifest);
     return {
       workspaceId: workspace.id,
       workspaceUuid: input.workspaceUuid,
@@ -733,7 +733,7 @@ async function hashWorkspaceSyncUploadCaptureFiles(
     );
   }
   const manifest = parsedManifest.manifest;
-  const fileManifestSha256 = sha256Hex(workspaceSyncManifestHashInput(manifest));
+  const fileManifestSha256 = workspaceSyncManifestSha256(manifest);
   if (scientific) validateScientificCloudFileProjection(scientific.currentFiles, manifest);
   const contentSha256 = scientific
     ? sha256Hex(scientificCloudVersionHashInput(fileManifestSha256, scientific.descriptor))
@@ -819,7 +819,7 @@ async function buildWorkspaceSyncSnapshotLocked(
       contentSha256: '0'.repeat(64),
     },
   };
-  const contentSha256 = sha256Hex(workspaceSyncBundleHashInput(bundle));
+  const contentSha256 = workspaceSyncBundleSha256(bundle);
   bundle.provenance.contentSha256 = contentSha256;
 
   const parsed = validateWorkspaceSyncBundle(bundle);

@@ -1,8 +1,7 @@
 // @electron-lane linux
 import { basename } from 'path';
 import { ENZYME_COLOR_PALETTE } from '@waypoint/sequence-utils';
-import { expect, test, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, test, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 
 const ENZYMES = ['BamHI', 'EcoRI', 'HindIII'];
 
@@ -33,25 +32,19 @@ type BridgeWindow = {
   };
 };
 
-const originCutTest = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'e2e-origin-cut-site' });
-    ws.editFile(
-      [
-        'LOCUS       originBsaI            16 bp    DNA     circular SYN 01-JAN-2026',
-        'FEATURES             Location/Qualifiers',
-        'ORIGIN',
-        '        1 tcaaaaaaaaaaggtc',
-        '//',
-        '',
-      ].join('\n')
-    );
-    ws.git('add .');
-    ws.git('commit -m "Origin-spanning BsaI fixture"');
-    await use(ws);
-    ws.cleanup();
-  },
+const originCutTest = testWithWorkspace({ name: 'e2e-origin-cut-site' }, (ws) => {
+  ws.editFile(
+    [
+      'LOCUS       originBsaI            16 bp    DNA     circular SYN 01-JAN-2026',
+      'FEATURES             Location/Qualifiers',
+      'ORIGIN',
+      '        1 tcaaaaaaaaaaggtc',
+      '//',
+      '',
+    ].join('\n')
+  );
+  ws.git('add .');
+  ws.git('commit -m "Origin-spanning BsaI fixture"');
 });
 
 test.describe('Enzyme color authority — 2D + WebGL match live', () => {

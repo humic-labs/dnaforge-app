@@ -1,18 +1,14 @@
 // @electron-lane linux
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import type {
+  InstalledRendererTestWindow,
+  RendererTestWindow,
+} from '../../apps/desktop/src/test/renderer-test-bridge';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { basename } from 'path';
 
-const test = base.extend<{ workspace: ReturnType<typeof createTestWorkspace> }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
-      name: 'benchling-colors',
-      fixture: 's288cBenchlingChromosome',
-    });
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({
+  name: 'benchling-colors',
+  fixture: 's288cBenchlingChromosome',
 });
 
 test.describe('Benchling annotation-type resolver', () => {
@@ -26,16 +22,7 @@ test.describe('Benchling annotation-type resolver', () => {
 
     await page.waitForFunction(
       () => {
-        const store = (
-          window as unknown as {
-            __test?: {
-              getLoadedSequences?: () => {
-                activeDocumentId: string | null;
-                sequences: Array<{ documentId: string; annotationCount: number }>;
-              };
-            };
-          }
-        ).__test?.getLoadedSequences?.();
+        const store = (window as unknown as RendererTestWindow).__test?.getLoadedSequences?.();
         return Boolean(
           store?.sequences.some(
             (sequence) =>
@@ -48,14 +35,7 @@ test.describe('Benchling annotation-type resolver', () => {
     );
 
     const report = await page.evaluate(() => {
-      const bridge = (
-        window as unknown as {
-          __test: {
-            getLoadedSequences: () => { activeDocumentId: string | null };
-            getSequenceStore: () => { getSequence: (documentId: string) => unknown };
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       const documentId = bridge.getLoadedSequences().activeDocumentId;
       if (!documentId) throw new Error('No active sequence document');
       const seq = bridge.getSequenceStore().getSequence(documentId) as {

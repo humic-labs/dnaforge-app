@@ -879,6 +879,10 @@ export function workspaceSyncBundleHashInput(bundle: WorkspaceSyncBundle): strin
   return stringifyBundleHashInput(workspaceBundleHashFields(bundle), 'values');
 }
 
+export function workspaceSyncBundleSha256(bundle: WorkspaceSyncBundle): string {
+  return bundleContentSha256(workspaceSyncBundleHashInput(bundle));
+}
+
 function workspaceBundleHashFields(bundle: WorkspaceSyncBundle) {
   return { ...bundle, capturedAt: '', provenance: { ...bundle.provenance, contentSha256: '' } };
 }

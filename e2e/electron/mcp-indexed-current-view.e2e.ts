@@ -10,8 +10,8 @@ import type {
   IndexedGenomeManifest,
 } from '../../apps/desktop/src/shared/indexed-genome';
 import { reverseComplement } from '@waypoint/sequence-utils';
-import { expect, test as electronTest } from './electron-fixtures';
-import { createTestWorkspace, fixturePath, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, test as electronTest, testWithWorkspace } from './electron-fixtures';
+import { fixturePath } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 
@@ -70,19 +70,13 @@ interface FixtureGenomeApi {
   ): Promise<string>;
 }
 
-const test = electronTest.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'indexed-current-view' });
-    const indexedFixture = fixturePath('yeastChrIVIndexedDir');
-    for (const fileName of ['chrIV.fa', 'chrIV.fa.fai', 'chrIV.gff3.gz', 'chrIV.gff3.gz.tbi']) {
-      copyFileSync(join(indexedFixture, fileName), join(workspace.dir, fileName));
-    }
-    workspace.git('add chrIV.fa chrIV.fa.fai chrIV.gff3.gz chrIV.gff3.gz.tbi');
-    workspace.git('commit -m "Add indexed chrIV fixture"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'indexed-current-view' }, (workspace) => {
+  const indexedFixture = fixturePath('yeastChrIVIndexedDir');
+  for (const fileName of ['chrIV.fa', 'chrIV.fa.fai', 'chrIV.gff3.gz', 'chrIV.gff3.gz.tbi']) {
+    copyFileSync(join(indexedFixture, fileName), join(workspace.dir, fileName));
+  }
+  workspace.git('add chrIV.fa chrIV.fa.fai chrIV.gff3.gz chrIV.gff3.gz.tbi');
+  workspace.git('commit -m "Add indexed chrIV fixture"');
 });
 
 test.describe('indexed current view over real MCP', () => {

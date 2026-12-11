@@ -1,3 +1,4 @@
+import type { InstalledRendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { basename } from 'path';
 import { expect, type Page } from '@playwright/test';
 import { fileTreeItemByName } from '../electron-fixtures';
@@ -14,15 +15,7 @@ export async function openFixture(page: Page, gbFile: string): Promise<void> {
 
 export async function sequenceTabEntityId(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __test: {
-          getCanvasStore: () => {
-            panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-          };
-        };
-      }
-    ).__test.getCanvasStore();
+    const store = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
     for (const panel of Object.values(store.panels)) {
       const tab = panel.tabs.find((t) => t.type === 'sequence');
       if (tab) return tab.entityId;

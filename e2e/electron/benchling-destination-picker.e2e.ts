@@ -1,6 +1,7 @@
 // @electron-lane linux
+import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
 import { ELECTRON_MAIN } from './helpers/electron-application-paths';
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
   existsSync,
   mkdirSync,
@@ -78,36 +79,6 @@ const EXPECTED_MEMBERSHIPS = [
 ] as const;
 
 const EXPECTED_APPENDED_MEMBERSHIPS = [['seq_TREESHARED', 'Appended Root']] as const;
-
-function launchEnv(): NodeJS.ProcessEnv {
-  const { DESKTOP_DEV_PORT: _unused, ...rest } = process.env;
-  return rest;
-}
-
-async function launchOffline(userDataDir: string): Promise<ElectronApplication> {
-  return _electron.launch({
-    args: [
-      ELECTRON_MAIN,
-      `--user-data-dir=${userDataDir}`,
-      '--e2e',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-    env: {
-      ...launchEnv(),
-      ELECTRON_DISABLE_GPU: '1',
-      NODE_ENV: 'test',
-      WAYPOINT_TEST: '1',
-    },
-    timeout: 30_000,
-  });
-}
-
-async function readyPage(app: ElectronApplication): Promise<Page> {
-  const page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
-  await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
-  return page;
-}
 
 function buildPickerExports(downloadDirectory: string): {
   firstPath: string;
@@ -525,7 +496,7 @@ test('imports and reopens complete nested folder trees in one workspace', async 
   let app: ElectronApplication | null = null;
 
   try {
-    app = await launchOffline(userDataDir);
+    app = await launchStandaloneElectron(userDataDir);
     const observePicker =
       Boolean(process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR) &&
       process.env.DISPATCH_SPEC === 'e2e/electron/benchling-destination-picker.e2e.ts' &&
@@ -548,7 +519,7 @@ test('imports and reopens complete nested folder trees in one workspace', async 
         observationError = String(error);
       }
     }
-    let page = await readyPage(app);
+    let page = await waitForFilesWindow(app);
     await installOpenDialogQueue(app, [[firstPath], [secondPath]], { delayMs: 500 });
 
     await page.getByTestId('home-migrate-benchling').click();
@@ -751,8 +722,8 @@ test('imports and reopens complete nested folder trees in one workspace', async 
     }
     await restoreOpenDialog(app);
     await app.close();
-    app = await launchOffline(userDataDir);
-    page = await readyPage(app);
+    app = await launchStandaloneElectron(userDataDir);
+    page = await waitForFilesWindow(app);
 
     await expandWorkspaceTree(page, workspacePath, true);
     await assertExactFolderTree(page, workspacePath);

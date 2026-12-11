@@ -1,4 +1,6 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { waitForAgentCallerReady } from './helpers/agent-caller-ready';
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { basename, dirname, extname, join, relative } from 'path';
@@ -10,6 +12,7 @@ import {
   test,
   expect,
   type ElectronTestFixtures,
+  testWithWorkspace,
 } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import {
@@ -22,7 +25,7 @@ import {
   setupCapturingToolLLM,
 } from './helpers/ai-tool-call-mock';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { type TestWorkspace } from './fixtures/git-workspace';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
 import { sequencePackageFixtureDocument } from '../../apps/desktop/src/test/scenarios/sequence-package-fixture';
@@ -31,21 +34,15 @@ import { prepareEntityReferenceRow } from '../../apps/desktop/src/shared/entity-
 
 type ElectronPage = ElectronTestFixtures['page'];
 
-const structureWorkspaceTest = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'e2e2302-structure',
-      fixture: 'structure1fs0Pdb',
-    });
-    try {
-      declareStandaloneCoordinateFiles(workspace, [basename(workspace.gbFile)]);
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
+const structureWorkspaceTest = testWithWorkspace(
+  {
+    name: 'e2e2302-structure',
+    fixture: 'structure1fs0Pdb',
   },
-});
+  (workspace) => {
+    declareStandaloneCoordinateFiles(workspace, [basename(workspace.gbFile)]);
+  }
+);
 
 interface WorkspaceStateForTest {
   folders: Array<{ name: string; path: string; pinned?: boolean }>;
@@ -72,9 +69,7 @@ async function openPersistedChat(page: ElectronPage): Promise<string> {
 
 async function readWorkspaceRootName(page: ElectronPage, rootPath: string): Promise<string> {
   return page.evaluate((path) => {
-    const folders = (
-      window as unknown as { __workspaceStore: { getState: () => WorkspaceStateForTest } }
-    ).__workspaceStore.getState().folders;
+    const folders = (window as unknown as AppDevStores).__workspaceStore.getState().folders;
     const root = folders.find((folder) => folder.path === path);
     if (!root) throw new Error(`Workspace root is not mounted: ${path}`);
     return root.name;
@@ -127,17 +122,7 @@ async function replaceMountedWorkspace(
       await new Promise<void>((resolve) =>
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
       );
-      const store = (
-        window as unknown as {
-          __workspaceStore: {
-            getState: () => {
-              folders: Array<{ path: string; name: string }>;
-              addFolder: (path: string, name?: string) => void;
-              removeFolder: (path: string) => void;
-            };
-          };
-        }
-      ).__workspaceStore;
+      const store = (window as unknown as AppDevStores).__workspaceStore;
       const mountedReplacement = store
         .getState()
         .folders.find((folder) => folder.path === replacementPath);
@@ -158,15 +143,7 @@ async function waitForTurnToSettle(page: ElectronPage, conversationId: string): 
     .poll(
       () =>
         page.evaluate((id) => {
-          const state = (
-            window as unknown as {
-              __chatStore: {
-                getState: () => {
-                  _convStates: Map<string, { isLoading: boolean; isStreaming: boolean }>;
-                };
-              };
-            }
-          ).__chatStore
+          const state = (window as unknown as AppDevStores).__chatStore
             .getState()
             ._convStates.get(id);
           return state ? state.isLoading || state.isStreaming : true;
@@ -199,11 +176,7 @@ async function switchConversation(
     .poll(() =>
       page.evaluate(
         () =>
-          (
-            window as unknown as {
-              __chatStore: { getState: () => { currentConversationId: string | null } };
-            }
-          ).__chatStore.getState().currentConversationId
+          (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
       )
     )
     .toBe(conversationId);
@@ -213,16 +186,7 @@ async function closeSequenceTab(page: ElectronPage, path: string): Promise<void>
   await page.evaluate((entityId) => {
     type CanvasTab = { id: string; type: string; entityId: string };
     type CanvasPanel = { id: string; tabs: CanvasTab[] };
-    const canvas = (
-      window as unknown as {
-        __canvasStore: {
-          getState: () => {
-            panels: Record<string, CanvasPanel>;
-            closeTab: (panelId: string, tabId: string) => void;
-          };
-        };
-      }
-    ).__canvasStore.getState();
+    const canvas = (window as unknown as AppDevStores).__canvasStore.getState();
     for (const panel of Object.values(canvas.panels)) {
       const tab = panel.tabs.find(
         (candidate) => candidate.type === 'sequence' && candidate.entityId === entityId
@@ -320,11 +284,7 @@ async function waitForElectronMcpBridge(page: ElectronPage): Promise<void> {
         page.evaluate(async () => {
           try {
             const getLaunch = (
-              window as unknown as {
-                electronAPI?: {
-                  agentSdk?: { getMcpBridgeLaunchForTest?: () => Promise<unknown> };
-                };
-              }
+              window
             ).electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
             return getLaunch ? Boolean(await getLaunch()) : false;
           } catch {
@@ -581,11 +541,7 @@ test.describe('inline entity chips (Electron)', () => {
       .poll(() =>
         page.evaluate(
           () =>
-            (
-              window as unknown as {
-                __chatStore: { getState: () => { currentConversationId: string | null } };
-              }
-            ).__chatStore.getState().currentConversationId
+            (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
         )
       )
       .not.toBe(conversationId);
@@ -604,11 +560,7 @@ test.describe('inline entity chips (Electron)', () => {
       .poll(() =>
         page.evaluate(
           () =>
-            (
-              window as unknown as {
-                __chatStore: { getState: () => { currentConversationId: string | null } };
-              }
-            ).__chatStore.getState().currentConversationId
+            (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
         )
       )
       .toBe(conversationId);
@@ -616,20 +568,7 @@ test.describe('inline entity chips (Electron)', () => {
       .poll(
         () =>
           page.evaluate((expectedConversationId) => {
-            const canvas = (
-              window as unknown as {
-                __canvasStore: {
-                  getState: () => {
-                    panels: Record<
-                      string,
-                      {
-                        tabs: Array<{ type: string; entityId: string; label: string }>;
-                      }
-                    >;
-                  };
-                };
-              }
-            ).__canvasStore.getState();
+            const canvas = (window as unknown as AppDevStores).__canvasStore.getState();
             const chatTab = Object.values(canvas.panels)
               .flatMap((panel) => panel.tabs)
               .find(
@@ -847,24 +786,14 @@ test.describe('inline entity chips (Electron)', () => {
     await page.getByTestId('ai-new-conversation-button').click();
     const conversationB = await page.evaluate(
       () =>
-        (
-          window as unknown as {
-            __chatStore: { getState: () => { currentConversationId: string | null } };
-          }
-        ).__chatStore.getState().currentConversationId
+        (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
     );
     expect(conversationB).toBeTruthy();
     expect(conversationB).not.toBe(conversationA);
 
     const titleA = await page.evaluate(
       (id) =>
-        (
-          window as unknown as {
-            __chatStore: {
-              getState: () => { conversations: Array<{ id: string; title: string }> };
-            };
-          }
-        ).__chatStore
+        (window as unknown as AppDevStores).__chatStore
           .getState()
           .conversations.find((conversation) => conversation.id === id)?.title ?? '',
       conversationA
@@ -895,11 +824,7 @@ test.describe('inline entity chips (Electron)', () => {
       .poll(() =>
         page.evaluate(
           () =>
-            (
-              window as unknown as {
-                __workspaceStore: { getState: () => WorkspaceStateForTest };
-              }
-            ).__workspaceStore.getState().selectedPath
+            (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
         )
       )
       .toBe(sequencePackage.root);
@@ -915,13 +840,7 @@ test.describe('inline entity chips (Electron)', () => {
         () =>
           page.evaluate((path) => {
             const canvas = (
-              window as unknown as {
-                __test: {
-                  getCanvasStore: () => {
-                    panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                  };
-                };
-              }
+              window as unknown as InstalledRendererTestWindow
             ).__test.getCanvasStore();
             return Object.values(canvas.panels).some((panel) =>
               panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === path)
@@ -1122,15 +1041,7 @@ test.describe('inline entity chips (Electron)', () => {
     const sequenceTabCount = await page.evaluate(
       () =>
         Object.values(
-          (
-            window as unknown as {
-              __test: {
-                getCanvasStore: () => {
-                  panels: Record<string, { tabs: Array<{ type: string }> }>;
-                };
-              };
-            }
-          ).__test.getCanvasStore().panels
+          (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore().panels
         ).flatMap((panel) => panel.tabs.filter((tab) => tab.type === 'sequence')).length
     );
     expect(sequenceTabCount).toBe(0);
@@ -1207,13 +1118,7 @@ test.describe('inline entity chips (Electron)', () => {
 
       const title = await page.evaluate(
         (id) =>
-          (
-            window as unknown as {
-              __chatStore: {
-                getState: () => { conversations: Array<{ id: string; title: string }> };
-              };
-            }
-          ).__chatStore
+          (window as unknown as AppDevStores).__chatStore
             .getState()
             .conversations.find((conversation) => conversation.id === id)?.title ?? '',
         conversationId
@@ -1226,9 +1131,7 @@ test.describe('inline entity chips (Electron)', () => {
         .poll(() =>
           page.evaluate(
             (path) =>
-              !(
-                window as unknown as { __workspaceStore: { getState: () => WorkspaceStateForTest } }
-              ).__workspaceStore
+              !(window as unknown as AppDevStores).__workspaceStore
                 .getState()
                 .folders.some((folder) => folder.path === path),
             workspace.dir
@@ -1244,13 +1147,7 @@ test.describe('inline entity chips (Electron)', () => {
         .poll(() =>
           page.evaluate((documentId) => {
             const canvas = (
-              window as unknown as {
-                __test: {
-                  getCanvasStore: () => {
-                    panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                  };
-                };
-              }
+              window as unknown as InstalledRendererTestWindow
             ).__test.getCanvasStore();
             return Object.values(canvas.panels).some((panel) =>
               panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)
@@ -1305,9 +1202,7 @@ test.describe('inline entity chips (Electron)', () => {
         .poll(() =>
           restartedPage.evaluate(
             (path) =>
-              !(
-                window as unknown as { __workspaceStore: { getState: () => WorkspaceStateForTest } }
-              ).__workspaceStore
+              !(window as unknown as AppDevStores).__workspaceStore
                 .getState()
                 .folders.some((folder) => folder.path === path),
             workspace.dir
@@ -1322,13 +1217,7 @@ test.describe('inline entity chips (Electron)', () => {
         .poll(() =>
           restartedPage.evaluate((documentId) => {
             const canvas = (
-              window as unknown as {
-                __test: {
-                  getCanvasStore: () => {
-                    panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                  };
-                };
-              }
+              window as unknown as InstalledRendererTestWindow
             ).__test.getCanvasStore();
             return Object.values(canvas.panels).some((panel) =>
               panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)
@@ -1389,16 +1278,7 @@ test.describe('inline entity chips (Electron)', () => {
     try {
       await page.evaluate(
         ({ oldPath, newPath, name }) => {
-          const store = (
-            window as unknown as {
-              __workspaceStore: {
-                getState: () => {
-                  removeFolder: (path: string) => void;
-                  addFolder: (path: string, name?: string) => void;
-                };
-              };
-            }
-          ).__workspaceStore.getState();
+          const store = (window as unknown as AppDevStores).__workspaceStore.getState();
           store.removeFolder(oldPath);
           store.addFolder(newPath, name);
         },
@@ -1415,13 +1295,7 @@ test.describe('inline entity chips (Electron)', () => {
         .poll(() =>
           page.evaluate((documentId) => {
             const canvas = (
-              window as unknown as {
-                __test: {
-                  getCanvasStore: () => {
-                    panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                  };
-                };
-              }
+              window as unknown as InstalledRendererTestWindow
             ).__test.getCanvasStore();
             return Object.values(canvas.panels).some((panel) =>
               panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)
@@ -1543,13 +1417,7 @@ test.describe('inline entity chips (Electron)', () => {
 
     const explorerSentinel = workspace.gbFile;
     await page.evaluate((path) => {
-      (
-        window as unknown as {
-          __workspaceStore: {
-            getState: () => WorkspaceStateForTest & { setSelectedPath: (path: string) => void };
-          };
-        }
-      ).__workspaceStore
+      (window as unknown as AppDevStores).__workspaceStore
         .getState()
         .setSelectedPath(path);
     }, explorerSentinel);
@@ -1620,15 +1488,7 @@ test.describe('inline entity chips (Electron)', () => {
     await expect
       .poll(() =>
         page.evaluate((documentId) => {
-          const canvas = (
-            window as unknown as {
-              __test: {
-                getCanvasStore: () => {
-                  panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                };
-              };
-            }
-          ).__test.getCanvasStore();
+          const canvas = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
           return Object.values(canvas.panels).some((panel) =>
             panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)
           );
@@ -1637,22 +1497,7 @@ test.describe('inline entity chips (Electron)', () => {
       .toBe(true);
     const paneOutcome = await page.evaluate(
       ({ documentId, chatPanelId }) => {
-        const canvas = (
-          window as unknown as {
-            __test: {
-              getCanvasStore: () => {
-                panels: Record<
-                  string,
-                  {
-                    activeTabId: string | null;
-                    tabs: Array<{ id: string; type: string; entityId: string }>;
-                  }
-                >;
-                focusedPanelId: string | null;
-              };
-            };
-          }
-        ).__test.getCanvasStore();
+        const canvas = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
         const sequencePanelId = Object.entries(canvas.panels).find(([, panel]) =>
           panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)
         )?.[0];
@@ -1675,11 +1520,7 @@ test.describe('inline entity chips (Electron)', () => {
       .poll(() =>
         page.evaluate(
           () =>
-            (
-              window as unknown as {
-                __workspaceStore: { getState: () => WorkspaceStateForTest };
-              }
-            ).__workspaceStore.getState().selectedPath
+            (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
         )
       )
       .toBe(explorerSentinel);
@@ -1693,11 +1534,7 @@ test.describe('inline entity chips (Electron)', () => {
       .poll(() =>
         page.evaluate((documentId) => {
           const sequence = (
-            window as unknown as {
-              __test: {
-                getSequenceStore: () => { sequences: Record<string, { sequence: string }> };
-              };
-            }
+            window as unknown as InstalledRendererTestWindow
           ).__test.getSequenceStore().sequences[documentId];
           return sequence?.sequence.length ?? 0;
         }, productDocumentId)
@@ -1705,13 +1542,7 @@ test.describe('inline entity chips (Electron)', () => {
       .toBe(2686);
 
     await page.evaluate((id) => {
-      (
-        window as unknown as {
-          __test: { getCanvasStore: () => { openChatTab: (id: string) => void } };
-        }
-      ).__test
-        .getCanvasStore()
-        .openChatTab(id);
+      (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore().openChatTab(id);
     }, conversationId);
     const sequenceTabsBeforeReveal = await page.locator('[data-tab-type="sequence"]').count();
     const replayedChip = page
@@ -1725,11 +1556,7 @@ test.describe('inline entity chips (Electron)', () => {
       .poll(() =>
         page.evaluate(
           () =>
-            (
-              window as unknown as {
-                __workspaceStore: { getState: () => WorkspaceStateForTest };
-              }
-            ).__workspaceStore.getState().selectedPath
+            (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
         )
       )
       .toBe(packageRoot);

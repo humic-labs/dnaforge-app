@@ -1,3 +1,4 @@
+import type { InstalledRendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
 
@@ -860,15 +861,7 @@ async function collectDatabaseReferenceRowsForConversation(
 
 export async function activateQualificationConversation(page: Page, conversationId: string) {
   const tabId = await page.evaluate((id) => {
-    const canvas = (
-      window as unknown as {
-        __test: {
-          getCanvasStore(): {
-            panels: Record<string, { tabs: Array<{ id: string; type: string; entityId: string }> }>;
-          };
-        };
-      }
-    ).__test.getCanvasStore();
+    const canvas = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
     return Object.values(canvas.panels)
       .flatMap((panel) => panel.tabs)
       .find((tab) => tab.type === 'chat' && tab.entityId === id)?.id;

@@ -2,20 +2,17 @@ name: Electron E2E suite
 # The full Electron end-to-end suite on standard GitHub-hosted runners: Linux shards
 # plus macOS groups for specs that need a real GPU or native input, and browser-mode
 # shards that test the renderer in Chromium against mocked app services. It runs after every
-# merge to dev, nightly, on demand, and on pull requests that change the suite itself.
-# It is informational: no branch requires it.
+# merge to dev, nightly, on demand, on pull requests into dev that change the suite itself,
+# and on every promotion pull request into staging or prod.
 on:
   push:
     branches: [dev]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
+  # A path filter would also apply to promotions, so the plan job decides for dev instead.
   pull_request:
-    branches: [dev]
-    paths:
-      - 'e2e/**'
-      - '.github/workflows/electron-e2e.yml'
-      - 'scripts/ci/electron-e2e-*'
+    branches: [dev, staging, prod]
   schedule:
     - cron: '43 9 * * *'
   workflow_dispatch:
@@ -50,13 +47,16 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          # A pull request checks out its test merge; depth 2 includes the target commit.
+          fetch-depth: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version-file: .nvmrc
       - id: unchanged
-        name: Skip the nightly when this commit already has a completed suite run
+        name: Skip a nightly with nothing new and a dev pull request that leaves the suite alone
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.base_ref }}
         run: |
           set -euo pipefail
           run=true
@@ -65,6 +65,11 @@ jobs:
             if [ "$tested" != 0 ]; then
               run=false
               echo "Commit $GITHUB_SHA already passed this suite; nothing changed since." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BASE" = dev ]; then
+            if ! git diff --name-only HEAD^1 HEAD | grep -qE '^(e2e/|\.github/workflows/electron-e2e\.yml$|scripts/ci/electron-e2e-)'; then
+              run=false
+              echo 'This pull request leaves the suite unchanged; the suite runs after it merges.' >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
@@ -358,10 +363,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The suite's one result, which promotions read. It runs unless the plan chose to skip,
+  # so a failed plan fails it instead of leaving a skipped result, which GitHub accepts.
   report:
-    name: Electron E2E suite result
+    name: Electron E2E
     needs: [plan, build, helpers-linux, helpers-macos, linux, macos, browser]
-    if: always() && needs.plan.outputs.run == 'true'
+    if: always() && needs.plan.outputs.run != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

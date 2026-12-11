@@ -2,7 +2,7 @@ import { isUnknownRecord as record } from '../shared/unknown-record';
 import { createHash } from 'node:crypto';
 import {
   parseWorkspaceSyncManifest,
-  workspaceSyncManifestHashInput,
+  workspaceSyncManifestSha256,
   type WorkspaceSyncManifestV1,
   DESKTOP_SYNC_MANIFEST_JSON_MAX_BYTES,
 } from '@waypoint/share-bundle';
@@ -209,7 +209,7 @@ export function workspaceSyncRecoveryCandidateRequest(
   const missingPaths = [...(input.missingPaths ?? [])].sort((a, b) =>
     Buffer.compare(Buffer.from(a), Buffer.from(b))
   );
-  const fileManifestSha256 = sha256(workspaceSyncManifestHashInput(parsed.manifest));
+  const fileManifestSha256 = workspaceSyncManifestSha256(parsed.manifest);
   const scientific = parseWorkspaceSyncScientificHistoryMetadata(input, fileManifestSha256);
   if (
     scientific &&

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect, type ElectronTestFixtures } from './electron-fixtures';
 import {
   approveExpectedToolMutations,
@@ -49,11 +50,7 @@ async function readDesignProduct(page: ElectronPage): Promise<DesignProduct> {
       regions: Array<{ sequence: string }>;
       spacers: Array<{ junctionIndex: number; sequence: string; name?: string }>;
     };
-    const store = (
-      window as unknown as {
-        __test?: { getDesignStore?: () => { designs: Record<string, Design> } };
-      }
-    ).__test?.getDesignStore?.();
+    const store = (window as unknown as RendererTestWindow).__test?.getDesignStore?.();
     const design = store?.designs[designId];
     if (!design) throw new Error(`Missing design ${designId}`);
 
@@ -88,7 +85,7 @@ test.describe('Route A — in-app chat edits an assembly spacer (Electron)', () 
     expect(before.regionSequences).toHaveLength(2);
 
     await page.evaluate(() => {
-      (window as unknown as { __test?: { openChatTab?: () => void } }).__test?.openChatTab?.();
+      (window as unknown as RendererTestWindow).__test?.openChatTab?.();
     });
 
     await setupCapturingToolLLM(page, [

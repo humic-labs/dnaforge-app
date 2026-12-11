@@ -17,7 +17,7 @@ import {
   decodeBundleFileContent,
   parseWorkspaceSyncManifest,
   type WorkspaceSyncBundle,
-  workspaceSyncManifestHashInput,
+  workspaceSyncManifestSha256,
   DESKTOP_SYNC_MANIFEST_JSON_MAX_BYTES,
   type WorkspaceSyncManifestV1,
 } from '@waypoint/share-bundle';
@@ -273,7 +273,7 @@ export async function createManifestWorkspaceSyncVersion(
   }
   const scientific = parseWorkspaceSyncScientificHistoryMetadata(
     request,
-    createHash('sha256').update(workspaceSyncManifestHashInput(manifest), 'utf8').digest('hex')
+    workspaceSyncManifestSha256(manifest)
   );
   const filesByPath = new Map(request.bundle?.files.map((file) => [file.relativePath, file]));
   const uniqueByDigest = new Map<string, WorkspaceSyncBlobUploadIdentity>();

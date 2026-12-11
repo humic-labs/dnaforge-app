@@ -104,15 +104,7 @@ export async function createElectronMcpStdioTransport(
       async () => {
         try {
           launch = await page.evaluate(async () => {
-            const probe = (
-              window as unknown as {
-                electronAPI?: {
-                  agentSdk?: {
-                    getMcpBridgeLaunchForTest?: () => Promise<AgentMcpServerLaunchShape>;
-                  };
-                };
-              }
-            ).electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
+            const probe = window.electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
             if (!probe) {
               throw new Error('Disposable Electron MCP bridge probe is unavailable.');
             }

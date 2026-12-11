@@ -2,21 +2,20 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
-import { test as base, expect } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
+import { type TestWorkspace } from './fixtures/git-workspace';
 import {
   sequenceFixtureTreeItem,
   waitForPackagedSequence,
 } from './helpers/workspace-file-tree-readiness';
 import type { ElectronApplication, Page } from '@playwright/test';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'e2e3191-user-journey',
-      fixture: 'structureS288cVps8',
-    });
+const test = testWithWorkspace(
+  {
+    name: 'e2e3191-user-journey',
+    fixture: 'structureS288cVps8',
+  },
+  (workspace) => {
     const reference = parseGenBankFull(
       readFileSync(workspace.gbFile, 'utf8')
     ).sequence.toUpperCase();
@@ -52,13 +51,8 @@ const test = base.extend<{ workspace: TestWorkspace }>({
     );
     workspace.git('add .');
     workspace.git('commit -m "Add independently specified clone inputs"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
-});
+  }
+);
 
 async function configureStructureProvider(page: Page) {
   if (process.env.DNAFORGE_E2E_LIVE_EXTERNAL === '1') return;

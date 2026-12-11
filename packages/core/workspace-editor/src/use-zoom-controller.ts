@@ -1,7 +1,11 @@
 import { inputTargetAllows, subscribeInputRevocation } from '@waypoint/platform/input-ownership';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { WheelMotion, shouldAnimateWheel } from '@waypoint/platform/wheel-motion';
+import {
+  WheelMotion,
+  shouldAnimateWheel,
+  whenWheelPrecisionKnown,
+} from '@waypoint/platform/wheel-motion';
 import { canvasTestWindow } from './canvas-test-bridge';
 import type { RefObject } from 'react';
 import {
@@ -543,6 +547,7 @@ export function useZoomController(opts: UseZoomControllerOpts): UseZoomControlle
   const maxZoom = opts.maxZoom ?? MAX_ZOOM;
   const sensitivity = opts.zoomSensitivityPxPerPoint ?? DEFAULT_ZOOM_SENSITIVITY;
   const coarseZoomMotionRef = useRef(new WheelMotion(1e-6));
+  const queuedWheelZoomsRef = useRef<Array<{ event: WheelEvent; ready: boolean }>>([]);
   const clampLogZoom = useCallback(
     (value: number) => Math.max(Math.log(minZoom), Math.min(Math.log(maxZoom), value)),
     [minZoom, maxZoom]
@@ -990,7 +995,7 @@ export function useZoomController(opts: UseZoomControllerOpts): UseZoomControlle
     return () => clearInterval(id);
   }, [flushPendingCommit, opts.deferCommitsUntilSettle, opts.continuous, opts.requestFrame]);
 
-  const cancelGesture = useCallback(() => {
+  const resetGesture = useCallback(() => {
     coarseZoomMotionRef.current.cancel();
     if (settleTimerRef.current !== null) clearTimeout(settleTimerRef.current);
     settleTimerRef.current = null;
@@ -1015,6 +1020,11 @@ export function useZoomController(opts: UseZoomControllerOpts): UseZoomControlle
     previewActiveRef.current = false;
     setZooming(false);
   }, [clearAnchorDeadline, setZooming]);
+
+  const cancelGesture = useCallback(() => {
+    queuedWheelZoomsRef.current.length = 0;
+    resetGesture();
+  }, [resetGesture]);
 
   useEffect(() => {
     const container = containerRefRef.current.current;
@@ -1102,6 +1112,7 @@ export function useZoomController(opts: UseZoomControllerOpts): UseZoomControlle
   const zoomTo = useCallback(
     (targetZoom: number) => {
       if (!Number.isFinite(targetZoom)) return false;
+      queuedWheelZoomsRef.current.length = 0;
       coarseZoomMotionRef.current.cancel();
       const target = Math.max(minZoom, Math.min(maxZoom, targetZoom));
       if (target === zoomLevelRef.current) {
@@ -1178,7 +1189,7 @@ export function useZoomController(opts: UseZoomControllerOpts): UseZoomControlle
     [flushPendingCommit, maxZoom, minZoom, opts.continuous]
   );
 
-  const onWheel = useCallback(
+  const applyWheel = useCallback(
     (e: WheelEvent) => {
       const inputTarget = containerRefRef.current.current;
       if (!inputTarget || !inputTargetAllows(inputTarget, 'pointer')) return;
@@ -1239,7 +1250,7 @@ export function useZoomController(opts: UseZoomControllerOpts): UseZoomControlle
         (previousPoint &&
           Math.hypot(e.clientX - previousPoint.clientX, e.clientY - previousPoint.clientY) > 2)
       ) {
-        cancelGesture();
+        resetGesture();
       }
       if (frozenAnchorRef.current === null && !captureScreenAnchor(e.clientX, e.clientY)) return;
       lastZoomWheelDirectionRef.current = Math.sign(wheelDelta);
@@ -1339,13 +1350,47 @@ export function useZoomController(opts: UseZoomControllerOpts): UseZoomControlle
       opts.seqLength,
       clampLogZoom,
       resetSettleTimer,
+      resetGesture,
       sensitivity,
       setZooming,
     ]
   );
 
+  const onWheel = useCallback(
+    (event: WheelEvent) => {
+      const target = containerRefRef.current.current;
+      if (
+        !opts.continuous ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.shiftKey ||
+        !target ||
+        !inputTargetAllows(target, 'pointer')
+      ) {
+        applyWheel(event);
+        return;
+      }
+      const queue = queuedWheelZoomsRef.current;
+      const entry = { event, ready: false };
+      const pending = whenWheelPrecisionKnown(event, () => {
+        entry.ready = true;
+        while (queue[0]?.ready) applyWheel(queue.shift()!.event);
+      });
+      if (!pending && !queue.length) {
+        applyWheel(event);
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      entry.ready = !pending;
+      queue.push(entry);
+    },
+    [applyWheel, opts.continuous]
+  );
+
   useEffect(() => {
+    const queue = queuedWheelZoomsRef.current;
     return () => {
+      queue.length = 0;
       if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
       if (anchorDeadlineTimerRef.current !== null) {
         clearTimeout(anchorDeadlineTimerRef.current);

@@ -1,17 +1,9 @@
+import { firePointerAt, mockGutterBounds } from '../../../test/fixtures/track-gutter-geometry';
 import { SCIENTIFIC_COLOR_PALETTES } from '@waypoint/sequence-utils';
 import type { SequenceDataLayerPresentation } from '../../../shared/sequence-data-layer';
 import type { SequenceDataLayerTrackControls } from '../data-layers/useSequenceDataLayers';
 import { userMessage } from '@waypoint/user-messages';
-import {
-  act,
-  cleanup,
-  createEvent,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdmittedTrackSource } from '@waypoint/genome-data';
@@ -251,50 +243,10 @@ function admittedBigWig(label: string): AdmittedTrackSource {
   };
 }
 
-function firePointerAt(
-  type: 'down' | 'move' | 'up',
-  target: Element | Document,
-  clientY: number,
-  pointerId: number
-): void {
-  const event =
-    type === 'down'
-      ? createEvent.pointerDown(target)
-      : type === 'move'
-        ? createEvent.pointerMove(target)
-        : createEvent.pointerUp(target);
-  Object.defineProperties(event, {
-    button: { value: 0 },
-    clientX: { value: 10 },
-    clientY: { value: clientY },
-    pointerId: { value: pointerId },
-  });
-  fireEvent(target, event);
-}
-
 function mockReorderGeometry(): void {
-  const rectangle = (top: number, height: number) => ({
-    top,
-    bottom: top + height,
-    left: 0,
-    right: 220,
-    width: 220,
-    height,
-    x: 0,
-    y: top,
-    toJSON: () => ({}),
-  });
-  vi.spyOn(screen.getByTestId('track-gutter'), 'getBoundingClientRect').mockReturnValue(
-    rectangle(0, 800)
-  );
-  vi.spyOn(
-    screen.getByTestId(`track-gutter-row-${ASSEMBLY_ID}:bam-a`),
-    'getBoundingClientRect'
-  ).mockReturnValue(rectangle(74, 80));
-  vi.spyOn(
-    screen.getByTestId(`track-gutter-row-${ASSEMBLY_ID}:bam-b`),
-    'getBoundingClientRect'
-  ).mockReturnValue(rectangle(154, 80));
+  mockGutterBounds(screen.getByTestId('track-gutter'), 0, 800);
+  mockGutterBounds(screen.getByTestId(`track-gutter-row-${ASSEMBLY_ID}:bam-a`), 74, 80);
+  mockGutterBounds(screen.getByTestId(`track-gutter-row-${ASSEMBLY_ID}:bam-b`), 154, 80);
 }
 
 function renderGutter(

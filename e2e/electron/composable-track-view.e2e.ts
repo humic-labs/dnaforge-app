@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { constants, mkdirSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -241,7 +242,7 @@ test.describe('composable Track Views through real MCP', () => {
     await openCatalogReferenceShell(page, workspace.dir, 'grch38', 'GRCh38');
     const client = await connectMcp(page, electronApp, 'signal-first-view-e2e');
     try {
-      const advertisedComposer = (await client.listTools()).tools.find(
+      const advertisedComposer = (await listAllTools(client)).find(
         (tool) => tool.name === 'compose_indexed_track_view'
       );
       expect(JSON.stringify(advertisedComposer?.inputSchema)).toContain(
@@ -319,7 +320,7 @@ test.describe('composable Track Views through real MCP', () => {
     await openCatalogReferenceShell(page, workspace.dir, 'grch38', 'GRCh38');
     const client = await connectMcp(page, electronApp, 'e2e2836-composition-e2e');
     try {
-      const tools = (await client.listTools()).tools.map((entry) => entry.name);
+      const tools = (await listAllTools(client)).map((entry) => entry.name);
       expect(tools).toEqual(
         expect.arrayContaining([
           'compose_indexed_track_view',
@@ -1531,11 +1532,7 @@ async function openCatalogReferenceShell(
       type CanvasStore = {
         openTab(panelId: string, tab: Record<string, unknown>): string;
       };
-      const store = (
-        window as unknown as {
-          __test?: { getCanvasStore?: () => CanvasStore };
-        }
-      ).__test?.getCanvasStore?.();
+      const store = (window as unknown as RendererTestWindow).__test?.getCanvasStore?.();
       if (!store) throw new Error('Canvas scenario bridge is unavailable.');
       const anchor = assemblyFixture.chromosomes[0];
       if (!anchor) throw new Error(`Catalog assembly ${assemblyFixture.assemblyId} has no anchor.`);
@@ -1618,11 +1615,7 @@ async function connectMcp(
     .poll(
       () =>
         page.evaluate(async () => {
-          const getLaunch = (
-            window as unknown as {
-              electronAPI?: { agentSdk?: { getMcpBridgeLaunchForTest?: () => Promise<unknown> } };
-            }
-          ).electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
+          const getLaunch = window.electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
           return getLaunch ? Boolean(await getLaunch()) : false;
         }),
       { timeout: 30_000, intervals: [100, 250, 500] }
@@ -1650,6 +1643,20 @@ async function waitForSidecarReady(electronApp: ElectronApplication): Promise<vo
       { timeout: 45_000, intervals: [250, 500, 1_000] }
     )
     .toBe('ready');
+}
+
+// The bridge pages tools/list, so collect every page before looking for a tool.
+async function listAllTools(
+  client: Client
+): Promise<Awaited<ReturnType<Client['listTools']>>['tools']> {
+  const tools: Awaited<ReturnType<Client['listTools']>>['tools'] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await client.listTools(cursor ? { cursor } : undefined);
+    tools.push(...page.tools);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return tools;
 }
 
 async function callToolResult<T>(client: Client, name: string, args: unknown): Promise<T> {

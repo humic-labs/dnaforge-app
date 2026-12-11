@@ -12,7 +12,7 @@ import {
 import type { Cell, TableData } from '../../apps/desktop/src/features/page/embeds/table/types';
 
 import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { type TestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { dblclickOpenableFileTreeRow } from './helpers/openable-workspace-sequence';
 
 const NOTEBOOK = 'Table interactions';
@@ -40,9 +40,7 @@ const WRAPPED_ROW = VALUES.length - 1;
 const WRAPPED_COL = LABELS.length - 1;
 
 const test = base.extend<{ workspace: TestWorkspace; workflowErrors: string[] }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'native-fill-enter' });
+  workspace: workspaceFixture({ name: 'native-fill-enter' }, (workspace) => {
     const root = join(workspace.dir, NOTEBOOK);
     const data: TableData = {
       id: 'interaction-table',
@@ -92,12 +90,7 @@ const test = base.extend<{ workspace: TestWorkspace; workflowErrors: string[] }>
     }
     workspace.git('add .');
     workspace.git('commit -m "Seed current-format table notebook"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+  }),
   workflowErrors: [
     async ({ page }, use) => {
       const errors: string[] = [];

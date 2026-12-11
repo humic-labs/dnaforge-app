@@ -2,40 +2,30 @@
 import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { expect, fileTreeItemByName, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import type { Page } from '@playwright/test';
 
 const ORIGINAL = 'ATGGCTGAATTTCCGAAAGGTTCTTATTAA';
 const REPLACEMENT = `${ORIGINAL}GG`;
 const FILE_NAME = 'Docs_sequence_edit_02.gb';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'docs-sequence-edit-restart' });
-    const file = join(workspace.dir, FILE_NAME);
-    renameSync(workspace.gbFile, file);
-    workspace.gbFile = file;
-    writeFileSync(
-      file,
-      [
-        'LOCUS       Docs_sequence_edit_02 30 bp    DNA     linear   SYN 13-SEP-2026',
-        'FEATURES             Location/Qualifiers',
-        'ORIGIN',
-        `        1 ${ORIGINAL.toLowerCase()}`,
-        '//',
-        '',
-      ].join('\n')
-    );
-    workspace.git('add -A');
-    workspace.git('commit -m "add sequence edit guide fixture"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'docs-sequence-edit-restart' }, (workspace) => {
+  const file = join(workspace.dir, FILE_NAME);
+  renameSync(workspace.gbFile, file);
+  workspace.gbFile = file;
+  writeFileSync(
+    file,
+    [
+      'LOCUS       Docs_sequence_edit_02 30 bp    DNA     linear   SYN 13-SEP-2026',
+      'FEATURES             Location/Qualifiers',
+      'ORIGIN',
+      `        1 ${ORIGINAL.toLowerCase()}`,
+      '//',
+      '',
+    ].join('\n')
+  );
+  workspace.git('add -A');
+  workspace.git('commit -m "add sequence edit guide fixture"');
 });
 
 async function openSequence(page: Page): Promise<void> {

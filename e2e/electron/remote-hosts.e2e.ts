@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
   assertFixtureLaunchCustody,
@@ -23,11 +24,7 @@ async function waitForFirstRunWorkspaceRoots(page: Page): Promise<void> {
       async () =>
         (
           await page.evaluate(() => {
-            const store = (
-              window as unknown as {
-                __workspaceStore?: { getState: () => { folders: { path: string }[] } };
-              }
-            ).__workspaceStore;
+            const store = (window as unknown as AppDevTestWindow).__workspaceStore;
             return (store?.getState().folders ?? [])
               .map((folder) => folder.path)
               .filter((path) => path.includes('managed-workspaces'));
@@ -198,11 +195,7 @@ test('Remote hosts can be managed without a project, genome or file picker', asy
       })
     );
     expect(checkedByAgent, JSON.stringify(checkedByAgent)).toMatchObject({ ok: true });
-    const profiles = await page.evaluate(async () =>
-      (
-        window as unknown as { electronAPI: { remoteHosts: RemoteHostsPort } }
-      ).electronAPI.remoteHosts.list()
-    );
+    const profiles = await page.evaluate(async () => window.electronAPI.remoteHosts.list());
     expect(profiles).toHaveLength(1);
     expect(profiles[0].profile.lastConnectedAt).toBeNull();
     expect(profiles[0].access.state).toBe('needs-authentication');
@@ -257,8 +250,7 @@ test('checking and ending access leave an external OpenSSH master alive', async 
     const page = await app.firstWindow();
     await prepareWebGLPage(page);
     const access = await page.evaluate(async (target) => {
-      const api = (window as unknown as { electronAPI: { remoteHosts: RemoteHostsPort } })
-        .electronAPI.remoteHosts;
+      const api = window.electronAPI.remoteHosts;
       await api.save({ target, displayName: 'External shell' });
       const checked = await api.checkAccess(target);
       if (checked.connection !== 'external' || checked.state !== 'verified')
@@ -312,26 +304,7 @@ test('real OpenSSH Terminal login survives navigation and closing the file brows
     await page.getByRole('button', { name: 'Remote hosts', exact: true }).click();
     await expect(page.getByText(/^SSH access verified/)).toBeVisible();
     const accessAfterBrowser = await page.evaluate(async (target) => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            remoteHosts: RemoteHostsPort;
-            remoteGenomics: {
-              openExplorer(input: {
-                target: string;
-                requestId: string;
-              }): Promise<{ sessionId: string; homePath: string }>;
-              listRemoteDirectory(id: string, path: string): Promise<{ path: string }>;
-              closeExplorer(id: string): Promise<boolean>;
-              connectAlignment(input: {
-                target: string;
-                requestId: string;
-                alignmentPath: string;
-              }): Promise<unknown>;
-            };
-          };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       const explorer = await api.remoteGenomics.openExplorer({
         target,
         requestId: 'native-real-host-explorer',
@@ -452,8 +425,7 @@ test('development termination cancels a pending real MFA Terminal login', async 
     const startedAt = Date.now();
     await expect.poll(() => Date.now() - startedAt, { timeout: 35_000 }).toBeGreaterThan(31_000);
     const pendingAccess = await page.evaluate(async (target) => {
-      const api = (window as unknown as { electronAPI: { remoteHosts: RemoteHostsPort } })
-        .electronAPI;
+      const api = window.electronAPI;
       return api.remoteHosts.checkAccess(target);
     }, target!);
     expect(pendingAccess.state).toBe('signing-in');
@@ -500,16 +472,7 @@ test('human completes real keyboard-interactive authentication in native Termina
     console.log(`DNAFORGE_REMOTE_HOST_MANUAL_AUTH_READY: ${target}`);
     await expect(page.getByText(/^SSH access verified/)).toBeVisible({ timeout: 12 * 60_000 });
     const capability = await page.evaluate(async (target) => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            remoteHosts: RemoteHostsPort;
-            remoteGenomics: {
-              openExplorer(input: { target: string; requestId: string }): Promise<unknown>;
-            };
-          };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       let fileFailure = '';
       try {
         await api.remoteGenomics.openExplorer({

@@ -1,3 +1,9 @@
+import {
+  detachReplicaBinding,
+  readReplicaBinding,
+  type ReplicaBindingRow,
+} from './workspace-sync/replica-binding';
+import { storeWorkspaceSyncVersion } from './workspace-sync/version-store';
 import { createPublicationQueue } from '../shared/publication-queue';
 import { lstat, mkdtemp, readFile, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
@@ -46,10 +52,7 @@ import {
   getWorkspaceScopedDirtyState,
   hasUnsavedWorkspaceBuffers,
 } from './workspace-sync-dirty-state';
-import {
-  serializeWorkspaceSyncExcludedSummary,
-  toWorkspaceSyncStatusExcludedSummary,
-} from './workspace-sync-exclusions';
+import { toWorkspaceSyncStatusExcludedSummary } from './workspace-sync-exclusions';
 import { hasWorkspaceSyncWorkingChanges } from './workspace-sync-git-state';
 import {
   acquireWorkspaceSyncMutationLease,
@@ -115,7 +118,6 @@ import {
   remoteAccess,
   scientificManifestDetail,
   toProjectSummary,
-  versionAuthorDisplay,
   type WorkspaceSyncProjectsClient,
 } from './workspace-sync/http-client';
 import {
@@ -167,7 +169,6 @@ import {
   selectActiveRestoreIntent,
   selectReusableRestoreIntent,
   validateRestoreLockId,
-  type ExistingBindingRow,
   type WorkspaceRestoreIntent,
 } from './workspace-sync/restore-lifecycle';
 
@@ -277,7 +278,7 @@ async function openWorkspaceSyncProjectSerialized(
   const restoreDuration = () => Math.max(0, nowMs(input) - startedAt);
   try {
     const existing = await withWorkspaceSyncDatabaseFence(db, () =>
-      selectBindingByRemoteWorkspaceId(db, input.remoteWorkspaceId)
+      readReplicaBinding(db, 'remote_workspace_id', input.remoteWorkspaceId)
     );
     let replacementCutover = input.replacementCutover;
     if (input.replacementCutover) {
@@ -449,7 +450,7 @@ async function openWorkspaceSyncProjectSerialized(
 }
 
 async function assertExistingBindingUsable(
-  binding: ExistingBindingRow,
+  binding: ReplicaBindingRow,
   remoteWorkspaceId: string
 ): Promise<void> {
   let stats;
@@ -848,30 +849,16 @@ async function materializeSyncedWorkspace(
               bindingSharedWithOthers(input.remote)
             );
           }
-          db.prepare(
-            `INSERT INTO workspace_sync_versions (
-          id, workspace_id, remote_version_id, version_number, content_sha256,
-          local_head_sha, file_count, size_bytes, excluded_summary_json,
-          status, is_latest, created_at, updated_at,
-          created_by_account_id, created_by_display
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', 1, ?, ?, ?, ?)`
-          ).run(
-            input.latest.version.id,
-            finalWorkspaceId,
-            input.latest.version.id,
-            input.latest.version.versionNumber,
-            input.latest.version.contentSha256,
+          storeWorkspaceSyncVersion(db, 'insert', {
+            workspaceId: finalWorkspaceId,
+            version: input.latest.version,
             localHeadSha,
-            input.latest.version.fileCount,
-            input.latest.version.sizeBytes,
-            serializeWorkspaceSyncExcludedSummary(
-              toWorkspaceSyncStatusExcludedSummary(remoteVersionExcludedSummary(input.latest))
+            nowMs: input.nowMs,
+            excludedSummary: toWorkspaceSyncStatusExcludedSummary(
+              remoteVersionExcludedSummary(input.latest)
             ),
-            input.nowMs,
-            input.nowMs,
-            input.latest.version.createdBy?.accountId ?? null,
-            versionAuthorDisplay(input.latest.version.createdBy)
-          );
+            author: input.latest.version.createdBy ?? null,
+          });
           recordWorkspaceSyncReplicaFiles(db, {
             workspaceUuid,
             remoteWorkspaceId: input.remote.workspaceId,
@@ -2009,33 +1996,8 @@ async function assertExistingRepoMatchesPullBase(
   }
 }
 
-function selectBindingByRemoteWorkspaceId(
-  db: Database.Database,
-  remoteWorkspaceId: string
-): ExistingBindingRow | null {
-  const row = db
-    .prepare(
-      `SELECT b.workspace_uuid,
-              b.workspace_id,
-              w.path,
-              b.remote_workspace_id,
-              b.enabled,
-              b.remote_latest_version_id,
-              b.remote_latest_version_number,
-              b.remote_latest_content_sha256,
-              b.last_acked_local_head_sha,
-              b.last_downloaded_at
-       FROM workspace_sync_bindings b
-       JOIN workspaces w ON w.id = b.workspace_id
-       WHERE b.remote_workspace_id = ?
-       LIMIT 1`
-    )
-    .get(remoteWorkspaceId) as ExistingBindingRow | undefined;
-  return row ?? null;
-}
-
-function assertBindingSnapshotCurrent(db: Database.Database, expected: ExistingBindingRow): void {
-  const current = selectBindingByRemoteWorkspaceId(db, expected.remote_workspace_id);
+function assertBindingSnapshotCurrent(db: Database.Database, expected: ReplicaBindingRow): void {
+  const current = readReplicaBinding(db, 'remote_workspace_id', expected.remote_workspace_id);
   if (
     !current ||
     current.workspace_uuid !== expected.workspace_uuid ||
@@ -2054,44 +2016,16 @@ function assertBindingSnapshotCurrent(db: Database.Database, expected: ExistingB
 
 function commitMissingLocalReplicaRepair(
   db: Database.Database,
-  binding: ExistingBindingRow,
+  binding: ReplicaBindingRow,
   remoteWorkspaceId: string,
   nowMs: number
 ): void {
-  const changed = db
-    .prepare(
-      `UPDATE workspace_sync_bindings
-       SET remote_workspace_id = NULL,
-           enabled = 0,
-           remote_latest_version_id = NULL,
-           remote_latest_version_number = NULL,
-           remote_latest_content_sha256 = NULL,
-           last_acked_local_head_sha = NULL,
-           last_downloaded_at = NULL,
-           updated_at = @nowMs
-       WHERE workspace_id = @workspaceId
-         AND workspace_uuid = @workspaceUuid
-         AND remote_workspace_id = @remoteWorkspaceId
-         AND enabled = @enabled
-         AND remote_latest_version_id IS @remoteLatestVersionId
-         AND remote_latest_version_number IS @remoteLatestVersionNumber
-         AND remote_latest_content_sha256 IS @remoteLatestContentSha256
-         AND last_acked_local_head_sha IS @lastAckedLocalHeadSha
-         AND last_downloaded_at IS @lastDownloadedAt`
-    )
-    .run({
-      nowMs,
-      workspaceId: binding.workspace_id,
-      workspaceUuid: binding.workspace_uuid,
+  if (
+    !detachReplicaBinding(db, binding, nowMs, {
       remoteWorkspaceId,
-      enabled: binding.enabled,
-      remoteLatestVersionId: binding.remote_latest_version_id,
-      remoteLatestVersionNumber: binding.remote_latest_version_number,
-      remoteLatestContentSha256: binding.remote_latest_content_sha256,
-      lastAckedLocalHeadSha: binding.last_acked_local_head_sha,
-      lastDownloadedAt: binding.last_downloaded_at,
-    }).changes;
-  if (changed !== 1) {
+      workspaceUuid: binding.workspace_uuid,
+    })
+  ) {
     throw new Error('The missing local replica binding changed before repair could commit.');
   }
 

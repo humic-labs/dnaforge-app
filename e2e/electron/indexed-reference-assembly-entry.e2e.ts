@@ -1,5 +1,6 @@
 // @electron-lane manual: needs prepared GRCh38 and hosted reference caches and WAYPOINT_PREPARED_REFERENCE_E2E=1
 
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
@@ -558,17 +559,7 @@ test.describe('full GRCh38 visible one-click entry', () => {
       themeMode: 'light',
     });
     const roots = await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            path: {
-              appDataDir(): Promise<string>;
-              referenceAssetCacheRoot(): Promise<string>;
-              referenceAssetPublicationRoot(): Promise<string>;
-            };
-          };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       return {
         userDataRoot: await api.path.appDataDir(),
         cacheRoot: await api.path.referenceAssetCacheRoot(),
@@ -1145,33 +1136,7 @@ async function readOpenedAssemblyState(page: Page): Promise<{
   } | null;
 }> {
   return page.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __test?: {
-          getCanvasStore?: () => {
-            panels?: Record<
-              string,
-              {
-                tabs?: Array<{
-                  entityId?: string;
-                  indexedGenome?: {
-                    assembly?: { assemblyId?: string };
-                    workspaceRoot?: string;
-                    sourcePath?: string;
-                    assemblyAssetGeneration?: {
-                      contract?: string;
-                      sourceFingerprint?: string;
-                      inventoryFingerprint?: string;
-                      themeMode?: string;
-                    };
-                  };
-                }>;
-              }
-            >;
-          };
-        };
-      }
-    ).__test?.getCanvasStore?.();
+    const store = (window as unknown as RendererTestWindow).__test?.getCanvasStore?.();
     for (const panel of Object.values(store?.panels ?? {})) {
       const tab = panel.tabs?.find(
         (candidate) => candidate.indexedGenome?.assembly?.assemblyId === 'grch38'

@@ -90,18 +90,22 @@ export const ASSEMBLY_PROTEIN_SEARCH_PREVIOUS_COMPILER_SEMANTICS_V2: readonly st
 
 export const ASSEMBLY_PROTEIN_SEARCH_MAX_QUARANTINE_DIAGNOSTICS_V1 = 1_024 as const;
 
-export type ProteinSearchIsoformQuarantineReasonV1 =
-  | 'unknown-strand'
-  | 'invalid-cds-bounds'
-  | 'overlapping-cds-segments'
-  | 'invalid-genetic-code'
-  | 'conflicting-genetic-codes'
-  | 'unsupported-genetic-code'
-  | 'invalid-leading-frame'
-  | 'invalid-source-translation'
-  | 'source-translation-exceeds-cds'
-  | 'empty-derived-translation'
-  | 'fasta-read-length-mismatch';
+const quarantineReasons = [
+  'unknown-strand',
+  'invalid-cds-bounds',
+  'overlapping-cds-segments',
+  'invalid-genetic-code',
+  'conflicting-genetic-codes',
+  'unsupported-genetic-code',
+  'invalid-leading-frame',
+  'invalid-source-translation',
+  'source-translation-exceeds-cds',
+  'empty-derived-translation',
+  'fasta-read-length-mismatch',
+] as const;
+const PROTEIN_SEARCH_QUARANTINE_REASONS_V1: ReadonlySet<string> = new Set(quarantineReasons);
+
+export type ProteinSearchIsoformQuarantineReasonV1 = (typeof quarantineReasons)[number];
 
 export interface ProteinSearchIsoformQuarantineDiagnosticV1 {
   chrom: string;
@@ -118,6 +122,57 @@ export interface ProteinSearchCompilerWorkV1 {
   quarantinedIsoformCount: number;
   quarantinedIsoforms: ProteinSearchIsoformQuarantineDiagnosticV1[];
   quarantineDiagnosticsTruncated: boolean;
+}
+
+export function isProteinSearchCompilerWorkV1(
+  value: unknown,
+  featureCount: unknown
+): value is ProteinSearchCompilerWorkV1 {
+  if (!value || typeof value !== 'object') return false;
+  const work = value as Partial<ProteinSearchCompilerWorkV1>;
+  if (
+    !isNonnegativeSafeInteger(featureCount) ||
+    !isNonnegativeSafeInteger(work.transcriptCount) ||
+    !isNonnegativeSafeInteger(work.sourceTranslationCount) ||
+    !isNonnegativeSafeInteger(work.derivedTranslationCount) ||
+    !isNonnegativeSafeInteger(work.skippedEmptyTranslationCount) ||
+    !isNonnegativeSafeInteger(work.quarantinedIsoformCount) ||
+    !Array.isArray(work.quarantinedIsoforms) ||
+    work.quarantinedIsoforms.length > ASSEMBLY_PROTEIN_SEARCH_MAX_QUARANTINE_DIAGNOSTICS_V1 ||
+    typeof work.quarantineDiagnosticsTruncated !== 'boolean' ||
+    work.sourceTranslationCount + work.derivedTranslationCount !== featureCount ||
+    work.transcriptCount !== featureCount + work.quarantinedIsoformCount ||
+    work.skippedEmptyTranslationCount > work.quarantinedIsoformCount ||
+    work.quarantinedIsoforms.length !==
+      Math.min(
+        work.quarantinedIsoformCount,
+        ASSEMBLY_PROTEIN_SEARCH_MAX_QUARANTINE_DIAGNOSTICS_V1
+      ) ||
+    work.quarantineDiagnosticsTruncated !==
+      work.quarantinedIsoformCount > ASSEMBLY_PROTEIN_SEARCH_MAX_QUARANTINE_DIAGNOSTICS_V1
+  ) {
+    return false;
+  }
+  return work.quarantinedIsoforms.every((diagnostic) => {
+    if (!diagnostic || typeof diagnostic !== 'object') return false;
+    const candidate = diagnostic as Partial<
+      ProteinSearchCompilerWorkV1['quarantinedIsoforms'][number]
+    >;
+    return (
+      typeof candidate.chrom === 'string' &&
+      candidate.chrom.length > 0 &&
+      typeof candidate.source === 'string' &&
+      candidate.source.length > 0 &&
+      typeof candidate.isoformId === 'string' &&
+      candidate.isoformId.length > 0 &&
+      typeof candidate.reason === 'string' &&
+      PROTEIN_SEARCH_QUARANTINE_REASONS_V1.has(candidate.reason)
+    );
+  });
+}
+
+function isNonnegativeSafeInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
 }
 
 export interface CompileChromosomeProteinSearchFeaturesV1Input {
