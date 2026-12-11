@@ -6,7 +6,7 @@ import {
 import { userToolLabel } from '../../../packages/core/user-messages/src/index';
 import { expect } from '../electron-fixtures';
 import { relayMainProviderRequestsToRenderer } from './main-provider-relay';
-import { createTextSSE, mockMessageStream } from './mock-message-stream';
+import { createTextSSE, mockMessageStream } from '../../helpers/mock-message-stream';
 
 import { recordToolRequestBody } from '../../helpers/tool-failure-records';
 import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
@@ -25,12 +25,12 @@ export function createToolCallSSE(
 ): string {
   syntheticMessageSequence += 1;
   const msgId = `msg_${Date.now()}_${syntheticMessageSequence}`;
-  return mockMessageStream(
-    msgId,
-    textResponse || undefined,
+  return mockMessageStream({
+    messageId: msgId,
+    textChunks: textResponse ? [textResponse] : undefined,
     toolCalls,
-    (index) => `toolu_${msgId}_${index}`
-  );
+    toolId: (index) => `toolu_${msgId}_${index}`,
+  });
 }
 
 /** The name direct API turns give the discovery tool in each provider request. */
