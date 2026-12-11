@@ -3,7 +3,7 @@ import { useCanvasStore } from './store';
 import { resolveTabEditor } from './tab-editor';
 import { classifyTabSession } from './tab-document-session';
 import { isTabDirty } from './artifact-document-lifecycle';
-import type { PanelState, Tab, TabType } from './types';
+import type { Tab, TabType } from './types';
 import { sequenceDisplayName } from '../../shared/sequence-presentation';
 import type { EntityColorContext } from '../../shared/entity-color-family';
 import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
@@ -20,10 +20,6 @@ export interface TabMenuPresentation {
   readonly isDirty: boolean;
   readonly canRenameManagedSequence: boolean;
   readonly canRevealInWorkspace: boolean;
-}
-
-export interface PanelMenuPresentation {
-  readonly tabs: readonly TabMenuPresentation[];
 }
 
 export interface TabStripPresentation {
@@ -75,9 +71,7 @@ export function projectTabStripTab(tab: Tab): TabStripPresentation {
       molecule,
       path: sourcePath,
     },
-    ...(molecular?.molecularDocumentId
-      ? { isMolecularDocument: true }
-      : {}),
+    ...(molecular?.molecularDocumentId ? { isMolecularDocument: true } : {}),
     ...(molecularDocumentStatus ? { molecularDocumentStatus } : {}),
     isIndexedSequence: session.kind === 'sequence' && session.editor === 'indexed',
   };
@@ -91,41 +85,49 @@ const DIRECT_FILE_TYPES = new Set<TabType>([
   'scientific-document',
 ]);
 
-export function projectTabMenuPanels(
-  panels: Readonly<Record<string, PanelState>>
-): Readonly<Record<string, PanelMenuPresentation>> {
-  return Object.fromEntries(
-    Object.entries(panels).map(([id, panel]) => [
-      id,
-      {
-        tabs: panel.tabs.map(
-          (tab): TabMenuPresentation => ({
-            id: tab.id,
-            type: tab.type,
-            label: tab.type === 'sequence' ? sequenceDisplayName(tab.label) : tab.label,
-            isDirty: isTabDirty(tab),
-            canRenameManagedSequence:
-              tab.type === 'sequence' &&
-              !tab.readOnly &&
-              tab.sequenceDocument?.kind === 'managed-sequence',
-            canRevealInWorkspace:
-              Boolean(tab.trackView) ||
-              (DIRECT_FILE_TYPES.has(tab.type) && tab.sourceFileView?.location !== 'external') ||
-              tab.type === 'page' ||
-              tab.type === 'design' ||
-              (tab.type === 'sequence' &&
-                (tab.sequenceDocument?.kind === 'managed-sequence' ||
-                  tab.sequenceDocument?.kind === 'catalog-sequence')),
-          })
-        ),
-      },
-    ])
-  );
+function menuTabLabel(tab: Tab): string {
+  return tab.type === 'sequence' ? sequenceDisplayName(tab.label) : tab.label;
 }
 
-export function useTabMenuPanels(): Readonly<Record<string, PanelMenuPresentation>> {
+export function projectTabMenuTab(tab: Tab): TabMenuPresentation {
+  return {
+    id: tab.id,
+    type: tab.type,
+    label: menuTabLabel(tab),
+    isDirty: isTabDirty(tab),
+    canRenameManagedSequence:
+      tab.type === 'sequence' && !tab.readOnly && tab.sequenceDocument?.kind === 'managed-sequence',
+    canRevealInWorkspace:
+      Boolean(tab.trackView) ||
+      (DIRECT_FILE_TYPES.has(tab.type) && tab.sourceFileView?.location !== 'external') ||
+      tab.type === 'page' ||
+      tab.type === 'design' ||
+      (tab.type === 'sequence' &&
+        (tab.sequenceDocument?.kind === 'managed-sequence' ||
+          tab.sequenceDocument?.kind === 'catalog-sequence')),
+  };
+}
+
+export function usePanelMenuTabs(panelId: string) {
   const panels = useCanvasStore((state) => state.panels);
-  return useMemo(() => projectTabMenuPanels(panels), [panels]);
+  return useMemo(() => panels[panelId]?.tabs.map(projectTabMenuTab) ?? [], [panels, panelId]);
+}
+
+export function useMergePaneAction(panelId: string, label: string) {
+  const panels = useCanvasStore((state) => state.panels);
+  const mergePanels = useCanvasStore((state) => state.mergePanels);
+  const children = Object.entries(panels)
+    .filter(([id]) => id !== panelId)
+    .map(([id, { tabs }]) => {
+      const first = tabs[0];
+      const name = first ? menuTabLabel(first) : 'Empty pane';
+      return {
+        id,
+        label: tabs.length > 1 ? `${name} (+${tabs.length - 1})` : name,
+        onSelect: () => mergePanels(panelId, id),
+      };
+    });
+  return { id: 'merge-pane', label, disabled: children.length === 0, children };
 }
 
 export async function resolveTabWorkspacePath(

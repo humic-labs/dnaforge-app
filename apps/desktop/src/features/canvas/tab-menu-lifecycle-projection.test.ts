@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { documentLifecycle } from '../../shared/document-lifecycle';
-import { projectTabMenuPanels, projectTabStripTab } from './tab-menu-presentation';
+import { projectTabMenuTab, projectTabStripTab } from './tab-menu-presentation';
 import type { Tab } from './types';
 
 describe('tab dirty presentation', () => {
@@ -20,12 +20,10 @@ describe('tab dirty presentation', () => {
       save: async () => true,
     });
     try {
-      const menu = projectTabMenuPanels({
-        main: { id: 'main', activeTabId: tab.id, tabs: [tab] },
-      });
-      expect(menu.main.tabs[0].isDirty).toBe(dirty);
+      const menu = projectTabMenuTab(tab);
+      expect(menu.isDirty).toBe(dirty);
       expect(projectTabStripTab(tab).isDirty).toBe(dirty);
-      expect(menu.main.tabs[0]).not.toHaveProperty('entityId');
+      expect(menu).not.toHaveProperty('entityId');
     } finally {
       registration.release();
     }
