@@ -612,7 +612,7 @@ async function createWindowOnce(): Promise<BrowserWindow> {
     minWidth: 800,
     minHeight: 600,
     // macOS shrinks a window to fit a smaller screen, such as a CI runner's. Linux keeps the size.
-    enableLargerThanScreen: isTest,
+    enableLargerThanScreen: isTest && process.platform === 'darwin',
     show: showWindow,
     ...(devTitle ? { title: devTitle } : {}),
     ...getMainWindowChromeOptions(),
