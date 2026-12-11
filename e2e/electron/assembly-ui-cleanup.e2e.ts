@@ -12,6 +12,11 @@ import {
   type TestWorkspace,
   workspaceFixture,
 } from './fixtures/git-workspace';
+import {
+  applyScenarioPreset,
+  isScenarioPresetAndTestBridgeReady,
+  isScenarioPresetReady,
+} from '../helpers/desktop-test-window';
 
 const mocloCatalogTest = testWithWorkspace({ name: 'moclo-schema' }, (workspace) => {
   seedMocloNotebookWorkspace(workspace);
@@ -458,13 +463,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
     await page.evaluate(() => {
       const runtime = window as unknown as { __webglExposeForTests?: boolean };
       runtime.__webglExposeForTests = true;
@@ -873,13 +872,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
     await page.evaluate(() => {
       const runtime = window as unknown as { __webglExposeForTests?: boolean };
       runtime.__webglExposeForTests = true;
@@ -1394,13 +1387,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
     await page.evaluate(() => {
       const runtime = window as unknown as { __webglExposeForTests?: boolean };
       runtime.__webglExposeForTests = true;
@@ -1685,13 +1672,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
     await page.evaluate(() => {
       const runtime = window as unknown as {
         __webglExposeForTests?: boolean;
@@ -1928,13 +1909,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
     await page.evaluate(() => {
       const runtime = window as unknown as { __webglExposeForTests?: boolean };
       runtime.__webglExposeForTests = true;
@@ -2153,13 +2128,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
     await page.evaluate(() => {
       const runtime = window as unknown as { __webglExposeForTests?: boolean };
       runtime.__webglExposeForTests = true;
@@ -2242,13 +2211,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
     await page.evaluate(() => {
       const runtime = window as unknown as { __webglExposeForTests?: boolean };
       runtime.__webglExposeForTests = true;
@@ -2644,19 +2607,8 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   }) => {
     const pageErrors = collectPageErrors(page);
 
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
-    await page.evaluate(() => {
-      const scenarios = window.__scenarios as {
-        applyDevScenarioPreset: (presetId: string) => Promise<void>;
-      };
-      return scenarios.applyDevScenarioPreset('real-assembly-goldengate-pcr-pcr');
-    });
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
+    await page.evaluate(applyScenarioPreset, 'real-assembly-goldengate-pcr-pcr');
 
     await ensureAssemblyDrawerOpen(page);
     const partsStep = page.getByTestId('assembly-drawer-step-parts');
@@ -2733,19 +2685,8 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   }) => {
     const pageErrors = collectPageErrors(page);
 
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
-    await page.evaluate(() => {
-      const scenarios = window.__scenarios as {
-        applyDevScenarioPreset: (presetId: string) => Promise<void>;
-      };
-      return scenarios.applyDevScenarioPreset('assembly-ui-cleanup-showcase');
-    });
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
+    await page.evaluate(applyScenarioPreset, 'assembly-ui-cleanup-showcase');
 
     await ensureAssemblyDrawerOpen(page);
     const drawer = page.getByTestId('design-drawer');
@@ -2808,9 +2749,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   });
 
   test('drafts Gibson primers from saved PCR and overlap rules', async ({ page }) => {
-    await page.waitForFunction(
-      () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-    );
+    await page.waitForFunction(isScenarioPresetReady);
     await page.evaluate(() =>
       window.__scenarios?.applyDevScenarioPreset('assembly-ui-cleanup-showcase')
     );
@@ -2858,19 +2797,8 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   }) => {
     const pageErrors = collectPageErrors(page);
 
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
-    await page.evaluate(() => {
-      const scenarios = window.__scenarios as {
-        applyDevScenarioPreset: (presetId: string) => Promise<void>;
-      };
-      return scenarios.applyDevScenarioPreset('assembly-ui-cleanup-showcase');
-    });
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
+    await page.evaluate(applyScenarioPreset, 'assembly-ui-cleanup-showcase');
 
     await ensureAssemblyDrawerOpen(page);
     const drawer = page.getByTestId('design-drawer');
@@ -2917,19 +2845,8 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   test('opens a digest fragment in the real materialized pUC19 source', async ({ page }) => {
     const pageErrors = collectPageErrors(page);
 
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
-    await page.evaluate(() => {
-      const scenarios = window.__scenarios as {
-        applyDevScenarioPreset: (presetId: string) => Promise<void>;
-      };
-      return scenarios.applyDevScenarioPreset('real-assembly-goldengate-pcr-rd-pcr');
-    });
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
+    await page.evaluate(applyScenarioPreset, 'real-assembly-goldengate-pcr-rd-pcr');
 
     await ensureAssemblyDrawerOpen(page);
     const digestPart = await page.evaluate(() => {
@@ -2995,19 +2912,8 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   }) => {
     const pageErrors = collectPageErrors(page);
 
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
-    await page.evaluate(() => {
-      const scenarios = window.__scenarios as {
-        applyDevScenarioPreset: (presetId: string) => Promise<void>;
-      };
-      return scenarios.applyDevScenarioPreset('cidar-moclo-mixed-route-red-fluorescent-tu');
-    });
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
+    await page.evaluate(applyScenarioPreset, 'cidar-moclo-mixed-route-red-fluorescent-tu');
 
     await ensureAssemblyDrawerOpen(page);
     await expect
@@ -3127,13 +3033,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     await electronApp.evaluate(({ clipboard }) => clipboard.writeText('assembly-copy-sentinel'));
 
     try {
-      await page.waitForFunction(
-        () =>
-          typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-            ?.applyDevScenarioPreset === 'function' && !!window.__test,
-        null,
-        { timeout: 10_000 }
-      );
+      await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
       await page.evaluate(() => {
         const runtime = window as unknown as { __webglExposeForTests?: boolean };
         runtime.__webglExposeForTests = true;
@@ -3271,19 +3171,8 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   test('locates a complete assembly part in the WebGL map without a second zoom jump', async ({
     page,
   }) => {
-    await page.waitForFunction(
-      () =>
-        typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-          ?.applyDevScenarioPreset === 'function' && !!window.__test,
-      null,
-      { timeout: 10_000 }
-    );
-    await page.evaluate(() => {
-      const scenarios = window.__scenarios as {
-        applyDevScenarioPreset: (presetId: string) => Promise<void>;
-      };
-      return scenarios.applyDevScenarioPreset('real-assembly-goldengate-pcr-rd-pcr');
-    });
+    await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
+    await page.evaluate(applyScenarioPreset, 'real-assembly-goldengate-pcr-rd-pcr');
 
     await ensureAssemblyDrawerOpen(page);
     await page.waitForFunction(() => {

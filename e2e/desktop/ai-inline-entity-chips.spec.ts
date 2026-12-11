@@ -17,6 +17,7 @@ import type {
   ChatState,
 } from '../../apps/desktop/src/features/ai/orchestration/chat-store-types';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 interface WorkspaceStateForTest {
   folders: Array<{ name: string; path: string }>;
@@ -331,9 +332,7 @@ test.describe('inline entity chips', () => {
   test('@evidence compares one fixed shared chip system in notebook and chat', async ({
     desktopPage,
   }) => {
-    await desktopPage.waitForFunction(
-      () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-    );
+    await desktopPage.waitForFunction(isScenarioPresetReady);
     await desktopPage.evaluate(async () => {
       await window.__scenarios?.applyDevScenarioPreset?.('inline-entity-chips');
     });
@@ -412,9 +411,7 @@ test.describe('inline entity chips', () => {
   test('@evidence rehydrates a persisted sequence package with the sequence icon', async ({
     desktopPage,
   }) => {
-    await desktopPage.waitForFunction(
-      () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-    );
+    await desktopPage.waitForFunction(isScenarioPresetReady);
     await desktopPage.evaluate(async () => {
       await window.__scenarios?.applyDevScenarioPreset?.('inline-entity-chips');
     });

@@ -39,6 +39,7 @@ import { userMessage } from '../../packages/core/user-messages/src/index';
 import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 const FIXTURE_ROOT = join(
   __dirname,
@@ -1238,14 +1239,7 @@ base('notebook content extension preset opens cleanly from its real package', as
   )?.[2];
   if (!pageId) throw new Error(`Missing static notebook PAGE_ID in ${presetFile}`);
 
-  await page.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __scenarios?: { applyDevScenarioPreset?: unknown };
-        }
-      ).__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
 
   const applied = await page.evaluate(async () => {
     const runtime = window as unknown as {

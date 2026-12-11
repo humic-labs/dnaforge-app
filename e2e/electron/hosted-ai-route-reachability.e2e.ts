@@ -51,6 +51,7 @@ import {
   resolveMigratedFixtureSequence,
   sequenceFixtureTreeItem,
 } from './helpers/workspace-file-tree-readiness';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
 
@@ -1410,9 +1411,7 @@ for (const restoreDecision of ['approved', 'denied', 'mismatched-preview'] as co
       const page = await app.firstWindow();
       page.on('pageerror', (error) => pageErrors.push(error.message));
       await page.waitForFunction(() => Boolean(window.__scenarios?.applyDevScenarioPreset));
-      await page.evaluate(async () => {
-        await window.__scenarios.applyDevScenarioPreset('sequence-package-metadata');
-      });
+      await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
       const root = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
       const drawer = page.getByTestId('sequence-metadata-drawer');
       await expect(page.getByTestId('sequence-loaded')).toBeVisible();

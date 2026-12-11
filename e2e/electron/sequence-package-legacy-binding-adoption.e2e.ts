@@ -10,6 +10,7 @@ import {
 } from '../../apps/desktop/src/db/sequence-package';
 import { closeAndVerifyExited, expect, test } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 interface ScenarioBridge {
   applyDevScenarioPreset(id: string): Promise<void>;
@@ -31,11 +32,7 @@ for (const kind of ['file', 'design'] as const) {
     await page.waitForFunction(() =>
       Boolean((window as ScenarioWindow).__scenarios?.applyDevScenarioPreset)
     );
-    await page.evaluate(async () => {
-      await (window as ScenarioWindow).__scenarios!.applyDevScenarioPreset(
-        'sequence-package-metadata'
-      );
-    });
+    await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
     const workspaceRoot = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
     const packageRoot = join(workspaceRoot, 'sequences', 'pUC19-package');
     const marker = join(packageRoot, '.forge', 'plasmid.json');

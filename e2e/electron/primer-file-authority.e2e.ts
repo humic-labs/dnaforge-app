@@ -19,6 +19,7 @@ import {
   wrapNucleotidePoints,
 } from '../helpers/wrap-viewer';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { applyScenarioPreset, isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 type RangeSelection = { kind: 'range'; start: number; end: number; wraps?: boolean };
 
@@ -260,17 +261,9 @@ test.describe('primer file authority', () => {
   }) => {
     test.setTimeout(120_000);
     const pageErrors = collectPageErrors(page);
-    await page.waitForFunction(
-      () =>
-        typeof (window as unknown as DesktopTestWindow).__scenarios?.applyDevScenarioPreset ===
-        'function'
-    );
+    await page.waitForFunction(isScenarioPresetReady);
 
-    await page.evaluate(async () => {
-      await (window as unknown as DesktopTestWindow).__scenarios.applyDevScenarioPreset(
-        'agent-trace-cli'
-      );
-    });
+    await page.evaluate(applyScenarioPreset, 'agent-trace-cli');
     const cliRoot = await page.evaluate(
       () =>
         (window as unknown as DesktopTestWindow).__workspaceStore
@@ -323,11 +316,7 @@ test.describe('primer file authority', () => {
       )
       .toBe('');
 
-    await page.evaluate(async () => {
-      await (window as unknown as DesktopTestWindow).__scenarios.applyDevScenarioPreset(
-        'real-assembly-gibson-pcr-pcr-spacer-finalization'
-      );
-    });
+    await page.evaluate(applyScenarioPreset, 'real-assembly-gibson-pcr-pcr-spacer-finalization');
     const assemblyRoot = await page.evaluate(
       () =>
         (window as unknown as DesktopTestWindow).__workspaceStore
@@ -340,11 +329,7 @@ test.describe('primer file authority', () => {
       execFileSync('git', ['status', '--porcelain'], { cwd: assemblyRoot, encoding: 'utf8' }).trim()
     ).toBe('');
 
-    await page.evaluate(async () => {
-      await (window as unknown as DesktopTestWindow).__scenarios.applyDevScenarioPreset(
-        'recently-edited-reference-boundary'
-      );
-    });
+    await page.evaluate(applyScenarioPreset, 'recently-edited-reference-boundary');
     const roots = await page.evaluate(() =>
       (window as unknown as DesktopTestWindow).__workspaceStore
         .getState()
@@ -370,16 +355,8 @@ test.describe('primer file authority', () => {
   }) => {
     test.setTimeout(120_000);
     const pageErrors = collectPageErrors(page);
-    await page.waitForFunction(
-      () =>
-        typeof (window as unknown as DesktopTestWindow).__scenarios?.applyDevScenarioPreset ===
-        'function'
-    );
-    await page.evaluate(async () => {
-      await (window as unknown as DesktopTestWindow).__scenarios.applyDevScenarioPreset(
-        'sequence-package-attach-two-clones'
-      );
-    });
+    await page.waitForFunction(isScenarioPresetReady);
+    await page.evaluate(applyScenarioPreset, 'sequence-package-attach-two-clones');
     const attachRoot = await page.evaluate(
       () =>
         (window as unknown as DesktopTestWindow).__workspaceStore
@@ -410,13 +387,7 @@ test.describe('primer file authority', () => {
     const pageErrors = collectPageErrors(page);
     await page.setViewportSize({ width: 1024, height: 768 });
 
-    await page.waitForFunction(
-      () =>
-        typeof (window as unknown as DesktopTestWindow).__scenarios?.applyDevScenarioPreset ===
-        'function',
-      undefined,
-      { timeout: 15_000 }
-    );
+    await page.waitForFunction(isScenarioPresetReady, undefined, { timeout: 15_000 });
     const workspaceRoot = await page.evaluate(async () => {
       await (window as unknown as DesktopTestWindow).__scenarios.applyDevScenarioPreset(
         'primer-file-authority'

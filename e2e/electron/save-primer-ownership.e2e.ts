@@ -10,6 +10,7 @@ import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { preserveTerminalClipboard } from './helpers/terminal-clipboard-snapshot';
 import { seedLegacySequencePrimerBinding } from './helpers/search-native-fixture-oracles';
 import { wrapNucleotidePoint } from '../helpers/wrap-viewer';
+import { isScenarioPresetAndTestBridgeReady } from '../helpers/desktop-test-window';
 
 test.use({ electronLaunchConfig: { backgroundWindow: true } });
 
@@ -539,9 +540,7 @@ test('select-all follows the reopened active document without clipboard mutation
 test('select-all follows an assembly and sequence tab handoff without clipboard mutation', async ({
   noWorkspacePage: page,
 }, testInfo) => {
-  await page.waitForFunction(
-    () => typeof window.__scenarios?.applyDevScenarioPreset === 'function' && Boolean(window.__test)
-  );
+  await page.waitForFunction(isScenarioPresetAndTestBridgeReady);
   await page.evaluate(async () => {
     await window.__scenarios?.applyDevScenarioPreset('assembly-ui-cleanup-showcase');
   });

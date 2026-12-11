@@ -17,6 +17,7 @@ import {
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { seedHistoricalUnassignedRegistryPrimer } from './helpers/lims-audit-oracle';
 import { nativeWorkspaceSchemaVersionFixture } from './helpers/workspace-identity-fixture';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 type NativeStatement = { sql: string; params: Array<string | number | null> };
 
@@ -649,9 +650,7 @@ test('Registry project filtering retains identity through Details and Open for s
   page.on('console', (message) => {
     if (message.type() === 'error' && /primer/i.test(message.text())) failures.push(message.text());
   });
-  await page.waitForFunction(
-    () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   const root = await page.evaluate(async () => {
     await window.__scenarios.applyDevScenarioPreset('sequence-package-metadata');
     const owners = window.__workspaceStore

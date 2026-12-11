@@ -13,6 +13,7 @@ import {
   requireFixturesFor,
   requireHg002VariantFixtures,
 } from './fixture-preconditions';
+import { isScenarioPresetReady } from '../../helpers/desktop-test-window';
 
 const ENABLED = process.env.WAYPOINT_FULLGENOME_PILEUP_E2E === '1';
 const PRESET = 'assembly-grch38-local-hg002-80x';
@@ -26,14 +27,7 @@ const CODING_POSITION_0_BASED = CODING_POSITION_1_BASED - 1;
 const EXPECTED_CODING_VIEWPORT = [924_472, 924_592] as const;
 
 async function applyFullSourcePreset(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __scenarios?: { applyDevScenarioPreset?: unknown };
-        }
-      ).__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   const result = await page.evaluate(async (preset) => {
     const apply = (
       window as unknown as {

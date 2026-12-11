@@ -12,6 +12,7 @@ import {
   workflowConsent,
   workflowRows,
 } from './helpers/native-workflow-telemetry';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 type SavePlan =
   | { kind: 'cancel' }
@@ -114,9 +115,7 @@ async function renameDesign(page: Page, title: string) {
 async function assembly(
   page: Page
 ): Promise<{ root: string; table: Locator; csv: Locator; rows: string[][] }> {
-  await page.waitForFunction(
-    () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   await page.evaluate(async () => {
     const apply = window.__scenarios?.applyDevScenarioPreset;
     if (typeof apply !== 'function') throw new Error('Native scenario materializer is unavailable');

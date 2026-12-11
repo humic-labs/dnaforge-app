@@ -14,6 +14,7 @@ import {
   enterFixtureSequenceEditMode,
 } from './helpers/sequence-save-fixture';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 const test = base.extend({
   workspace: async ({ browserName }, use) => {
@@ -246,9 +247,7 @@ test('ordinary Save publishes a regular managed package with its marker and immu
   page,
   relaunchElectron,
 }) => {
-  await page.evaluate(async () => {
-    await window.__scenarios!.applyDevScenarioPreset('sequence-package-metadata');
-  });
+  await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
   const root = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
   const packageRoot = join(root, 'sequences', 'pUC19-package');
   const source = join(packageRoot, 'physical-pUC19.gb');

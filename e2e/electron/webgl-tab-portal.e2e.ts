@@ -9,6 +9,7 @@ import {
   fixtureSequenceProjectPath,
   mountFixtureSequenceProject,
 } from './helpers/fixture-sequence-project';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 const test = base.extend<{
   sequenceProject: TestWorkspace;
@@ -422,16 +423,7 @@ async function applyManyTabsPreset(
   page: Page,
   presetId: 'real-assembly-many-tabs' | 'real-assembly-many-tabs-stress'
 ): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __scenarios?: { applyDevScenarioPreset?: unknown };
-        }
-      ).__scenarios?.applyDevScenarioPreset === 'function',
-    undefined,
-    { timeout: 30_000 }
-  );
+  await page.waitForFunction(isScenarioPresetReady, undefined, { timeout: 30_000 });
   await page.evaluate(async (id) => {
     const scenarios = (
       window as unknown as {

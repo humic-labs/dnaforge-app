@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { setMetadataProjectAccess } from './helpers/metadata-project-access';
 import { seedLegacyStartupProjects } from './helpers/search-native-fixture-oracles';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 test('Registry selection never writes and Details shares Metadata’s durable package owner', async ({
   page,
@@ -16,14 +17,7 @@ test('Registry selection never writes and Details shares Metadata’s durable pa
       errors.push(message.text());
     }
   });
-  await page.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __scenarios?: { applyDevScenarioPreset?: unknown };
-        }
-      ).__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   const root = await page.evaluate(async () => {
     await (
       window as unknown as {

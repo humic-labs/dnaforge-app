@@ -29,6 +29,7 @@ import {
   registryRow,
   registryDeclaredFieldCell,
 } from './lims-shared';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 async function pasteImportData(
   page: Page,
@@ -1067,14 +1068,7 @@ test.describe('LIMS slice workflows (part 2)', () => {
       { timeout: 30000 }
     );
 
-    await page.evaluate(async () => {
-      const scenarios = (
-        window as unknown as {
-          __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-        }
-      ).__scenarios;
-      await scenarios.applyDevScenarioPreset('lims-headerless-primer-tsv-import');
-    });
+    await page.evaluate(applyScenarioPreset, 'lims-headerless-primer-tsv-import');
 
     const headerlessRows = await page.evaluate(() =>
       window.electronAPI.lims.queryEntities({

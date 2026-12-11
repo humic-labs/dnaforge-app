@@ -6,6 +6,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 const visualInputs = (() => {
   const packet = process.env.DNAFORGE_VISUAL_PACKET;
@@ -196,9 +197,7 @@ async function capture(page: Page, change: string, state: string, note: string) 
 }
 
 async function assembly(page: Page) {
-  await page.waitForFunction(
-    () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   await page.evaluate(async () => {
     const apply = window.__scenarios?.applyDevScenarioPreset;
     if (!apply) throw new Error('Native scenario factory is unavailable');

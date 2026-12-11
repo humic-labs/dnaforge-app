@@ -8,6 +8,7 @@ import { verifyAnnotationMutationSectors } from './helpers/cds-annotation-mutati
 import { assertNonWrappedCdsConnector } from './helpers/cds-connector-workflow.mjs';
 import { presentedView } from './helpers/cds-comparison-pixels.mjs';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 const fixture = JSON.parse(
   readFileSync(
     join(__dirname, '../../test-fixtures/alignments/cds-mutation-gallery/cases.json'),
@@ -18,11 +19,7 @@ test('final CDS chevrons mark non-wild-type residues without original labels or 
   page,
 }) => {
   await page.setViewportSize({ width: 1200, height: 693 });
-  await page.waitForFunction(
-    () =>
-      typeof (window as unknown as DesktopTestWindow).__scenarios?.applyDevScenarioPreset ===
-      'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   await page.evaluate(async () => {
     const runtime = window as unknown as DesktopTestWindow;
     runtime.__webglExposeForTests = true;

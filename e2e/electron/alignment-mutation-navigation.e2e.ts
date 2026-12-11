@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 test('mutation rows and position controls highlight exact gapped columns in the native viewer', async ({
   page,
@@ -148,11 +149,7 @@ test('CDS chevrons translate inserted query bases and update when the query chan
       errors.push(message.text());
     }
   });
-  await page.waitForFunction(
-    () =>
-      typeof (window as unknown as DesktopTestWindow).__scenarios?.applyDevScenarioPreset ===
-      'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   await page.evaluate(async () => {
     const runtime = window as unknown as DesktopTestWindow;
     runtime.__webglExposeForTests = true;

@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { openRootAddPicker } from './explorer-add-picker';
+import { isScenarioPresetReady } from '../../helpers/desktop-test-window';
 
 export async function assertMetadataTextEditorLayout(
   panel: Locator,
@@ -121,9 +122,7 @@ async function dismissIntroductoryNotices(page: Page): Promise<void> {
 
 export async function exerciseSequenceMetadataEditing(page: Page): Promise<void> {
   const errors = metadataRuntimeErrors(page);
-  await page.waitForFunction(
-    () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   await page.evaluate(() => window.__scenarios.applyDevScenarioPreset('sequence-package-metadata'));
   const drawer = page.getByTestId('sequence-metadata-drawer');
   await expect(drawer).toBeVisible();

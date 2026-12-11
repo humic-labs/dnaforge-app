@@ -13,12 +13,11 @@ import {
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
 import { parseSequencePackageDocument } from '../../apps/desktop/src/db/sequence-package';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 const row = (page: Page, path: string) => fileTreeItemByPath(page, path).first();
 async function prepare(page: Page) {
-  await page.evaluate(async () =>
-    window.__scenarios!.applyDevScenarioPreset('sequence-package-metadata')
-  );
+  await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
   const root = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
   const packageRoot = join(root, 'sequences', 'pUC19-package');
   const source = join(packageRoot, 'physical-pUC19.gb');

@@ -1,25 +1,13 @@
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
 import { test, expect } from './base-fixtures';
+import { applyScenarioPreset, isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 test.describe('assembly tab close continuity', () => {
   test('@evidence @tripwire/closing the middle tab exposes its right neighbor with painted sequence content', async ({
     desktopPage,
   }) => {
-    await desktopPage.waitForFunction(
-      () =>
-        typeof (
-          window as unknown as {
-            __scenarios?: { applyDevScenarioPreset?: unknown };
-          }
-        ).__scenarios?.applyDevScenarioPreset === 'function'
-    );
-    await desktopPage.evaluate(async () => {
-      await (
-        window as unknown as {
-          __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-        }
-      ).__scenarios.applyDevScenarioPreset('real-assembly-many-tabs');
-    });
+    await desktopPage.waitForFunction(isScenarioPresetReady);
+    await desktopPage.evaluate(applyScenarioPreset, 'real-assembly-many-tabs');
 
     const transition = await desktopPage.evaluate(() => {
       const store = window.__canvasStore.getState();

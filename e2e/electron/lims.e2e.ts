@@ -54,6 +54,7 @@ import {
   registryDeclaredFieldCell,
 } from './lims-shared';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 test.describe('LIMS slice workflows', () => {
   test('startup clears a deleted-project safety candidate and repairs an exact package-backed Registry row', async ({
@@ -1396,14 +1397,7 @@ test.describe('LIMS slice workflows', () => {
       { timeout: 30000 }
     );
 
-    await page.evaluate(async () => {
-      const scenarios = (
-        window as unknown as {
-          __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-        }
-      ).__scenarios;
-      await scenarios.applyDevScenarioPreset('lims-primer-csv-import');
-    });
+    await page.evaluate(applyScenarioPreset, 'lims-primer-csv-import');
 
     await expect
       .poll(
@@ -1467,14 +1461,7 @@ test.describe('LIMS slice workflows', () => {
       { timeout: 15000 }
     );
 
-    await page.evaluate(async () => {
-      const scenarios = (
-        window as unknown as {
-          __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-        }
-      ).__scenarios;
-      await scenarios.applyDevScenarioPreset('primer-csv-import');
-    });
+    await page.evaluate(applyScenarioPreset, 'primer-csv-import');
     const countAfterReplay = await page.evaluate(() =>
       window.electronAPI.lims.queryEntities({ kind: 'oligo', nameLike: 'OL00', limit: 20 })
     );

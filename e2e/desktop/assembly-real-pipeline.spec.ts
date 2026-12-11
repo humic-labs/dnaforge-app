@@ -2,6 +2,7 @@ import { test, expect } from './scenario-fixtures';
 import type { Page } from './base-fixtures';
 import { ensureAssemblyDrawerOpen } from './helpers/assembly-drawer';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 type ExpectedRealAssembly = {
   factory: string;
@@ -168,9 +169,7 @@ test.describe('real assembly pipeline dev scenarios', () => {
   test('@evidence integrates the CIDAR schema into the assembly drawer', async ({
     desktopPage,
   }) => {
-    await desktopPage.waitForFunction(
-      () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-    );
+    await desktopPage.waitForFunction(isScenarioPresetReady);
     await desktopPage.evaluate(async () => {
       await window.__scenarios?.applyDevScenarioPreset?.('cidar-moclo-red-fluorescent-tu');
     });
@@ -195,9 +194,7 @@ test.describe('real assembly pipeline dev scenarios', () => {
   test('@evidence selects a YTK schema without creating factory-run state', async ({
     desktopPage,
   }) => {
-    await desktopPage.waitForFunction(
-      () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-    );
+    await desktopPage.waitForFunction(isScenarioPresetReady);
     await desktopPage.evaluate(async () => {
       await window.__scenarios?.applyDevScenarioPreset?.('ytk-moclo-factory-expression-cassette');
     });

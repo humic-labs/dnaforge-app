@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 test('sequence presentation uses its package name throughout menus, rename and reopen', async ({
   page,
@@ -17,13 +18,7 @@ test('sequence presentation uses its package name throughout menus, rename and r
         }
       ).__scenarios?.applyDevScenarioPreset
   );
-  await page.evaluate(async () => {
-    await (
-      window as unknown as {
-        __scenarios: { applyDevScenarioPreset(id: string): Promise<void> };
-      }
-    ).__scenarios.applyDevScenarioPreset('sequence-package-metadata');
-  });
+  await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
   const root = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
   await page.evaluate(async (path) => {
     await (
