@@ -30,6 +30,17 @@ export type WrittenCollectionProjection = {
   nativeFolderPaths: string[];
 };
 
+export function collectionProjectionPaths(
+  projection: CollectionProjection | null,
+  layout: CollectionProjectionLayout
+) {
+  return {
+    collectionDocumentPaths:
+      projection?.collections.map((entry) => nativeCollectionDocumentPath(entry, layout)) ?? [],
+    nativeFolderPaths: projection ? [...nativeFolderPathMap(projection, layout).values()] : [],
+  };
+}
+
 export async function writeCollectionProjection(input: {
   workspacePath: string;
   projection: CollectionProjection;
@@ -38,10 +49,12 @@ export async function writeCollectionProjection(input: {
   const layout = input.layout ?? 'legacy-v1';
   const workspacePath = resolve(input.workspacePath);
   const manifestText = serializeCollectionProjection(input.projection);
-  const collectionDocumentPaths = input.projection.collections
-    .map((collection) => nativeCollectionDocumentPath(collection, layout))
-    .sort();
-  const nativeFolderPaths = [...nativeFolderPathMap(input.projection, layout).values()].sort();
+  const { collectionDocumentPaths, nativeFolderPaths } = collectionProjectionPaths(
+    input.projection,
+    layout
+  );
+  collectionDocumentPaths.sort();
+  nativeFolderPaths.sort();
   const collectionDocumentPathSet = new Set(collectionDocumentPaths);
   const nativeFolderPathSet = new Set(nativeFolderPaths);
   let previousProjection: CollectionProjection | null = null;
@@ -50,15 +63,8 @@ export async function writeCollectionProjection(input: {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
-  const previousCollectionDocumentPaths = new Set(
-    previousProjection?.collections.map((collection) =>
-      nativeCollectionDocumentPath(collection, layout)
-    ) ?? []
-  );
-  const previousNativeFolderPaths = new Set(
-    previousProjection ? nativeFolderPathMap(previousProjection, layout).values() : []
-  );
-  const staleFolderPaths = [...previousNativeFolderPaths]
+  const previous = collectionProjectionPaths(previousProjection, layout);
+  const staleFolderPaths = [...new Set(previous.nativeFolderPaths)]
     .filter((path) => !nativeFolderPathSet.has(path))
     .sort()
     .reverse();
@@ -85,7 +91,7 @@ export async function writeCollectionProjection(input: {
         throw new Error('Existing folder marker was changed outside the import.');
     }
   }
-  for (const stalePath of [...previousCollectionDocumentPaths]
+  for (const stalePath of [...new Set(previous.collectionDocumentPaths)]
     .filter((path) => !collectionDocumentPathSet.has(path))
     .sort()) {
     await rm(join(workspacePath, stalePath), { force: true });

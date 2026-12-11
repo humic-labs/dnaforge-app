@@ -45,7 +45,7 @@ import {
 } from '../native-catalog-record-state';
 import { ContentArchive, type LogicalContentManifestEntry } from './content-archive';
 import { isNeedsSequenceCompletion } from './benchling-source-version';
-import { nativeCollectionDocumentPath, nativeFolderPathMap } from './collection-projection-writer';
+import { collectionProjectionPaths } from './collection-projection-writer';
 import { persistMigrationDestinationLinkIndex } from './destination-index-writer';
 import { migrationEvidenceId } from './evidence-id';
 import {
@@ -68,6 +68,7 @@ import {
   projectLocalCollections,
   projectionLinksBySourceObjectId,
   readLocalCollectionEvidence,
+  validateProjectedObjects,
   collectionProjectionLayoutForRun,
   verifyLocalSnapshotArchiveIntegrity,
   type LocalBundleRenderValidationInput,
@@ -1708,20 +1709,10 @@ async function validateAndCompleteAttempt(
     workspacePath: run.workspacePath,
     receipts: integrityReceipts,
     preservedDestinationPaths,
-    destinationArtifacts: {
-      collectionDocumentPaths:
-        persistedCollections?.collections.map((collection) =>
-          nativeCollectionDocumentPath(collection, collectionProjectionLayoutForRun(run))
-        ) ?? [],
-      nativeFolderPaths: persistedCollections
-        ? [
-            ...nativeFolderPathMap(
-              persistedCollections,
-              collectionProjectionLayoutForRun(run)
-            ).values(),
-          ]
-        : [],
-    },
+    destinationArtifacts: collectionProjectionPaths(
+      persistedCollections,
+      collectionProjectionLayoutForRun(run)
+    ),
     onProgress: ({ completed, total }) =>
       publishMeasuredProgress({
         kind: 'validate_saved_objects',
@@ -1729,34 +1720,18 @@ async function validateAndCompleteAttempt(
         total,
       }),
   });
-  const selectedSourceObjectIds = sourceObjects.map((sourceObject) => sourceObject.id).sort();
-  if (projectionIntegrity.failures.length === 0) {
-    publishMeasuredProgress({
-      kind: 'validate_objects',
-      completed: 0,
-      total: selectedSourceObjectIds.length,
-    });
-  }
-  const renderChecks =
-    projectionIntegrity.failures.length === 0
-      ? await deps.renderValidator({
-          run,
-          sourceObjects,
-          receipts,
-          resolutions,
-          selectedSourceObjectIds,
-          onProgress: ({ completed, total }) =>
-            publishMeasuredProgress({
-              kind: 'validate_objects',
-              completed,
-              total,
-            }),
-        })
-      : selectedSourceObjectIds.map((sourceObjectId) => ({
-          sourceObjectId,
-          passed: false,
-          message: 'Projection integrity failed before render validation.',
-        }));
+  const { selectedSourceObjectIds, renderChecks } = await validateProjectedObjects(
+    deps.renderValidator,
+    projectionIntegrity,
+    {
+      run,
+      sourceObjects,
+      receipts,
+      resolutions,
+      onProgress: ({ completed, total }) =>
+        publishMeasuredProgress({ kind: 'validate_objects', completed, total }),
+    }
+  );
   const archiveIntegrity = await verifyLocalSnapshotArchiveIntegrity(
     snapshot,
     deps.archive,
