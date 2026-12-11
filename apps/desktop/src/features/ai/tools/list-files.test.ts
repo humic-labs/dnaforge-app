@@ -411,6 +411,40 @@ describe('list_files tool (single folder)', () => {
     expect(mockPlatform.fs.readTextFileSlice).toHaveBeenCalledWith(productPath, expect.any(Number));
   });
 
+  it('recommends the verified document for a loose sequence file matched by biology', async () => {
+    const chromosomePath = `${WORKSPACE}/S288C-chromosome-V.gb`;
+    mockPlatform.fs.readDir.mockResolvedValueOnce([
+      { name: 'S288C-chromosome-V.gb', isDirectory: false, isFile: true },
+    ]);
+    mockPlatform.fs.readTextFileSlice.mockResolvedValue({
+      text: '     CDS             349980..351182\n                     /locus_tag="YER095W"',
+      bytesRead: 64,
+    });
+    mockPlatform.workspace.checkDocument = vi.fn(
+      async (): Promise<DocumentAvailabilityProbe> => ({
+        state: 'ready',
+        kind: 'sequence-package',
+        revision: 'chromosome',
+        paths: [chromosomePath],
+        sequencePackage: {
+          documentId: 'chromosome-v',
+          name: 'S288C-chromosome-V',
+          productPath: chromosomePath,
+        },
+      })
+    );
+
+    const result = await execTool<{
+      entries: Array<{ name: string; documentId?: string }>;
+      biologyResolution?: { recommendedDocumentId: string | null };
+    }>(createListFilesTool(singleFolder), { recursive: true, biologyQuery: 'YER095W' });
+
+    expect(result.entries).toEqual([
+      expect.objectContaining({ name: 'S288C-chromosome-V', documentId: 'chromosome-v' }),
+    ]);
+    expect(result.biologyResolution?.recommendedDocumentId).toBe('chromosome-v');
+  });
+
   it('does not expand a short biological token into a longer unrelated gene name', async () => {
     mockPlatform.fs.readDir.mockResolvedValueOnce([
       { name: 'yeast-chromosome.gb', isDirectory: false, isFile: true },
