@@ -133,6 +133,7 @@ async function performReopenAcceptedAssemblyWorkflow(input: {
         );
       }
       await retireMatchingLegacyDrafts(
+        record,
         await findLegacyReopens(record),
         activeCopy.design,
         mutationToken
@@ -166,11 +167,14 @@ async function performReopenAcceptedAssemblyWorkflow(input: {
       design,
       mutationToken,
     });
-    await retireMatchingLegacyDrafts(legacyDrafts, copy.design, mutationToken);
+    await retireMatchingLegacyDrafts(record, legacyDrafts, copy.design, mutationToken);
     useDesignStore.getState().upsertDesignFromArtifact(copy.design);
     await recordReopenEvent(record, copy.design.id, copy.path, actor, input.idempotencyKey);
     if (typeof window !== 'undefined') {
-      emitDesktopEvent("waypoint:workspace-files-changed", { path: record.packageRoot, workspaceRoot });
+      emitDesktopEvent('waypoint:workspace-files-changed', {
+        path: record.packageRoot,
+        workspaceRoot,
+      });
     }
     return result(record, acceptedVersion.id, copy.design.id, copy.path, false);
   });
@@ -264,6 +268,7 @@ function resumableLegacyDesign(
 }
 
 async function retireMatchingLegacyDrafts(
+  record: ResolvedAcceptedAssemblyRecord,
   drafts: LegacyReopen[],
   activeDesign: SequenceDesign,
   mutationToken?: string
@@ -278,7 +283,16 @@ async function retireMatchingLegacyDrafts(
         `Legacy assembly ${draft.name} changed during migration; it was not removed.`
       );
     }
-    await platform().shell.trashItem(draft.path, mutationToken);
+    await platform().shell.retireDesignWorkingCopy(
+      {
+        reason: 'reopened',
+        designId: draft.design.id,
+        constructId: record.constructId,
+        draftPath: draft.path,
+        packageRoot: record.packageRoot,
+      },
+      mutationToken
+    );
   }
 }
 

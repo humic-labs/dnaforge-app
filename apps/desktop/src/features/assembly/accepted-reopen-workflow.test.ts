@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
   } | null,
   legacyNames: [] as string[],
   legacyDesignNames: {} as Record<string, string>,
-  trashItem: vi.fn(),
+  retireDesignWorkingCopy: vi.fn(),
   events: [] as Array<{ entity_id: string; event_type: string; payload: string | null }>,
   createCopy: vi.fn(),
   readCopy: vi.fn(),
@@ -89,9 +89,11 @@ vi.mock('../../platform', () => ({
       endWorkspaceMutation: mocks.endWorkspaceMutation,
     },
     shell: {
-      trashItem: mocks.trashItem.mockImplementation(async (path: string) => {
-        mocks.legacyNames = mocks.legacyNames.filter((name) => !path.endsWith(`/${name}`));
-      }),
+      retireDesignWorkingCopy: mocks.retireDesignWorkingCopy.mockImplementation(
+        async ({ draftPath }: { draftPath: string }) => {
+          mocks.legacyNames = mocks.legacyNames.filter((name) => !draftPath.endsWith(`/${name}`));
+        }
+      ),
     },
   }),
 }));
@@ -206,7 +208,11 @@ describe('package-owned accepted assembly editing', () => {
     const migrated = await reopenAcceptedAssemblyWorkflow(input('first-key'));
     expect(migrated.draftPath).toBe(COPY_PATH);
     expect(mocks.createCopy).toHaveBeenCalledOnce();
-    expect(mocks.trashItem).toHaveBeenCalledTimes(2);
+    expect(mocks.retireDesignWorkingCopy).toHaveBeenCalledTimes(2);
+    expect(mocks.retireDesignWorkingCopy).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'reopened', constructId: 'construct-1' }),
+      'reopen-token'
+    );
     expect(mocks.legacyNames).toEqual([]);
   });
 
@@ -218,7 +224,7 @@ describe('package-owned accepted assembly editing', () => {
       /different legacy assembly drafts.*reconciled explicitly/
     );
     expect(mocks.createCopy).not.toHaveBeenCalled();
-    expect(mocks.trashItem).not.toHaveBeenCalled();
+    expect(mocks.retireDesignWorkingCopy).not.toHaveBeenCalled();
   });
 
   it('rejects product drift and cancellation before creating a member', async () => {

@@ -13,6 +13,7 @@ import {
 } from '../shared/sequence-package';
 import { nativeWorkspaceEntityPhysicalRoot } from '../shared/native-workspace-manifest';
 import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import { parseWorkspaceArtifact } from '../db/workspace-artifact-parser';
 import {
   findCatalogManifestEntity,
   readCatalogManifestSource,
@@ -32,8 +33,15 @@ export function workspaceEntityOwnsPath(
   db: Database.Database,
   root: string | null,
   path: string,
-  exceptEntityId: string | null = null
+  exceptEntityIds: string | readonly string[] | null = null
 ): boolean {
+  const except = new Set(
+    exceptEntityIds === null
+      ? []
+      : typeof exceptEntityIds === 'string'
+        ? [exceptEntityIds]
+        : exceptEntityIds
+  );
   const target = workspaceMutationRootIdentity(path);
   const canonicalRoot = root && workspaceMutationRootIdentity(root);
   const owners = canonicalRoot
@@ -77,7 +85,7 @@ export function workspaceEntityOwnsPath(
   }[];
   if (
     bindings.some((row) => {
-      if (row.type === 'folder' || row.entity_id === exceptEntityId) return false;
+      if (row.type === 'folder' || except.has(row.entity_id)) return false;
       if (row.path && isAbsolute(row.path) && owns(row.path)) return true;
       if (!owner || row.workspace_id !== owner.id) return false;
       const relativePath = row.relative_path || row.path;
@@ -89,8 +97,7 @@ export function workspaceEntityOwnsPath(
   const manifest = readCatalogManifestSource(owner);
   if (
     manifest?.entities.some((entity) => {
-      if (exceptEntityId && findCatalogManifestEntity(owner, exceptEntityId, [entity]))
-        return false;
+      if ([...except].some((id) => findCatalogManifestEntity(owner, id, [entity]))) return false;
       const physical = nativeWorkspaceEntityPhysicalRoot(entity);
       return physical !== null && owns(join(owner.path, physical));
     })
@@ -186,6 +193,77 @@ async function readPublishedPackageDocument(
   return null;
 }
 
+function entitiesBoundToPath(db: Database.Database, path: string): string[] {
+  const target = workspaceMutationRootIdentity(path);
+  return (
+    db
+      .prepare(
+        "SELECT entity_id, path FROM catalog_entity_files WHERE status='current' AND path LIKE ?"
+      )
+      .all(`%${basename(path)}`) as { entity_id: string; path: string }[]
+  )
+    .filter((row) => isAbsolute(row.path) && workspaceMutationRootIdentity(row.path) === target)
+    .map((row) => row.entity_id);
+}
+
+async function isConsumedPackageCopyOfDesign(
+  request: DesignWorkingCopyRetirementRequest,
+  published: SequencePackageDocument
+): Promise<boolean> {
+  const target = workspaceMutationRootIdentity(request.draftPath);
+  if (
+    !pathIsAtOrUnder(target, workspaceMutationRootIdentity(request.packageRoot)) ||
+    published.members.some(
+      (member) =>
+        workspaceMutationRootIdentity(resolve(request.packageRoot, member.path)) === target
+    )
+  )
+    return false;
+  try {
+    const copy = parseWorkspaceArtifact(await readFile(request.draftPath, 'utf8'));
+    return (
+      copy.kind === 'assembly-design' &&
+      copy.design?.id === request.designId &&
+      copy.design.constructId === request.constructId
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function reopenedInPackage(
+  request: DesignWorkingCopyRetirementRequest,
+  published: SequencePackageDocument
+): Promise<boolean> {
+  const member = published.members.find((entry) => entry.role === 'assembly-working-copy');
+  if (!member) return false;
+  const workingCopyPath = resolve(request.packageRoot, member.path);
+  if (
+    !pathIsAtOrUnder(workingCopyPath, request.packageRoot) ||
+    workspaceMutationRootIdentity(workingCopyPath) ===
+      workspaceMutationRootIdentity(request.draftPath)
+  )
+    return false;
+  try {
+    const [draft, workingCopy] = await Promise.all(
+      [request.draftPath, workingCopyPath].map(async (path) =>
+        parseWorkspaceArtifact(await readFile(path, 'utf8'))
+      )
+    );
+    if (draft.kind !== 'assembly-design' || workingCopy.kind !== 'assembly-design') return false;
+    const reopenedVersion = draft.design?.parentAcceptedAssemblyVersionId;
+    return (
+      draft.design?.id === request.designId &&
+      draft.design.constructId === request.constructId &&
+      workingCopy.design?.constructId === request.constructId &&
+      Boolean(reopenedVersion) &&
+      workingCopy.design.parentAcceptedAssemblyVersionId === reopenedVersion
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function assertDesignWorkingCopyRetirementAllowed(
   db: Database.Database,
   request: DesignWorkingCopyRetirementRequest
@@ -200,21 +278,28 @@ export async function assertDesignWorkingCopyRetirementAllowed(
     !(await lstat(request.draftPath)).isFile()
   )
     throw refuse('Only a design working-copy file can be retired.');
-  const target = workspaceMutationRootIdentity(request.draftPath);
-  const bindings = db
-    .prepare(
-      `SELECT path FROM catalog_entity_files
-       WHERE entity_id=? AND file_kind='waypoint-design' AND status='current'`
-    )
-    .all(request.designId) as { path: string }[];
-  if (!bindings.some((row) => workspaceMutationRootIdentity(row.path) === target))
-    throw refuse('The file is not the current working copy of this design.');
   const published = await readPublishedPackageDocument(request.packageRoot);
-  if (
-    published?.id !== request.constructId ||
-    published.assembly?.accepted?.designId !== request.designId
-  )
-    throw refuse('The construct package was not published from this design.');
-  if (workspaceEntityOwnsPath(db, root, request.draftPath, request.designId))
+  if (published?.id !== request.constructId) throw refuse('The construct package was not found.');
+  const except = [request.designId];
+  if (request.reason === 'reopened') {
+    if (!(await reopenedInPackage(request, published)))
+      throw refuse('The construct package does not hold a reopened copy of this design.');
+  } else {
+    const target = workspaceMutationRootIdentity(request.draftPath);
+    const bindings = db
+      .prepare(
+        `SELECT path FROM catalog_entity_files
+         WHERE entity_id=? AND file_kind='waypoint-design' AND status='current'`
+      )
+      .all(request.designId) as { path: string }[];
+    if (!bindings.some((row) => workspaceMutationRootIdentity(row.path) === target)) {
+      if (!(await isConsumedPackageCopyOfDesign(request, published)))
+        throw refuse('The file is not the current working copy of this design.');
+      except.push(...entitiesBoundToPath(db, request.packageRoot));
+    }
+    if (published.assembly?.accepted?.designId !== request.designId)
+      throw refuse('The construct package was not published from this design.');
+  }
+  if (workspaceEntityOwnsPath(db, root, request.draftPath, except))
     throw new Error(retainedEntityMessage);
 }
