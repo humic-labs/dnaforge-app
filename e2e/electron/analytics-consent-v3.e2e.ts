@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { API_DIR } from './helpers/electron-application-paths';
 import { resolveDevPython } from '../../apps/desktop/src/main/sidecar-binary';
@@ -1075,21 +1076,7 @@ test.describe('consent regime boundaries', () => {
 
         const identityCursor = collector.cursor();
         await page.evaluate((accountId) => {
-          (
-            window as unknown as {
-              __test: {
-                setAuthState(state: {
-                  status: 'signed-in';
-                  session: {
-                    accountId: string;
-                    desktopSessionId: string;
-                    channel: string;
-                    accessTokenExpiresAt: string;
-                  };
-                }): void;
-              };
-            }
-          ).__test.setAuthState({
+          (window as unknown as InstalledRendererTestWindow).__test.setAuthState({
             status: 'signed-in',
             session: {
               accountId,
@@ -1892,21 +1879,7 @@ test.describe('consent regime boundaries', () => {
           });
         const restoredIdentityCursor = collector.cursor();
         await page.evaluate((accountId) => {
-          (
-            window as unknown as {
-              __test: {
-                setAuthState(state: {
-                  status: 'signed-in';
-                  session: {
-                    accountId: string;
-                    desktopSessionId: string;
-                    channel: string;
-                    accessTokenExpiresAt: string;
-                  };
-                }): void;
-              };
-            }
-          ).__test.setAuthState({
+          (window as unknown as InstalledRendererTestWindow).__test.setAuthState({
             status: 'signed-in',
             session: {
               accountId,
@@ -2418,9 +2391,7 @@ test.describe('native Tracks Find target presentation', () => {
       }, workspace.dir);
       const assembly = await injectReadyAssembly(page, 'realAssemblyGibsonPcrPcr', workspace.dir);
       const design = await page.evaluate((id): SequenceDesign => {
-        const bridge = window as unknown as {
-          __test: { getDesignStore(): { designs: Record<string, SequenceDesign> } };
-        };
+        const bridge = window as unknown as InstalledRendererTestWindow;
         const current = bridge.__test.getDesignStore().designs[id];
         if (!current) throw new Error('Owned native Tracks Find assembly is unavailable');
         return current;
@@ -3315,16 +3286,12 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
       { after: startupCursor, timeoutMs: 40_000 }
     );
     await page.evaluate(async () => {
-      await (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(false);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(false);
     });
     await expect.poll(() => readSettings(page)).toMatchObject({ analytics_consent: 'false' });
     await privateRoutes();
     await page.evaluate(async () => {
-      await (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(true);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(true);
     });
     await publicBarrier('AFTER_REENABLE');
     expect(attemptedGrantRequests).toBe(0);
@@ -3589,11 +3556,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
       )
       .toBe(true);
     await page.evaluate(async () => {
-      await (
-        window as unknown as {
-          __test: { setAnalyticsConsent(enabled: boolean): Promise<boolean> };
-        }
-      ).__test.setAnalyticsConsent(false);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(false);
     });
     await expect.poll(() => readSettings(page)).toMatchObject({ analytics_consent: 'false' });
     const stoppedCursor = collector.cursor();
@@ -3613,11 +3576,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
     await expect.poll(() => readSettings(page)).toMatchObject({ analytics_consent: 'false' });
     await collector.expectNoEvent(() => true, { after: stoppedCursor, quietMs: 1_500 });
     await page.evaluate(async () => {
-      await (
-        window as unknown as {
-          __test: { setAnalyticsConsent(enabled: boolean): Promise<boolean> };
-        }
-      ).__test.setAnalyticsConsent(true);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(true);
     });
     await publicBarrier('AFTER_DURABLE_OPT_OUT_RESTART_REENABLE');
     await openSettings(page);
@@ -3644,16 +3603,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
 
     const purgeCursor = collector.cursor();
     const purgedHold = await page.evaluate(async () => {
-      const bridge = (
-        window as unknown as {
-          __test: {
-            getAuthState(): { status: string };
-            setAuthState(state: { status: 'signed-out' }): void;
-            setAnalyticsConsent(enabled: boolean): Promise<boolean>;
-            analyticsPreidentity(): F27PreidentityOwner | null;
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       if (bridge.getAuthState().status !== 'signed-out')
         throw new Error('Restart must retain the original signed-out class');
       const owner = bridge.analyticsPreidentity();
@@ -3709,11 +3659,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
       { after: purgeCursor, quietMs: 1_500 }
     );
     await page.evaluate(async () => {
-      await (
-        window as unknown as {
-          __test: { setAnalyticsConsent(enabled: boolean): Promise<boolean> };
-        }
-      ).__test.setAnalyticsConsent(true);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(true);
     });
     await publicBarrier('AFTER_HELD_PURGE_REENABLE');
     expect(
@@ -3970,9 +3916,7 @@ test('F27 native access lifecycle separates committed authority execution consen
     );
   const setConsent = (value: boolean) =>
     page.evaluate(async (value) => {
-      await (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(value);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(value);
     }, value);
   const create = async (path: string, body: unknown) => {
     const response = await request(path, 'POST', body);
@@ -5260,9 +5204,7 @@ test.describe('native ORF display observation', () => {
           );
           assemblyTitle = assembly.name;
           const design = await page.evaluate((id): SequenceDesign => {
-            const bridge = window as unknown as {
-              __test: { getDesignStore(): { designs: Record<string, SequenceDesign> } };
-            };
+            const bridge = window as unknown as InstalledRendererTestWindow;
             const current = bridge.__test.getDesignStore().designs[id];
             if (!current) throw new Error('Owned native assembly fixture is unavailable');
             return current;
@@ -5303,9 +5245,7 @@ test.describe('native ORF display observation', () => {
           await expect
             .poll(() =>
               page.evaluate((id) => {
-                const bridge = window as unknown as {
-                  __test: { hasPendingDesignArtifactMirror(id: string): boolean };
-                };
+                const bridge = window as unknown as InstalledRendererTestWindow;
                 return bridge.__test.hasPendingDesignArtifactMirror(id);
               }, assembly.id)
             )

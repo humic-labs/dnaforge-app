@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test as base } from './electron-fixtures';
 import { expect, type Page } from '@playwright/test';
 import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
@@ -229,23 +230,7 @@ test.describe('shipped notebook corpus', () => {
     await page.waitForSelector('[data-testid="file-tree-item"]', { timeout: 60_000 });
     await page.evaluate(
       ({ label, packagePath, title }) =>
-        (
-          window as unknown as {
-            __test: {
-              seedNotebookReferencePage: (input: {
-                title: string;
-                open: boolean;
-                refs: Array<{
-                  label: string;
-                  entityType: string;
-                  entityId: string;
-                  path: null;
-                  contentHash: null;
-                }>;
-              }) => Promise<string>;
-            };
-          }
-        ).__test.seedNotebookReferencePage({
+        (window as unknown as InstalledRendererTestWindow).__test.seedNotebookReferencePage({
           title,
           open: false,
           refs: [

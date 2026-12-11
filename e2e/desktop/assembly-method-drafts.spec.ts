@@ -1,3 +1,4 @@
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect } from './scenario-fixtures';
 import { createWorkbenchScenario } from './junction-workbench/fixtures';
 
@@ -35,33 +36,7 @@ async function readActiveAssemblyDraft(desktopPage: {
   evaluate: <T>(pageFunction: () => T | Promise<T>) => Promise<T>;
 }) {
   return desktopPage.evaluate(() => {
-    const bridge = (
-      window as unknown as {
-        __test?: {
-          getDesignStore?: () => {
-            activeDesignId: string | null;
-            designs: Record<
-              string,
-              {
-                assemblyMethod?: string;
-                assemblyState?: string;
-                homologyRegions?: Array<{
-                  junctionIndex: number;
-                  start: number;
-                  end: number;
-                  encoding: { onLeft: number; onRight: number };
-                }>;
-                designPrimers?: Array<{
-                  fragmentIndex: number;
-                  forward: { sequence: string };
-                  reverse: { sequence: string };
-                }>;
-              }
-            >;
-          };
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as RendererTestWindow).__test;
     const store = bridge?.getDesignStore?.();
     const design = store?.activeDesignId ? store.designs[store.activeDesignId] : null;
     if (!design) throw new Error('Missing active design.');

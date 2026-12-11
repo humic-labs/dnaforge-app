@@ -1,3 +1,4 @@
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect, applyScenarioInPage } from './scenario-fixtures';
 import { PUC19, PUC19_GENBANK, withSequenceFile } from './helpers/sequence-fixtures';
 import { withSequenceTab } from '../../apps/desktop/src/test/scenarios/canvas';
@@ -100,9 +101,7 @@ function readStrip(page: import('@playwright/test').Page) {
 test.describe('tab strip density', () => {
   test.afterEach(async ({ desktopPage }) => {
     await desktopPage.evaluate((prefix) => {
-      const canvas = (
-        window as unknown as { __test?: { getCanvasStore?: () => unknown } }
-      ).__test?.getCanvasStore?.() as {
+      const canvas = (window as unknown as RendererTestWindow).__test?.getCanvasStore?.() as {
         panels: unknown;
         closeTab: (panelId: string, tabId: string) => void;
       };
@@ -223,9 +222,7 @@ test.describe('tab strip density', () => {
       strip.scrollLeft = strip.scrollWidth;
       const first = strip.querySelector<HTMLElement>('[data-tab-label]')!;
       const id = first.getAttribute('data-testid')!.replace(/^tab-/, '');
-      const canvas = (
-        window as unknown as { __test?: { getCanvasStore?: () => unknown } }
-      ).__test?.getCanvasStore?.() as {
+      const canvas = (window as unknown as RendererTestWindow).__test?.getCanvasStore?.() as {
         setActiveTab: (panelId: string, tabId: string) => void;
       };
       canvas.setActiveTab('main', id);

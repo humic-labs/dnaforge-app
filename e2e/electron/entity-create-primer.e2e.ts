@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, join } from 'node:path';
@@ -1231,16 +1232,7 @@ test.describe('standalone primer creation from Add', () => {
     const naturalSequence = target.sequence.slice(30, 50).toUpperCase();
     const seeded = await page.evaluate(
       async (input) =>
-        (
-          window as unknown as {
-            __test: {
-              seedBoundPrimerArtifact(seed: typeof input): Promise<{
-                primerId: string;
-                artifactPath: string;
-              }>;
-            };
-          }
-        ).__test.seedBoundPrimerArtifact(input),
+        (window as unknown as InstalledRendererTestWindow).__test.seedBoundPrimerArtifact(input),
       {
         workspaceRoot: workspace.dir,
         name,

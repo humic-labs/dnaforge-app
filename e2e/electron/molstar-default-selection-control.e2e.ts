@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   _electron,
   expect,
@@ -88,23 +89,11 @@ test('raw DefaultPluginSpec renders its native green selection @evidence', async
   test.setTimeout(120_000);
   const diagnostics = await page.evaluate(
     async ({ pdb }) =>
-      (
-        window as typeof window & {
-          __test: {
-            mountDefaultMolstarControlForTest: (
-              data: string,
-              chain: string,
-              authSeqId: number
-            ) => Promise<{
-              antialiasing: unknown;
-              transparency: unknown;
-              markerAverage: number | null;
-              renderObjectMarkerAverages: number[];
-              selectionElementCount: number | null;
-            }>;
-          };
-        }
-      ).__test.mountDefaultMolstarControlForTest(pdb, 'A', 57),
+      (window as unknown as InstalledRendererTestWindow).__test.mountDefaultMolstarControlForTest(
+        pdb,
+        'A',
+        57
+      ),
     { pdb: PDB_3OAA_CHAIN_A }
   );
 

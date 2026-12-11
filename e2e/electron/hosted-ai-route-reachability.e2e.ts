@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { type ElectronApplication, type Page } from '@playwright/test';
 import { createHash } from 'crypto';
@@ -2583,15 +2584,7 @@ test('Hosted resolves one open basename across multiple roots, writes, and reloa
       .poll(
         () =>
           page.evaluate((id) => {
-            const state = (
-              window as unknown as {
-                __test?: {
-                  getDesignStore?: () => {
-                    designs: Record<string, { name?: string; assemblyMethod?: string }>;
-                  };
-                };
-              }
-            ).__test?.getDesignStore?.();
+            const state = (window as unknown as RendererTestWindow).__test?.getDesignStore?.();
             return id && state?.designs[id]
               ? {
                   name: state.designs[id].name,
@@ -2696,13 +2689,7 @@ test('Hosted resolves one open basename across multiple roots, writes, and reloa
       .poll(
         () =>
           page.evaluate((id) => {
-            const state = (
-              window as unknown as {
-                __test?: {
-                  getDesignStore?: () => { designs: Record<string, { name?: string }> };
-                };
-              }
-            ).__test?.getDesignStore?.();
+            const state = (window as unknown as RendererTestWindow).__test?.getDesignStore?.();
             return id ? (state?.designs[id]?.name ?? null) : null;
           }, designId),
         { timeout: 15_000 }

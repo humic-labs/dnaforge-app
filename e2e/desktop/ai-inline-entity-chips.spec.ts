@@ -1,3 +1,4 @@
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import {
   test,
@@ -261,15 +262,7 @@ test.describe('inline entity chips', () => {
     await replayedChip.click();
     await assertSequenceTabLoaded(desktopPage);
     const openedDocumentIds = await desktopPage.evaluate(() => {
-      const canvas = (
-        window as unknown as {
-          __test: {
-            getCanvasStore: () => {
-              panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-            };
-          };
-        }
-      ).__test.getCanvasStore();
+      const canvas = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
       return Object.values(canvas.panels).flatMap((panel) =>
         panel.tabs.filter((tab) => tab.type === 'sequence').map((tab) => tab.entityId)
       );
@@ -327,15 +320,7 @@ test.describe('inline entity chips', () => {
     ).toBeVisible({ timeout: API_TIMEOUT });
     await expect(desktopPage.getByText(/pUC19\.gb.*saved location/i)).toHaveCount(0);
     const sequenceTabs = await desktopPage.evaluate(() => {
-      const canvas = (
-        window as unknown as {
-          __test: {
-            getCanvasStore: () => {
-              panels: Record<string, { tabs: Array<{ type: string }> }>;
-            };
-          };
-        }
-      ).__test.getCanvasStore();
+      const canvas = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
       return Object.values(canvas.panels).flatMap((panel) =>
         panel.tabs.filter((tab) => tab.type === 'sequence')
       ).length;

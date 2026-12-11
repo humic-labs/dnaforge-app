@@ -1,12 +1,10 @@
+import type { RendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import type { Page } from '@playwright/test';
 
 export async function readCreateReferenceApprovalPolicy(page: Page): Promise<boolean> {
   const policy = await page.evaluate(async () => {
-    const readPolicy = (
-      window as unknown as {
-        __test?: { hostedToolRequiresUserApproval?: (toolName: string) => unknown };
-      }
-    ).__test?.hostedToolRequiresUserApproval;
+    const readPolicy = (window as unknown as RendererTestWindow).__test
+      ?.hostedToolRequiresUserApproval;
     if (readPolicy === undefined) return { status: 'missing' } as const;
     if (typeof readPolicy !== 'function') {
       throw new Error('The renderer tool approval policy accessor is unavailable.');

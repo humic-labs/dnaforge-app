@@ -1,4 +1,8 @@
 // @electron-lane linux
+import type {
+  InstalledRendererTestWindow,
+  RendererTestWindow,
+} from '../../apps/desktop/src/test/renderer-test-bridge';
 import { basename } from 'path';
 import { test, expect, type ElectronTestFixtures } from './electron-fixtures';
 import {
@@ -13,7 +17,7 @@ type ElectronPage = ElectronTestFixtures['page'];
 
 async function openChat(page: ElectronPage): Promise<void> {
   await page.evaluate(() => {
-    (window as unknown as { __test?: { openChatTab?: () => void } }).__test?.openChatTab?.();
+    (window as unknown as RendererTestWindow).__test?.openChatTab?.();
   });
 }
 
@@ -136,15 +140,7 @@ test.describe('completed-turn chat rendering (Electron)', () => {
 
     const reference = await page.evaluate(
       (id) =>
-        (
-          window as unknown as {
-            __test: {
-              getEntityReferenceForTest: (
-                refId: string
-              ) => Promise<{ status?: string; locator?: string } | null>;
-            };
-          }
-        ).__test.getEntityReferenceForTest(id),
+        (window as unknown as InstalledRendererTestWindow).__test.getEntityReferenceForTest(id),
       referenceId
     );
     expect(reference).not.toBeNull();
