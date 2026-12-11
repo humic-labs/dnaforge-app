@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { test as base } from './electron-fixtures';
+import { collectPageErrors, test as base } from './electron-fixtures';
 import { expect } from '@playwright/test';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
@@ -104,8 +104,7 @@ test('sidebar search recovers entries missed while index maintenance was absent'
   expect(before).toEqual([]);
 
   const reopened = await relaunchElectron();
-  const failures: string[] = [];
-  reopened.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(reopened);
   reopened.on('console', (message) => {
     if (message.type() === 'error' && /search|fts|sqlite/i.test(message.text()))
       failures.push(message.text());
@@ -146,8 +145,7 @@ test('notebook @ search finds Registry records and project files, and their link
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const searchErrors: string[] = [];
-  page.on('pageerror', (error) => searchErrors.push(error.message));
+  const searchErrors = collectPageErrors(page);
   page.on('console', (message) => {
     if (message.type() === 'error' && /fts|sqlite|catalog.*search/i.test(message.text())) {
       searchErrors.push(message.text());

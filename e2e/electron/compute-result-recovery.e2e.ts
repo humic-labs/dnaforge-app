@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect, type Page } from './electron-fixtures';
+import { collectPageErrors, test, expect, type Page } from './electron-fixtures';
 
 function inventory(directory: string, prefix = ''): Record<string, string> {
   const result: Record<string, string> = {};
@@ -36,8 +36,7 @@ test('recovering a legacy job preserves every original member and opens stable c
   relaunchElectron,
 }, info) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const root = await page.evaluate(
     async () =>
       (

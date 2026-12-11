@@ -10,7 +10,7 @@ import type {
   WebGLSnapshot,
 } from '../../packages/core/genome-renderer/src/webgl-registry';
 import { expect, mergeTests } from '@playwright/test';
-import { test as base, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test as base, fileTreeItemByName } from './electron-fixtures';
 import { createNcbiDatasetsReferenceFixture } from './custom-reference-import/fixtures';
 import {
   installIndexedViewportRetirementCapture,
@@ -110,8 +110,7 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
   test.setTimeout(180_000);
   const sourcePath = join(workspace.dir, SOURCE_NAME);
   const captureKey = `indexed-viewport-retirement-${randomUUID()}`;
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   page.on('console', (message) => {
     if (message.type() === 'error' && /indexed|genome|renderer|webgl/iu.test(message.text())) {
       failures.push(message.text());

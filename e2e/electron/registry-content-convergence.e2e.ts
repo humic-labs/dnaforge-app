@@ -2,7 +2,7 @@
 import { readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { setNotebookProjectionDivergence } from './helpers/search-native-fixture-oracles';
 
 type PageRow = { id: string; title: string; content: string };
@@ -46,8 +46,7 @@ test('preserved-time notebook edits converge; genuine file/app divergence stays 
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   page.on('console', (message) => {
     if (
       message.type() === 'error' &&

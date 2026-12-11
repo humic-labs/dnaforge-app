@@ -6,6 +6,7 @@ import { basename, dirname, extname, join, relative } from 'path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
 import {
+  collectPageErrors,
   ELECTRON_E2E_API_PORT,
   fileTreeItemByName,
   test,
@@ -306,8 +307,7 @@ test.describe('inline entity chips (Electron)', () => {
     workspace,
   }) => {
     test.setTimeout(90_000);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     const folderPath = join(workspace.dir, 'Results');
     mkdirSync(folderPath, { recursive: true });
     writeFileSync(join(workspace.dir, 'Analysis.csv'), 'position,value\n1,2\n');

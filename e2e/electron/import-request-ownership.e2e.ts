@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import {
   installOpenDialogQueue,
@@ -26,8 +26,7 @@ test('replacement import keeps its source and destination after an older native 
   for (const path of sources) copyFileSync(fixture, path);
   const staleDestination = join(workspace.dir, 'stale-destination');
   mkdirSync(staleDestination);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await installOpenDialogQueue(
     electronApp,
     sources.map((source) => [source])

@@ -4,7 +4,7 @@ import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool, currentCatalogPathForEntity } from './helpers/accepted-assembly-mcp';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
@@ -38,8 +38,7 @@ test('a create-entity agent completes the reported RAD51 Gibson assembly with na
   workspace,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const samples = resolve(
     __dirname,
     '../..',

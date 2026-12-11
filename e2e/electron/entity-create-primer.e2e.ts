@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
-import { expect, fileTreeItemByName, resolveSequenceDocumentId, test } from './electron-fixtures';
+import { collectPageErrors, expect, fileTreeItemByName, resolveSequenceDocumentId, test } from './electron-fixtures';
 import { standaloneGenBankTest } from './fixtures/standalone-genbank';
 import { collectLimsRuntimeFailures, expandLimsRegistry, openLimsRegistry } from './lims-shared';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
@@ -223,8 +223,7 @@ test.describe('standalone primer creation from Add', () => {
     relaunchElectron,
   }) => {
     test.setTimeout(120_000);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     await page.evaluate(() => {
       (window as unknown as DesktopTestWindow).__webglExposeForTests = true;
       (window as unknown as DesktopTestWindow).__canvasDrawnRowDiagnostics = true;

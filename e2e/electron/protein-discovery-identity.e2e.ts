@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test as base } from './electron-fixtures';
+import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import {
@@ -183,8 +183,7 @@ test('protein discovery preserves loose and manifest identities across reopening
   page,
   workspace,
 }) => {
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   page.on('console', (message) => {
     const value = message.text();
     if (

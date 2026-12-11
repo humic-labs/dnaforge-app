@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 test('a saved design claim becomes a durable chip that opens the actual artifact', async ({
@@ -7,8 +7,7 @@ test('a saved design claim becomes a durable chip that opens the actual artifact
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const pageErrors = collectPageErrors(page);
   await page.getByTestId('ai-tools-button').click();
   await page.evaluate(async (workspaceRoot) => {
     /* eslint-disable @typescript-eslint/no-explicit-any */

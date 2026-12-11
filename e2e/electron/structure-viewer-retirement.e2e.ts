@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MolstarPlugin } from '../../apps/desktop/src/features/page/embeds/structure3d/molstar/cache';
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
 import { readActiveStructureCameraSnapshot } from './cross-surface-residue/bridge';
@@ -52,8 +52,7 @@ test('closing and evicting an initializing viewer disposes its late native plugi
   workspace,
 }, testInfo) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (message.type() === 'error' && /MolstarViewer|3D structure|WebGL/u.test(message.text()))
       errors.push(message.text());
@@ -234,8 +233,7 @@ test('concurrent renderer project-history commands retain both native journal an
       }),
     };
   });
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await electronApp.evaluate(
     ({ ipcMain }, eventIds) => {
       type Handler = (

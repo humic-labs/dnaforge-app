@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { deleteLimsEntityProjection } from './helpers/lims-audit-oracle';
 import {
@@ -96,8 +96,7 @@ test.describe('primer file authority', () => {
     workspace,
   }) => {
     test.setTimeout(180_000);
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     const genomePath = join(workspace.dir, 'ecoli-mg1655-complete.gb');
     copyFileSync(fixturePath('mg1655Complete'), genomePath);
     workspace.git('add ecoli-mg1655-complete.gb');
@@ -261,8 +260,7 @@ test.describe('primer file authority', () => {
     page,
   }) => {
     test.setTimeout(120_000);
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await page.waitForFunction(
       () =>
         typeof (window as unknown as DesktopTestWindow).__scenarios?.applyDevScenarioPreset ===
@@ -372,8 +370,7 @@ test.describe('primer file authority', () => {
     page,
   }) => {
     test.setTimeout(120_000);
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await page.waitForFunction(
       () =>
         typeof (window as unknown as DesktopTestWindow).__scenarios?.applyDevScenarioPreset ===
@@ -411,8 +408,7 @@ test.describe('primer file authority', () => {
     page,
   }) => {
     test.setTimeout(120_000);
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await page.setViewportSize({ width: 1024, height: 768 });
 
     await page.waitForFunction(

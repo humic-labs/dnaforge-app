@@ -3,7 +3,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as base, expect, finishElectronBrowserTrace } from './electron-fixtures';
+import { collectPageErrors, test as base, expect, finishElectronBrowserTrace } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import {
@@ -38,8 +38,7 @@ test('Save and Close includes a closed agent draft without opening a hidden edit
   test.setTimeout(120_000);
   const path = join(workspace.dir, codeName),
     original = readFileSync(path, 'utf8');
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const client = new Client({ name: 'e2e3215-native-dirty-quit-proof', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   async function call(args: Record<string, unknown>): Promise<Document> {
@@ -293,8 +292,7 @@ test('an agent replaces exact words in a closed file and shares undo, saved byte
   const name = exactCodeName;
   const path = join(workspace.dir, name);
   const original = '\uFEFFprint("agent draft")\r\n';
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const client = new Client({ name: 'e2e3215-exact-native-edit', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   async function call(args: Record<string, unknown>): Promise<Document> {
@@ -436,8 +434,7 @@ test('closed files use native identity and history before sharing later human ed
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const client = new Client({ name: 'e2e3215-native-file-owner-proof', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   async function call(args: Record<string, unknown>): Promise<Document> {

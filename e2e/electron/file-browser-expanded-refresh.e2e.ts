@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as base, expect } from './electron-fixtures';
+import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 
 const folders = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
@@ -29,8 +29,7 @@ test('creating a folder refreshes every expanded directory and retains nested ch
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (
       message.type() === 'error' &&

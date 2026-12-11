@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { trackViewFixture } from '../../apps/desktop/src/shared/track-view-fixture';
 import { molecularDocumentFixture } from '../../apps/desktop/src/test/fixtures/molecular-documents';
 import {
@@ -120,8 +120,7 @@ for (const kind of ['track-view', 'molecular-document'] as const) {
           });
     const suffix = kind === 'track-view' ? '.dnaforge-track-view.json' : '.dnaforge-molecular.json';
     const path = join(workspace.dir, name + suffix);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     await page.evaluate(
       async ({ kind, document, path, root }) => {
         const request = {

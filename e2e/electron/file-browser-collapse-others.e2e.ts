@@ -2,7 +2,7 @@
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { test as base, expect } from './electron-fixtures';
+import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 
 const test = base.extend<{ workspace: TestWorkspace; otherProject: TestWorkspace }>({
@@ -39,8 +39,7 @@ test('context menus collapse other projects and folders without changing the sel
   workspace,
   otherProject,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (
       message.type() === 'error' &&

@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
   readActiveStructureCameraSnapshot,
@@ -149,8 +149,7 @@ test('Reference Genomes suspends a saved protein and Files restores the same tab
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const { documentPath, originalPath: source } = resolveFixtureCoordinate(
     workspace.dir,
     '1D3Z.cif'
@@ -229,8 +228,7 @@ test('native cartoon focus excludes omitted waters and retains polymer targets',
   );
   const digest = () => createHash('sha256').update(readFileSync(source)).digest('hex');
   const originalDigest = digest();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await prepareAgentWorkspace(page, workspace.dir);
   await page.locator(openableMolecularRow(documentPath)).dblclick();
   const panel = page.getByTestId('structure-3d-panel');
@@ -368,8 +366,7 @@ test('native protein selection retains a two-pixel outer edge without filling th
   );
   const digest = () => createHash('sha256').update(readFileSync(source)).digest('hex');
   const originalDigest = digest();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page
     .locator(`[data-testid="file-tree-item"][data-entry-path=${JSON.stringify(documentPath)}]`)
     .dblclick();
@@ -442,8 +439,7 @@ test('native scene camera edits publish the authored framing before returning', 
   );
   const digest = () => createHash('sha256').update(readFileSync(source)).digest('hex');
   const originalDigest = digest();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await prepareAgentWorkspace(page, workspace.dir);
   await page
     .locator(`[data-testid="file-tree-item"][data-entry-path=${JSON.stringify(documentPath)}]`)
@@ -548,8 +544,7 @@ it('saved residue selection follows coordinate tab promotion into its molecular 
       )
       .digest('hex');
   const originalDigest = digest();
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await prepareAgentWorkspace(page, workspace.dir);
   const file = page.locator('[data-testid="file-tree-item"][data-entry-name="1FS0.pdb"]');
   await expect(file).toBeVisible({ timeout: 30_000 });
@@ -635,8 +630,7 @@ test('saved molecular views survive catalog reconciliation while their project o
   relaunchElectron,
 }, info) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await fileTreeItemByName(page, 'Queued protein.dnaforge-molecular.json').dblclick();
   await expect(page.getByTestId('structure-3d-panel')).toHaveAttribute(
     'data-render-state',

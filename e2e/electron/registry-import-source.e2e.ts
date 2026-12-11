@@ -15,7 +15,7 @@ import {
   buildSequencePackageDocument,
   serializeSequencePackageDocument,
 } from '../../apps/desktop/src/db/sequence-package';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 import { readLimsEntityProjectionById } from './helpers/lims-audit-oracle';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
 
@@ -43,8 +43,7 @@ for (const sourcePolicy of ['configured', 'remembered'] as const) {
     writeFileSync(join(packageRoot, 'source.gb'), product);
     writeFileSync(join(packageRoot, '.forge/plasmid.json'), marker);
     writeFileSync(join(sourceRoot, 'Loose source.gb'), product);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     const openRegistry = async () => {
       await page.getByTestId('lims-button').click();
       if (await page.getByTestId('lims-registry-expand').isVisible()) {

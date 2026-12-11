@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, test as base } from './electron-fixtures';
+import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 
 const DOCUMENT = 'Protocols/Save ownership/.forge/protocol.json';
@@ -53,8 +53,7 @@ test('edits made during a native protocol save remain unsaved until the next sav
   electronApp,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const parent = page
     .locator('[data-testid="file-tree-item"][data-entry-name="Protocols"]')
     .first();

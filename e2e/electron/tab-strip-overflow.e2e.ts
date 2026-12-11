@@ -1,14 +1,13 @@
 // @electron-lane linux
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 
 test('tab strip stays one row without scrollbars while crowded tabs remain reachable', async ({
   page,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const paths = Array.from({ length: 30 }, (_, index) => {
     const path = join(workspace.dir, `Document ${index + 1}.txt`);
     writeFileSync(path, `Saved document ${index + 1}\n`);

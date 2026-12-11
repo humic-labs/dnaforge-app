@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
-import { test, expect, fileTreeItemByName, resolveSequenceDocumentId } from './electron-fixtures';
+import { collectPageErrors, test, expect, fileTreeItemByName, resolveSequenceDocumentId } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 
 test.use({ sidecarOwnership: 'electron' });
@@ -25,8 +25,7 @@ test('a closed sequence uses the native owner before sharing later human input, 
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const original = parseGenBankFull(readFileSync(workspace.gbFile, 'utf8'));
   await expect(page.getByTestId('sequence-viewer-container')).toHaveCount(0);
   const documentId = await resolveSequenceDocumentId(page, workspace.gbFile, 'registered');

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import type { SequenceDocumentRequest } from '../../apps/desktop/src/shared/sequence-document';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 
 type HeldRead = { held: number; insertions: number; release: () => void };
 
@@ -14,8 +14,7 @@ test('cached sequence stays visible while native readiness prevents early edits,
   relaunchElectron,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await fileTreeItemByName(page, basename(workspace.gbFile)).dblclick();
   await expect(page.getByTestId('sequence-viewer-container')).toBeVisible();
   const original = await page.evaluate(() => {

@@ -1,7 +1,7 @@
 // @electron-lane linux
 import type { Locator } from '@playwright/test';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 
 const PRIMER_NAME = 'Regional assembly forward primer reviewed during final handoff';
 const FINDINGS = [
@@ -43,8 +43,7 @@ test('assembly warnings disclose every complete finding and keep keyboard focus 
   page,
   electronApp,
 }, testInfo) => {
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
+  const pageErrors = collectPageErrors(page);
   await electronApp.evaluate(({ BrowserWindow }) => {
     const window = BrowserWindow.getAllWindows().find(
       (candidate) => !candidate.isDestroyed() && candidate.webContents.getURL().length > 0

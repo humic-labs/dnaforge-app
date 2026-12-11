@@ -3,7 +3,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as base, expect } from './electron-fixtures';
+import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 
@@ -40,8 +40,7 @@ test('text/code edits share the human draft, undo, captured save and disk confli
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const fileName = 'Shared draft.py';
   const path = join(workspace.dir, fileName);
   if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
@@ -141,8 +140,7 @@ test('CSV and TSV share native cell/header edits, undo and exact save/reopen val
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const files = [
     {
       name: 'Shared values.csv',

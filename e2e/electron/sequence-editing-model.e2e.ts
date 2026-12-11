@@ -5,6 +5,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull, type Annotation } from '@waypoint/sequence-utils';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import {
+  collectPageErrors,
   testWithWorkspace,
   expect,
   fileTreeItemByName,
@@ -134,8 +135,7 @@ test.describe('Sequence editing model', () => {
   fileHistoryTest(
     'Git HEAD worker compares edits and refreshes the committed baseline after save',
     async ({ page, workspace }) => {
-      const errors: string[] = [];
-      page.on('pageerror', (error) => errors.push(error.message));
+      const errors = collectPageErrors(page);
       const documentId = await openSequence(page, workspace.gbFile);
       const before = await snapshot(page, documentId);
       await enterEditMode(page);

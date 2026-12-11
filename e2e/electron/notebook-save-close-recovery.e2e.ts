@@ -2,7 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
 
 test('native Save closes the notebook and reload failures use structured recovery', async ({
@@ -11,8 +11,7 @@ test('native Save closes the notebook and reload failures use structured recover
 }) => {
   const title = 'Notebook save and close probe';
   const content = 'This exact notebook content survives Save and Close.';
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page
     .getByRole('button', { name: `Create in ${basename(workspace.dir)}`, exact: true })
     .click();

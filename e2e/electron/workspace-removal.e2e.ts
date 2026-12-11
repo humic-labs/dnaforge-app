@@ -4,7 +4,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'fs';
 import { execSync } from 'child_process';
 import { basename, extname, join } from 'path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { readLimsWorkspaceRetentionSnapshot } from './helpers/lims-audit-oracle';
 import { dblclickOpenableFileTreeRow } from './helpers/openable-workspace-sequence';
@@ -979,8 +979,7 @@ test.describe('Workspace Archive (replaces casual Remove)', () => {
     noWorkspaceElectronApp,
     workspace,
   }) => {
-    const failures: string[] = [];
-    noWorkspacePage.on('pageerror', (error) => failures.push(error.message));
+    const failures = collectPageErrors(noWorkspacePage);
     noWorkspacePage.on('console', (message) => {
       if (message.type() === 'error' && /workspace|project|retention/i.test(message.text())) {
         failures.push(message.text());
@@ -1117,8 +1116,7 @@ test.describe('Workspace Archive (replaces casual Remove)', () => {
     noWorkspacePage,
     noWorkspaceElectronApp,
   }) => {
-    const failures: string[] = [];
-    noWorkspacePage.on('pageerror', (error) => failures.push(error.message));
+    const failures = collectPageErrors(noWorkspacePage);
     noWorkspacePage.on('console', (message) => {
       if (message.type() === 'error' && /workspace|project|retention/i.test(message.text())) {
         failures.push(message.text());

@@ -6,7 +6,7 @@ import {
   resolveMigratedFixtureSequence,
   sequenceFixtureTreeItem,
 } from './helpers/workspace-file-tree-readiness';
-import { test as base, expect } from './electron-fixtures';
+import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
   installOpenDialogQueue,
@@ -51,8 +51,7 @@ test('a newer session name survives a delayed native save hash and application r
   workspace,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const clonePath = resolveMigratedFixtureSequence(
     workspace.dir,
     join(workspace.dir, 'matching-clone.fasta')
