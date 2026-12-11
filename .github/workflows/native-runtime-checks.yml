@@ -80,6 +80,7 @@ jobs:
       - name: Exercise the real subprocess and HTTP cases
         working-directory: apps/api
         env:
+          DNAFORGE_OFFLINE_ANNOTATION: '1'
           DNAFORGE_SIDECAR_PROOF_COMMIT: ${{ github.sha }}
           DNAFORGE_SIDECAR_PROOF_DIR: ${{ runner.temp }}/sidecar-results/ownership
           DNAFORGE_PREFLIGHT_PROOF_DIR: ${{ runner.temp }}/sidecar-results/http
