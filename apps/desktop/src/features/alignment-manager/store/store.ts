@@ -110,14 +110,6 @@ interface VerificationStoreState {
     timestamp: number;
   } | null;
 
-  sessionMutations: Record<
-    string,
-    {
-      byTrack: Record<string, MutationMarker[]>;
-      updatedAt: number;
-    }
-  >;
-
   staleReferences: Record<string, boolean>;
 
   referenceFileChecksums: Record<string, string>;
@@ -529,6 +521,8 @@ type AlignmentLoadRequest = {
 const alignmentLoadRequests = new Map<string, AlignmentLoadRequest>();
 const stalenessCheckEpochs = new Map<string, number>();
 
+const markersByTrack = new WeakMap<VerificationTrack, MutationMarker[]>();
+
 export const useVerificationStore = create<VerificationStore>()(
   subscribeWithSelector(
     persist(
@@ -538,7 +532,6 @@ export const useVerificationStore = create<VerificationStore>()(
         sessionViewPreferences: {},
         alignmentPanelOpen: new Set<string>(),
         focusedPosition: null,
-        sessionMutations: {},
         staleReferences: {},
         referenceFileChecksums: {},
         staleSessionIds: {},
@@ -1792,8 +1785,6 @@ export const useVerificationStore = create<VerificationStore>()(
             throw new Error('Session not found');
           }
 
-          const trackMutations = computeTrackMutations(track);
-
           set((state) => {
             const refState = state.verificationState[documentId];
             const updatedSessions = [...refState.sessions];
@@ -1802,25 +1793,12 @@ export const useVerificationStore = create<VerificationStore>()(
               tracks: [...updatedSessions[sessionIndex].tracks, track],
             };
 
-            const cacheKey = prefsKey(documentId, sessionId);
-            const existingCache = state.sessionMutations[cacheKey];
-
             return {
               verificationState: {
                 ...state.verificationState,
                 [documentId]: {
                   ...refState,
                   sessions: updatedSessions,
-                },
-              },
-              sessionMutations: {
-                ...state.sessionMutations,
-                [cacheKey]: {
-                  byTrack: {
-                    ...(existingCache?.byTrack ?? {}),
-                    [track.id]: trackMutations,
-                  },
-                  updatedAt: Date.now(),
                 },
               },
             };
@@ -1867,9 +1845,6 @@ export const useVerificationStore = create<VerificationStore>()(
               tracks: updatedTracks,
             };
 
-            const cacheKey = prefsKey(documentId, sessionId);
-            const { [cacheKey]: _, ...remainingMutationCache } = state.sessionMutations;
-
             return {
               verificationState: {
                 ...state.verificationState,
@@ -1878,7 +1853,6 @@ export const useVerificationStore = create<VerificationStore>()(
                   sessions: updatedSessions,
                 },
               },
-              sessionMutations: remainingMutationCache,
             };
           });
         },
@@ -2023,9 +1997,6 @@ export const useVerificationStore = create<VerificationStore>()(
               tracks: updatedTracks,
             };
 
-            const cacheKey = prefsKey(documentId, sessionId);
-            const { [cacheKey]: _, ...remainingMutationCache } = state.sessionMutations;
-
             return {
               verificationState: {
                 ...state.verificationState,
@@ -2034,7 +2005,6 @@ export const useVerificationStore = create<VerificationStore>()(
                   sessions: updatedSessions,
                 },
               },
-              sessionMutations: remainingMutationCache,
             };
           });
         },
@@ -2167,32 +2137,23 @@ export const useVerificationStore = create<VerificationStore>()(
           sessionId: string,
           trackId: string
         ): MutationMarker[] => {
-          const state = get();
-          const cacheKey = prefsKey(documentId, sessionId);
-
-          const cached = state.sessionMutations[cacheKey]?.byTrack[trackId];
-          if (cached) {
-            return cached;
-          }
-
-          const refState = state.verificationState[documentId];
-          if (!refState) return [];
-
-          const session = refState.sessions.find((s) => s.id === sessionId);
-          if (!session) return [];
-
-          const track = session.tracks.find((t) => t.id === trackId);
+          const session = get().verificationState[documentId]?.sessions.find(
+            (s) => s.id === sessionId
+          );
+          const track = session?.tracks.find((t) => t.id === trackId);
           if (!track) return [];
-
-          return computeTrackMutations(track);
+          const cached = markersByTrack.get(track);
+          if (cached) return cached;
+          const markers = computeTrackMutations(track);
+          markersByTrack.set(track, markers);
+          return markers;
         },
 
         invalidateMutationCache: (documentId: string, sessionId: string): void => {
-          const cacheKey = prefsKey(documentId, sessionId);
-          set((state) => {
-            const { [cacheKey]: _, ...remainingMutationCache } = state.sessionMutations;
-            return { sessionMutations: remainingMutationCache };
-          });
+          const session = get().verificationState[documentId]?.sessions.find(
+            (s) => s.id === sessionId
+          );
+          session?.tracks.forEach((track) => markersByTrack.delete(track));
         },
 
         renameSession: (documentId: string, sessionId: string, name: string): void => {
@@ -2777,8 +2738,7 @@ export const useVerificationStore = create<VerificationStore>()(
           try {
             const { applyMutationsToSequence, buildMutationEditLineage } =
               await import('../utils/apply-mutations');
-            const { readSequenceFileGuarded } =
-              await import('../../sequence/utils/guarded-read');
+            const { readSequenceFileGuarded } = await import('../../sequence/utils/guarded-read');
 
             const fileContent = await readSequenceFileGuarded(sourcePath);
             if ((await computeReferenceHash(sourcePath)) !== currentHash) {

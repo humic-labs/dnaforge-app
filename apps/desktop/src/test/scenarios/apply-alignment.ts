@@ -17,7 +17,6 @@ export function resetAlignmentScenarioState(): void {
     sessionViewPreferences: {},
     alignmentPanelOpen: new Set<string>(),
     focusedPosition: null,
-    sessionMutations: {},
     staleReferences: {},
     referenceFileChecksums: {},
     staleSessionIds: {},
