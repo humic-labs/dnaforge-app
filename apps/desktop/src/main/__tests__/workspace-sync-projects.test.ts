@@ -1,3 +1,4 @@
+import { createTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { bundleVersion, syncBundle, syncTextFile } from './workspace-sync-bundle-fixture';
 import { createSchemaTestDb } from './schema-test-db';
 import './workspace-sync-test-environment';
@@ -863,14 +864,11 @@ describe('workspace sync list/open projects', () => {
         contentType: 'image/png',
         encoding: 'blob',
       });
-      const destination = mkdtempSync(join(tmpdir(), 'dnaforge-mixed-manifest-'));
-      try {
-        await materializeWorkspaceSyncBundleFiles(destination, bundle);
-        for (const [path, bytes] of contents)
-          expect(readFileSync(join(destination, path))).toEqual(bytes);
-      } finally {
-        rmSync(destination, { recursive: true, force: true });
-      }
+      using temporaryDirectory = createTemporaryDirectory('dnaforge-mixed-manifest-');
+      const destination = temporaryDirectory.path;
+      await materializeWorkspaceSyncBundleFiles(destination, bundle);
+      for (const [path, bytes] of contents)
+        expect(readFileSync(join(destination, path))).toEqual(bytes);
     }
   );
 

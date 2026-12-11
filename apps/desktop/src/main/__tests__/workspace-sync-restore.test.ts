@@ -1,3 +1,4 @@
+import { createTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { createSchemaTestDb } from './schema-test-db';
 import {
   existsSync,
@@ -621,15 +622,12 @@ describe('workspace sync restore rehydrate (A2)', () => {
   });
 
   it('does not touch legacy LIMS paths while projecting sync content', async () => {
-    const outsideRoot = mkdtempSync(join(tmpdir(), 'dnaforge-sync-lims-escape-'));
-    try {
-      symlinkSync(outsideRoot, join(workspaceRoot, '.waypoint'), 'dir');
+    using temporaryDirectory = createTemporaryDirectory('dnaforge-sync-lims-escape-');
+    const outsideRoot = temporaryDirectory.path;
+    symlinkSync(outsideRoot, join(workspaceRoot, '.waypoint'), 'dir');
 
-      await previewWorkspaceSyncUpload(db, { workspaceUuid: 'ws1' });
-      expect(existsSync(join(outsideRoot, 'lims'))).toBe(false);
-    } finally {
-      rmSync(outsideRoot, { recursive: true, force: true });
-    }
+    await previewWorkspaceSyncUpload(db, { workspaceUuid: 'ws1' });
+    expect(existsSync(join(outsideRoot, 'lims'))).toBe(false);
   });
 
   it('keeps a historical installation-global LIMS export inert while restoring project files', () => {

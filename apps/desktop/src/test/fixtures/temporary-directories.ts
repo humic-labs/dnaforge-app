@@ -12,6 +12,16 @@ function removeDirectory(path: string) {
   rmSync(path, { recursive: true, force: true });
 }
 
+export function createTemporaryDirectory(prefix: string) {
+  const path = createDirectory(prefix);
+  return {
+    path,
+    [Symbol.dispose]() {
+      removeDirectory(path);
+    },
+  };
+}
+
 export function withTemporaryDirectory(
   prefix: string,
   setup: (path: string) => void | Promise<void>
