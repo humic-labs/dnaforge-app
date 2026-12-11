@@ -1,4 +1,5 @@
 // @electron-lane manual: needs the local HG002 BAM and GIAB VCF under DNAFORGE_E2E_GENOME_ASSETS and WAYPOINT_FULLGENOME_PILEUP_E2E=1
+import type { AppDevStores } from '../../../apps/desktop/src/test/app-dev-bridge';
 import { expect, test, type Page } from '@playwright/test';
 import { statSync } from 'node:fs';
 
@@ -85,27 +86,7 @@ async function readMutationState(page: Page): Promise<{
 }> {
   return page.evaluate((trackId) => {
     const target = window as unknown as {
-      __canvasStore?: {
-        getState?: () => {
-          panels?: Record<
-            string,
-            {
-              tabs?: Array<{
-                entityId?: string;
-                indexedGenome?: {
-                  assembly?: { assemblyId?: string; chromosomes?: unknown[] };
-                  variantSource?: {
-                    sourcePath?: string;
-                    queryPath?: string;
-                    indexPath?: string;
-                    matchedReferences?: string[];
-                  };
-                };
-              }>;
-            }
-          >;
-        };
-      };
+      __canvasStore?: AppDevStores['__canvasStore'];
       __laneContractStore?: {
         getState?: () => {
           activeDatasets?: Array<{

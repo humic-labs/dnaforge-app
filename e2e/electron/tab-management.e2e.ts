@@ -139,13 +139,7 @@ test.describe('Tab management menu accelerators', () => {
     await page.waitForFunction(() => !!(window as unknown as AppDevTestWindow).__canvasStore);
 
     await page.evaluate(() => {
-      const store = (
-        window as unknown as {
-          __canvasStore: {
-            getState: () => { reset: () => void; openTab: (p: string, t: unknown) => string };
-          };
-        }
-      ).__canvasStore.getState();
+      const store = (window as unknown as AppDevStores).__canvasStore.getState();
       store.reset();
       store.openTab('main', { type: 'page', entityId: 'tab-mgmt-one', label: 'One' });
       store.openTab('main', { type: 'page', entityId: 'tab-mgmt-two', label: 'Two' });
@@ -197,18 +191,7 @@ test.describe('Tab management menu accelerators', () => {
     await page.waitForFunction(() => !!(window as unknown as AppDevTestWindow).__canvasStore);
 
     const rightPanelId = await page.evaluate(() => {
-      const s = (
-        window as unknown as {
-          __canvasStore: {
-            getState: () => {
-              reset: () => void;
-              openTab: (p: string, t: unknown) => string;
-              splitPanel: (p: string, dir: 'vertical' | 'horizontal') => string;
-              focusPanel: (p: string) => void;
-            };
-          };
-        }
-      ).__canvasStore.getState();
+      const s = (window as unknown as AppDevStores).__canvasStore.getState();
       s.reset();
       s.openTab('main', { type: 'page', entityId: 'left-1', label: 'left-1' });
       s.openTab('main', { type: 'page', entityId: 'left-2', label: 'left-2' });
@@ -243,16 +226,7 @@ test.describe('Tab management menu accelerators', () => {
     writeFileSync(dirtyPath, 'saved text\n');
 
     const dirtyTabId = await page.evaluate((path) => {
-      const store = (
-        window as unknown as {
-          __canvasStore: {
-            getState: () => {
-              reset: () => void;
-              openTab: (p: string, t: unknown) => string;
-            };
-          };
-        }
-      ).__canvasStore.getState();
+      const store = (window as unknown as AppDevStores).__canvasStore.getState();
       store.reset();
       store.openTab('main', { type: 'page', entityId: 'keep', label: 'keep' });
       return store.openTab('main', { type: 'text', entityId: path, label: 'dirty.txt' });
@@ -284,16 +258,7 @@ test.describe('Tab management menu accelerators', () => {
     writeFileSync(unsavedPath, 'saved text\n');
 
     await page.evaluate((path) => {
-      const store = (
-        window as unknown as {
-          __canvasStore: {
-            getState: () => {
-              reset: () => void;
-              openTab: (p: string, t: unknown) => string;
-            };
-          };
-        }
-      ).__canvasStore.getState();
+      const store = (window as unknown as AppDevStores).__canvasStore.getState();
       store.reset();
       store.openTab('main', { type: 'text', entityId: path, label: 'unsaved.txt' });
     }, unsavedPath);

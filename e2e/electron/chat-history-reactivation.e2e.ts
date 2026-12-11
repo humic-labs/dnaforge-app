@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { Page } from '@playwright/test';
 import { expect, resolveSequenceDocumentId, test } from './electron-fixtures';
 import {
@@ -166,18 +167,8 @@ test.describe('chat history view reactivation', () => {
       async ({ requestContent, completionContent }) => {
         const app = window as unknown as {
           electronAPI: Window['electronAPI'];
-          __chatStore: {
-            getState: () => {
-              newConversation: (
-                workspacePath: string | null,
-                options?: { force: boolean; sourceConversationId: string | null }
-              ) => Promise<string>;
-              loadConversations: () => Promise<void>;
-            };
-          };
-          __workspaceStore: {
-            getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
-          };
+          __chatStore: AppDevStores['__chatStore'];
+          __workspaceStore: AppDevStores['__workspaceStore'];
           __test: { getCanvasStore: () => { openChatTab: (id: string) => unknown } };
         };
         const workspacePath =

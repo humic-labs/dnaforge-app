@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { expect, test } from './base-fixtures';
 import { credentialRecordingPolicy, seedAIProviderCredential } from './helpers/credential-setup';
 
@@ -28,13 +29,7 @@ test('credential setup stores a synthetic key without putting it in an input', a
     .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
   expect(inputValues).not.toContain(syntheticKey);
   const configured = await desktopPage.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __aiSettingsStore: {
-          getState: () => { getApiKey: (provider: string) => Promise<string | null> };
-        };
-      }
-    ).__aiSettingsStore;
+    const store = (window as unknown as AppDevStores).__aiSettingsStore;
     return store.getState().getApiKey('anthropic');
   });
   expect(configured).toBe(syntheticKey);

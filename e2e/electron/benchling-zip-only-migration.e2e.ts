@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
 import { execFileSync } from 'node:child_process';
 import {
@@ -131,22 +132,7 @@ async function activeCanvasTab(page: Page): Promise<{
   label: string;
 } | null> {
   return page.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __canvasStore: {
-          getState(): {
-            focusedPanelId: string | null;
-            panels: Record<
-              string,
-              {
-                activeTabId: string;
-                tabs: Array<{ id: string; type: string; entityId: string; label: string }>;
-              }
-            >;
-          };
-        };
-      }
-    ).__canvasStore.getState();
+    const store = (window as unknown as AppDevStores).__canvasStore.getState();
     const panel = store.focusedPanelId ? store.panels[store.focusedPanelId] : null;
     const tab = panel?.tabs.find((candidate) => candidate.id === panel.activeTabId);
     return tab ? { type: tab.type, entityId: tab.entityId, label: tab.label } : null;

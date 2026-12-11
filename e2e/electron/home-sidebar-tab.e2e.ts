@@ -63,9 +63,7 @@ test('Recently Edited admits writable workspaces and rejects reference workspace
   const scenarioRoots = await page.evaluate(async () => {
     const runtime = window as unknown as {
       __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-      __workspaceStore: {
-        getState(): { folders: Array<{ path: string; name: string; pinned?: boolean }> };
-      };
+      __workspaceStore: AppDevStores['__workspaceStore'];
     };
     await runtime.__scenarios.applyDevScenarioPreset('recently-edited-reference-boundary');
     return runtime.__workspaceStore.getState().folders.map(({ path, name, pinned }) => ({

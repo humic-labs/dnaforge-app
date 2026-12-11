@@ -99,16 +99,7 @@ test('tab menu splits down, guards one-tab panes, and closes only other tabs in 
   await page.keyboard.press('Escape');
   const activeTabs = () =>
     page.evaluate(() => {
-      const state = (
-        window as unknown as {
-          __canvasStore: {
-            getState(): {
-              focusedPanelId: string;
-              panels: Record<string, { activeTabId: string | null }>;
-            };
-          };
-        }
-      ).__canvasStore.getState();
+      const state = (window as unknown as AppDevStores).__canvasStore.getState();
       return {
         focusedPanelId: state.focusedPanelId,
         active: Object.fromEntries(
@@ -140,22 +131,7 @@ test('tab menu splits down, guards one-tab panes, and closes only other tabs in 
 
 function canvasState(page: Page) {
   return page.evaluate(() => {
-    const state = (
-      window as unknown as {
-        __canvasStore: {
-          getState(): {
-            focusedPanelId: string;
-            panels: Record<
-              string,
-              {
-                activeTabId: string | null;
-                tabs: Array<{ id: string; type: string; entityId: string; isDirty?: boolean }>;
-              }
-            >;
-          };
-        };
-      }
-    ).__canvasStore.getState();
+    const state = (window as unknown as AppDevStores).__canvasStore.getState();
     return { focusedPanelId: state.focusedPanelId, panels: state.panels };
   });
 }

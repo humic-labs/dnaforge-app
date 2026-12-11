@@ -435,19 +435,8 @@ test.describe('closed-loop Ask AI (Electron)', () => {
     const staged = await page.evaluate(
       async ({ sequenceEntityId }) => {
         const w = window as unknown as {
-          __workspaceStore: {
-            getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
-          };
-          __chatStore: {
-            getState: () => {
-              newConversation: (path: string | null) => Promise<string>;
-              setAskAiInlineChat: (inline: {
-                conversationId: string;
-                workspacePath: string | null;
-                sourcePanelId: string;
-              }) => void;
-            };
-          };
+          __workspaceStore: AppDevStores['__workspaceStore'];
+          __chatStore: AppDevStores['__chatStore'];
           __test: Pick<RendererTestApi, 'getCanvasStore'>;
         };
         const store = w.__test.getCanvasStore();
@@ -507,9 +496,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
   }) => {
     const seeded = await page.evaluate(async () => {
       const w = window as unknown as {
-        __workspaceStore: {
-          getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
-        };
+        __workspaceStore: AppDevStores['__workspaceStore'];
         __chatStore: { getState: () => { newConversation: (p: string | null) => Promise<string> } };
         __test: Pick<RendererTestApi, 'getCanvasStore'>;
       };
@@ -534,12 +521,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
 
     const otherId = await page.evaluate(async (bucket) => {
       const w = window as unknown as {
-        __chatStore: {
-          getState: () => {
-            newConversation: (p: string | null) => Promise<string>;
-            switchConversation: (id: string) => Promise<void>;
-          };
-        };
+        __chatStore: AppDevStores['__chatStore'];
         __test: Pick<RendererTestApi, 'getCanvasStore'>;
       };
       const other = await w.__chatStore.getState().newConversation(bucket);
@@ -558,18 +540,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
     await expect.poll(() => chatTabIds()).toEqual([otherId]);
 
     await page.evaluate((id) => {
-      const store = (
-        window as unknown as {
-          __chatStore: {
-            getState: () => { _convStates: Map<string, unknown> };
-            setState: (
-              updater: (state: { _convStates: Map<string, unknown> }) => {
-                _convStates: Map<string, unknown>;
-              }
-            ) => void;
-          };
-        }
-      ).__chatStore;
+      const store = (window as unknown as AppDevStores).__chatStore;
       store.setState((state) => {
         const states = new Map(state._convStates);
         states.delete(id);

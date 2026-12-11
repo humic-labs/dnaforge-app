@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { JSONContent } from '@tiptap/core';
 import { execFileSync } from 'node:child_process';
@@ -436,18 +437,7 @@ test('@tripwire external agents preserve native drafts, exact oligos, notebook t
         await expect
           .poll(() =>
             page.evaluate((id) => {
-              const store = (
-                window as unknown as {
-                  __canvasStore: {
-                    getState: () => {
-                      panels: Record<
-                        string,
-                        { activeTabId: string; tabs: Array<{ id: string; entityId: string }> }
-                      >;
-                    };
-                  };
-                }
-              ).__canvasStore.getState();
+              const store = (window as unknown as AppDevStores).__canvasStore.getState();
               return Object.values(store.panels).some((panel) =>
                 panel.tabs.some((tab) => tab.id === panel.activeTabId && tab.entityId === id)
               );

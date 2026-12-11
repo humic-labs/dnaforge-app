@@ -358,11 +358,7 @@ async function archiveWorkspaceFolder(page: Page, workspaceDir: string) {
   } catch (error) {
     const debug = await page.evaluate(async (repoPath) => {
       const win = window as unknown as {
-        __workspaceStore?: {
-          getState: () => {
-            folders: Array<{ path: string; name: string; pinned?: boolean }>;
-          };
-        };
+        __workspaceStore?: AppDevStores['__workspaceStore'];
         electronAPI: Window['electronAPI'];
       };
       const settingRows = await win.electronAPI.db.select<Array<{ value: string }>>(
