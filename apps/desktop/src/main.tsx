@@ -6,8 +6,10 @@ const disposePresentationInput = installPresentationInput(document);
 import.meta.hot?.dispose(disposePresentationInput);
 const sequenceWheel = window.electronAPI?.sequenceWheel;
 if (sequenceWheel?.nativeWheelMetadata) {
-  const dispose = installNativeWheelMetadataSource(document, (handler) =>
-    sequenceWheel.onWheelMetadata(handler)
+  const dispose = installNativeWheelMetadataSource(
+    document,
+    (handler) => sequenceWheel.onWheelMetadata(handler),
+    (wallClock) => sequenceWheel.lookupPrecision(wallClock)
   );
   import.meta.hot?.dispose(dispose);
 }
