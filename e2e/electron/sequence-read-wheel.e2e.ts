@@ -423,6 +423,8 @@ for (const document of ['standalone Sanger read', 'pairwise alignment document']
         (window as unknown as ReadRuntime).__webglExposeForTests = true;
       });
       const kind = document === 'standalone Sanger read' ? 'sanger' : 'alignment';
+      await (await createNativeWheelInput(electronApp, info)).prepare({width:1024,height:677});
+      await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1024,677]);
       let alignedReference: string | undefined;
       if (kind === 'sanger') {
         await fileTreeItemByName(page, PUBLIC_SANGER_TRACE).dblclick();
@@ -482,6 +484,8 @@ for (const document of ['standalone Sanger read', 'pairwise alignment document']
       await expect(viewer).toBeVisible();
       const canvas = page.locator(CANVAS);
       await expect(canvas).toBeVisible();
+      await info.attach('saved-alignment-compact-visible',{body: await page.screenshot(),contentType:'image/png'});
+      console.log('Narrow saved alignment', JSON.stringify(await canvas.boundingBox()));
       const laneId = (await viewer.getAttribute('data-read-lane-ids'))?.split(',')[0] ?? '';
       expect(laneId).toMatch(kind === 'sanger' ? /^sanger-direct-/ : /^alignment-query-/);
       await page.evaluate(() => {

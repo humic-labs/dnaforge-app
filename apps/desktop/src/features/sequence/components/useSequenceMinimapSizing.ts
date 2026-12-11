@@ -20,7 +20,11 @@ interface UseSequenceMinimapSizingArgs {
   patchSeqView: SequenceViewStatePatchFn;
   defaultMinimapHeight?: number;
   defaultMinimapGeometryHeight?: number;
-  maxPaneHeight?: number;
+  stackedPanes?: {
+    availableHeight: number;
+    minimumSequenceHeight: number;
+    sharedReadViewer: boolean;
+  };
 }
 
 export function useSequenceMinimapSizing({
@@ -29,7 +33,7 @@ export function useSequenceMinimapSizing({
   patchSeqView,
   defaultMinimapHeight,
   defaultMinimapGeometryHeight,
-  maxPaneHeight,
+  stackedPanes,
 }: UseSequenceMinimapSizingArgs) {
   const sequenceContainerRef = useRef<HTMLDivElement>(null);
 
@@ -103,14 +107,29 @@ export function useSequenceMinimapSizing({
   const minimapRawSizingRef = useRef(minimapRawSizing);
   minimapRawSizingRef.current = minimapRawSizing;
 
+  const minimumMapHeight = stackedPanes?.sharedReadViewer
+    ? Math.min(
+        MIN_MINIMAP_PANE_HEIGHT,
+        Math.floor(
+          (Math.max(0, stackedPanes.availableHeight) * MIN_MINIMAP_PANE_HEIGHT) /
+            (stackedPanes.minimumSequenceHeight + MIN_MINIMAP_PANE_HEIGHT)
+        )
+      )
+    : MIN_MINIMAP_PANE_HEIGHT;
   const minimapSizing = computeMinimapSizing({
     paneHeightRaw: minimapRawSizing.paneHeightRaw,
     geometryHeightRaw: minimapRawSizing.geometryHeightRaw,
-    minHeight: MIN_MINIMAP_PANE_HEIGHT,
+    minHeight: minimumMapHeight,
     geometryMinHeight: MIN_MINIMAP_GEOMETRY_HEIGHT,
     maxHeight: MAX_MINIMAP_GEOMETRY_HEIGHT,
-    paneMaxHeight: Number.isFinite(maxPaneHeight)
-      ? Math.max(MIN_MINIMAP_PANE_HEIGHT, Math.min(MAX_MINIMAP_PANE_HEIGHT, maxPaneHeight!))
+    paneMaxHeight: stackedPanes
+      ? Math.max(
+          minimumMapHeight,
+          Math.min(
+            MAX_MINIMAP_PANE_HEIGHT,
+            stackedPanes.availableHeight - stackedPanes.minimumSequenceHeight
+          )
+        )
       : MAX_MINIMAP_PANE_HEIGHT,
   });
   const minimapGeometryHeight = minimapSizing.geometryHeight;
@@ -156,7 +175,7 @@ export function useSequenceMinimapSizing({
   handleMorphToCircleChangeRef.current = handleMorphToCircleChange;
 
   return {
-    minMinimapHeight: MIN_MINIMAP_PANE_HEIGHT,
+    minMinimapHeight: minimumMapHeight,
     minMinimapGeometryHeight: MIN_MINIMAP_GEOMETRY_HEIGHT,
     maxMinimapHeight: MAX_MINIMAP_GEOMETRY_HEIGHT,
     minimapHeight,
