@@ -15,10 +15,19 @@ import {
 } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isTextSequenceFileKind, TEXT_SEQUENCE_FILE_KINDS } from './catalog-file-kind';
 import { SEQUENCE_PACKAGE_FILE_KIND_ALIASES } from './sequence-package-contract';
-import {
-  type CatalogEntityType,
-  type CatalogRecordPresentationKind,
-} from './catalog-entity';
+import type { CatalogEntityType } from './catalog-entity';
+import type {
+  CatalogEntityLinkRow as DBCatalogEntityLink,
+  CatalogEventRow as DBCatalogEntityEvent,
+  CatalogWorkspacePlacementInput as WriteCatalogWorkspacePlacementInput,
+  CatalogWorkspacePlacementRow as DBCatalogWorkspacePlacement,
+} from './catalog-associations';
+import type {
+  CatalogEntityRegistrationRequest,
+  CatalogEntityRow,
+  CatalogStorageType,
+  CatalogWorkspaceFileRegistrationRequest,
+} from './catalog-registration';
 import {
   workspaceCanContributeRecentEdits,
   type WorkspaceAccess,
@@ -28,29 +37,19 @@ export { inferCatalogFileKind } from './catalog-file-kind';
 
 export type { CatalogEntityType } from './catalog-entity';
 
-export type CatalogStorageType = 'file' | 'database' | 'localStorage' | 'sidecar' | 'external';
-
-export type CatalogConfidence = 'suggested' | 'confirmed' | 'rejected';
-
-export type CatalogEntityStatus = 'active' | 'missing' | 'archived' | 'conflict';
-
+export type { CatalogStorageType, CatalogEntityStatus } from './catalog-registration';
+export type { CatalogConfidence, CatalogWorkspacePlacementStatus } from './catalog-associations';
 export type { CatalogFileBindingStatus } from './catalog-binding';
+export type { CatalogRecordPresentationKind as CatalogWorkspacePresentationKind } from './catalog-entity';
+export type {
+  DBCatalogEntityLink,
+  DBCatalogEntityEvent,
+  DBCatalogWorkspacePlacement,
+  WriteCatalogWorkspacePlacementInput,
+};
 
-export type CatalogWorkspacePlacementStatus = 'active' | 'hidden';
-
-export type CatalogWorkspacePresentationKind = CatalogRecordPresentationKind;
-
-export interface DBCatalogEntity {
-  id: string;
-  type: CatalogEntityType;
-  name: string;
-  locator: string;
-  storage_type: CatalogStorageType;
+export interface DBCatalogEntity extends Omit<CatalogEntityRow, 'status'> {
   status: string;
-  workspace_id: number | null;
-  metadata: string | null;
-  created_at: number;
-  updated_at: number;
 }
 
 export type DBCatalogEntityFile = CatalogFileBindingRow;
@@ -67,72 +66,11 @@ export type CurrentCatalogFileFingerprint = Pick<
   | 'modified_at'
 > & { workspace_id: number };
 
-export interface DBCatalogEntityLink {
-  id: string;
-  source_entity_id: string;
-  relation: string;
-  target_entity_id: string;
-  confidence: CatalogConfidence;
-  evidence: string | null;
-  created_at: number;
-  updated_at: number;
-}
-
-export interface DBCatalogEntityEvent {
-  id: string;
-  entity_id: string;
-  event_type: string;
-  actor: string;
-  summary: string | null;
-  payload: string | null;
-  created_at: number;
-}
-
-export interface DBCatalogWorkspacePlacement {
-  entity_id: string;
-  workspace_id: number;
-  parent_relative_path: string;
-  display_name: string;
-  normalized_sibling_name: string;
-  presentation_kind: CatalogWorkspacePresentationKind;
-  status: CatalogWorkspacePlacementStatus;
-  created_at: number;
-  updated_at: number;
-}
-
-export interface WriteCatalogWorkspacePlacementInput {
-  entityId: string;
-  workspaceId: number;
-  parentRelativePath: string;
-  displayName: string;
-  presentationKind: CatalogWorkspacePresentationKind;
-  status?: CatalogWorkspacePlacementStatus;
-}
-
-interface RegisterCatalogEntityInput {
-  id?: string;
-  type: CatalogEntityType;
-  name: string;
-  locator: string;
-  storageType: CatalogStorageType;
-  status?: string;
-  workspaceRoot?: string | null;
-  metadata?: Record<string, unknown> | null;
-  preserveExistingName?: boolean;
+interface RegisterCatalogEntityInput extends CatalogEntityRegistrationRequest {
   workspaceAccess?: WorkspaceAccess;
 }
 
-interface RegisterWorkspaceFileInput {
-  discoveryRevision?: string;
-  path: string;
-  name?: string;
-  entityType?: CatalogEntityType;
-  fileKind?: string;
-  workspaceRoot?: string | null;
-  contentHash?: string | null;
-  sizeBytes?: number | null;
-  modifiedAt?: number | null;
-  metadata?: Record<string, unknown> | null;
+interface RegisterWorkspaceFileInput extends CatalogWorkspaceFileRegistrationRequest {
   workspaceAccess?: WorkspaceAccess;
   mutationToken?: string;
 }
