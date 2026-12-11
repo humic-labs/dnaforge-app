@@ -78,20 +78,14 @@ describe('caught native notebook operation telemetry', () => {
 
   it('does not turn an observer failure into a notebook command failure', async () => {
     const sender = { isDestroyed: () => false } as WebContents;
-    const snapshot = {
-      documentId: 'PRIVATE_DOCUMENT',
-      dirty: false,
-      saving: false,
-      readOnly: false,
-      recovery: null,
-    };
     capture.mockImplementation(() => {
       throw new Error('PRIVATE_OBSERVER');
     });
-    const { owner } = await createNotebookPackageFixture('book', 'Book', {
+    const { owner, inspect } = await createNotebookPackageFixture('PRIVATE_DOCUMENT', 'Book', {
       type: 'doc',
       content: [],
     });
+    const snapshot = await inspect();
     vi.spyOn(owner, 'execute').mockResolvedValue(snapshot);
     registerNotebookOwnerHandlers(owner, () => sender, {} as MarkdownNotebookImporter);
     await expect(

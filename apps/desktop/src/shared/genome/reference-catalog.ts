@@ -1,19 +1,6 @@
-import {
-  buildAssemblyManifest,
-  type AssemblySequenceAliases,
-  type AssemblySequenceRole,
-  type ChromosomeMorphologyV1,
-  type GenomeAssembly,
-} from '@waypoint/genome-data';
-import type {
-  AssemblyReferenceAssetGenerationByThemeV1,
-  IndexedGenomeManifest,
-} from '../indexed-genome';
+import { buildAssemblyManifest, type GenomeAssembly } from '@waypoint/genome-data';
+import type { IndexedGenomeManifest } from '../indexed-genome';
 import { chromosomeById } from './cytobands';
-import type {
-  ReferenceContentIdentity,
-  ReferenceVersionIdentity,
-} from '../reference-content-identity';
 
 export interface ReferenceCatalogEntry {
   id: string;
