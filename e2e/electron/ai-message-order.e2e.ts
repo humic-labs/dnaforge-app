@@ -111,15 +111,7 @@ test.describe('completed-turn chat rendering (Electron)', () => {
     ).toBeVisible({ timeout: 30_000 });
 
     const referenceId = await page.evaluate(async () => {
-      const rows = (await (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              select: (sql: string, params: unknown[]) => Promise<Array<{ referenceId: string }>>;
-            };
-          };
-        }
-      ).electronAPI.db.select(
+      const rows = (await window.electronAPI.db.select<Array<{ referenceId: string }>>(
         `SELECT mr.reference_id AS referenceId
            FROM message_references mr
            JOIN messages m ON m.id = mr.message_id

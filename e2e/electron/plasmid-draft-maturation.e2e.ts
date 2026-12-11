@@ -124,12 +124,8 @@ async function injectFileBackedReadyAssembly(
 
 async function currentBinding(page: Page, designId: string): Promise<CurrentBinding | null> {
   return page.evaluate(async (id) => {
-    const dbWindow = window as unknown as {
-      electronAPI: {
-        db: { select(sql: string, params: unknown[]): Promise<unknown> };
-      };
-    };
-    const rows = (await dbWindow.electronAPI.db.select(
+    const dbWindow = window;
+    const rows = (await dbWindow.electronAPI.db.select<unknown>(
       `SELECT path, file_kind, status
        FROM catalog_entity_files
        WHERE entity_id = ? AND status = 'current'

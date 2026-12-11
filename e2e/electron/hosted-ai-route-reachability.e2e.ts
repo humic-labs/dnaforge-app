@@ -2772,12 +2772,8 @@ for (const stallStopIntent of [false, true]) {
       const turnId = gateway.responsesRequests[0].turnId;
       const readStoppedAnswer = () =>
         page.evaluate(async (id) => {
-          const api = (
-            window as unknown as {
-              electronAPI: { db: { select: (sql: string, params: unknown[]) => Promise<unknown> } };
-            }
-          ).electronAPI;
-          return (await api.db.select(
+          const api = window.electronAPI;
+          return (await api.db.select<unknown>(
             `SELECT t.status, m.content FROM chat_turns t JOIN messages m ON m.turn_id=t.id
            WHERE t.id=? AND m.role='assistant' ORDER BY m.created_at,m.id`,
             [id]

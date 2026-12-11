@@ -421,13 +421,7 @@ const sdkTest = test.extend({
 
 async function readSettings(page: Page): Promise<Record<string, string>> {
   return page.evaluate(async () => {
-    const api = (
-      window as unknown as {
-        electronAPI: {
-          db: { select: <T>(sql: string, params?: unknown[]) => Promise<T> };
-        };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     const rows = await api.db.select<Array<{ key: string; value: string }>>(
       "SELECT key, value FROM settings WHERE key IN ('analytics_consent', 'analytics_consent_version', 'analytics_consent_basis', 'analytics_banner_seen')"
     );
@@ -4580,11 +4574,7 @@ tableReceiptTest(
           try {
             const receipts = await page.evaluate(
               async ({ actionId, revision }) => {
-                const api = (
-                  window as unknown as {
-                    electronAPI: { db: { select<T>(sql: string, params: unknown[]): Promise<T> } };
-                  }
-                ).electronAPI;
+                const api = window.electronAPI;
                 const prefix = 'table_notebook_reopen_v1:';
                 const rows = await api.db.select<Array<{ value: string }>>(
                   'SELECT value FROM settings WHERE substr(key, 1, ?) = ? LIMIT 256',

@@ -175,13 +175,7 @@ async function queryManagedWorkspaceByOrigin(
   originPath: string
 ): Promise<WorkspaceRow | null> {
   return page.evaluate(async (sourcePath) => {
-    const api = (
-      window as unknown as {
-        electronAPI: {
-          db: { select: <T>(sql: string, params?: unknown[]) => Promise<T> };
-        };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     const rows = await api.db.select<WorkspaceRow[]>(
       `SELECT path, name, repo_uuid, origin_path, archived_at, trashed_at
        FROM workspaces
@@ -194,13 +188,7 @@ async function queryManagedWorkspaceByOrigin(
 
 async function queryWorkspaceByPath(page: Page, repoPath: string): Promise<WorkspaceRow | null> {
   return page.evaluate(async (path) => {
-    const api = (
-      window as unknown as {
-        electronAPI: {
-          db: { select: <T>(sql: string, params?: unknown[]) => Promise<T> };
-        };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     const rows = await api.db.select<WorkspaceRow[]>(
       `SELECT path, name, repo_uuid, origin_path, archived_at, trashed_at
        FROM workspaces
@@ -216,13 +204,7 @@ async function queryCatalogSequenceByPath(
   sequencePath: string
 ): Promise<CatalogSequenceRow | null> {
   return page.evaluate(async (path) => {
-    const api = (
-      window as unknown as {
-        electronAPI: {
-          db: { select: <T>(sql: string, params?: unknown[]) => Promise<T> };
-        };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     const rows = await api.db.select<CatalogSequenceRow[]>(
       `SELECT
          cef.path,
@@ -374,9 +356,7 @@ async function archiveWorkspaceFolder(page: Page, workspaceDir: string) {
             folders: Array<{ path: string; name: string; pinned?: boolean }>;
           };
         };
-        electronAPI: {
-          db: { select: <T>(sql: string, params?: unknown[]) => Promise<T> };
-        };
+        electronAPI: Window['electronAPI'];
       };
       const settingRows = await win.electronAPI.db.select<Array<{ value: string }>>(
         'SELECT value FROM settings WHERE key = ?',
@@ -404,13 +384,7 @@ async function archiveWorkspaceFolder(page: Page, workspaceDir: string) {
 
 async function getSettingValue(page: Page, key: string) {
   return page.evaluate(async (k) => {
-    const api = (
-      window as unknown as {
-        electronAPI: {
-          db: { select: <T>(sql: string, params?: unknown[]) => Promise<T> };
-        };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     const rows = await api.db.select<Array<{ value: string }>>(
       'SELECT value FROM settings WHERE key = ?',
       [k]
@@ -471,15 +445,7 @@ test.describe('Workspace Archive (replaces casual Remove)', () => {
     const row = await mountManagedWorkspace(noWorkspacePage, workspace.dir);
     expect(await archiveWorkspaceRowFixture(noWorkspaceElectronApp, row.path)).toBe(1);
     await noWorkspacePage.evaluate(async (repoPath) => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              execute: (sql: string, params?: unknown[]) => Promise<{ changes: number }>;
-            };
-          };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       await api.db.execute(
         `INSERT OR REPLACE INTO settings (key, value, updated_at)
          VALUES ('current_workspace_path', ?, ?)`,
@@ -643,11 +609,7 @@ test.describe('Workspace Archive (replaces casual Remove)', () => {
     await expect(noWorkspacePage.getByTestId('project-switcher-popover')).toHaveCount(0);
 
     const created = await noWorkspacePage.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: { db: { select: <T>(sql: string, params?: unknown[]) => Promise<T> } };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       return api.db.select<WorkspaceRow[]>(
         `SELECT path, name, repo_uuid, origin_path, archived_at, trashed_at
          FROM workspaces WHERE name = ? AND repo_uuid IS NOT NULL`,

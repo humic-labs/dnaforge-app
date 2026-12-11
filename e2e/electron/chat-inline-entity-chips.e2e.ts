@@ -462,11 +462,7 @@ test.describe('inline entity chips (Electron)', () => {
           __chatStore: ChatTestStore;
           __workspaceStore: { getState: () => WorkspaceStateForTest };
           __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-          electronAPI: {
-            db: {
-              execute: (sql: string, params: unknown[]) => Promise<unknown>;
-            };
-          };
+          electronAPI: Window['electronAPI'];
         };
         await app.__scenarios.applyDevScenarioPreset('inline-entity-chips');
         const id = app.__chatStore.getState().currentConversationId;
@@ -855,15 +851,7 @@ test.describe('inline entity chips (Electron)', () => {
     test.setTimeout(90_000);
     const conversationId = await openPersistedChat(page);
     const before = await page.evaluate(async () => {
-      const db = (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              select: <T>(sql: string, params?: unknown[]) => Promise<T>;
-            };
-          };
-        }
-      ).electronAPI.db;
+      const db = window.electronAPI.db;
       const references = await db.select<Array<{ count: number }>>(
         'SELECT COUNT(*) AS count FROM entity_references'
       );
@@ -895,15 +883,7 @@ test.describe('inline entity chips (Electron)', () => {
     expect(await readCapturedChatRequestCount(page)).toBe(2);
 
     const after = await page.evaluate(async () => {
-      const db = (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              select: <T>(sql: string, params?: unknown[]) => Promise<T>;
-            };
-          };
-        }
-      ).electronAPI.db;
+      const db = window.electronAPI.db;
       const references = await db.select<Array<{ count: number }>>(
         'SELECT COUNT(*) AS count FROM entity_references'
       );
@@ -1173,15 +1153,9 @@ test.describe('inline entity chips (Electron)', () => {
       await expect(page.getByText(/no longer available in the current workspace/i)).toHaveCount(0);
 
       const backfilledRoot = await page.evaluate(async (id) => {
-        const rows = await (
-          window as unknown as {
-            electronAPI: {
-              db: {
-                select: <T>(sql: string, params: unknown[]) => Promise<T>;
-              };
-            };
-          }
-        ).electronAPI.db.select<Array<{ workspaceRootPath: string | null }>>(
+        const rows = await window.electronAPI.db.select<
+          Array<{ workspaceRootPath: string | null }>
+        >(
           `SELECT workspace_root_path AS workspaceRootPath
              FROM entity_references
             WHERE id = ?`,
@@ -1344,16 +1318,7 @@ test.describe('inline entity chips (Electron)', () => {
       (await liveChip.getAttribute('data-testid'))?.replace('ref-chip-', '') ?? '';
     const rows = await page.evaluate(
       async ({ conversationId, referenceId }) => {
-        const db = (
-          window as unknown as {
-            electronAPI: {
-              db: {
-                select: <T>(sql: string, params: unknown[]) => Promise<T>;
-                execute: (sql: string, params: unknown[]) => Promise<unknown>;
-              };
-            };
-          }
-        ).electronAPI.db;
+        const db = window.electronAPI.db;
         const messages = await db.select<Array<{ id: string }>>(
           `SELECT m.id
              FROM messages m

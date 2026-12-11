@@ -40,21 +40,11 @@ test.describe('Chat history view ownership', () => {
     await expect(page.getByTestId('ai-history-launcher')).toHaveCount(0);
     await expect(page.getByTestId('sequence-viewer-container')).toBeVisible();
     const saved = await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              select: (
-                sql: string,
-                params: unknown[]
-              ) => Promise<Array<{ conversation_id: string; content: string }>>;
-            };
-          };
-        }
-      ).electronAPI;
-      return api.db.select('SELECT conversation_id, content FROM messages WHERE content = ?', [
-        'Keep this conversation.',
-      ]);
+      const api = window.electronAPI;
+      return api.db.select<Array<{ conversation_id: string; content: string }>>(
+        'SELECT conversation_id, content FROM messages WHERE content = ?',
+        ['Keep this conversation.']
+      );
     });
     expect(saved).toHaveLength(1);
     expect(saved[0].conversation_id).toBeTruthy();

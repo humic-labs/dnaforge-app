@@ -176,13 +176,7 @@ test('first launch mounts one sample project and consolidates superseded copies 
   };
   const readSampleRows = (): Promise<SampleRow[]> =>
     page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            db: { select: <T>(sql: string, params?: unknown[]) => Promise<T> };
-          };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       return api.db.select<SampleRow[]>(
         `SELECT path, repo_uuid, origin_path, archived_at, last_opened_at
            FROM workspaces
@@ -229,13 +223,7 @@ test('first launch mounts one sample project and consolidates superseded copies 
     .poll(
       () =>
         page.evaluate(async () => {
-          const api = (
-            window as unknown as {
-              electronAPI: {
-                db: { select: <T>(sql: string, params?: unknown[]) => Promise<T> };
-              };
-            }
-          ).electronAPI;
+          const api = window.electronAPI;
           const rows = await api.db.select<Array<{ name: string }>>(
             `SELECT name FROM workspaces
                WHERE origin_path IS NULL AND repo_uuid IS NOT NULL`
