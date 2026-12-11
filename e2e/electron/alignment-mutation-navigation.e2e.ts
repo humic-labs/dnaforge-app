@@ -57,7 +57,6 @@ test('mutation rows and position controls highlight exact gapped columns in the 
     };
     store.setState({
       focusedPosition: null,
-      sessionMutations: {},
       verificationState: {
         ...state.verificationState,
         [documentId]: {
@@ -220,7 +219,6 @@ test('CDS chevrons translate inserted query bases and update when the query chan
         };
         store.setState({
           focusedPosition: null,
-          sessionMutations: {},
           verificationState: {
             ...state.verificationState,
             [fixture.documentId]: {

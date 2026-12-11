@@ -41,7 +41,6 @@ beforeEach(() => {
   useVerificationStore.setState({
     verificationState: {},
     sessionViewPreferences: {},
-    sessionMutations: {},
     alignmentPanelOpen: new Set(),
     focusedPosition: null,
   });
@@ -128,15 +127,23 @@ describe('clone selection through the production viewer hook', () => {
     ).toEqual([markerA]);
   });
 
-  it('preserves concrete mutation output when legacy sessions have no computed cache', () => {
+  it('stops returning markers when the session is removed', async () => {
     const id = session();
     const store = useVerificationStore.getState();
     expect(store.getTrackMutations(documentId, id, 'clone-a')).toEqual([markerA]);
+    await store.removeSession(documentId, id);
+    expect(store.getTrackMutations(documentId, id, 'clone-a')).toEqual([]);
+  });
+
+  it('preserves concrete mutation output when legacy sessions have no computed cache', () => {
+    const id = session();
+    const store = useVerificationStore.getState();
+    const cached = store.getTrackMutations(documentId, id, 'clone-a');
+    expect(cached).toEqual([markerA]);
     store.invalidateMutationCache(documentId, id);
-    expect(
-      useVerificationStore.getState().sessionMutations[`${documentId}::${id}`]
-    ).toBeUndefined();
-    expect(store.getTrackMutations(documentId, id, 'clone-a')).toEqual([markerA]);
+    const rebuilt = store.getTrackMutations(documentId, id, 'clone-a');
+    expect(rebuilt).not.toBe(cached);
+    expect(rebuilt).toEqual([markerA]);
   });
 
   it('uses real gap columns for insertion and deletion markers', () => {

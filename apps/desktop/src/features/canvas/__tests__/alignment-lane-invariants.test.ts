@@ -125,7 +125,6 @@ describe('Alignment Lane Invariants', () => {
       sessionViewPreferences: {},
       alignmentPanelOpen: new Set<string>(),
       focusedPosition: null,
-      sessionMutations: {},
     });
     useVerificationStore.getState().registerReferenceSource(REF_DOCUMENT_ID, REF_SOURCE_PATH);
   });
@@ -840,7 +839,6 @@ describe('Alignment Lane Invariants', () => {
           sessionViewPreferences: {},
           alignmentPanelOpen: new Set<string>(),
           focusedPosition: null,
-          sessionMutations: {},
         });
 
         if (sc.hasData) {
