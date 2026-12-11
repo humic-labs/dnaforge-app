@@ -1,6 +1,8 @@
 name: Linux Electron test runtime
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '43 9 * * *'
   pull_request:
     paths:
       - .github/workflows/linux-electron-test-runtime.yml

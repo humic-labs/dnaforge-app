@@ -40,7 +40,7 @@ def restore(archive, manifest, root):
     electron = root / "node_modules/electron/dist/electron"
     python = root / "apps/api/.venv/bin/python3"
     helpers = root / "apps/desktop/resources/helpers"
-    subprocess.run([str(python), "-I", "-c", "import fastapi, mappy, pysam"], check=True)
+    subprocess.run([str(python), "-I", "-c", "import fastapi, mappy, pysam, uvicorn"], check=True)
     probe = 'const D=require("better-sqlite3"); if(new D(":memory:").prepare("SELECT 7 AS n").get().n!==7)process.exit(1)'
     subprocess.run([str(electron), "-e", probe], env={**os.environ, "ELECTRON_RUN_AS_NODE": "1"},
                    cwd=root, check=True)
