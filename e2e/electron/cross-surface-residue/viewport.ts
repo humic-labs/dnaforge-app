@@ -185,7 +185,7 @@ export async function findVisibleCodonTarget(
           for (const localX of targetXs) {
             if (!isCodon(localX, localY)) continue;
 
-            const candidates: Array<{ x: number; y: number; interior: boolean }> = [];
+            const candidates: Array<{ x: number; y: number }> = [];
             for (
               let y = Math.max(Math.floor(row.viewportYStart), localY - 24);
               y < Math.min(localY + 24, Math.ceil(row.viewportYEnd));
@@ -197,11 +197,7 @@ export async function findVisibleCodonTarget(
                 x += 2
               ) {
                 if (!isCodon(x, y)) continue;
-                candidates.push({
-                  x,
-                  y,
-                  interior: neighbors.every(([dx, dy]) => isTarget(x + dx, y + dy)),
-                });
+                candidates.push({ x, y });
               }
             }
             const centerX = candidates.reduce((sum, p) => sum + p.x, 0) / candidates.length;
@@ -228,20 +224,21 @@ export async function findVisibleCodonTarget(
             }
 
             const visible = candidates.filter((p) => isTarget(p.x, p.y));
-            const interior = visible.filter((p) => p.interior);
-            const clickable = interior.length ? interior : visible;
-            if (!clickable.length) continue;
-            clickable.sort(
+            if (!visible.length) continue;
+            visible.sort(
               (a, b) =>
                 Math.abs(a.x - centerX) +
                 Math.abs(a.y - centerY) -
                 Math.abs(b.x - centerX) -
                 Math.abs(b.y - centerY)
             );
+            const clickable =
+              visible.find(({ x, y }) => neighbors.every(([dx, dy]) => isTarget(x + dx, y + dy))) ??
+              visible[0];
             diagnostic.reason = 'exact-visible-target-resolved';
             return {
-              clientX: rect.left + clickable[0].x,
-              clientY: rect.top + clickable[0].y,
+              clientX: rect.left + clickable.x,
+              clientY: rect.top + clickable.y,
               codon: target,
               viewport,
             };
