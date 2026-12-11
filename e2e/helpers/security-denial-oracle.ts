@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import {
+  HOSTED_TOOL_DISCOVERY_NAME,
+  hostedResponsesFunctionWireName,
+} from '../../packages/core/hosted-ai-contract/src/index';
+import {
   extractToolTraffic,
   type RecordedToolCall,
   type RecordedToolResult,
@@ -41,8 +45,17 @@ export type SchemaIssueIdentity = {
 export type ExpectedToolDenial = ExpectedToolCall & {
   denial:
     | { kind: 'renderer'; code: 'HANDLER_ERROR'; message: string }
-    | { kind: 'sdk-input'; issues: readonly SchemaIssueIdentity[] };
+    | { kind: 'sdk-input'; issues: readonly SchemaIssueIdentity[] }
+    | {
+        kind: 'tool-error';
+        code: 'HANDLER_ERROR' | 'BAD_INPUT';
+        message: string;
+        /** Each issue's path, and text its message contains. */
+        issues?: ReadonlyArray<{ path: string; message: string }>;
+      };
 };
+
+const DISCOVERY_WIRE_NAME = hostedResponsesFunctionWireName(HOSTED_TOOL_DISCOVERY_NAME);
 
 export function singleToolExchange(
   requestBodies: readonly string[],
@@ -50,8 +63,13 @@ export function singleToolExchange(
 ): { call: RecordedToolCall; result: RecordedToolResult } {
   const traffic = extractToolTraffic(requestBodies);
   assert.equal(traffic.unreadableRequestCount, 0, 'Every model request must be inspectable.');
+  // Tool discovery only changes which tools the next request offers.
+  const discoveryIds = new Set(
+    traffic.calls.filter((call) => call.name === DISCOVERY_WIRE_NAME).map((call) => call.id)
+  );
   const calls = new Map<string, RecordedToolCall>();
   for (const call of traffic.calls) {
+    if (discoveryIds.has(call.id)) continue;
     assert.ok(call.id, 'A tool request must have its correlation ID.');
     const previous = calls.get(call.id);
     if (previous) assert.deepEqual(call, previous, 'A repeated tool ID changed its request.');
@@ -64,6 +82,7 @@ export function singleToolExchange(
   assert.deepEqual(JSON.parse(call.arguments), expected.input);
   const results = new Map<string, RecordedToolResult>();
   for (const result of traffic.results) {
+    if (discoveryIds.has(result.toolUseId)) continue;
     const previous = results.get(result.toolUseId);
     if (previous) assert.deepEqual(result, previous, 'A repeated tool result changed its outcome.');
     else results.set(result.toolUseId, result);
@@ -77,6 +96,20 @@ export function singleToolExchange(
 const failureSchema = z
   .object({ code: z.string(), message: z.string(), retriable: z.boolean() })
   .passthrough();
+const toolErrorSchema = z.object({
+  error: z
+    .object({
+      code: z.string(),
+      message: z.string(),
+      retriable: z.boolean(),
+      details: z
+        .object({ issues: z.array(z.object({ path: z.string(), message: z.string() })) })
+        .partial()
+        .passthrough()
+        .optional(),
+    })
+    .passthrough(),
+});
 const issueSchema = z
   .object({
     code: z.string(),
@@ -107,8 +140,23 @@ export function assertToolDenial(
   expected: ExpectedToolDenial
 ): void {
   const { result } = singleToolExchange(observation.requestBodies, expected);
-  assert.equal(result.isError, true, 'The requested operation must return a tool error.');
-  if (expected.denial.kind === 'renderer') {
+  if (expected.denial.kind === 'tool-error') {
+    // Direct API turns return the app's structured error as the tool result.
+    const { error } = toolErrorSchema.parse(JSON.parse(result.content));
+    assert.equal(error.code, expected.denial.code);
+    assert.equal(error.message, expected.denial.message);
+    assert.equal(error.retriable, false);
+    const issues = error.details?.issues ?? [];
+    const expectedIssues = expected.denial.issues ?? [];
+    assert.deepEqual(
+      issues.map((issue) => issue.path),
+      expectedIssues.map((issue) => issue.path)
+    );
+    expectedIssues.forEach((issue, index) =>
+      assert.ok(issues[index]?.message.includes(issue.message), issues[index]?.message)
+    );
+  } else if (expected.denial.kind === 'renderer') {
+    assert.equal(result.isError, true, 'The requested operation must return a tool error.');
     const marker = '\nDNAFORGE_TOOL_FAILURE=';
     const position = result.content.indexOf(marker);
     assert.ok(position > 0, 'The denial must carry the structured renderer failure.');
@@ -119,6 +167,7 @@ export function assertToolDenial(
     assert.equal(failure.retriable, false);
     assert.equal(result.content.slice(0, position), `${failure.code}: ${failure.message}`);
   } else {
+    assert.equal(result.isError, true, 'The requested operation must return a tool error.');
     const prefix = `Invalid input for tool ${expected.toolName}: Type validation failed: Value: `;
     assert.ok(result.content.startsWith(prefix), 'The tool must report SDK input validation.');
     const marker = '.\nError message: ';

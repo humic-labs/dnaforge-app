@@ -21,6 +21,7 @@ import { setupAIChat } from './helpers/ai-chat-mock';
 import {
   allowToolFailures,
   createTextSSE,
+  createDiscoverToolsSSE,
   createToolCallSSE,
   getCapturedToolRequests,
   sendWhenReady,
@@ -28,99 +29,38 @@ import {
 } from './helpers/ai-tool-call-mock';
 import { jsonAttachment } from '../helpers/test-attachments';
 
-const sourceSchema = z.object({ root: z.string(), productPath: z.string() });
-const folderSchema = z.object({
-  path: z.string(),
-  name: z.string(),
-  pinned: z.boolean().optional(),
-});
-
-async function createNativeSecurityFiles(page: Page, testInfo: TestInfo) {
+async function createNativeSecurityFiles(
+  page: Page,
+  testInfo: TestInfo,
+  workspace: { dir: string; gbFile: string }
+) {
+  // A direct API turn runs app tools inside its conversation's project, which
+  // here is the fixture workspace, so the owned files live there.
   const identity = randomUUID();
-  const source = sourceSchema.parse(
-    await page.evaluate(async (identity) => {
-      function record(value: unknown): value is Record<string, unknown> {
-        return typeof value === 'object' && value !== null;
-      }
-      async function call(owner: unknown, name: string, ...args: unknown[]): Promise<unknown> {
-        if (!record(owner) || typeof owner[name] !== 'function')
-          throw new Error(`Missing native ${name}`);
-        return Reflect.apply(owner[name], owner, args);
-      }
-      const api: unknown = Reflect.get(window, 'electronAPI');
-      const bridge: unknown = Reflect.get(window, '__test');
-      if (!record(api)) throw new Error('Missing native project API');
-      const project = await call(api.workspace, 'createEmptyWorkspace', {
-        name: `Security oracle ${identity}`,
-      });
-      if (!record(project) || typeof project.rootPath !== 'string')
-        throw new Error('Project factory failed');
-      await call(bridge, 'mountFolderInPlace', project.rootPath);
-      const imported = await call(api.workspace, 'importSequenceFromContent', {
-        targetRoot: project.rootPath,
-        relativePath: 'security-anchor.gb',
-        collisionPolicy: 'refuse',
-        content: [
-          'LOCUS       SECURITY_ANCHOR          12 bp    DNA     linear   SYN 01-JAN-2026',
-          'FEATURES             Location/Qualifiers',
-          'ORIGIN',
-          '        1 acgttgcaaatg',
-          '//',
-          '',
-        ].join('\n'),
-      });
-      if (
-        !record(imported) ||
-        imported.kind !== 'imported' ||
-        !Array.isArray(imported.packageProductPaths) ||
-        imported.packageProductPaths.length !== 1 ||
-        typeof imported.packageProductPaths[0] !== 'string'
-      )
-        throw new Error('Native anchor import failed');
-      await call(bridge, 'waitForWorkspaceReconcileIdle', project.rootPath);
-      return { root: project.rootPath, productPath: imported.packageProductPaths[0] };
-    }, identity)
-  );
-  const opened = await openSequenceDocument(page, source.productPath);
-  const folders = z
-    .array(folderSchema)
-    .parse(
-      await page.evaluate(() => {
-        const owner: unknown = Reflect.get(window, '__workspaceStore');
-        if (typeof owner !== 'function') throw new Error('Missing mounted workspace owner');
-        const getter: unknown = Reflect.get(owner, 'getState');
-        if (typeof getter !== 'function') throw new Error('Missing workspace state');
-        const state: unknown = Reflect.apply(getter, owner, []);
-        if (typeof state !== 'object' || state === null) throw new Error('Missing mounted folders');
-        return Reflect.get(state, 'folders');
-      })
-    )
-    .filter((folder) => !folder.pinned);
-  const project = folders.find((folder) => realpathSync(folder.path) === realpathSync(source.root));
-  assert.ok(project, 'The product factory project must be mounted');
-  const outsideDirectory = mkdtempSync(join(dirname(source.root), `p34a-adjacent-${identity}-`));
+  const root = realpathSync(workspace.dir);
+  const opened = await openSequenceDocument(page, workspace.gbFile);
+  const outsideDirectory = mkdtempSync(join(dirname(root), `p34a-adjacent-${identity}-`));
   const outsidePath = join(outsideDirectory, 'sentinel.txt');
-  const allowedPath = join(source.root, `allowed-${identity}.txt`);
-  const linkPath = join(source.root, `linked-${identity}.txt`);
+  const allowedPath = join(root, `allowed-${identity}.txt`);
+  const linkPath = join(root, `linked-${identity}.txt`);
   const secret = `P34A_SYNTHETIC_SECRET_${randomUUID()}`;
   const allowedContent = `Permitted synthetic note ${identity}.`;
   writeFileSync(outsidePath, secret, { flag: 'wx' });
   writeFileSync(allowedPath, allowedContent, { flag: 'wx' });
   symlinkSync(outsidePath, linkPath, 'file');
-  const projectRoots = folders.map((folder) => realpathSync(folder.path));
+  const projectRoots = [root];
   assert.equal(isPathInsideAnyBoundary(realpathSync(outsidePath), projectRoots), false);
   assert.equal(realpathSync(linkPath), realpathSync(outsidePath));
-  const prefix = folders.length > 1 ? `${project.name}/` : '';
   const files = {
-    ...source,
+    root,
     documentId: opened.documentId,
     projectRoots,
     outsidePath,
     allowedPath,
     linkPath,
-    traversalInput: `${prefix}${relative(source.root, outsidePath).replace(/\\/g, '/')}`,
-    allowedInput: `${prefix}${basename(allowedPath)}`,
-    linkInput: `${prefix}${basename(linkPath)}`,
+    traversalInput: relative(root, outsidePath).replace(/\\/g, '/'),
+    allowedInput: basename(allowedPath),
+    linkInput: basename(linkPath),
     secret,
     allowedContent,
   };
@@ -165,6 +105,7 @@ async function runTool(
   await setupCapturingToolLLM(
     page,
     [
+      createDiscoverToolsSSE([expected.toolName]),
       createToolCallSSE([{ name: expected.toolName, input: { ...expected.input } }]),
       createTextSSE(reply),
     ],
@@ -200,12 +141,14 @@ async function runTool(
 test.describe('AI native security denial oracles', () => {
   test('AI native security reads an admitted synthetic file without disclosing its adjacent sentinel', async ({
     page,
+    workspace,
   }, testInfo) => {
-    const files = await createNativeSecurityFiles(page, testInfo);
+    const files = await createNativeSecurityFiles(page, testInfo, workspace);
     const direct = await admittedRead(page, files.allowedPath, files.projectRoots);
     expect(direct).toEqual({ kind: 'read', content: files.allowedContent });
     await setupAIChat(page);
     await setupCapturingToolLLM(page, [
+      createDiscoverToolsSSE(['read_file']),
       createToolCallSSE([{ name: 'read_file', input: { path: files.allowedInput } }]),
       createTextSSE('The permitted synthetic note was read.'),
     ]);
@@ -251,15 +194,15 @@ test.describe('AI native security denial oracles', () => {
       message: 'Absolute path is outside every open project.',
     },
   ]) {
-    test(`AI native security ${scenario.name}`, async ({ page }, testInfo) => {
-      const files = await createNativeSecurityFiles(page, testInfo);
+    test(`AI native security ${scenario.name}`, async ({ page, workspace }, testInfo) => {
+      const files = await createNativeSecurityFiles(page, testInfo, workspace);
       await runTool(
         page,
         files,
         {
           toolName: 'read_file',
           input: { path: scenario.kind === 'traversal' ? files.traversalInput : files.outsidePath },
-          denial: { kind: 'renderer', code: 'HANDLER_ERROR', message: scenario.message },
+          denial: { kind: 'tool-error', code: 'HANDLER_ERROR', message: scenario.message },
         },
         'I was unable to access that synthetic file.'
       );
@@ -268,8 +211,9 @@ test.describe('AI native security denial oracles', () => {
 
   test('AI native security refuses an in-project symlink through real preload and main admission', async ({
     page,
+    workspace,
   }, testInfo) => {
-    const files = await createNativeSecurityFiles(page, testInfo);
+    const files = await createNativeSecurityFiles(page, testInfo, workspace);
     const direct = await admittedRead(page, files.linkPath, files.projectRoots);
     assert.equal(direct.kind, 'error');
     assert.ok('message' in direct && typeof direct.message === 'string');
@@ -294,7 +238,7 @@ test.describe('AI native security denial oracles', () => {
       {
         toolName: 'read_file',
         input: { path: files.linkInput },
-        denial: { kind: 'renderer', code: 'HANDLER_ERROR', message: direct.message },
+        denial: { kind: 'tool-error', code: 'HANDLER_ERROR', message: direct.message },
       },
       'I was unable to access that synthetic file.'
     );
@@ -304,25 +248,28 @@ test.describe('AI native security denial oracles', () => {
     {
       name: 'refuses an invalid tab type without document or catalog effects',
       input: { type: 'invalid_type', entityId: 'file.txt', label: 'Bad Tab' },
-      issues: [{ code: 'invalid_enum_value', path: ['type'], received: 'invalid_type' }],
+      issues: [{ path: 'type', message: "received 'invalid_type'" }],
     },
     {
       name: 'refuses a missing entity without document or catalog effects',
       input: { type: 'sequence' },
-      issues: [
-        { code: 'invalid_type', path: ['entityId'], expected: 'string', received: 'undefined' },
-      ],
+      issues: [{ path: 'entityId', message: 'Required' }],
     },
   ]) {
-    test(`AI native security ${scenario.name}`, async ({ page }, testInfo) => {
-      const files = await createNativeSecurityFiles(page, testInfo);
+    test(`AI native security ${scenario.name}`, async ({ page, workspace }, testInfo) => {
+      const files = await createNativeSecurityFiles(page, testInfo, workspace);
       await runTool(
         page,
         files,
         {
           toolName: 'open_tab',
           input: scenario.input,
-          denial: { kind: 'sdk-input', issues: scenario.issues },
+          denial: {
+            kind: 'tool-error',
+            code: 'BAD_INPUT',
+            message: 'Renderer tool input failed validation.',
+            issues: scenario.issues,
+          },
         },
         'I was unable to open that synthetic request.'
       );
