@@ -1,6 +1,6 @@
+import { createTemporaryDirectory } from '../test/fixtures/temporary-directories';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 import {
   parseEnvFile,
@@ -155,30 +155,24 @@ describe('ensureApiPort — no shared :8000 singleton (contention-class structur
   });
 
   it('preserves an explicit API_PORT (dev/.env.local/gw worktree/CI unchanged)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'wp-cfg-'));
-    try {
-      writeFileSync(join(dir, '.env.local'), 'API_PORT=8123\n');
-      loadConfig(dir, { strict: false });
-      await ensureApiPort();
-      expect(getApiPort()).toBe('8123');
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    using temporaryDirectory = createTemporaryDirectory('wp-cfg-');
+    const dir = temporaryDirectory.path;
+    writeFileSync(join(dir, '.env.local'), 'API_PORT=8123\n');
+    loadConfig(dir, { strict: false });
+    await ensureApiPort();
+    expect(getApiPort()).toBe('8123');
   });
 
   it('derives the sidecar URL from the main-process port and IPv4 bind host', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'wp-cfg-'));
-    try {
-      writeFileSync(
-        join(dir, '.env.local'),
-        'API_PORT=8124\nVITE_API_URL=https://wrong-host.example:9999/wrong-path\n'
-      );
-      loadConfig(dir, { strict: false });
-      await ensureApiPort();
-      expect(getApiUrl()).toBe('http://127.0.0.1:8124');
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    using temporaryDirectory = createTemporaryDirectory('wp-cfg-');
+    const dir = temporaryDirectory.path;
+    writeFileSync(
+      join(dir, '.env.local'),
+      'API_PORT=8124\nVITE_API_URL=https://wrong-host.example:9999/wrong-path\n'
+    );
+    loadConfig(dir, { strict: false });
+    await ensureApiPort();
+    expect(getApiUrl()).toBe('http://127.0.0.1:8124');
   });
 
   it('reallocates ephemeral ports on request without overriding explicit API_PORT', async () => {
@@ -191,18 +185,15 @@ describe('ensureApiPort — no shared :8000 singleton (contention-class structur
     expect(Number(getApiPort())).toBeGreaterThan(1024);
 
     resetConfig();
-    const dir = mkdtempSync(join(tmpdir(), 'wp-cfg-'));
-    try {
-      writeFileSync(join(dir, '.env.local'), 'API_PORT=8125\n');
-      loadConfig(dir, { strict: false });
-      await ensureApiPort();
-      await expect(reallocateEphemeralApiPort()).resolves.toBe(false);
-      await ensureApiPort({ forceReallocate: true });
-      expect(getApiPort()).toBe('8125');
-      expect(initial).toMatch(/^\d+$/);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    using temporaryDirectory = createTemporaryDirectory('wp-cfg-');
+    const dir = temporaryDirectory.path;
+    writeFileSync(join(dir, '.env.local'), 'API_PORT=8125\n');
+    loadConfig(dir, { strict: false });
+    await ensureApiPort();
+    await expect(reallocateEphemeralApiPort()).resolves.toBe(false);
+    await ensureApiPort({ forceReallocate: true });
+    expect(getApiPort()).toBe('8125');
+    expect(initial).toMatch(/^\d+$/);
   });
 });
 
@@ -214,16 +205,13 @@ describe('explicit E2E-owned sidecar authority', () => {
       ['electron', '--e2e', '--e2e-owned-sidecar-port=8129'],
       true
     );
-    const dir = mkdtempSync(join(tmpdir(), 'wp-cfg-'));
-    try {
-      writeFileSync(join(dir, '.env.local'), 'API_PORT=8004\nVITE_API_URL=http://localhost:8004\n');
-      loadConfig(dir, { strict: false, runtimeSidecarAuthority: authority });
-      await ensureApiPort();
-      expect(getApiPort()).toBe('8129');
-      expect(getApiUrl()).toBe('http://127.0.0.1:8129');
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    using temporaryDirectory = createTemporaryDirectory('wp-cfg-');
+    const dir = temporaryDirectory.path;
+    writeFileSync(join(dir, '.env.local'), 'API_PORT=8004\nVITE_API_URL=http://localhost:8004\n');
+    loadConfig(dir, { strict: false, runtimeSidecarAuthority: authority });
+    await ensureApiPort();
+    expect(getApiPort()).toBe('8129');
+    expect(getApiUrl()).toBe('http://127.0.0.1:8129');
   });
 
   it('rejects the override outside the explicit E2E runtime', () => {

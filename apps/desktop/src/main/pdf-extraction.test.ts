@@ -1,6 +1,6 @@
+import { createTemporaryDirectory } from '../test/fixtures/temporary-directories';
 import { describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 vi.mock('electron', () => ({
@@ -179,15 +179,12 @@ describe('parseOpenDataLoaderJson', () => {
 
 describe('resolveOpenDataLoaderRuntime', () => {
   it('walks out of electron-vite out/main to the desktop resources directory', () => {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-pdf-resources-'));
-    try {
-      mkdirSync(join(root, 'resources'), { recursive: true });
-      writeFileSync(join(root, 'resources', 'opendataloader-runtime.json'), '{}');
+    using temporaryDirectory = createTemporaryDirectory('dnaforge-pdf-resources-');
+    const root = temporaryDirectory.path;
+    mkdirSync(join(root, 'resources'), { recursive: true });
+    writeFileSync(join(root, 'resources', 'opendataloader-runtime.json'), '{}');
 
-      expect(developmentResourcesRoot(join(root, 'out', 'main'))).toBe(join(root, 'resources'));
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    expect(developmentResourcesRoot(join(root, 'out', 'main'))).toBe(join(root, 'resources'));
   });
 
   it('uses an explicit paired development override', () => {
@@ -233,7 +230,8 @@ describe('resolveOpenDataLoaderRuntime', () => {
 
 describe('extractPdfWithOpenDataLoader', () => {
   it('invokes the private runtime with an argument array and removes successful output', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-pdf-execution-'));
+    using temporaryDirectory = createTemporaryDirectory('dnaforge-pdf-execution-');
+    const root = temporaryDirectory.path;
     const sourcePath = join(root, 'paper.pdf');
     const javaPath = join(root, 'java');
     const jarPath = join(root, 'parser.jar');
@@ -241,41 +239,38 @@ describe('extractPdfWithOpenDataLoader', () => {
     writeFileSync(javaPath, 'private Java');
     writeFileSync(jarPath, 'pinned parser');
     let outputDirectory: string | undefined;
-    try {
-      const result = await extractPdfWithOpenDataLoader(
-        { path: sourcePath, pages: [1, 2], maxCharacters: 10_000 },
-        {
-          runtime: { javaPath, jarPath },
-          executeParser: async (executable, arguments_, executionOptions) => {
-            expect(executable).toBe(javaPath);
-            expect(arguments_).toContain('-jar');
-            expect(arguments_).toContain(jarPath);
-            expect(arguments_).toContain(sourcePath);
-            expect(executionOptions).toEqual({
-              timeout: 60_000,
-              maxBuffer: 1024 * 1024,
-              windowsHide: true,
-            });
-            const outputIndex = arguments_.indexOf('--output-dir');
-            outputDirectory = arguments_[outputIndex + 1];
-            writeFileSync(
-              join(outputDirectory, 'paper.json'),
-              JSON.stringify(OPEN_DATA_LOADER_DOCUMENT)
-            );
-          },
-        }
-      );
+    const result = await extractPdfWithOpenDataLoader(
+      { path: sourcePath, pages: [1, 2], maxCharacters: 10_000 },
+      {
+        runtime: { javaPath, jarPath },
+        executeParser: async (executable, arguments_, executionOptions) => {
+          expect(executable).toBe(javaPath);
+          expect(arguments_).toContain('-jar');
+          expect(arguments_).toContain(jarPath);
+          expect(arguments_).toContain(sourcePath);
+          expect(executionOptions).toEqual({
+            timeout: 60_000,
+            maxBuffer: 1024 * 1024,
+            windowsHide: true,
+          });
+          const outputIndex = arguments_.indexOf('--output-dir');
+          outputDirectory = arguments_[outputIndex + 1];
+          writeFileSync(
+            join(outputDirectory, 'paper.json'),
+            JSON.stringify(OPEN_DATA_LOADER_DOCUMENT)
+          );
+        },
+      }
+    );
 
-      expect(result.parser.name).toBe('opendataloader-pdf');
-      expect(outputDirectory).toBeDefined();
-      expect(existsSync(outputDirectory as string)).toBe(false);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    expect(result.parser.name).toBe('opendataloader-pdf');
+    expect(outputDirectory).toBeDefined();
+    expect(existsSync(outputDirectory as string)).toBe(false);
   });
 
   it('normalizes signal-only timeout errors and still removes temporary output', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-pdf-timeout-'));
+    using temporaryDirectory = createTemporaryDirectory('dnaforge-pdf-timeout-');
+    const root = temporaryDirectory.path;
     const sourcePath = join(root, 'paper.pdf');
     const javaPath = join(root, 'java');
     const jarPath = join(root, 'parser.jar');
@@ -283,30 +278,26 @@ describe('extractPdfWithOpenDataLoader', () => {
     writeFileSync(javaPath, 'private Java');
     writeFileSync(jarPath, 'pinned parser');
     let outputDirectory: string | undefined;
-    try {
-      await expect(
-        extractPdfWithOpenDataLoader(
-          { path: sourcePath, pages: [1], maxCharacters: 1_000 },
-          {
-            runtime: { javaPath, jarPath },
-            timeoutMs: 25,
-            executeParser: async (_executable, arguments_, executionOptions) => {
-              expect(executionOptions.timeout).toBe(25);
-              const outputIndex = arguments_.indexOf('--output-dir');
-              outputDirectory = arguments_[outputIndex + 1];
-              throw Object.assign(new Error('Command failed'), {
-                killed: true,
-                signal: 'SIGTERM',
-              });
-            },
-          }
-        )
-      ).rejects.toThrow('OpenDataLoader PDF extraction timed out.');
-      expect(outputDirectory).toBeDefined();
-      expect(existsSync(outputDirectory as string)).toBe(false);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    await expect(
+      extractPdfWithOpenDataLoader(
+        { path: sourcePath, pages: [1], maxCharacters: 1_000 },
+        {
+          runtime: { javaPath, jarPath },
+          timeoutMs: 25,
+          executeParser: async (_executable, arguments_, executionOptions) => {
+            expect(executionOptions.timeout).toBe(25);
+            const outputIndex = arguments_.indexOf('--output-dir');
+            outputDirectory = arguments_[outputIndex + 1];
+            throw Object.assign(new Error('Command failed'), {
+              killed: true,
+              signal: 'SIGTERM',
+            });
+          },
+        }
+      )
+    ).rejects.toThrow('OpenDataLoader PDF extraction timed out.');
+    expect(outputDirectory).toBeDefined();
+    expect(existsSync(outputDirectory as string)).toBe(false);
   });
 });
 
