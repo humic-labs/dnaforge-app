@@ -1,3 +1,4 @@
+import { storeWorkspaceSyncVersion } from './workspace-sync/version-store';
 import {
   assertWorkspaceSyncSelectionActive,
   ensureWorkspaceSyncAcceptedPaths,
@@ -66,7 +67,6 @@ import {
   type WorkspaceSyncUploadCapture,
   type WorkspaceSyncUploadSnapshot,
 } from './workspace-sync-snapshotter';
-import { serializeWorkspaceSyncExcludedSummary } from './workspace-sync-exclusions';
 
 import {
   assertScientificCloudTransferSupported,
@@ -1997,43 +1997,12 @@ function recordUploadSuccess(
       throw badUploadResponse('Upload version is already linked to another local workspace.');
     }
 
-    db.prepare(`UPDATE workspace_sync_versions SET is_latest = 0 WHERE workspace_id = ?`).run(
-      input.job.workspaceId
-    );
-    db.prepare(
-      `INSERT INTO workspace_sync_versions (
-        id, workspace_id, remote_version_id, version_number, content_sha256,
-        local_head_sha, file_count, size_bytes, excluded_summary_json,
-        status, is_latest, created_at, updated_at
-      ) VALUES (
-        @id, @workspaceId, @remoteVersionId, @versionNumber, @contentSha256,
-        @localHeadSha, @fileCount, @sizeBytes, @excludedSummaryJson,
-        'ready', 1, @nowMs, @nowMs
-      )
-      ON CONFLICT(remote_version_id) DO UPDATE SET
-        version_number = excluded.version_number,
-        content_sha256 = excluded.content_sha256,
-        local_head_sha = excluded.local_head_sha,
-        file_count = excluded.file_count,
-        size_bytes = excluded.size_bytes,
-        excluded_summary_json = excluded.excluded_summary_json,
-        status = 'ready',
-        is_latest = 1,
-        updated_at = excluded.updated_at,
-        deleted_at = NULL`
-    ).run({
-      id: version.id,
+    storeWorkspaceSyncVersion(db, 'replace-latest', {
       workspaceId: input.job.workspaceId,
-      remoteVersionId: version.id,
-      versionNumber: version.versionNumber,
-      contentSha256: version.contentSha256,
+      version,
       localHeadSha: input.job.localHeadSha,
-      fileCount: version.fileCount,
-      sizeBytes: version.sizeBytes,
-      excludedSummaryJson: serializeWorkspaceSyncExcludedSummary(
-        input.snapshot.statusExcludedSummary
-      ),
       nowMs: input.nowMs,
+      excludedSummary: input.snapshot.statusExcludedSummary,
     });
     const bindingUpdate = db
       .prepare(

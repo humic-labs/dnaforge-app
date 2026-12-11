@@ -149,12 +149,7 @@ export function toProjectSummary(
   };
 }
 
-export function versionAuthorDisplay(
-  author: { accountId: string; email: string | null; displayName: string | null } | null | undefined
-): string | null {
-  if (!author) return null;
-  return author.displayName ?? author.email ?? author.accountId;
-}
+export { versionAuthorDisplay } from './version-store';
 
 function parseDesktopSyncManifestVersionDescriptor(
   version: Record<string, unknown>,

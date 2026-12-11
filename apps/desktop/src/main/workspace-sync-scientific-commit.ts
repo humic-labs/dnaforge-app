@@ -1,3 +1,4 @@
+import { storeWorkspaceSyncVersion } from './workspace-sync/version-store';
 import { settleWorkspaceSyncRestoreTelemetry } from './workspace-sync-restore-telemetry';
 import type Database from 'better-sqlite3';
 import type { ScientificCloudHistoryV1 } from '@waypoint/scientific-objects';
@@ -17,7 +18,6 @@ import {
   rehydrateWorkspaceSyncState,
   LEGACY_LIMS_NOT_IMPORTED_WARNING,
 } from './workspace-sync-restore';
-import { serializeWorkspaceSyncExcludedSummary } from './workspace-sync-exclusions';
 import { assertScientificRestoreOwner } from './scientific-object-store';
 
 export interface ScientificCloudReplicaCommit {
@@ -82,37 +82,10 @@ export function recordAppliedCloudVersionInsideTx(
     .get(version.id, version.id) as { workspace_id: number } | undefined;
   if (collision && collision.workspace_id !== input.workspaceId)
     throw new Error('Cloud version belongs to another local workspace.');
-  db.prepare('UPDATE workspace_sync_versions SET is_latest=0 WHERE workspace_id=?').run(
-    input.workspaceId
-  );
-  db.prepare(
-    `INSERT INTO workspace_sync_versions (
-    id,workspace_id,remote_version_id,version_number,content_sha256,local_head_sha,file_count,size_bytes,
-    excluded_summary_json,status,is_latest,created_at,updated_at,created_by_account_id,created_by_display
-  ) VALUES (?,?,?,?,?,?,?,?,?,'ready',1,?,?,?,?)
-  ON CONFLICT(remote_version_id) DO UPDATE SET version_number=excluded.version_number,content_sha256=excluded.content_sha256,
-    local_head_sha=excluded.local_head_sha,file_count=excluded.file_count,size_bytes=excluded.size_bytes,
-    excluded_summary_json=excluded.excluded_summary_json,status='ready',is_latest=1,updated_at=excluded.updated_at,deleted_at=NULL,
-    created_by_account_id=COALESCE(excluded.created_by_account_id,created_by_account_id),
-    created_by_display=COALESCE(excluded.created_by_display,created_by_display)`
-  ).run(
-    version.id,
-    input.workspaceId,
-    version.id,
-    version.versionNumber,
-    version.contentSha256,
-    input.localHeadSha,
-    version.fileCount,
-    version.sizeBytes,
-    serializeWorkspaceSyncExcludedSummary(input.excludedSummary),
-    input.nowMs,
-    input.nowMs,
-    version.createdBy?.accountId ?? null,
-    version.createdBy?.displayName ??
-      version.createdBy?.email ??
-      version.createdBy?.accountId ??
-      null
-  );
+  storeWorkspaceSyncVersion(db, 'replace-latest', {
+    ...input,
+    author: version.createdBy ?? null,
+  });
   const updated = db
     .prepare(
       `UPDATE workspace_sync_bindings SET remote_latest_version_id=?,remote_latest_version_number=?,
