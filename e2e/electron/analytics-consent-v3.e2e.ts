@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
+import { loadPostHogTestCollector, type PostHogTestCollector, type CapturedPostHogEvent } from './helpers/load-posthog-test-collector';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { API_DIR } from './helpers/electron-application-paths';
@@ -77,12 +77,6 @@ interface F27HeldControl {
   armedAt: number;
 }
 
-interface CapturedPostHogEvent {
-  event?: string;
-  timestamp?: string;
-  distinct_id?: string;
-  properties?: Record<string, unknown>;
-}
 
 interface F27AuthorityResponse {
   apiKey?: string;
@@ -94,44 +88,6 @@ interface F27AuthorityResponse {
   result?: { result?: { workspaceId?: string | null } };
 }
 
-interface PostHogTestCollector {
-  url: string;
-  cursor(): number;
-  trafficCursor(): number;
-  eventsSince(after?: number): CapturedPostHogEvent[];
-  requestsSince(after?: number): Array<{
-    index: number;
-    responseStatus: number;
-    decodeError: string;
-    events: Array<{ value: CapturedPostHogEvent }>;
-    parsed?: unknown;
-    nestedReplay?: Array<{ value: unknown }>;
-  }>;
-  trafficSince(after?: number): Array<{ path: string; category?: string; parsed?: unknown }>;
-  rateLimitNext(count?: number): void;
-  waitForEvent(
-    eventOrPredicate: string | ((event: CapturedPostHogEvent) => boolean),
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<CapturedPostHogEvent>;
-  waitForAcceptedEvent(
-    eventOrPredicate: string | ((event: CapturedPostHogEvent) => boolean),
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<CapturedPostHogEvent>;
-  expectNoEvent(
-    eventOrPredicate: string | ((event: CapturedPostHogEvent) => boolean),
-    options?: { after?: number; quietMs?: number }
-  ): Promise<void>;
-  waitForTrafficQuiet(options?: {
-    after?: number;
-    quietMs?: number;
-    timeoutMs?: number;
-  }): Promise<number>;
-  findLeaks(
-    sentinels: string[],
-    options?: { after?: number; trafficAfter?: number; ignoreReplay?: boolean }
-  ): unknown[];
-  close(): Promise<void>;
-}
 
 function hasReplayAttribute(value: unknown, name: string, expected: string): boolean {
   if (!value || typeof value !== 'object') return false;
