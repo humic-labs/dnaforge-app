@@ -18,8 +18,6 @@ type NativeExportStage =
   | 'bind_archive_complete'
   | 'list_catalog_start'
   | 'list_catalog_complete'
-  | 'decode_control_read_start'
-  | 'decode_control_read_complete'
   | 'empty_control_pass_start'
   | 'empty_control_pass_complete'
   | 'control_pass_start'

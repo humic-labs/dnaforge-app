@@ -19,6 +19,25 @@ const CANONICAL_TARGET_URL =
   'https://benchling.com/dnaforge-fixture/f/lib_CORPUS-corpus/etr_TARGET1-linked-notebook/edit';
 
 describe('native export decoder relationship identity', () => {
+  it('uses the archived notebook as the source of identity when the ZIP includes an export manifest', async () => {
+    const decoded = await decodeEntries([
+      { path: SOURCE_ENTRY_PATH, bytes: '<h1>Actual notebook</h1>' },
+      {
+        path: 'benchling-export-manifest.json',
+        bytes: JSON.stringify({
+          schema: 'benchling.native-export-manifest.v1',
+          objects: [
+            { id: 'etr_INVENTED', path: SOURCE_ENTRY_PATH, type: 'notebook', name: 'Other' },
+          ],
+        }),
+      },
+    ]);
+    expect(decoded.sourceObjects).toMatchObject([
+      { id: 'etr_SOURCE1', name: 'Actual notebook', sourcePath: SOURCE_ENTRY_PATH },
+    ]);
+    expect(decoded.entries.map((entry) => entry.path)).toContain('benchling-export-manifest.json');
+  });
+
   it('preserves separate exported annotations through import, reopen and save', async () => {
     const decoded = await decodeEntries([
       {
