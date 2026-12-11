@@ -12,20 +12,10 @@
       "since": "2026-12-10",
       "reason": "2 of 4 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"authenticates CLI hosts through Settings and refreshes detection\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('assistant-host-tab-grok-acp') / Expected substring: \"Grok Build\"."
     },
-    "e2e/electron/agent-model-recovery.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 3 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"Stop retains partial text and joins one content-free terminal to the exact persisted turn\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('full-chat-view') / Expected substring: \"Stop was requested. The assistant did not confirm it.\"",
-      "since": "2026-12-10"
-    },
     "e2e/electron/agent-scientific-authoring.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-11",
       "reason": "With list_files recommending the chromosome V document again, the spec gets past discovery and now fails later in \"external agents preserve native drafts, exact oligos, notebook tables and scoped links\": after a table is pasted into the notebook, get_notebook reads back all 4 tables, but the notebook stays marked unsaved for more than 15 s."
-    },
-    "e2e/electron/agent-shell-supervision.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "3 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"text Enter queues without interruption while empty Enter and Escape advance Codex FIFO\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('assistant-message').first() / Expected substring: \"Stop was requested. The assistant did not confirm it.\"",
-      "since": "2026-12-10"
     },
     "e2e/electron/agent-views-documents.e2e.ts": {
       "owner": "@pnciaccia",
@@ -46,11 +36,6 @@
       "owner": "@pnciaccia",
       "since": "2026-12-11",
       "reason": "Fails only after earlier specs in the same job. In the full suite's macOS group 1, where it runs after the agent capability, jobs and provider-continuation specs, choosing the reference in Add reference closes the dialog but the genome tab never opens and no error is logged (https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214). The same spec passes alone on CI (https://github.com/humic-labs/dnaforge-app/actions/runs/48680457855) and passes locally after that same sequence of specs."
-    },
-    "e2e/electron/assistant-route-default-and-memory.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "2 of 8 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"a fresh profile sends through its computed CLI default and records that exact route\": Error: expect(received).toEqual(expected) // deep equality / - Expected  - 1 / + Received  + 0",
-      "since": "2026-12-10"
     },
     "e2e/electron/atpd-command-multimer-cross-surface.e2e.ts": {
       "owner": "@pnciaccia",
