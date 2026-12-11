@@ -78,6 +78,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          wsl.exe --set-default Ubuntu-24.04
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           wsl.exe --distribution Ubuntu-24.04 --user root --exec apt-get update -qq
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           wsl.exe --distribution Ubuntu-24.04 --user root --exec apt-get install -y -qq openssh-server sudo

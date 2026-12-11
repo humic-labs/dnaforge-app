@@ -5,6 +5,7 @@ set -euo pipefail
 if [[ ${1:-} == --stop ]]; then
   fixture=${2%/client.conf}
   [[ ${2:-} == "$HOME"/.dnaforge-ssh-????????/client.conf && -f "$fixture/server.pid" ]] || exit 2
+  sudo -n tail -n 12 "$fixture/server.log" >&2
   sudo -n kill -TERM "$(cat "$fixture/server.pid")"
   rm -rf -- "$fixture"
   exit
@@ -27,7 +28,7 @@ PermitRootLogin prohibit-password
 PubkeyAuthentication yes
 PasswordAuthentication no
 KbdInteractiveAuthentication no
-UsePAM no
+UsePAM yes
 AllowTcpForwarding no
 X11Forwarding no
 PermitTunnel no
