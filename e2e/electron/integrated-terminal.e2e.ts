@@ -19,12 +19,6 @@ import { homedir, tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { createServer } from 'node:net';
-import {
-  terminalLauncher,
-  workspaceTerminalTabs,
-  newWorkspaceTerminalTab,
-  newShellLabel,
-} from './helpers/terminal-navigation';
 import { preserveTerminalClipboard } from './helpers/terminal-clipboard-snapshot';
 import {
   captureNativeClipboardFormats,
@@ -144,38 +138,19 @@ async function nativeSessions(page: Page): Promise<TerminalSession[]> {
 
 async function openDockTerminal(page: Page): Promise<void> {
   const restored = (await nativeSessions(page))[0];
-  if (restored && !workspaceTerminalTabs)
-    await expect(
-      page.locator(`[data-testid="terminal-pane"][data-terminal-id="${restored.id}"]`)
-    ).toBeAttached();
-  if (workspaceTerminalTabs) {
-    if (!(await page.getByTestId('terminal-pane').filter({ visible: true }).count())) {
-      if (restored) await page.keyboard.press('Control+Backquote');
-      else await terminalLauncher(page).click();
-    }
-  } else {
-    if ((await page.getByTestId('terminal-dock').getAttribute('data-open')) !== 'true')
-      await terminalLauncher(page).click();
-    await expect(page.getByTestId('terminal-dock')).toHaveAttribute('data-open', 'true');
+  if (!(await page.getByTestId('terminal-pane').filter({ visible: true }).count())) {
+    if (restored) await page.keyboard.press('Control+Backquote');
+    else await page.getByTestId('new-terminal-tab').click();
   }
 
   await expect(page.getByTestId('terminal-pane').filter({ visible: true }).first()).toBeVisible();
   await expect
     .poll(async () => (await nativeSessions(page)).some((session) => session.integration))
     .toBe(true);
-  if (
-    !workspaceTerminalTabs &&
-    (await page.getByTestId('terminal-dock').getAttribute('data-presentation')) === 'editor'
-  ) {
-    await (await terminalControl(page, 'button', 'Move terminal to panel')).click();
-    await expect(page.getByTestId('terminal-dock')).toHaveAttribute('data-presentation', 'panel');
-  }
 }
 
 async function expectTerminalCount(page: Page, count: number) {
-  if (workspaceTerminalTabs)
-    await expect.poll(async () => (await nativeSessions(page)).length).toBe(count);
-  else await expect(page.getByTestId('terminal-pane')).toHaveCount(count);
+  await expect.poll(async () => (await nativeSessions(page)).length).toBe(count);
 }
 
 async function revealProjectFiles(page: Page) {
@@ -324,11 +299,7 @@ async function useLifecycleDefaultShell(page: Page, home: string): Promise<void>
 }
 
 async function command(page: Page, pane: Locator, text: string): Promise<void> {
-  if (workspaceTerminalTabs) {
-    if (!(await pane.isVisible())) await page.keyboard.press('Control+Backquote');
-  } else if ((await page.getByTestId('terminal-dock').getAttribute('data-open')) === 'false') {
-    await openDockTerminal(page);
-  }
+  if (!(await pane.isVisible())) await page.keyboard.press('Control+Backquote');
   await pane.locator('textarea').focus();
   await page.keyboard.type(text);
   await page.keyboard.press('Enter');
@@ -505,7 +476,7 @@ test('live terminal groups reorder, join and unsplit without replacing their pan
   const pane = (id: string) => page.locator(`[data-terminal-id="${id}"]`);
   const row = (id: string) => page.locator(`[data-terminal-tab-id="${id}"]`);
   await command(page, pane(secondSession.id), "printf 'GROUP_%s\\n' 'SECOND'");
-  await page.getByRole('button', { name: newShellLabel, exact: true }).click();
+  await page.getByRole('button', { name: 'New Shell', exact: true }).click();
   await expect(page.getByTestId('terminal-pane')).toHaveCount(3);
   const thirdSession = (await nativeSessions(page))[2]!;
   await command(page, pane(thirdSession.id), "printf 'GROUP_%s\\n' 'THIRD'");
@@ -934,8 +905,6 @@ test('moving a running terminal into the editor and back preserves the process a
   const before = (await nativeSessions(page))[0]!;
   await first.locator('textarea').focus();
   await page.keyboard.type("printf 'MOVE_%s\\n' 'FINISHED'");
-  if (!workspaceTerminalTabs)
-    await (await terminalControl(page, 'button', 'Move terminal to editor')).click();
   const editor = page.getByTestId('terminal-editor');
   await expect(editor.getByTestId('terminal-pane')).toBeVisible();
   await page.locator('[data-tab-type="terminal"]').click({ button: 'right' });
@@ -959,7 +928,7 @@ test('moving a running terminal into the editor and back preserves the process a
   await expect
     .poll(() => logicalTerminalText(editor.getByTestId('terminal-pane')))
     .toContain('MOVE_FINISHED');
-  if (workspaceTerminalTabs) {
+  {
     const strip = page
       .locator('[data-tab-bar]')
       .filter({ has: page.locator('[data-tab-type=text]') });
@@ -980,17 +949,12 @@ test('moving a running terminal into the editor and back preserves the process a
       await page.mouse.up();
     }
     await expect(strip.locator('[data-tab-type=terminal]')).toHaveCount(1);
-  } else {
-    await (await terminalControl(page, 'button', 'Move terminal to panel')).click();
-    await expect(page.getByTestId('terminal-editor')).toHaveCount(0);
   }
   await expect(first).toBeVisible();
   expect(
     await originalElement!.evaluate(
       (element, container) => element.closest(container) !== null,
-      workspaceTerminalTabs
-        ? '[data-testid="terminal-editor"]'
-        : '[data-testid="terminal-workspace"]'
+      '[data-testid="terminal-editor"]'
     )
   ).toBe(true);
   expect((await nativeSessions(page))[0]?.pid).toBe(before.pid);
@@ -1195,8 +1159,7 @@ test('native shell, splits, resize, interrupt and renderer reconnect through the
   expect(alive(original.pid)).toBe(true);
   await expect.poll(async () => (await nativeSessions(page))[0]?.integration).toBe(true);
 
-  if (workspaceTerminalTabs) await page.getByTestId('home-button').click();
-  else await page.getByRole('button', { name: 'Hide terminal', exact: true }).click();
+  await page.getByTestId('home-button').click();
   await expect(first).toBeHidden();
   await openDockTerminal(page);
   await expect.poll(() => terminalText(first)).toContain('TERMINAL_ONE');
@@ -1364,12 +1327,10 @@ test('configured shell profiles, literal file drops and file links use the real 
   await expect(await terminalControl(page, 'combobox', 'Terminal shell profile')).toHaveValue(
     /custom-/
   );
-  if (workspaceTerminalTabs) {
-    await page.keyboard.press('Escape');
-    await expect(
-      page.getByRole('combobox', { name: 'Terminal shell profile', exact: true })
-    ).toBeHidden();
-  }
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('combobox', { name: 'Terminal shell profile', exact: true })
+  ).toBeHidden();
   await page.keyboard.press('Control+Shift+Backquote');
   await expectTerminalCount(page, 2);
   await expect.poll(async () => (await nativeSessions(page))[1]?.shellState).toBe('prompt');
@@ -1378,15 +1339,9 @@ test('configured shell profiles, literal file drops and file links use the real 
   await command(page, pane, 'printf \'PROFILE:%s\\n\' "$TERMINAL_PROFILE_VALUE"');
   await expect.poll(() => terminalText(pane)).toContain('PROFILE:from-profile');
 
-  const profiledTabId = workspaceTerminalTabs
-    ? await page.locator('[data-tab-type=terminal][aria-selected=true]').getAttribute('data-tab-id')
-    : null;
-  if (!workspaceTerminalTabs) {
-    await page
-      .locator(`[data-terminal-tab-id="${profiled.id}"]`)
-      .getByRole('button', { name: 'Move terminal to tab', exact: true })
-      .click();
-  }
+  const profiledTabId = await page
+    .locator('[data-tab-type=terminal][aria-selected=true]')
+    .getAttribute('data-tab-id');
   await pane.locator('textarea').focus();
   await page.keyboard.type("printf 'DROP:%s\\n' ");
   const fileRow = page.getByTestId('file-tree-item').filter({ hasText: 'literal name;$(not-run)' });
@@ -1437,17 +1392,9 @@ test('configured shell profiles, literal file drops and file links use the real 
     '',
   ]);
 
-  if (workspaceTerminalTabs) {
-    await page.locator(`[data-tab-id="${profiledTabId}"]`).click();
-    await expect(pane).toBeVisible();
-    await expect(page.getByTestId('explorer-workspace-surface')).toBeVisible();
-  } else {
-    await page.getByTestId('terminal-toggle').click();
-    await expect(page.getByTestId('explorer-workspace-surface')).toBeHidden();
-    await page.getByRole('button', { name: /^Explorer/ }).click();
-    await expect(page.getByTestId('explorer-workspace-surface')).toBeVisible();
-    await page.locator('[data-tab-type="terminal"]').click();
-  }
+  await page.locator(`[data-tab-id="${profiledTabId}"]`).click();
+  await expect(pane).toBeVisible();
+  await expect(page.getByTestId('explorer-workspace-surface')).toBeVisible();
   const columnsBeforeFontChange = (await nativeSessions(page))[1]?.cols;
   await (await terminalControl(page, 'button', 'Terminal settings')).click();
   await page.getByRole('spinbutton', { name: 'Font size' }).fill('16');
@@ -1527,8 +1474,6 @@ test('terminal search follows the live shell into editors and native windows', a
   await command(page, pane, "printf '\\033[3J\\033[H\\033[2JNeedle needle needles\\nneedle\\n'");
   await expect.poll(() => logicalTerminalText(pane)).toContain('Needle needle needles');
   const before = (await nativeSessions(page))[0]!;
-  if (!workspaceTerminalTabs)
-    await (await terminalControl(page, 'button', 'Move terminal to editor')).click();
   const editor = page.getByTestId('terminal-editor');
   const editorPane = editor.getByTestId('terminal-pane');
   await editorPane.locator('textarea').focus();
@@ -1555,12 +1500,10 @@ test('terminal search follows the live shell into editors and native windows', a
   await expect(input).toHaveAttribute('aria-invalid', 'true');
   await input.press('Escape');
   await expect(editorPane.locator('textarea')).toBeFocused();
-  if (workspaceTerminalTabs) {
-    await page.getByTestId('home-button').click();
-    await expect(editorPane).toBeHidden();
-    await page.keyboard.press('Control+Backquote');
-    await expect(editorPane).toBeVisible();
-  } else await (await terminalControl(page, 'button', 'Move terminal to panel')).click();
+  await page.getByTestId('home-button').click();
+  await expect(editorPane).toBeHidden();
+  await page.keyboard.press('Control+Backquote');
+  await expect(editorPane).toBeVisible();
   await (await terminalControl(page, 'button', 'Find in terminal')).click();
   const panelSearch = page.getByRole('search', { name: 'Search terminal output' });
   await panelSearch.getByRole('textbox', { name: 'Find terminal text' }).fill('Needle');
@@ -1710,7 +1653,7 @@ test('real shell bells identify their own session and are not replayed as new al
   await (await terminalControl(page, 'button', 'Terminal settings')).click();
   await command(page, first, "(sleep 1; printf '\\007'; printf 'BELL_%s\\n' 'DELIVERED') &");
   const firstSession = (await nativeSessions(page))[0]!;
-  await page.getByRole('button', { name: newShellLabel, exact: true }).click();
+  await page.getByRole('button', { name: 'New Shell', exact: true }).click();
   await expect(page.getByTestId('terminal-pane')).toHaveCount(2);
   const secondSession = (await nativeSessions(page))[1]!;
   const firstRow = page.locator(`[data-terminal-tab-id="${firstSession.id}"]`);
@@ -1818,7 +1761,7 @@ test('long-form login profiles keep native Bash integration and their saved defa
   const profileId = await (
     await terminalControl(page, 'combobox', 'Terminal shell profile')
   ).inputValue();
-  await page.getByRole('button', { name: newShellLabel, exact: true }).click();
+  await page.getByRole('button', { name: 'New Shell', exact: true }).click();
   await expect(page.getByTestId('terminal-pane')).toHaveCount(2);
   await expect.poll(async () => (await nativeSessions(page))[1]?.shellState).toBe('prompt');
   const pane = page.getByTestId('terminal-pane').nth(1);
@@ -1830,7 +1773,7 @@ test('long-form login profiles keep native Bash integration and their saved defa
   await expect(await terminalControl(page, 'combobox', 'Terminal shell profile')).toHaveValue(
     profileId
   );
-  await page.getByRole('button', { name: newShellLabel, exact: true }).click();
+  await page.getByRole('button', { name: 'New Shell', exact: true }).click();
   await expect(page.getByTestId('terminal-pane')).toHaveCount(3);
   await expect.poll(async () => (await nativeSessions(page))[2]?.shellState).toBe('prompt');
   expect((await nativeSessions(page))[2]).toMatchObject({ profileId, integration: true });
@@ -1946,19 +1889,16 @@ test('standard split shortcuts insert balanced panes beside their parent and tar
   expect(
     await pane(original.id).evaluate((element, previous) => element === previous, mounted)
   ).toBe(true);
-  if (!workspaceTerminalTabs)
-    await (await terminalControl(page, 'button', 'Move terminal to editor')).click();
   const editor = page.getByTestId('terminal-editor').filter({ has: pane(original.id) });
-  const originalTab = workspaceTerminalTabs
-    ? await page.locator('[data-tab-type=terminal][aria-selected=true]').getAttribute('data-tab-id')
-    : null;
+  const originalTab = await page
+    .locator('[data-tab-type=terminal][aria-selected=true]')
+    .getAttribute('data-tab-id');
   await expect(editor.getByTestId('terminal-pane')).toHaveCount(3);
   await page.keyboard.press('Control+Shift+Backquote');
   await expectTerminalCount(page, 4);
   const separate = (await nativeSessions(page))[3]!;
   await command(page, pane(separate.id), "printf 'SEPARATE_%s\\n' 'PANEL'");
-  if (workspaceTerminalTabs) await page.locator(`[data-tab-id="${originalTab}"]`).click();
-  else await page.getByRole('button', { name: /^Explorer/ }).click();
+  await page.locator(`[data-tab-id="${originalTab}"]`).click();
   await editor.getByRole('button', { name: 'Split terminal', exact: true }).click();
   await expectTerminalCount(page, 5);
   const editorChild = (await nativeSessions(page))[4]!;
@@ -2021,8 +1961,6 @@ test('recent command history filters, runs and inserts into the same panel or ed
     .poll(async () => (await current()).commands.at(-1)?.command)
     .toBe(seed + ' # edited');
   await expect.poll(async () => (await current()).commands.at(-1)?.finishedAt).toBeTruthy();
-  if (!workspaceTerminalTabs)
-    await (await terminalControl(page, 'button', 'Move terminal to editor')).click();
   await expect(page.getByTestId('terminal-editor').getByTestId('terminal-pane')).toBeVisible();
   await pane.locator('textarea').focus();
   await page.keyboard.press('Control+Alt+KeyR');
@@ -2753,7 +2691,7 @@ test('occupied-port quick fix confirms and interrupts only the owned foreground 
   const port = Number(readFileSync(portFile, 'utf8'));
   const listener = (await nativeSessions(page))[0]!;
   await expect.poll(async () => (await nativeSessions(page))[0]!.shellState).toBe('command');
-  await (await terminalControl(page, 'button', newShellLabel)).click();
+  await (await terminalControl(page, 'button', 'New Shell')).click();
   const second = page.getByTestId('terminal-pane').nth(1);
   await expect(second).toBeVisible();
   await expect.poll(async () => (await nativeSessions(page))[1]?.shellState).toBe('prompt');
@@ -3284,9 +3222,7 @@ test('native session policies control environment, emulation, history and startu
   await openDockTerminal(page);
   const first = (await nativeSessions(page))[0]!;
   await (await terminalControl(page, 'button', 'Terminal settings')).click();
-  const startupPolicyLabel = workspaceTerminalTabs
-    ? 'Terminal tab at startup'
-    : 'Terminal panel at startup';
+  const startupPolicyLabel = 'Terminal tab at startup';
   const policyControl = page.getByRole('combobox', { name: startupPolicyLabel, exact: true });
   const policy = () => page.evaluate(() => window.electronAPI.terminal!.runtimePolicy());
   await setRuntimePolicySwitch(page, 'Inherit the application environment', false);
@@ -3306,18 +3242,14 @@ test('native session policies control environment, emulation, history and startu
     .fill('2');
   await expect.poll(async () => (await policy()).historyLimit).toBe(2);
   await expect(policyControl).toBeEnabled();
-  await chooseTerminalSetting(
-    page,
-    startupPolicyLabel,
-    workspaceTerminalTabs ? 'Keep in background' : 'Hidden'
-  );
+  await chooseTerminalSetting(page, startupPolicyLabel, 'Keep in background');
   await expect.poll(async () => (await policy()).startupVisibility).toBe('hidden');
   await expect(policyControl).toBeEnabled();
   await setRuntimePolicySwitch(page, 'Save terminal sessions', false);
   await expect.poll(async () => (await policy()).persistSessions).toBe(false);
   await expect(policyControl).toBeEnabled();
   await (await terminalControl(page, 'button', 'Terminal settings')).click();
-  await (await terminalControl(page, 'button', newShellLabel)).click();
+  await (await terminalControl(page, 'button', 'New Shell')).click();
   await expect.poll(async () => (await nativeSessions(page)).length).toBe(2);
   const created = (await nativeSessions(page)).find((session) => session.id !== first.id)!;
   expect(created.emulation).toEqual({ unicodeVersion: '6', tabStopWidth: 4 });
@@ -3395,23 +3327,15 @@ print('\r\nPOLICY_CURSOR:' + reply.hex(), flush=True)
     name: 'Code editor for terminal-commands.txt',
     exact: true,
   });
-  if (workspaceTerminalTabs) {
-    await (await terminalControl(page, 'button', 'Terminal settings')).click();
-    await revealProjectFiles(page);
-    await page.getByRole('treeitem', { name: /terminal-commands/ }).dblclick();
-    await expect(backgroundEditor).toBeVisible();
-  }
+  await (await terminalControl(page, 'button', 'Terminal settings')).click();
+  await revealProjectFiles(page);
+  await page.getByRole('treeitem', { name: /terminal-commands/ }).dblclick();
+  await expect(backgroundEditor).toBeVisible();
   await page.reload();
-  if (workspaceTerminalTabs) {
-    await expect(backgroundEditor).toBeVisible();
-    await expect(pane).toBeHidden();
-    await page.keyboard.press('Control+Backquote');
-    await expect.poll(async () => (await nativeSessions(page)).length).toBe(2);
-  } else {
-    await expect(page.getByTestId('terminal-dock')).toHaveAttribute('data-open', 'false');
-    await page.getByTestId('terminal-toggle').click();
-    await expect(page.getByTestId('terminal-dock')).toHaveAttribute('data-open', 'true');
-  }
+  await expect(backgroundEditor).toBeVisible();
+  await expect(pane).toBeHidden();
+  await page.keyboard.press('Control+Backquote');
+  await expect.poll(async () => (await nativeSessions(page)).length).toBe(2);
   await expect(pane).toBeVisible();
   await expect.poll(() => logicalTerminalText(pane)).toContain('🙂   Z');
   expect((await nativeSessions(page)).find((session) => session.id === created.id)?.pid).toBe(
@@ -3457,7 +3381,7 @@ test('confirming busy-close preserves another shell exit that arrived while the 
   });
   await openDockTerminal(page);
   const first = (await nativeSessions(page))[0]!;
-  await (await terminalControl(page, 'button', newShellLabel)).click();
+  await (await terminalControl(page, 'button', 'New Shell')).click();
   await expect.poll(async () => (await nativeSessions(page)).length).toBe(2);
   const second = (await nativeSessions(page)).find((session) => session.id !== first.id)!;
   const release = join(workspace.dir, 'release-background-shell');
@@ -3488,10 +3412,7 @@ test('confirming busy-close preserves another shell exit that arrived while the 
     )
     .toBe(7);
   const tab = page.locator(`[data-terminal-tab-id="${second.id}"]`);
-  const expectExited = () =>
-    workspaceTerminalTabs
-      ? expect(tab.getByRole('tab')).toContainText('(7)')
-      : expect(tab.locator('[data-ui-navigation-status]')).toHaveText('Exited');
+  const expectExited = () => expect(tab.getByRole('tab')).toContainText('(7)');
   await expectExited();
   await confirmation.getByRole('button', { name: 'Close terminal', exact: true }).click();
   await expect
@@ -3650,7 +3571,7 @@ test('repeated app theme changes repaint active and returning terminal tabs with
   const initial = await nativeSessions(page);
   const tabs: Array<{ id: string; tab: string; pid: number }> = [];
   for (let index = 0; index < 2; index++) {
-    await newWorkspaceTerminalTab(page).click();
+    await page.getByTestId('new-terminal-tab').click();
     await expect
       .poll(async () => (await nativeSessions(page)).length)
       .toBe(initial.length + index + 1);
@@ -3828,7 +3749,7 @@ test('returning terminal tabs preserve CLI colors after another tab changes the 
   await openDockTerminal(page);
   await useDomRenderer(page);
   const initialSessions = await nativeSessions(page);
-  await newWorkspaceTerminalTab(page).click();
+  await page.getByTestId('new-terminal-tab').click();
   await expect
     .poll(async () => (await nativeSessions(page)).length)
     .toBe(initialSessions.length + 1);
@@ -3863,7 +3784,7 @@ test('returning terminal tabs preserve CLI colors after another tab changes the 
   await expect.poll(() => logicalTerminalText(target)).toContain(draft);
   await testInfo.attach('cli-colors-before-tab-switch', pngAttachment(await target.screenshot()));
   const beforeOther = await nativeSessions(page);
-  await newWorkspaceTerminalTab(page).click();
+  await page.getByTestId('new-terminal-tab').click();
   await expect.poll(async () => (await nativeSessions(page)).length).toBe(beforeOther.length + 1);
   const otherSession = (await nativeSessions(page)).find(
     (session) => !beforeOther.some((previous) => previous.id === session.id)
