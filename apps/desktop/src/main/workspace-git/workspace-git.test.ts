@@ -45,6 +45,35 @@ describe('workspace-git wrappers (S0)', () => {
     expect(fs.readFileSync(join(dir, 'owned.txt'), 'utf8')).toBe('external change after Save');
   });
 
+  it('keeps a readable Git index when writing the index stops partway', async () => {
+    await initManagedRepo(dir);
+    writeFileSync(join(dir, 'owned.txt'), 'before');
+    const expectedHead = await commitAllIfDirty(dir, 'seed');
+    writeFileSync(join(dir, 'owned.txt'), 'saved revision');
+    const gitDir = join(dir, '.git') + sep;
+    const writeFile = fs.promises.writeFile.bind(fs.promises);
+    // A quit or a full disk can stop a write after the file was truncated.
+    const interrupted = vi
+      .spyOn(fs.promises, 'writeFile')
+      .mockImplementation(async (path, data, options) => {
+        if (!String(path).startsWith(gitDir) || !Buffer.isBuffer(data))
+          return writeFile(path, data, options);
+        await writeFile(path, data.subarray(0, 16), options);
+        throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+      });
+    try {
+      await expect(
+        commitOwnedPathsIfDirty(dir, 'Save owned file', { paths: ['owned.txt'], expectedHead })
+      ).rejects.toThrow('ENOSPC');
+    } finally {
+      interrupted.mockRestore();
+    }
+    await expect(nativeGit.executeManagedGit(dir, ['status', '--porcelain'])).resolves.toContain(
+      'owned.txt'
+    );
+    expect(await resolveHeadCommit(dir)).toBe(expectedHead);
+  });
+
   it('commits acknowledged bytes once and preserves later working changes after staging', async () => {
     await initManagedRepo(dir);
     writeFileSync(join(dir, 'owned.txt'), 'before');

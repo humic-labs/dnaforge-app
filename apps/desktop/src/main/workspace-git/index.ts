@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import git, { type TreeEntry } from 'isomorphic-git';
@@ -464,6 +464,22 @@ function isManagedGitIndexCorruption(error: unknown): boolean {
   );
 }
 
+/**
+ * Git rejects an index it can't read whole, so a reader or a quit must never see one partly
+ * written. Write a sibling file and rename it over the index.
+ */
+async function replaceManagedGitIndex(indexPath: string, contents: Buffer): Promise<void> {
+  const temporary = `${indexPath}.${randomUUID()}.tmp`;
+  try {
+    await fs.promises.writeFile(temporary, contents, { flag: 'wx' });
+    // workspace-entity-move: replaces Git metadata only.
+    await fs.promises.rename(temporary, indexPath);
+  } catch (error) {
+    await fs.promises.rm(temporary, { force: true });
+    throw error;
+  }
+}
+
 async function quarantineCorruptManagedGitIndex(dir: string): Promise<void> {
   const gitDir = resolveGitDir(dir);
   if (!gitDir) throw new Error('Managed workspace Git directory is unavailable.');
@@ -477,7 +493,7 @@ async function quarantineCorruptManagedGitIndex(dir: string): Promise<void> {
     header.writeUInt32BE(2, 4);
     header.writeUInt32BE(0, 8);
     const checksum = createHash('sha1').update(header).digest();
-    await fs.promises.writeFile(indexPath, Buffer.concat([header, checksum]));
+    await replaceManagedGitIndex(indexPath, Buffer.concat([header, checksum]));
   } catch (error) {
     await fs.promises.rm(indexPath, { force: true });
     // workspace-entity-move: restores Git metadata only.
@@ -605,7 +621,7 @@ export async function commitOwnedPathsIfDirty(
         tree,
       });
     } finally {
-      await fs.promises.writeFile(indexPath, originalIndex);
+      await replaceManagedGitIndex(indexPath, originalIndex);
     }
     if (!candidateCommit || !candidateIndex) return null;
 
@@ -615,9 +631,9 @@ export async function commitOwnedPathsIfDirty(
     }
     await updateManagedHeadCompareAndSet(dir, expectedHead, candidateCommit);
     try {
-      await fs.promises.writeFile(indexPath, candidateIndex);
+      await replaceManagedGitIndex(indexPath, candidateIndex);
     } catch (error) {
-      await fs.promises.writeFile(indexPath, originalIndex);
+      await replaceManagedGitIndex(indexPath, originalIndex);
       await updateManagedHeadCompareAndSet(dir, candidateCommit, expectedHead).catch(
         () => undefined
       );
