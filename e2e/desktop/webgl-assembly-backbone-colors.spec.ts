@@ -1,6 +1,11 @@
 import { test, expect } from './scenario-fixtures';
 import type { Page } from './base-fixtures';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
+import type {
+  PixiLinearRenderer,
+  PixiStadiumRenderer,
+  RenderState,
+} from '../../packages/core/genome-renderer/src/index';
 import type { DesignRegion, SequenceDesign } from '../../apps/desktop/src/features/design/types';
 
 const DESIGN_ID = 'webgl-assembly-backbone-colors-design';
@@ -294,19 +299,10 @@ function createRegion(
 async function sampleBackboneColorEvidence(page: Page): Promise<BackbonePixelEvidence[]> {
   return page.evaluate(() => {
     type ExposedWindow = typeof window & {
-      __webglRenderer?: {
-        getCurrentPathMapper?: () => {
-          rulerAt: (bp: number) => { x: number; y: number; angle: number };
-        } | null;
-      };
-      __webglState?: {
-        backboneSegments?: Array<{
-          start: number;
-          end: number;
-          color: number;
-          label?: string;
-        }>;
-      };
+      __webglRenderer?: Partial<
+        Pick<PixiLinearRenderer | PixiStadiumRenderer, 'getCurrentPathMapper'>
+      >;
+      __webglState?: Partial<Pick<RenderState, 'backboneSegments'>>;
     };
     const exposed = window as ExposedWindow;
     const renderer = exposed.__webglRenderer;

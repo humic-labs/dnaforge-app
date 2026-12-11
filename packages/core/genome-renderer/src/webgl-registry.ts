@@ -139,33 +139,7 @@ export interface WebGLFatalFrameCircuitSnapshot {
   readonly openedAt: number;
 }
 
-export interface WebGLInstanceSnapshot {
-  instanceId: string;
-  createdAt: number;
-  ageMs: number;
-  visible: boolean;
-  msSinceLastFrame: number | null;
-  frameCount: number;
-  frameCircuit: WebGLFatalFrameCircuitSnapshot | null;
-  container: {
-    connected: boolean;
-    clientRect: { x: number; y: number; w: number; h: number } | null;
-    childCanvases: number;
-  };
-  app: {
-    alive: boolean;
-    destroyed: boolean | null;
-    tickerRunning: boolean | null;
-    rendererResolution: number | null;
-    stageChildren: number | null;
-    canvasEl: {
-      widthAttr: number;
-      heightAttr: number;
-      cssWidth: number;
-      cssHeight: number;
-      clientRect: { x: number; y: number; w: number; h: number };
-    } | null;
-  };
+export interface WebGLInstanceSnapshot extends Omit<ReturnType<typeof snapshotOne>, 'state'> {
   state: {
     zoom: number;
     viewOffset: number;
@@ -188,13 +162,6 @@ export interface WebGLInstanceSnapshot {
     backboneSegmentCount: number;
     hoveredCodon: { start: number; end: number; strand: 1 | -1 } | null;
     selectedCodons: ReadonlyArray<{ start: number; end: number; strand: 1 | -1 }>;
-  };
-  genome: { name: string; length: number; featureCount: number; primerCount: number } | null;
-  renderer: {
-    operationOracle: PixiLinearRendererOperationSnapshot | null;
-    primerDebug: unknown | null;
-    viewportDebug: unknown | null;
-    rendererDebug: unknown | null;
   };
 }
 
@@ -290,7 +257,7 @@ function inspectLivePixiAppFields(app: NonNullable<WebGLInstanceHandle['appRef']
   return { canvasEl, tickerRunning, rendererResolution, stageChildren, destroyed };
 }
 
-function snapshotOne(h: WebGLInstanceHandle, now: number): WebGLInstanceSnapshot {
+function snapshotOne(h: WebGLInstanceHandle, now: number) {
   const container = h.containerRef.current;
   const app = h.appRef.current;
   const state = h.stateRef.current;
@@ -411,10 +378,10 @@ export interface WebGLSnapshot {
   approxWebGLContextCount: number;
 }
 
-export interface WebGLTraceState {
-  instanceCount: number;
-  visibleCount: number;
-  instances: WebGLInstanceSnapshot[];
+export interface WebGLTraceState extends Pick<
+  WebGLSnapshot,
+  'instanceCount' | 'visibleCount' | 'instances'
+> {
   domCanvasCount: number;
   visibleDomCanvasCount: number;
   documentVisibility: string | null;
@@ -547,22 +514,10 @@ function failedSnapshot(h: WebGLInstanceHandle, now: number): WebGLInstanceSnaps
 function snapshotTraceState(): WebGLTraceState | null {
   if (typeof document === 'undefined' || typeof window === 'undefined') return null;
 
-  const now = nowMs();
-  const list: WebGLInstanceSnapshot[] = [];
-  for (const h of instances.values()) {
-    try {
-      list.push(snapshotOne(h, now));
-    } catch (err) {
-      list.push(failedSnapshot(h, now));
-      console.warn('[webgl-trace] snapshot failed for', h.instanceId, err);
-    }
-  }
-
+  const snapshot = snapshotInstances(nowMs(), '[webgl-trace] snapshot failed for');
   const domCanvases = snapshotDomCanvases();
   return {
-    instanceCount: list.length,
-    visibleCount: list.filter((i) => i.visible).length,
-    instances: list,
+    ...snapshot,
     domCanvasCount: domCanvases.length,
     visibleDomCanvasCount: domCanvases.filter((c) => c.visible).length,
     documentVisibility: document.visibilityState ?? null,
@@ -674,23 +629,31 @@ export function stopWebGLTrace(): WebGLTraceDump {
   return getWebGLTrace();
 }
 
-export function snapshotWebGLState(): WebGLSnapshot {
-  const now = performance.now();
+function snapshotInstances(now: number, warning: string) {
   const list: WebGLInstanceSnapshot[] = [];
   for (const h of instances.values()) {
     try {
       list.push(snapshotOne(h, now));
     } catch (err) {
       list.push(failedSnapshot(h, now));
-      console.warn('[webgl-registry] snapshot failed for', h.instanceId, err);
+      console.warn(warning, h.instanceId, err);
     }
   }
   return {
     instanceCount: list.length,
     visibleCount: list.filter((i) => i.visible).length,
     instances: list,
+  };
+}
+
+export function snapshotWebGLState(): WebGLSnapshot {
+  const snapshot = snapshotInstances(performance.now(), '[webgl-registry] snapshot failed for');
+  return {
+    ...snapshot,
     domCanvases: snapshotDomCanvases(),
-    approxWebGLContextCount: list.filter((i) => i.app.alive && i.app.canvasEl !== null).length,
+    approxWebGLContextCount: snapshot.instances.filter(
+      (i) => i.app.alive && i.app.canvasEl !== null
+    ).length,
   };
 }
 
@@ -1520,45 +1483,29 @@ export function snapshotActiveAnnotationBodyPresentationAuthority(): {
   }
 }
 
-type WebGLRegistryWindow = Window & {
-  __webglStateSnapshot?: unknown;
-  __webglExtractGenomeWideTexture?: unknown;
-  __webglExtractGenomeWideTextureForGenome?: unknown;
-  __webglLoadPrebuiltGenomeWideTexture?: unknown;
-  __webglPrepackedAnnotationSceneOwnerSnapshot?: unknown;
-  __webglAnnotationPolicyReadinessSnapshot?: unknown;
-  __webglAnnotationBodyPresentationAuthoritySnapshot?: unknown;
-  __webglRendererOperationSnapshot?: unknown;
-  __webglColdGestureSnapshot?: unknown;
-  __webglTrace?: unknown;
-  __webglTraceStart?: unknown;
-  __webglTraceStop?: unknown;
-  __webglTraceDump?: unknown;
-  __webglTraceClear?: unknown;
-};
-
 if (typeof window !== 'undefined' && isWebGLDiagnosticsEnabled()) {
-  const w = window as WebGLRegistryWindow;
-  w.__webglStateSnapshot = snapshotWebGLState;
-  w.__webglExtractGenomeWideTexture = extractActiveGenomeWideTexture;
-  w.__webglExtractGenomeWideTextureForGenome = extractActiveGenomeWideTextureForGenome;
-  w.__webglLoadPrebuiltGenomeWideTexture = loadActivePrebuiltGenomeWideTexture;
-  w.__webglPrepackedAnnotationSceneOwnerSnapshot = snapshotActivePrepackedAnnotationSceneOwner;
-  w.__webglAnnotationPolicyReadinessSnapshot = snapshotActiveAnnotationPolicyReadiness;
-  w.__webglAnnotationBodyPresentationAuthoritySnapshot =
-    snapshotActiveAnnotationBodyPresentationAuthority;
-  w.__webglRendererOperationSnapshot = snapshotActivePixiLinearRendererOperations;
-  w.__webglColdGestureSnapshot = snapshotActiveWebGLColdGesture;
-  w.__webglTrace = {
-    start: startWebGLTrace,
-    stop: stopWebGLTrace,
-    clear: clearWebGLTrace,
-    dump: getWebGLTrace,
-    mark: recordWebGLTrace,
-    active: isWebGLTraceActive,
-  };
-  w.__webglTraceStart = startWebGLTrace;
-  w.__webglTraceStop = stopWebGLTrace;
-  w.__webglTraceDump = getWebGLTrace;
-  w.__webglTraceClear = clearWebGLTrace;
+  Object.assign(window, {
+    __webglStateSnapshot: snapshotWebGLState,
+    __webglExtractGenomeWideTexture: extractActiveGenomeWideTexture,
+    __webglExtractGenomeWideTextureForGenome: extractActiveGenomeWideTextureForGenome,
+    __webglLoadPrebuiltGenomeWideTexture: loadActivePrebuiltGenomeWideTexture,
+    __webglPrepackedAnnotationSceneOwnerSnapshot: snapshotActivePrepackedAnnotationSceneOwner,
+    __webglAnnotationPolicyReadinessSnapshot: snapshotActiveAnnotationPolicyReadiness,
+    __webglAnnotationBodyPresentationAuthoritySnapshot:
+      snapshotActiveAnnotationBodyPresentationAuthority,
+    __webglRendererOperationSnapshot: snapshotActivePixiLinearRendererOperations,
+    __webglColdGestureSnapshot: snapshotActiveWebGLColdGesture,
+    __webglTrace: {
+      start: startWebGLTrace,
+      stop: stopWebGLTrace,
+      clear: clearWebGLTrace,
+      dump: getWebGLTrace,
+      mark: recordWebGLTrace,
+      active: isWebGLTraceActive,
+    },
+    __webglTraceStart: startWebGLTrace,
+    __webglTraceStop: stopWebGLTrace,
+    __webglTraceDump: getWebGLTrace,
+    __webglTraceClear: clearWebGLTrace,
+  });
 }
