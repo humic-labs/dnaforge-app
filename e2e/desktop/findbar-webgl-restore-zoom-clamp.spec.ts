@@ -1,34 +1,10 @@
-import { readFileSync } from 'fs';
-import { join, resolve } from 'path';
+import { withPuc19Tab } from './helpers/sequence-fixtures';
 import { test, expect, type Page } from './scenario-fixtures';
-import { parseGenBankFull } from '@waypoint/sequence-utils';
-import { withSequenceFile } from '../../apps/desktop/src/test/scenarios/sequence-files';
-import { withSequenceTab } from '../../apps/desktop/src/test/scenarios/canvas';
-import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
 
-const REPO_ROOT = resolve(__dirname, '../..');
-const PUC19_FIXTURE = join(REPO_ROOT, 'test-fixtures/sequences/circular/pUC19.gb');
 const MOCK_PATH = '/workspace/E2E-1570-restore-zoom-clamp-pUC19.gb';
 const DOCUMENT_ID = 'fixture:sequence:e2e1570-restore-zoom-clamp-puc19';
 
 const EXTREME_STALE_ZOOM = 500;
-
-function puc19Scenario(): AppScenario {
-  const text = readFileSync(PUC19_FIXTURE, 'utf-8');
-  const sequence = parseGenBankFull(text);
-  return withSequenceTab(
-    withSequenceFile(
-      {},
-      {
-        documentId: DOCUMENT_ID,
-        sourcePath: MOCK_PATH,
-        sequence,
-        fileContent: text,
-      }
-    ),
-    { documentId: DOCUMENT_ID, sourcePath: MOCK_PATH, label: 'pUC19.gb' }
-  );
-}
 
 async function seedExtremeStaleZoom(page: Page): Promise<void> {
   await page.evaluate(
@@ -70,7 +46,7 @@ test('a persisted extreme WebGL zoom is clamped to the renderer bounds on restor
   test.setTimeout(60_000);
 
   await seedExtremeStaleZoom(desktopPage);
-  await applyScenario(puc19Scenario());
+  await applyScenario(withPuc19Tab({}, DOCUMENT_ID, MOCK_PATH));
   await expect(desktopPage.locator('[data-testid="sequence-loaded"]')).toBeVisible({
     timeout: 10000,
   });

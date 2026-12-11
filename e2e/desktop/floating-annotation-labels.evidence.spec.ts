@@ -1,5 +1,4 @@
-import { readFileSync } from 'fs';
-import { join, resolve } from 'path';
+import { PUC19_GENBANK, withPuc19Tab } from './helpers/sequence-fixtures';
 import { test, expect } from './scenario-fixtures';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { withSequenceFile } from '../../apps/desktop/src/test/scenarios/sequence-files';
@@ -7,8 +6,6 @@ import { withSequenceTab } from '../../apps/desktop/src/test/scenarios/canvas';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
 import { sequenceViewMemoryKey } from '../../apps/desktop/src/features/sequence/view-state/sequence-view-state';
 
-const REPO_ROOT = resolve(__dirname, '../..');
-const PUC19_FIXTURE = join(REPO_ROOT, 'test-fixtures/sequences/circular/pUC19.gb');
 const MOCK_PATH = '/workspace/E2E-2828-pUC19.gb';
 const DOCUMENT_ID = 'fixture:sequence:e2e2828-puc19';
 const MINIMAP_CANVAS_SELECTOR = '[data-testid="sequence-minimap"] canvas';
@@ -35,20 +32,8 @@ type LabelReceipt = {
   decisions: Decision[];
 };
 
-function puc19Scenario(): AppScenario {
-  const text = readFileSync(PUC19_FIXTURE, 'utf-8');
-  const sequence = parseGenBankFull(text);
-  return withSequenceTab(
-    withSequenceFile(
-      {},
-      { documentId: DOCUMENT_ID, sourcePath: MOCK_PATH, sequence, fileContent: text }
-    ),
-    { documentId: DOCUMENT_ID, sourcePath: MOCK_PATH, label: 'pUC19.gb' }
-  );
-}
-
 function sparsePuc19Scenario(): AppScenario {
-  const text = readFileSync(PUC19_FIXTURE, 'utf-8');
+  const text = PUC19_GENBANK;
   const sequence = parseGenBankFull(text);
   const documentId = 'fixture:sequence:e2e3005-sparse-puc19';
   const sourcePath = '/workspace/E2E-3005-sparse-pUC19.gb';
@@ -62,7 +47,7 @@ function sparsePuc19Scenario(): AppScenario {
 }
 
 function linearPuc19Scenario(): AppScenario {
-  const text = readFileSync(PUC19_FIXTURE, 'utf-8');
+  const text = PUC19_GENBANK;
   const sequence = parseGenBankFull(text);
   const documentId = 'fixture:sequence:e2e3005-linear-puc19';
   const sourcePath = '/workspace/E2E-3005-linear-pUC19.gb';
@@ -89,7 +74,7 @@ test('@evidence crowded pUC19 annotations get floating callouts with leaders and
   await desktopPage.evaluate(() => {
     (window as typeof window & { __webglExposeForTests?: boolean }).__webglExposeForTests = true;
   });
-  await applyScenario(puc19Scenario());
+  await applyScenario(withPuc19Tab({}, DOCUMENT_ID, MOCK_PATH));
   await desktopPage.waitForSelector(MINIMAP_CANVAS_SELECTOR, { timeout: 20_000 });
   await desktopPage.waitForFunction(
     () => (window as typeof window & { __webglReady?: boolean }).__webglReady === true,
@@ -232,7 +217,7 @@ test('@evidence sequence controls and stacked map height follow the visible cont
   expect(controls.topologyContainsIcons, 'glass must extend beyond both end icons').toBe(true);
   expect(controls.mapHeight).toBeLessThan(controls.layoutHeight / 2 - 30);
 
-  await applyScenario(puc19Scenario());
+  await applyScenario(withPuc19Tab({}, DOCUMENT_ID, MOCK_PATH));
   await expect(desktopPage.getByTestId('sequence-loaded')).toBeVisible();
   await desktopPage.getByTestId('sequence-map-placement-vertical').click();
   await expect(desktopPage.getByTestId('sequence-map-surface-layout')).toHaveAttribute(
