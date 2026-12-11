@@ -21,7 +21,7 @@ import {
   combineJobsSnapshots,
   projectAgentJobsSnapshot,
   projectComputeJobsSnapshot,
-  projectJobsSnapshot,
+  summarizeBadgeSnapshot,
   projectManagedOperationActionPage,
   projectManagedOperationsSnapshot,
   type ManagedOperationReviewProjection,
@@ -123,13 +123,7 @@ export function useJobsRuntimeBridge({
   }, [refreshAgentJobs, refreshComputeJobs, refreshComputeProviders]);
 }
 
-type BadgeSourceSummary = {
-  readonly rowActiveCount: number;
-  readonly attentionCount: number;
-  readonly collectionCurrent: boolean;
-  readonly hasHistorySummary: boolean;
-  readonly historyActiveCount: number;
-};
+type BadgeSourceSummary = ReturnType<typeof summarizeBadgeSnapshot>;
 
 const EMPTY_BADGE_SUMMARY: BadgeSourceSummary = {
   rowActiveCount: 0,
@@ -138,22 +132,6 @@ const EMPTY_BADGE_SUMMARY: BadgeSourceSummary = {
   hasHistorySummary: false,
   historyActiveCount: 0,
 };
-
-function summarizeBadgeSnapshot(snapshot: JobsSidebarSnapshot): BadgeSourceSummary {
-  const projection = projectJobsSnapshot(snapshot);
-  const rowActiveCount = snapshot.jobs.filter(
-    (job) =>
-      (job.state === 'queued' || job.state === 'running' || job.state === 'stopping') &&
-      job.observation.freshness === 'current'
-  ).length;
-  return {
-    rowActiveCount,
-    attentionCount: projection.attentionCount,
-    collectionCurrent: snapshot.collectionObservation.state === 'current',
-    hasHistorySummary: snapshot.historySummary !== undefined,
-    historyActiveCount: snapshot.historySummary?.activeCount ?? 0,
-  };
-}
 
 function useOperationReviews(managedOperationsSnapshot: ManagedOperationsSnapshot) {
   const appliedOperationIds = useSequenceStore(
@@ -426,7 +404,6 @@ export function useJobsSidebar({
       ),
     [agentJobsSnapshot, computeJobsSnapshot, includeNativeJobs, managedJobsSnapshot]
   );
-  const jobsProjection = useMemo(() => projectJobsSnapshot(jobsSnapshot), [jobsSnapshot]);
 
   const latestJobs = useRef(jobsSnapshot);
   latestJobs.current = jobsSnapshot;
@@ -1088,7 +1065,6 @@ export function useJobsSidebar({
 
   return {
     jobsSnapshot,
-    jobsProjection,
     importingRecordedRun,
     canImportRecordedRun,
     handleStopWorkflow,

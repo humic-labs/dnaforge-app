@@ -25,6 +25,7 @@ export {
   canRequestJobStop,
   formatJobElapsed,
   projectJobsSnapshot,
+  summarizeBadgeSnapshot,
   type JobsSidebarAction,
   type JobsSidebarActionHistory,
   type JobsSidebarCollectionObservation,
