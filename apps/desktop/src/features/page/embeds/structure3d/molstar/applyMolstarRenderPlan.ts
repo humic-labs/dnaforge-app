@@ -140,14 +140,6 @@ export function renderPlanApplyKeys(plan: MolstarRenderPlan): MolstarRenderPlanA
   return molstarRenderPlanApplyKeys(plan);
 }
 
-export function renderPlanApplySignature(keys: MolstarRenderPlanApplyKeys): string {
-  return JSON.stringify({
-    representation: keys.representation,
-    detailComponents: keys.detailComponents,
-    surfaceOverlay: keys.surfaceOverlay,
-  });
-}
-
 export function didRenderPlanApplyKeyChange(
   previous: MolstarRenderPlanApplyKeys | null,
   current: MolstarRenderPlanApplyKeys,

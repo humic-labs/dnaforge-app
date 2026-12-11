@@ -58,7 +58,6 @@ import {
   didRenderPlanApplyKeyChange,
   isMolstarRenderPlanApplyCancelledError,
   renderPlanApplyKeys,
-  renderPlanApplySignature,
   shouldSkipInitialPostReadyRenderPlanApply,
   type MolstarRenderPlanApplyKeys,
 } from './molstar/applyMolstarRenderPlan';
@@ -180,9 +179,12 @@ export interface MolstarViewerProps {
   onPluginReady?: (plugin: MolstarPlugin | null) => void;
 }
 
-const latestRevealPlanByViewerCacheKey = new Map<string, MolstarRenderPlan>();
-const latestRevealPlanKeysByViewerCacheKey = new Map<string, MolstarRenderPlanApplyKeys>();
-const latestRevealTransactionByViewerCacheKey = new Map<string, StructureRenderTransaction>();
+interface ViewerRevealState {
+  plan: MolstarRenderPlan;
+  keys: MolstarRenderPlanApplyKeys;
+  transaction: StructureRenderTransaction;
+}
+const revealStates = new Map<string, ViewerRevealState>();
 const MAX_REVEAL_STYLE_SNAPSHOTS = 64;
 const CAMERA_SNAPSHOT_PERSIST_IDLE_MS = 500;
 
@@ -208,55 +210,22 @@ function recordCameraPersistenceDiagnostic(event: CameraPersistenceDiagnosticEve
   };
 }
 
-function latestRevealPlanForViewerCacheKey(
-  viewerCacheKey: string,
-  fallback: MolstarRenderPlan
-): MolstarRenderPlan {
-  return latestRevealPlanByViewerCacheKey.get(viewerCacheKey) ?? fallback;
+function isLatestReveal(viewerCacheKey: string, keys: MolstarRenderPlanApplyKeys): boolean {
+  const latest = revealStates.get(viewerCacheKey)?.keys;
+  return !latest || latest === keys || (
+    latest.representation === keys.representation &&
+    latest.detailComponents === keys.detailComponents &&
+    latest.surfaceOverlay === keys.surfaceOverlay
+  );
 }
 
-function latestRevealPlanKeysForViewerCacheKey(
-  viewerCacheKey: string,
-  fallback: MolstarRenderPlanApplyKeys
-): MolstarRenderPlanApplyKeys {
-  return latestRevealPlanKeysByViewerCacheKey.get(viewerCacheKey) ?? fallback;
-}
-
-function latestRevealTransactionForViewerCacheKey(
-  viewerCacheKey: string,
-  fallback: StructureRenderTransaction
-): StructureRenderTransaction {
-  return latestRevealTransactionByViewerCacheKey.get(viewerCacheKey) ?? fallback;
-}
-
-function isLatestRevealPlanKeysForViewerCacheKey(
-  viewerCacheKey: string,
-  planKeys: MolstarRenderPlanApplyKeys
-): boolean {
-  const latest = latestRevealPlanKeysByViewerCacheKey.get(viewerCacheKey);
-  if (!latest) return true;
-  return renderPlanApplySignature(latest) === renderPlanApplySignature(planKeys);
-}
-
-function rememberLatestRevealPlanForViewerCacheKey(
-  viewerCacheKey: string,
-  plan: MolstarRenderPlan,
-  planKeys: MolstarRenderPlanApplyKeys,
-  transaction: StructureRenderTransaction
-): void {
+function rememberRevealState(viewerCacheKey: string, state: ViewerRevealState): void {
   if (!viewerCacheKey) return;
-  latestRevealPlanByViewerCacheKey.delete(viewerCacheKey);
-  latestRevealPlanKeysByViewerCacheKey.delete(viewerCacheKey);
-  latestRevealTransactionByViewerCacheKey.delete(viewerCacheKey);
-  latestRevealPlanByViewerCacheKey.set(viewerCacheKey, plan);
-  latestRevealPlanKeysByViewerCacheKey.set(viewerCacheKey, planKeys);
-  latestRevealTransactionByViewerCacheKey.set(viewerCacheKey, transaction);
-  while (latestRevealPlanByViewerCacheKey.size > MAX_REVEAL_STYLE_SNAPSHOTS) {
-    const oldestKey = latestRevealPlanByViewerCacheKey.keys().next().value;
-    if (!oldestKey) break;
-    latestRevealPlanByViewerCacheKey.delete(oldestKey);
-    latestRevealPlanKeysByViewerCacheKey.delete(oldestKey);
-    latestRevealTransactionByViewerCacheKey.delete(oldestKey);
+  revealStates.delete(viewerCacheKey);
+  revealStates.set(viewerCacheKey, state);
+  if (revealStates.size > MAX_REVEAL_STYLE_SNAPSHOTS) {
+    const oldest = revealStates.keys().next().value;
+    if (oldest !== undefined) revealStates.delete(oldest);
   }
 }
 
@@ -502,14 +471,6 @@ const MolstarViewerComponent: React.FC<MolstarViewerProps> = ({
     () => renderPlanApplyKeys(molstarRenderPlan),
     [molstarRenderPlan]
   );
-  const renderPlanApplyKeySignature = useMemo(
-    () => renderPlanApplySignature(renderPlanApplyKeySet),
-    [
-      renderPlanApplyKeySet.representation,
-      renderPlanApplyKeySet.detailComponents,
-      renderPlanApplyKeySet.surfaceOverlay,
-    ]
-  );
   const [viewerReady, setViewerReady] = useState(false);
   const [viewerError, setViewerError] = useState<string | null>(null);
   const [cacheRecoveryRevision, bumpCacheErrorRevision] = useState(0);
@@ -533,14 +494,14 @@ const MolstarViewerComponent: React.FC<MolstarViewerProps> = ({
   });
   const scrollIdle = deferWhileScrolling ? scrollIdleGate : true;
 
-  const initialRenderPlanRef = useRef<MolstarRenderPlan>(molstarRenderPlan);
-  initialRenderPlanRef.current = molstarRenderPlan;
-  rememberLatestRevealPlanForViewerCacheKey(
-    viewerCacheKey,
-    initialRenderPlanRef.current,
-    renderPlanApplyKeySet,
-    renderTransaction
-  );
+  const revealState = {
+    plan: molstarRenderPlan,
+    keys: renderPlanApplyKeySet,
+    transaction: renderTransaction,
+  };
+  const revealStateRef = useRef(revealState);
+  revealStateRef.current = revealState;
+  rememberRevealState(viewerCacheKey, revealState);
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -836,16 +797,10 @@ const MolstarViewerComponent: React.FC<MolstarViewerProps> = ({
       }
 
       let overlayRefs = requiresPaneActivation ? [] : surfaceOverlayRefsRef.current;
-      const revealPlan = latestRevealPlanForViewerCacheKey(
-        viewerCacheKey,
-        initialRenderPlanRef.current
-      );
-      const revealPlanKeys = latestRevealPlanKeysForViewerCacheKey(
-        viewerCacheKey,
-        renderPlanApplyKeySet
-      );
+      const { plan: revealPlan, keys: revealPlanKeys, transaction } =
+        revealStates.get(viewerCacheKey) ?? revealStateRef.current;
       const isCurrentRevealPlan = () =>
-        isCurrentLoad() && isLatestRevealPlanKeysForViewerCacheKey(viewerCacheKey, revealPlanKeys);
+        isCurrentLoad() && isLatestReveal(viewerCacheKey, revealPlanKeys);
       const applyPlanBeforeReveal = async (
         trackedOverlayRefs: string[],
         isCurrent = isCurrentRevealPlan
@@ -884,7 +839,7 @@ const MolstarViewerComponent: React.FC<MolstarViewerProps> = ({
         if (!isCurrent()) return;
         assertStructureRenderPlanSatisfiedForViewer({
           viewerCacheKey,
-          transaction: renderTransaction,
+          transaction,
           molstarPlan: revealPlan,
           phase: 'before-reveal',
           detailChainTargets: revealPlan.detailChainTargets,
@@ -1137,21 +1092,11 @@ const MolstarViewerComponent: React.FC<MolstarViewerProps> = ({
           }
           let forceRepresentationApply = false;
           while (paneRequestStillTargetsConstruction()) {
-            const initialPlan = latestRevealPlanForViewerCacheKey(
-              viewerCacheKey,
-              initialRenderPlanRef.current
-            );
-            const initialPlanKeys = latestRevealPlanKeysForViewerCacheKey(
-              viewerCacheKey,
-              renderPlanApplyKeySet
-            );
-            const initialTransaction = latestRevealTransactionForViewerCacheKey(
-              viewerCacheKey,
-              renderTransaction
-            );
+            const { plan: initialPlan, keys: initialPlanKeys, transaction: initialTransaction } =
+              revealStates.get(viewerCacheKey) ?? revealStateRef.current;
             const isCurrentInitialPlan = () =>
               paneRequestStillTargetsConstruction() &&
-              isLatestRevealPlanKeysForViewerCacheKey(viewerCacheKey, initialPlanKeys);
+              isLatestReveal(viewerCacheKey, initialPlanKeys);
             let overlayRefs: string[];
             try {
               overlayRefs = await applyMolstarRenderPlanBeforeReveal(plugin, initialPlan, {
@@ -1347,10 +1292,10 @@ const MolstarViewerComponent: React.FC<MolstarViewerProps> = ({
     const isCurrent = () =>
       isViewerCurrent() &&
       representationApplyGenerationRef.current === generation &&
-      isLatestRevealPlanKeysForViewerCacheKey(viewerCacheKey, renderPlanApplyKeySet);
+      isLatestReveal(viewerCacheKey, renderPlanApplyKeySet);
     const isSurfaceCurrent = () =>
       isViewerCurrent() &&
-      latestRevealPlanKeysByViewerCacheKey.get(viewerCacheKey)?.surfaceOverlay ===
+      revealStates.get(viewerCacheKey)?.keys.surfaceOverlay ===
         renderPlanApplyKeySet.surfaceOverlay;
     let applyStarted = false;
     let applyCompleted = false;
@@ -1360,8 +1305,7 @@ const MolstarViewerComponent: React.FC<MolstarViewerProps> = ({
       .then(async () => {
         if (!isCurrent()) return;
         applyStarted = true;
-        const currentRenderPlan = initialRenderPlanRef.current;
-        const currentApplyKeys = renderPlanApplyKeys(currentRenderPlan);
+        const { plan: currentRenderPlan, keys: currentApplyKeys, transaction } = revealStateRef.current;
 
         const previousApplyKeys = lastAppliedRenderPlanKeysRef.current;
         let applyVisualLayer =
@@ -1408,7 +1352,7 @@ const MolstarViewerComponent: React.FC<MolstarViewerProps> = ({
           setPluginSpin(currentPlugin, spinRef.current);
           assertStructureRenderPlanSatisfiedForViewer({
             viewerCacheKey,
-            transaction: renderTransaction,
+            transaction,
             molstarPlan: currentRenderPlan,
             phase: 'after-ready',
             detailChainTargets: currentRenderPlan.detailChainTargets,
@@ -1442,7 +1386,9 @@ const MolstarViewerComponent: React.FC<MolstarViewerProps> = ({
   }, [
     viewerCacheKey,
     viewerReady,
-    renderPlanApplyKeySignature,
+    renderPlanApplyKeySet.representation,
+    renderPlanApplyKeySet.detailComponents,
+    renderPlanApplyKeySet.surfaceOverlay,
     molViewSpec,
     notifyViewerError,
     notifyLoadReady,
