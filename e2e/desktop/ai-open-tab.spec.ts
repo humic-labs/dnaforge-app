@@ -1,11 +1,5 @@
 import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
-import {
-  test,
-  expect,
-  createMockToolResponse,
-  createMockTextResponse,
-  sendAIMessage,
-} from './fixtures';
+import { test, expect, sendAIMessage, sendAIMessageAndWait } from './fixtures';
 import { expandAIPanel, waitForAtLeastAssistantMessages } from './helpers/ai-test-helpers';
 import { seedSequenceDocument } from './helpers/sequence-documents';
 
@@ -16,24 +10,18 @@ test.describe('AI Canvas Tools - open_tab', () => {
 
   test('AI can open a sequence file in canvas', async ({ desktopPage, mockLLM, canvas }) => {
     const documentId = await seedSequenceDocument(desktopPage, '/workspace/test/plasmid.gb');
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: {
-            type: 'sequence',
-            entityId: documentId,
-            label: 'Test Plasmid',
-          },
-        },
-      ]),
-      createMockTextResponse('I opened the plasmid file for you.'),
-    ]);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      {
+        type: 'sequence',
+        entityId: documentId,
+        label: 'Test Plasmid',
+      },
+      'I opened the plasmid file for you.'
+    );
 
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Open the plasmid file');
-
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Open the plasmid file', 1);
 
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await expect(canvas.getTabByLabel('plasmid')).toBeVisible();
@@ -46,36 +34,26 @@ test.describe('AI Canvas Tools - open_tab', () => {
   }) => {
     const firstId = await seedSequenceDocument(desktopPage, '/workspace/first.gb');
     const secondId = await seedSequenceDocument(desktopPage, '/workspace/second.gb');
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: { type: 'sequence', entityId: firstId, label: 'First File' },
-        },
-      ]),
-      createMockTextResponse('Opened first file.'),
-    ]);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      { type: 'sequence', entityId: firstId, label: 'First File' },
+      'Opened first file.'
+    );
 
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Open first file');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Open first file', 1);
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await mockLLM.waitForIdle();
 
     const initialPanelCount = await canvas.getPanelCount();
 
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: { type: 'sequence', entityId: secondId, label: 'Second File', split: true },
-        },
-      ]),
-      createMockTextResponse('Opened second file in a split panel.'),
-    ]);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      { type: 'sequence', entityId: secondId, label: 'Second File', split: true },
+      'Opened second file in a split panel.'
+    );
 
-    await sendAIMessage(desktopPage, 'Open second file in a split');
-    await waitForAtLeastAssistantMessages(desktopPage, 2);
+    await sendAIMessageAndWait(desktopPage, 'Open second file in a split', 2);
 
     await expect(canvas.panels).toHaveCount(initialPanelCount, { timeout: 5000 });
 
@@ -84,76 +62,56 @@ test.describe('AI Canvas Tools - open_tab', () => {
   });
 
   test('AI can open page type tab', async ({ desktopPage, mockLLM, canvas }) => {
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: { type: 'page', entityId: 'notes/readme.md', label: 'README' },
-        },
-      ]),
-      createMockTextResponse('Opened README page.'),
-    ]);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      { type: 'page', entityId: 'notes/readme.md', label: 'README' },
+      'Opened README page.'
+    );
 
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Open readme');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Open readme', 1);
 
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await expect(canvas.getTabByLabel('README')).toBeVisible();
   });
 
   test('AI can open file type tab', async ({ desktopPage, mockLLM, canvas }) => {
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: { type: 'file', entityId: 'data/results.csv', label: 'Results CSV' },
-        },
-      ]),
-      createMockTextResponse('Opened results file.'),
-    ]);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      { type: 'file', entityId: 'data/results.csv', label: 'Results CSV' },
+      'Opened results file.'
+    );
 
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Open results file');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Open results file', 1);
 
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await expect(canvas.getTabByLabel('Results CSV')).toBeVisible();
   });
 
   test('AI can open design type tab', async ({ desktopPage, mockLLM, canvas }) => {
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: { type: 'design', entityId: 'designs/assembly1', label: 'Assembly Design' },
-        },
-      ]),
-      createMockTextResponse('Opened assembly design.'),
-    ]);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      { type: 'design', entityId: 'designs/assembly1', label: 'Assembly Design' },
+      'Opened assembly design.'
+    );
 
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Open assembly design');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Open assembly design', 1);
 
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await expect(canvas.getTabByLabel('Assembly Design')).toBeVisible();
   });
 
   test('AI can open structure type tab', async ({ desktopPage, mockLLM, canvas }) => {
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: { type: 'structure', entityId: 'proteins/1ABC.pdb', label: 'Protein Structure' },
-        },
-      ]),
-      createMockTextResponse('Opened protein structure.'),
-    ]);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      { type: 'structure', entityId: 'browser-structure.pdb', label: 'Protein Structure' },
+      'Opened protein structure.'
+    );
 
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Open protein structure');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Open protein structure', 1);
 
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await expect(canvas.getTabByLabel('Protein Structure')).toBeVisible();
@@ -165,33 +123,23 @@ test.describe('AI Canvas Tools - open_tab', () => {
     canvas,
   }) => {
     const documentId = await seedSequenceDocument(desktopPage, '/workspace/plasmid.gb');
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: { type: 'sequence', entityId: documentId, label: 'Plasmid' },
-        },
-      ]),
-      createMockTextResponse('Opened plasmid.'),
-    ]);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      { type: 'sequence', entityId: documentId, label: 'Plasmid' },
+      'Opened plasmid.'
+    );
 
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Open plasmid');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Open plasmid', 1);
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
 
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: { type: 'sequence', entityId: documentId, label: 'Plasmid' },
-        },
-      ]),
-      createMockTextResponse('Focused on the existing plasmid tab.'),
-    ]);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      { type: 'sequence', entityId: documentId, label: 'Plasmid' },
+      'Focused on the existing plasmid tab.'
+    );
 
-    await sendAIMessage(desktopPage, 'Open plasmid again');
-    await waitForAtLeastAssistantMessages(desktopPage, 2);
+    await sendAIMessageAndWait(desktopPage, 'Open plasmid again', 2);
 
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
   });
@@ -206,15 +154,11 @@ test.describe('AI Canvas Tools - open_tab', () => {
 
     for (let i = 0; i < documentsToOpen.length; i++) {
       if (i > 0) await mockLLM.waitForIdle();
-      mockLLM.setNextResponses([
-        createMockToolResponse([
-          {
-            name: 'open_tab',
-            input: { type: 'sequence', entityId: documentsToOpen[i], label: `File ${i + 1}` },
-          },
-        ]),
-        createMockTextResponse(`Opened file ${i + 1}.`),
-      ]);
+      mockLLM.setNextToolTurn(
+        'open_tab',
+        { type: 'sequence', entityId: documentsToOpen[i], label: `File ${i + 1}` },
+        `Opened file ${i + 1}.`
+      );
 
       await sendAIMessage(desktopPage, `Open file ${i + 1}`);
       await waitForAtLeastAssistantMessages(desktopPage, i + 1);
@@ -236,19 +180,14 @@ test.describe('AI Canvas Tools - open_tab', () => {
       }
     });
 
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: { type: 'sequence', entityId: documentId, label: 'Fallback Tab', split: true },
-        },
-      ]),
-      createMockTextResponse('Opened tab (fallback to focused panel).'),
-    ]);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      { type: 'sequence', entityId: documentId, label: 'Fallback Tab', split: true },
+      'Opened tab (fallback to focused panel).'
+    );
 
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Open with split');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Open with split', 1);
 
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await expect(canvas.getTabByLabel('fallback')).toBeVisible();

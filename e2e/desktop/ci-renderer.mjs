@@ -11,7 +11,7 @@ const ROOT = resolve(dirname(SCRIPT), '../..');
 const DESKTOP = join(ROOT, 'apps/desktop');
 const CONFIG = join(DESKTOP, 'vite.renderer.config.ts');
 const OUT_DIR = join(DESKTOP, 'out/browser-e2e');
-const BROWSER_MOCK_SIDECAR = 'http://browser-mock-sidecar.test.invalid';
+const BROWSER_MOCK_SIDECAR = 'https://browser-mock-sidecar.test.invalid';
 const BUILD_HEAP = '--max-old-space-size=4096';
 const PASSTHROUGH = ['PATH', 'HOME', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'SYSTEMROOT'];
 
