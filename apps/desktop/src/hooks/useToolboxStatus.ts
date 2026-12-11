@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSyncExternalStore } from 'react';
 import {
   isApiError,
   toolboxHealthCheckToolboxHealthCapIdPost,
@@ -17,42 +17,46 @@ type LoadState = 'loading' | 'loaded' | 'error' | 'unavailable';
 
 export type ToolboxBadge = 'downloading' | 'error' | null;
 
-let sharedData: ToolboxData | null = null;
-let sharedLoadState: LoadState = 'loading';
+interface ToolboxSnapshot {
+  data: ToolboxData | null;
+  loadState: LoadState;
+}
+
+let snapshot: ToolboxSnapshot = { data: null, loadState: 'loading' };
+let pending: object | null = null;
+let devOverrideActive = false;
 const sharedListeners: Set<() => void> = new Set();
 let pollTimer: ReturnType<typeof setInterval> | null = null;
-let subscriberCount = 0;
 const ERROR_RETRY_MS = 1_000;
 const DOWNLOADING_POLL_MS = 5_000;
 const READY_POLL_MS = 30_000;
 
-function notifyListeners() {
-  sharedListeners.forEach((fn) => fn());
+function publish(loadState: LoadState, data = snapshot.data) {
+  snapshot = { data, loadState };
+  updatePollRate();
+  sharedListeners.forEach((notify) => notify());
 }
 
 async function fetchToolboxStatus() {
-  const authorityState = await rendererSidecarRequestAuthorityState();
-  if (authorityState !== 'ready') {
-    sharedLoadState = authorityState === 'unavailable' ? 'unavailable' : 'loading';
-    updatePollRate();
-    notifyListeners();
+  if (!sharedListeners.size || devOverrideActive) return;
+  const request = {};
+  pending = request;
+  const authority = await rendererSidecarRequestAuthorityState();
+  if (request !== pending) return;
+  if (authority !== 'ready') {
+    pending = null;
+    publish(authority === 'unavailable' ? 'unavailable' : 'loading');
     return;
   }
   try {
     const response = await toolboxStatusToolboxStatusGet(serviceManager.client().options());
-    sharedData = response.data as ToolboxData;
-    sharedLoadState = 'loaded';
+    if (request === pending) publish('loaded', response.data as ToolboxData);
   } catch (error) {
-    sharedLoadState = isApiError(error) && error.status === 401 ? 'unavailable' : 'error';
+    if (request === pending)
+      publish(isApiError(error) && error.status === 401 ? 'unavailable' : 'error');
+  } finally {
+    if (request === pending) pending = null;
   }
-  updatePollRate();
-  notifyListeners();
-}
-
-function startPolling() {
-  if (pollTimer) return;
-  fetchToolboxStatus();
-  updatePollRate();
 }
 
 function stopPolling() {
@@ -64,14 +68,15 @@ function stopPolling() {
 
 let currentRate = READY_POLL_MS;
 function updatePollRate() {
-  if (sharedLoadState === 'unavailable') {
+  if (!sharedListeners.size || devOverrideActive || snapshot.loadState === 'unavailable') {
     stopPolling();
     currentRate = READY_POLL_MS;
     return;
   }
-  const isDownloading = sharedData?.capabilities.some((c) => c.status === 'downloading') ?? false;
+  const isDownloading =
+    snapshot.data?.capabilities.some((c) => c.status === 'downloading') ?? false;
   const targetRate =
-    sharedLoadState === 'error' || sharedLoadState === 'loading'
+    snapshot.loadState === 'error' || snapshot.loadState === 'loading'
       ? ERROR_RETRY_MS
       : isDownloading
         ? DOWNLOADING_POLL_MS
@@ -79,67 +84,50 @@ function updatePollRate() {
   if (targetRate !== currentRate || !pollTimer) {
     stopPolling();
     currentRate = targetRate;
-    pollTimer = setInterval(fetchToolboxStatus, currentRate);
+    pollTimer = setInterval(() => {
+      if (!pending) void fetchToolboxStatus();
+    }, currentRate);
   }
 }
 
-export function useToolboxStatus() {
-  const [, forceUpdate] = useState(0);
-
-  useEffect(() => {
-    const listener = () => {
-      forceUpdate((n) => n + 1);
-    };
-    sharedListeners.add(listener);
-    subscriberCount++;
-    if (subscriberCount === 1) startPolling();
-    return () => {
-      sharedListeners.delete(listener);
-      subscriberCount--;
-      if (subscriberCount === 0) stopPolling();
-    };
-  }, []);
-
-  const refetch = useCallback(() => {
-    fetchToolboxStatus();
-  }, []);
-
-  const postToolboxAction = useCallback(
-    async (action: (options: RequestInit) => Promise<unknown>) => {
-      const authorityState = await rendererSidecarRequestAuthorityState();
-      if (authorityState !== 'ready') {
-        sharedLoadState = authorityState === 'unavailable' ? 'unavailable' : 'loading';
-        updatePollRate();
-        notifyListeners();
-        return;
-      }
-      try {
-        await action(serviceManager.client().options());
-      } catch {}
-      fetchToolboxStatus();
-    },
-    []
-  );
-
-  const retry = useCallback(
-    (capId: string) =>
-      postToolboxAction((options) => toolboxRetryToolboxRetryCapIdPost(capId, options)),
-    [postToolboxAction]
-  );
-
-  const healthCheck = useCallback(
-    (capId: string) =>
-      postToolboxAction((options) => toolboxHealthCheckToolboxHealthCapIdPost(capId, options)),
-    [postToolboxAction]
-  );
-
-  return {
-    data: sharedData,
-    loadState: sharedLoadState,
-    refetch,
-    retry,
-    healthCheck,
+function subscribe(notify: () => void) {
+  sharedListeners.add(notify);
+  if (sharedListeners.size === 1) {
+    void fetchToolboxStatus();
+    updatePollRate();
+  }
+  return () => {
+    sharedListeners.delete(notify);
+    if (!sharedListeners.size) {
+      pending = null;
+      stopPolling();
+    }
   };
+}
+
+async function postToolboxAction(action: (options: RequestInit) => Promise<unknown>) {
+  const authority = await rendererSidecarRequestAuthorityState();
+  if (authority !== 'ready') {
+    if (sharedListeners.size && !devOverrideActive) {
+      pending = null;
+      publish(authority === 'unavailable' ? 'unavailable' : 'loading');
+    }
+    return;
+  }
+  try {
+    await action(serviceManager.client().options());
+  } catch {}
+  void fetchToolboxStatus();
+}
+
+const retry = (id: string) =>
+  postToolboxAction((options) => toolboxRetryToolboxRetryCapIdPost(id, options));
+const healthCheck = (id: string) =>
+  postToolboxAction((options) => toolboxHealthCheckToolboxHealthCapIdPost(id, options));
+
+export function useToolboxStatus() {
+  const state = useSyncExternalStore(subscribe, () => snapshot);
+  return { ...state, refetch: fetchToolboxStatus, retry, healthCheck };
 }
 
 function computeBadge(data: ToolboxData | null): ToolboxBadge {
@@ -150,61 +138,28 @@ function computeBadge(data: ToolboxData | null): ToolboxBadge {
 }
 
 export function useToolboxBadge(): ToolboxBadge {
-  const badgeRef = useRef<ToolboxBadge>(computeBadge(sharedData));
-  const [, forceUpdate] = useState(0);
-
-  useEffect(() => {
-    const listener = () => {
-      const next = computeBadge(sharedData);
-      if (next === badgeRef.current) return;
-      badgeRef.current = next;
-      forceUpdate((n) => n + 1);
-    };
-    sharedListeners.add(listener);
-    subscriberCount++;
-    if (subscriberCount === 1) startPolling();
-    return () => {
-      sharedListeners.delete(listener);
-      subscriberCount--;
-      if (subscriberCount === 0) stopPolling();
-    };
-  }, []);
-
-  return badgeRef.current;
+  return useSyncExternalStore(subscribe, () => computeBadge(snapshot.data));
 }
 
 export function _resetToolboxState() {
-  stopPolling();
-  sharedData = null;
-  sharedLoadState = 'loading';
-  sharedListeners.clear();
-  subscriberCount = 0;
-  currentRate = READY_POLL_MS;
+  pending = null;
   devOverrideActive = false;
+  publish('loading', null);
 }
 
-let devOverrideActive = false;
-
 export function _setDevOverride(data: ToolboxData): void {
-  stopPolling();
+  pending = null;
   devOverrideActive = true;
-  sharedData = data;
-  sharedLoadState = 'loaded';
-  notifyListeners();
+  publish('loaded', data);
 }
 
 export function _clearDevOverride(): void {
+  pending = null;
   devOverrideActive = false;
-  sharedData = null;
-  sharedLoadState = 'loading';
-  notifyListeners();
-  if (subscriberCount > 0) startPolling();
+  publish('loading', null);
+  void fetchToolboxStatus();
 }
 
 export function _getDevOverrideState() {
-  return {
-    data: sharedData,
-    loadState: sharedLoadState,
-    isOverridden: devOverrideActive,
-  };
+  return { ...snapshot, isOverridden: devOverrideActive };
 }
