@@ -376,24 +376,10 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
 
   async function getCatalogWorkspaceRootForFilePath(path: string): Promise<string | null> {
     const sqlite = getConnection();
-    if (dependencies.isHosted()) {
-      const [file] = await sqlite.select<Array<{ workspace_id: number | null }>>(
-        'SELECT workspace_id FROM catalog_entity_files WHERE path = ? LIMIT 1',
-        [path]
-      );
-      if (file?.workspace_id == null) return null;
-      const [workspace] = await sqlite.select<Array<{ path: string }>>(
-        'SELECT path FROM workspaces WHERE id = ? LIMIT 1',
-        [file.workspace_id]
-      );
-      return workspace?.path ?? null;
-    }
     const rows = await sqlite.select<Array<{ path: string }>>(
-      `SELECT workspaces.path AS path
-     FROM catalog_entity_files
-     JOIN workspaces ON workspaces.id = catalog_entity_files.workspace_id
-     WHERE catalog_entity_files.path = ?
-     LIMIT 1`,
+      `SELECT w.path FROM (
+       SELECT workspace_id FROM catalog_entity_files WHERE path = ? LIMIT 1
+     ) f JOIN workspaces w ON w.id = f.workspace_id LIMIT 1`,
       [path]
     );
     return rows[0]?.path ?? null;
@@ -413,11 +399,10 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
   async function getCurrentSequenceFileForDocumentId(
     documentId: string
   ): Promise<DBCatalogEntityFile | null> {
-    if (dependencies.isHosted()) {
-      return getCurrentSequenceFileForDocumentIdOnHosted(documentId);
-    }
-    const files = await getConnection().select<DBCatalogEntityFile[]>(
-      `SELECT f.* FROM catalog_entity_files f
+    const files = dependencies.isHosted()
+      ? await getHostedDocumentFiles(documentId)
+      : await getConnection().select<DBCatalogEntityFile[]>(
+          `SELECT f.* FROM catalog_entity_files f
        JOIN catalog_entities e ON e.id = f.entity_id
        WHERE f.status = 'current' AND e.status = 'active'
          AND (e.type IN (${SEQUENCE_DOCUMENT_ENTITY_TYPES.map(() => '?').join(',')})
@@ -426,69 +411,56 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
          AND (f.entity_id = ? OR f.entity_id IN
            (SELECT entity_id FROM catalog_entity_files WHERE object_uuid = ?))
        LIMIT 2`,
-      [
-        ...SEQUENCE_DOCUMENT_ENTITY_TYPES,
-        ...SEQUENCE_PACKAGE_FILE_KIND_ALIASES,
-        ...TEXT_SEQUENCE_FILE_KINDS,
-        documentId,
-        documentId,
-      ]
-    );
+          [
+            ...SEQUENCE_DOCUMENT_ENTITY_TYPES,
+            ...SEQUENCE_PACKAGE_FILE_KIND_ALIASES,
+            ...TEXT_SEQUENCE_FILE_KINDS,
+            documentId,
+            documentId,
+          ]
+        );
     if (files.length > 1) {
       throw new Error(`Ambiguous sequence document identity: ${documentId}.`);
     }
     return files[0] ?? null;
   }
 
-  async function getCurrentSequenceFileForDocumentIdOnHosted(
-    documentId: string
-  ): Promise<DBCatalogEntityFile | null> {
+  async function getHostedDocumentFiles(documentId: string): Promise<DBCatalogEntityFile[]> {
     const sqlite = getConnection();
-    const currentByEntity = await sqlite.select<DBCatalogEntityFile[]>(
-      'SELECT * FROM catalog_entity_files WHERE status = ? AND entity_id = ?',
-      ['current', documentId]
+    const candidates = await sqlite.select<DBCatalogEntityFile[]>(
+      'SELECT * FROM catalog_entity_files WHERE entity_id = ? OR object_uuid = ?',
+      [documentId, documentId]
     );
-    const uuidMatches = await sqlite.select<Array<{ entity_id: string }>>(
-      'SELECT entity_id FROM catalog_entity_files WHERE object_uuid = ?',
-      [documentId]
-    );
-    const extraIds = [
-      ...new Set(
-        uuidMatches
-          .map((row) => row.entity_id)
-          .filter((entityId): entityId is string => Boolean(entityId) && entityId !== documentId)
-      ),
-    ];
-    const currentByUuid: DBCatalogEntityFile[] = [];
-    for (const entityId of extraIds) {
-      currentByUuid.push(
-        ...(await sqlite.select<DBCatalogEntityFile[]>(
-          'SELECT * FROM catalog_entity_files WHERE status = ? AND entity_id = ?',
-          ['current', entityId]
-        ))
-      );
+    const owners = new Set([documentId]);
+    for (const row of candidates) {
+      if (row.object_uuid === documentId && row.entity_id) owners.add(row.entity_id);
     }
     const matching: DBCatalogEntityFile[] = [];
     const seen = new Set<string>();
-    for (const file of [...currentByEntity, ...currentByUuid]) {
-      if (seen.has(file.id)) continue;
-      seen.add(file.id);
-      const entity = await getCatalogEntity(file.entity_id);
-      if (!entity || entity.status !== 'active') continue;
-      if (
-        entity.type !== 'sequence' &&
-        entity.type !== 'trace' &&
-        !(SEQUENCE_PACKAGE_FILE_KIND_ALIASES as readonly string[]).includes(file.file_kind) &&
-        !(entity.type === 'file' && isTextSequenceFileKind(file.file_kind))
-      ) {
-        continue;
+    for (const owner of owners) {
+      const files =
+        owner === documentId
+          ? candidates.filter((row) => row.entity_id === owner && row.status === 'current')
+          : await sqlite.select<DBCatalogEntityFile[]>(
+              'SELECT * FROM catalog_entity_files WHERE status = ? AND entity_id = ?',
+              ['current', owner]
+            );
+      if (!files.length) continue;
+      const entity = await getCatalogEntity(owner);
+      for (const file of files) {
+        if (seen.has(file.id)) continue;
+        seen.add(file.id);
+        if (
+          entity?.status === 'active' &&
+          (entity.type === 'sequence' ||
+            entity.type === 'trace' ||
+            (SEQUENCE_PACKAGE_FILE_KIND_ALIASES as readonly string[]).includes(file.file_kind) ||
+            (entity.type === 'file' && isTextSequenceFileKind(file.file_kind)))
+        )
+          matching.push(file);
       }
-      matching.push(file);
     }
-    if (matching.length > 1) {
-      throw new Error(`Ambiguous sequence document identity: ${documentId}.`);
-    }
-    return matching[0] ?? null;
+    return matching;
   }
 
   function normalizeCatalogSiblingName(displayName: string): string {
