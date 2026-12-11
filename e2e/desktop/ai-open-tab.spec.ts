@@ -106,7 +106,7 @@ test.describe('AI Canvas Tools - open_tab', () => {
   test('AI can open structure type tab', async ({ desktopPage, mockLLM, canvas }) => {
     mockLLM.setNextToolTurn(
       'open_tab',
-      { type: 'structure', entityId: 'proteins/1ABC.pdb', label: 'Protein Structure' },
+      { type: 'structure', entityId: 'browser-structure.pdb', label: 'Protein Structure' },
       'Opened protein structure.'
     );
 
