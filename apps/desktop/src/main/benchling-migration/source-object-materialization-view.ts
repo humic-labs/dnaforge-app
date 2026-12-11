@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import type { SourceObject } from '../../shared/benchling-migration';
+import type { ProjectionReceipt, SourceObject } from '../../shared/benchling-migration';
 
 const MATERIALIZATION_SEQUENCE_SCHEMA =
   'dnaforge.benchling.native-materialization-sequence.v1' as const;
@@ -17,6 +17,14 @@ export type NativeSequenceMaterializationFacts =
       length: number;
       normalizedSequenceHash: `sha256:${string}`;
     }>;
+
+export function catalogRecordSourceIds(receipts: readonly ProjectionReceipt[]): Set<string> {
+  return new Set(
+    receipts
+      .filter((receipt) => receipt.destination?.kind === 'catalog-record')
+      .map((receipt) => receipt.sourceObjectId)
+  );
+}
 
 export function sourceObjectMaterializationView(source: SourceObject): SourceObject {
   const content = record(source.content);

@@ -82,10 +82,13 @@ import {
   readNativeCatalogCommit,
   recordNativeCatalogCommit,
 } from './native-catalog-commit';
+import { catalogRecordSourceIds } from './source-object-materialization-view';
 import { readNativeCatalogPublicationBase } from '../native-catalog-publication';
 import {
   addNativeSourceFolderMemberships,
   capturedNativeFolderHierarchy,
+  folderMembershipAppender,
+  nativeManifestLinkKey,
 } from './native-source-memberships';
 import {
   BENCHLING_MIGRATION_ACTIONS_RELATIVE_PATH,
@@ -801,10 +804,8 @@ export async function finalizeUnlockedMigrationRecovery(input: {
   const sourceObjects =
     input.sourceObjects ??
     (await store.listSourceObjectMaterializationViewsCooperatively(run.id, {
-      retainContentForSourceObjectIds: new Set(
-        (input.projectionReceipts ?? store.listProjectionReceipts(run.id))
-          .filter((receipt) => receipt.destination?.kind === 'catalog-record')
-          .map((receipt) => receipt.sourceObjectId)
+      retainContentForSourceObjectIds: catalogRecordSourceIds(
+        input.projectionReceipts ?? store.listProjectionReceipts(run.id)
       ),
     }));
   const projectionReceipts = input.projectionReceipts ?? store.listProjectionReceipts(run.id);
@@ -1669,6 +1670,28 @@ function mergeNativeWorkspaceManifestEntities<Entity extends { id: string }>(
   return [...retainedOrReplaced, ...complete.filter((entity) => !entityIds.has(entity.id))];
 }
 
+function indexNativeFolders(
+  plan: NativeWorkspaceMaterializationPlan,
+  manifest: NativeWorkspaceManifest | undefined,
+  physicalManifestFoldersOnly = false
+) {
+  const ids = new Set<string>();
+  const bySource = new Map<string, string>();
+  const add = (id: string, sourceId: unknown) => {
+    ids.add(id);
+    if (typeof sourceId === 'string') bySource.set(sourceId, id);
+  };
+  for (const entity of plan.entities)
+    if (entity.type === 'folder') add(entity.rawId, entity.metadata?.sourceFolderIdentity);
+  for (const entity of manifest?.entities ?? [])
+    if (
+      entity.type === 'folder' &&
+      (!physicalManifestFoldersOnly || nativeWorkspaceEntityPhysicalRoot(entity) !== null)
+    )
+      add(entity.id, entity.metadata?.sourceFolderIdentity);
+  return { ids, bySource, add };
+}
+
 function addRecoveredNativeFolderMemberships(input: {
   plan: NativeWorkspaceMaterializationPlan;
   report: ValidationReport;
@@ -1683,35 +1706,7 @@ function addRecoveredNativeFolderMemberships(input: {
   const receiptBySourceId = new Map(
     input.receipts.map((receipt) => [receipt.sourceObjectId, receipt])
   );
-  const existingFolders = [
-    ...input.plan.entities
-      .filter((entity) => entity.type === 'folder')
-      .map((entity) => ({
-        id: entity.rawId,
-        path:
-          entity.placement?.kind === 'file' ? entity.placement.relativePath : entity.relativePath,
-        sourceFolderId:
-          typeof entity.metadata?.sourceFolderIdentity === 'string'
-            ? entity.metadata.sourceFolderIdentity
-            : null,
-      })),
-    ...(input.currentManifest?.entities ?? [])
-      .filter((entity) => entity.type === 'folder')
-      .map((entity) => ({
-        id: entity.id,
-        path: nativeWorkspaceEntityPhysicalRoot(entity),
-        sourceFolderId:
-          typeof entity.metadata?.sourceFolderIdentity === 'string'
-            ? entity.metadata.sourceFolderIdentity
-            : null,
-      }))
-      .filter((entity): entity is typeof entity & { path: string } => entity.path !== null),
-  ];
-  const folderBySourceId = new Map<string, (typeof existingFolders)[number]>();
-  for (const folder of existingFolders) {
-    if (folder.sourceFolderId) folderBySourceId.set(folder.sourceFolderId, folder);
-  }
-  const folderById = new Map(existingFolders.map((folder) => [folder.id, folder]));
+  const folders = indexNativeFolders(input.plan, input.currentManifest, true);
   const occupiedPaths = new Set(
     [
       ...input.plan.entities.flatMap((entity) =>
@@ -1732,9 +1727,7 @@ function addRecoveredNativeFolderMemberships(input: {
   const entities = [...input.plan.entities];
   const links = [...input.plan.links];
   const events = [...input.plan.events];
-  const linkKeys = new Set(
-    links.map((link) => nativeManifestLinkKey(link.sourceRawId, link.relation, link.targetRawId))
-  );
+  const addMembership = folderMembershipAppender(links);
   const importedAt = Date.parse(input.report.generatedAt);
   if (!Number.isFinite(importedAt)) {
     throw new Error('Linked-item recovery report timestamp is invalid.');
@@ -1744,9 +1737,8 @@ function addRecoveredNativeFolderMemberships(input: {
     left.sourceId.localeCompare(right.sourceId)
   )) {
     const deterministicId = collectionDestinationId(folder.sourceId);
-    const existing = folderBySourceId.get(folder.sourceId) ?? folderById.get(deterministicId);
-    const folderId = existing?.id ?? deterministicId;
-    if (!existing) {
+    const folderId = folders.bySource.get(folder.sourceId) ?? deterministicId;
+    if (!folders.ids.has(folderId)) {
       const relativePath = allocateRecoveredFolderPath(
         folder.name,
         deterministicId,
@@ -1785,16 +1777,7 @@ function addRecoveredNativeFolderMemberships(input: {
         payload: { source: 'external_migration' },
         createdAt: importedAt,
       });
-      folderBySourceId.set(folder.sourceId, {
-        id: deterministicId,
-        path: relativePath,
-        sourceFolderId: folder.sourceId,
-      });
-      folderById.set(deterministicId, {
-        id: deterministicId,
-        path: relativePath,
-        sourceFolderId: folder.sourceId,
-      });
+      folders.add(deterministicId, folder.sourceId);
     }
 
     for (const target of evidence.targets.filter(
@@ -1804,15 +1787,11 @@ function addRecoveredNativeFolderMemberships(input: {
       if (!receipt) {
         throw new Error(`Recovered linked item ${target.sourceId} has no native receipt.`);
       }
-      const key = nativeManifestLinkKey(folderId, 'contains', receipt.destinationObjectId);
-      if (linkKeys.has(key)) continue;
-      links.push({
-        sourceRawId: folderId,
-        relation: 'contains',
-        targetRawId: receipt.destinationObjectId,
-        evidence: { kind: 'linked_item_recovery_folder_membership' },
-      });
-      linkKeys.add(key);
+      addMembership(
+        folderId,
+        receipt.destinationObjectId,
+        'linked_item_recovery_folder_membership'
+      );
     }
   }
   return { ...input.plan, entities, links, events };
@@ -1824,34 +1803,14 @@ function addAppendedNativeFolderMemberships(input: {
   receipts: readonly ProjectionReceipt[];
   currentManifest?: NativeWorkspaceManifest;
 }): NativeWorkspaceMaterializationPlan {
-  const folderIdBySourceFolderId = new Map<string, string>();
-  const knownFolderIds = new Set<string>();
-  for (const entity of input.plan.entities) {
-    if (entity.type !== 'folder') continue;
-    knownFolderIds.add(entity.rawId);
-    if (typeof entity.metadata?.sourceFolderIdentity === 'string') {
-      folderIdBySourceFolderId.set(entity.metadata.sourceFolderIdentity, entity.rawId);
-    }
-  }
-  for (const entity of input.currentManifest?.entities ?? []) {
-    if (entity.type !== 'folder') continue;
-    knownFolderIds.add(entity.id);
-    if (typeof entity.metadata?.sourceFolderIdentity === 'string') {
-      folderIdBySourceFolderId.set(entity.metadata.sourceFolderIdentity, entity.id);
-    }
-  }
-  if (knownFolderIds.size === 0) return input.plan;
+  const folders = indexNativeFolders(input.plan, input.currentManifest);
+  if (!folders.ids.size) return input.plan;
 
   const receiptBySourceId = new Map(
     input.receipts.map((receipt) => [receipt.sourceObjectId, receipt])
   );
   const links = [...input.plan.links];
-  const linkKeys = new Set(
-    links.map((link) => nativeManifestLinkKey(link.sourceRawId, link.relation, link.targetRawId))
-  );
-  for (const link of input.currentManifest?.links ?? []) {
-    linkKeys.add(nativeManifestLinkKey(link.sourceId, link.relation, link.targetId));
-  }
+  const addMembership = folderMembershipAppender(links, input.currentManifest?.links);
 
   for (const sourceObject of [...input.sourceObjects].sort((left, right) =>
     left.id.localeCompare(right.id)
@@ -1859,21 +1818,9 @@ function addAppendedNativeFolderMemberships(input: {
     const receipt = receiptBySourceId.get(sourceObject.id);
     if (!receipt) continue;
     for (const membership of [...new Set(sourceObject.memberships)].sort()) {
-      const folderId =
-        folderIdBySourceFolderId.get(membership) ??
-        (knownFolderIds.has(collectionDestinationId(membership))
-          ? collectionDestinationId(membership)
-          : null);
-      if (!folderId) continue;
-      const key = nativeManifestLinkKey(folderId, 'contains', receipt.destinationObjectId);
-      if (linkKeys.has(key)) continue;
-      links.push({
-        sourceRawId: folderId,
-        relation: 'contains',
-        targetRawId: receipt.destinationObjectId,
-        evidence: { kind: 'workspace_append_folder_membership' },
-      });
-      linkKeys.add(key);
+      const folderId = folders.bySource.get(membership) ?? collectionDestinationId(membership);
+      if (folderId && folders.ids.has(folderId))
+        addMembership(folderId, receipt.destinationObjectId, 'workspace_append_folder_membership');
     }
   }
   return { ...input.plan, links };
@@ -1928,10 +1875,6 @@ async function removeNewNativeFolderPaths(
   for (const relativePath of [...relativePaths].reverse()) {
     await rm(join(workspacePath, relativePath), { recursive: true, force: true });
   }
-}
-
-function nativeManifestLinkKey(sourceId: string, relation: string, targetId: string): string {
-  return `${sourceId}\u0000${relation}\u0000${targetId}`;
 }
 
 async function restoreFileSnapshot(path: string, previous: Buffer | null): Promise<void> {
