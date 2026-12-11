@@ -6,9 +6,9 @@ import {
 import { documentLifecycle } from '../../../shared/document-lifecycle';
 import { expectToastCall } from '../../../test/toast-assertions';
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   updateTab: vi.fn(),
@@ -77,8 +77,6 @@ beforeEach(() => {
     gitCommitted: true,
   });
 });
-
-afterEach(cleanup);
 
 describe('ProteinCreationTab', () => {
   it.each([true, false])(

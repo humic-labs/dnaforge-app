@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { FilterableSelect } from './FilterableSelect';
 
 const options = [
@@ -19,8 +19,6 @@ function renderSelect(onChange = vi.fn(), value = '') {
 }
 
 describe('FilterableSelect', () => {
-  afterEach(cleanup);
-
   it('retains real combobox focus and native editing while keyboard selection uses the live menu owner', () => {
     const { combobox, onChange } = renderSelect();
     act(() => combobox.focus());

@@ -141,8 +141,6 @@ type DrawAuditOverviewCache = {
 
 export type RetainedLinearOverlayGlue = {
   container: Container;
-  graphics: Graphics;
-  retainedTranscriptDecorationGraphics: Graphics;
   annotationSearchFocusGraphics: Graphics;
   interactionGraphics: Graphics;
   tilePyramid: {
@@ -152,9 +150,6 @@ export type RetainedLinearOverlayGlue = {
     rtt: PresentationAuditHost['rttGlyphTilePyramidCompositor'];
   };
   sidecarRaster: PresentationAuditHost['sidecarRaster'] & { hide(): void; destroy(): void };
-  curvedLabels: { destroy(): void; reset(): void };
-  labelPool: Text[];
-  labelIndex: number;
   features: Feature[];
   genomeLength: number;
   currentGenomeIdentity: string | null;
@@ -163,14 +158,10 @@ export type RetainedLinearOverlayGlue = {
   _layout: UnifiedLayout | null;
   maxAnnotationLane: number;
   maxCdsLane: number;
-  overviewCache: StadiumRetainedCameraHost['overviewCache'] &
-    RetainedDrawHost['overviewCache'] & { invalidate(): void };
   overviewCacheContext(): AnnotationOverviewCacheContext;
   featureWindowIndex: RetainedDrawHost['featureWindowIndex'];
   hitCache: RetainedDrawHost['hitCache'];
   outlineCache: RetainedDrawHost['outlineCache'];
-  labelOccupancyCache: LabelOccupancyRecord[];
-  drawAuditFrameId: number;
   renderKeyParts(state: RenderState): Record<string, string>;
   renderKeyFromParts(parts: Record<string, string>): string;
   renderKeyChangeReasons(next: Record<string, string>): string[];
@@ -182,7 +173,6 @@ export type RetainedLinearOverlayGlue = {
     alpha: number,
     clipRange?: { lo: number; hi: number }
   ): void;
-  renderSetLayerTypesForAudit(featuresToRender: readonly Feature[]): string[];
   auditAnnotationDraw(state: RenderState): void;
   compiledBroadSurfaceOwnedLastFrame: boolean;
   compiledBroadSurfacePresenter: { hide(): void } | null;
@@ -229,9 +219,6 @@ export type RetainedLinearOverlayGlue = {
     trackType: string
   ): ReturnType<PresentationAuditHost['compiledBroadSurfaceOwnerForTrack']>;
   compiledBroadSurfaceProvenanceIsCurrent(manifest: unknown, provenance: unknown): boolean;
-  buildPresentationDebugSnapshot(): ReturnType<
-    PresentationAuditHost['buildPresentationDebugSnapshot']
-  >;
   retiredPrepackedAnnotationSceneLayers: Map<{ destroy(): void }, number>;
   prepackedAnnotationSceneLayerDestroys: number;
   annotationBodyFrameOwner: AnnotationBodyFrameOwnerKind;
@@ -239,12 +226,6 @@ export type RetainedLinearOverlayGlue = {
   annotationSearchFocusResolvedTrackId: string | null;
   annotationSearchFocusResolvedCanonicalIdentity: string | null;
   annotationSearchFocusPresentationLane: number | null;
-  decorationCacheKey: string;
-  decorationCacheAnchorViewStartBp: number;
-  decorationCacheAnchorPpb: number;
-  decorationCacheBuiltLoBp: number;
-  decorationCacheBuiltHiBp: number;
-  retainedTranscriptDecorationBuilds: number;
   disposePrepackedAnnotationScene(status: string, recordOwnerChange?: boolean): void;
   resetTilePyramid(): void;
   applyAnnotationPresentationPolicy(policy: AnnotationPolicyGpuRuntimeV1): boolean | 'deferred';
@@ -258,21 +239,6 @@ export type RetainedLinearOverlayGlue = {
   retainedLinearTranscriptLayoutKey(state: RenderState): string;
   annotationLayerTypesForPresentation(): string[];
   clearDrawState(): void;
-  clearDecorationCache(): void;
-  beginDrawAudit(
-    path: PathMapper,
-    state: RenderState,
-    featuresToRender: readonly Feature[],
-    useOverviewAggregation: boolean,
-    overviewCache: DrawAuditOverviewCache | null
-  ): AnnotationDrawAuditSnapshot;
-  beginDrawAuditIfDiagnosticsEnabled(
-    path: PathMapper,
-    state: RenderState,
-    featuresToRender: readonly Feature[],
-    useOverviewAggregation: boolean,
-    overviewCache: DrawAuditOverviewCache | null
-  ): AnnotationDrawAuditSnapshot | null;
   renderInteractionOutlines(path: PathMapper, state: RenderState): void;
   renderImmediateFeature(
     sink: FeaturePrimitiveSink,
@@ -283,12 +249,6 @@ export type RetainedLinearOverlayGlue = {
     forceTinyFeatureShapes?: boolean,
     alphaScale?: number
   ): AnnotationDrawAuditDecision;
-  renderRetainedTranscriptDecorations(
-    batchedTranscriptSet: Set<Feature> | null,
-    path: PathMapper,
-    state: RenderState,
-    retainedFeatures?: readonly Feature[]
-  ): void;
   renderResidentFeatureLabels(
     features: readonly Feature[],
     path: PathMapper,
@@ -331,19 +291,10 @@ export function idleRetainedLinearOverlayGlue(): RetainedLinearOverlayGlue {
       removeChild() {},
       destroy() {},
     } as unknown as Container,
-    graphics: { visible: false, destroy() {}, clear() {} } as unknown as Graphics,
-    retainedTranscriptDecorationGraphics: {
-      visible: false,
-      destroy() {},
-      position: { x: 0 },
-    } as unknown as Graphics,
     annotationSearchFocusGraphics: { destroy() {}, clear() {} } as unknown as Graphics,
     interactionGraphics: { destroy() {}, clear() {} } as unknown as Graphics,
     tilePyramid: { hide() {}, destroy() {}, vector: null, rtt: null },
     sidecarRaster: { hide() {}, destroy() {}, isPresenting: false, visibleTrackTypes: [] },
-    curvedLabels: { destroy() {}, reset() {} },
-    labelPool: [],
-    labelIndex: 0,
     features: [],
     genomeLength: 0,
     currentGenomeIdentity: '',
@@ -352,22 +303,6 @@ export function idleRetainedLinearOverlayGlue(): RetainedLinearOverlayGlue {
     _layout: null,
     maxAnnotationLane: 0,
     maxCdsLane: -1,
-    overviewCache: {
-      invalidate() {},
-      lastCacheHit: false,
-      getRetainedOverviewBodyCache() {
-        return null;
-      },
-      retainedDensityAtlasDiagnostics() {
-        return { estimatedBinCount: 0, wasCoarsened: false, budgetExceeded: false };
-      },
-      getOverviewAggregationCache() {
-        return null;
-      },
-      mergedDensityAtlasDiagnostics() {
-        return { estimatedBinCount: 0, wasCoarsened: false, budgetExceeded: false };
-      },
-    },
     overviewCacheContext() {
       return {
         features: [],
@@ -391,8 +326,6 @@ export function idleRetainedLinearOverlayGlue(): RetainedLinearOverlayGlue {
     },
     hitCache: { length: 0 },
     outlineCache: { clear() {} },
-    labelOccupancyCache: [],
-    drawAuditFrameId: 0,
     renderKeyParts() {
       return {};
     },
@@ -403,9 +336,6 @@ export function idleRetainedLinearOverlayGlue(): RetainedLinearOverlayGlue {
       return [];
     },
     drawRetainedTranscriptIntronConnectors() {},
-    renderSetLayerTypesForAudit() {
-      return [];
-    },
     auditAnnotationDraw() {},
     compiledBroadSurfaceOwnedLastFrame: false,
     compiledBroadSurfacePresenter: null,
@@ -444,9 +374,6 @@ export function idleRetainedLinearOverlayGlue(): RetainedLinearOverlayGlue {
     compiledBroadSurfaceProvenanceIsCurrent() {
       return false;
     },
-    buildPresentationDebugSnapshot() {
-      return {} as ReturnType<PresentationAuditHost['buildPresentationDebugSnapshot']>;
-    },
 
     retiredPrepackedAnnotationSceneLayers: EMPTY_RETIRED_LAYERS,
     prepackedAnnotationSceneLayerDestroys: 0,
@@ -455,12 +382,6 @@ export function idleRetainedLinearOverlayGlue(): RetainedLinearOverlayGlue {
     annotationSearchFocusResolvedTrackId: null,
     annotationSearchFocusResolvedCanonicalIdentity: null,
     annotationSearchFocusPresentationLane: null,
-    decorationCacheKey: '',
-    decorationCacheAnchorViewStartBp: 0,
-    decorationCacheAnchorPpb: 0,
-    decorationCacheBuiltLoBp: 0,
-    decorationCacheBuiltHiBp: 0,
-    retainedTranscriptDecorationBuilds: 0,
     disposePrepackedAnnotationScene() {},
     resetTilePyramid() {},
     applyAnnotationPresentationPolicy() {
@@ -490,18 +411,10 @@ export function idleRetainedLinearOverlayGlue(): RetainedLinearOverlayGlue {
       return [];
     },
     clearDrawState() {},
-    clearDecorationCache() {},
-    beginDrawAudit() {
-      return {} as AnnotationDrawAuditSnapshot;
-    },
-    beginDrawAuditIfDiagnosticsEnabled() {
-      return null;
-    },
     renderInteractionOutlines() {},
     renderImmediateFeature() {
       return 'skipped-viewport';
     },
-    renderRetainedTranscriptDecorations() {},
     renderResidentFeatureLabels() {},
     recordDrawAuditDecision() {},
     presentExclusiveAnnotationBodyFrame() {
@@ -622,12 +535,6 @@ export class RetainedLinearPresenter
       get container() {
         return collaborators.container;
       },
-      get graphics() {
-        return collaborators.retained.graphics;
-      },
-      get retainedTranscriptDecorationGraphics() {
-        return collaborators.retained.retainedTranscriptDecorationGraphics;
-      },
       get annotationSearchFocusGraphics() {
         return collaborators.searchFocus.annotationSearchFocusGraphics;
       },
@@ -639,18 +546,6 @@ export class RetainedLinearPresenter
       },
       get sidecarRaster() {
         return collaborators.sidecarRaster;
-      },
-      get curvedLabels() {
-        return collaborators.retained.curvedLabels;
-      },
-      get labelPool() {
-        return collaborators.retained.labelPool;
-      },
-      get labelIndex() {
-        return collaborators.retained.labelIndex;
-      },
-      set labelIndex(value) {
-        collaborators.retained.labelIndex = value;
       },
       get features() {
         return collaborators.layout.features;
@@ -679,9 +574,6 @@ export class RetainedLinearPresenter
       get maxCdsLane() {
         return collaborators.layout.maxCdsLane;
       },
-      get overviewCache() {
-        return collaborators.retained.overviewCache as RetainedLinearOverlayGlue['overviewCache'];
-      },
       overviewCacheContext: () => collaborators.retained.overviewCacheContext(),
       get featureWindowIndex() {
         return collaborators.layout.featureWindowIndex as RetainedDrawHost['featureWindowIndex'];
@@ -691,19 +583,6 @@ export class RetainedLinearPresenter
       },
       get outlineCache() {
         return collaborators.immediateDraw.outlineCache;
-      },
-      get labelOccupancyCache() {
-        return collaborators.retained
-          .labelOccupancyCache as RetainedDrawHost['labelOccupancyCache'];
-      },
-      set labelOccupancyCache(value) {
-        collaborators.retained.labelOccupancyCache = value;
-      },
-      get drawAuditFrameId() {
-        return collaborators.retained.drawAuditFrameId;
-      },
-      set drawAuditFrameId(value) {
-        collaborators.retained.drawAuditFrameId = value;
       },
       renderKeyParts: (state) => collaborators.layout.renderKeyParts(state),
       renderKeyFromParts: (parts) => collaborators.layout.renderKeyFromParts(parts),
@@ -717,8 +596,6 @@ export class RetainedLinearPresenter
           alpha,
           clipRange
         ),
-      renderSetLayerTypesForAudit: (featuresToRender) =>
-        collaborators.retained.renderSetLayerTypesForAudit(featuresToRender),
       auditAnnotationDraw: (state) => collaborators.retained.auditAnnotationDraw(state),
       get compiledBroadSurfaceOwnedLastFrame() {
         return collaborators.compiledBroad.compiledBroadSurfaceOwnedLastFrame;
@@ -802,7 +679,6 @@ export class RetainedLinearPresenter
           manifest as never,
           provenance as never
         ),
-      buildPresentationDebugSnapshot: () => collaborators.retained.buildPresentationDebugSnapshot(),
       get retiredPrepackedAnnotationSceneLayers() {
         return collaborators.prepacked.retiredPrepackedAnnotationSceneLayers;
       },
@@ -842,42 +718,6 @@ export class RetainedLinearPresenter
       set annotationSearchFocusPresentationLane(value) {
         collaborators.searchFocus.annotationSearchFocusPresentationLane = value;
       },
-      get decorationCacheKey() {
-        return collaborators.retained.decorationCacheKey;
-      },
-      set decorationCacheKey(value) {
-        collaborators.retained.decorationCacheKey = value;
-      },
-      get decorationCacheAnchorViewStartBp() {
-        return collaborators.retained.decorationCacheAnchorViewStartBp;
-      },
-      set decorationCacheAnchorViewStartBp(value) {
-        collaborators.retained.decorationCacheAnchorViewStartBp = value;
-      },
-      get decorationCacheAnchorPpb() {
-        return collaborators.retained.decorationCacheAnchorPpb;
-      },
-      set decorationCacheAnchorPpb(value) {
-        collaborators.retained.decorationCacheAnchorPpb = value;
-      },
-      get decorationCacheBuiltLoBp() {
-        return collaborators.retained.decorationCacheBuiltLoBp;
-      },
-      set decorationCacheBuiltLoBp(value) {
-        collaborators.retained.decorationCacheBuiltLoBp = value;
-      },
-      get decorationCacheBuiltHiBp() {
-        return collaborators.retained.decorationCacheBuiltHiBp;
-      },
-      set decorationCacheBuiltHiBp(value) {
-        collaborators.retained.decorationCacheBuiltHiBp = value;
-      },
-      get retainedTranscriptDecorationBuilds() {
-        return collaborators.retained.retainedTranscriptDecorationBuilds;
-      },
-      set retainedTranscriptDecorationBuilds(value) {
-        collaborators.retained.retainedTranscriptDecorationBuilds = value;
-      },
       disposePrepackedAnnotationScene: (status, recordOwnerChange) =>
         collaborators.prepacked.dispose(
           status as PrepackedAnnotationSceneStatus,
@@ -901,29 +741,6 @@ export class RetainedLinearPresenter
       annotationLayerTypesForPresentation: () =>
         collaborators.layout.annotationLayerTypesForPresentation(),
       clearDrawState: () => collaborators.layout.clearDrawState(),
-      clearDecorationCache: () => collaborators.retained.clearDecorationCache(),
-      beginDrawAudit: (path, state, featuresToRender, useOverviewAggregation, overviewCache) =>
-        collaborators.retained.beginDrawAudit(
-          path,
-          state,
-          featuresToRender,
-          useOverviewAggregation,
-          overviewCache
-        ),
-      beginDrawAuditIfDiagnosticsEnabled: (
-        path,
-        state,
-        featuresToRender,
-        useOverviewAggregation,
-        overviewCache
-      ) =>
-        collaborators.retained.beginDrawAuditIfDiagnosticsEnabled(
-          path,
-          state,
-          featuresToRender,
-          useOverviewAggregation,
-          overviewCache
-        ),
       renderInteractionOutlines: (path, state) =>
         collaborators.outlines.renderInteractionOutlines(path, state),
       renderImmediateFeature: (
@@ -943,13 +760,6 @@ export class RetainedLinearPresenter
           useOverviewAggregation,
           forceTinyFeatureShapes,
           alphaScale
-        ),
-      renderRetainedTranscriptDecorations: (batchedTranscriptSet, path, state, retainedFeatures) =>
-        collaborators.retained.renderRetainedTranscriptDecorations(
-          batchedTranscriptSet,
-          path,
-          state,
-          retainedFeatures
         ),
       renderResidentFeatureLabels: (features, path, state) =>
         collaborators.immediateDraw.renderResidentFeatureLabels(features, path, state),

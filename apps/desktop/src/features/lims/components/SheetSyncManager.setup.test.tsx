@@ -1,9 +1,8 @@
 import { mocks, workbook, open } from './SheetSyncManager.test-harness';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { expect, it } from 'vitest';
 import { SheetSyncManagerButton } from './SheetSyncManager';
 
-afterEach(cleanup);
 it('requires an explicit spreadsheet source choice and shows only that source form', async () => {
   render(<SheetSyncManagerButton />);
   await open();

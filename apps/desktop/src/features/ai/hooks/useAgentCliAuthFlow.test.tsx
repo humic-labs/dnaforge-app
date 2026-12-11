@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { AgentAuthResultShape, AgentTransport } from '../../../platform';
 import { useAgentCliAuthFlow } from './useAgentCliAuthFlow';
 
@@ -34,7 +34,6 @@ beforeEach(() => {
     })
   );
 });
-afterEach(cleanup);
 
 it.each([
   ['authenticated', 'succeeded', 'none'],

@@ -141,7 +141,7 @@ describe('literal snapshot handoff', () => {
     const earlier = stageLiteralOpenSnapshot(path, { kind: 'html', text: '<h1>Earlier</h1>' });
     const latest = stageLiteralOpenSnapshot(path, { kind: 'html', text: '<h1>Latest</h1>' });
     earlier();
-    expect(takeLiteralOpenSnapshot(path, 'image')).toBeUndefined();
+    expect(takeLiteralOpenSnapshot(path, 'pdf')).toBeUndefined();
     expect(takeLiteralOpenSnapshot('/other/report.html', 'html')).toBeUndefined();
     expect(takeLiteralOpenSnapshot(path, 'html')).toEqual({
       kind: 'html',

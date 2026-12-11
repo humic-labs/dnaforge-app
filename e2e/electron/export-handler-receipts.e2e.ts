@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import type { ClipboardPreservation } from './helpers/terminal-clipboard-snapshot';
 import {
   expect,
@@ -114,9 +115,7 @@ async function renameDesign(page: Page, title: string) {
 async function assembly(
   page: Page
 ): Promise<{ root: string; table: Locator; csv: Locator; rows: string[][] }> {
-  await page.waitForFunction(
-    () => typeof window.__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   await page.evaluate(async () => {
     const apply = window.__scenarios?.applyDevScenarioPreset;
     if (typeof apply !== 'function') throw new Error('Native scenario materializer is unavailable');

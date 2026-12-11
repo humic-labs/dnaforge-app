@@ -90,7 +90,7 @@ export function morphBodyContour(
 
 type CodonEdge = 'flat' | 'chevron' | 'tip';
 
-function codonEdgeShift(edge: CodonEdge, side: 'left' | 'right', direction: 1 | -1): number {
+export function codonEdgeShift(edge: CodonEdge, side: 'left' | 'right', direction: 1 | -1): number {
   if (edge === 'flat') return 0;
   return edge === 'tip' ? (side === 'left' ? -1 : 1) : direction;
 }

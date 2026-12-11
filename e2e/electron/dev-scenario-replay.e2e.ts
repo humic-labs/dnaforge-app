@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { test, expect } from './electron-fixtures';
 import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 type ScenarioSnapshot = {
   presetId: string | null;
@@ -103,13 +104,7 @@ test.describe('Dev scenario replay in Electron', () => {
   }) => {
     await waitForScenarioBridge(page);
 
-    await page.evaluate(async () => {
-      await (
-        window as unknown as {
-          __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-        }
-      ).__scenarios.applyDevScenarioPreset('typical');
-    });
+    await page.evaluate(applyScenarioPreset, 'typical');
 
     await expect(page.getByTestId('sequence-loaded')).toBeVisible({ timeout: 30_000 });
 
@@ -174,14 +169,7 @@ test.describe('Dev scenario replay in Electron', () => {
 
     await waitForScenarioBridge(page);
 
-    await page.evaluate(async () => {
-      const scenarios = (
-        window as unknown as {
-          __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-        }
-      ).__scenarios;
-      await scenarios.applyDevScenarioPreset('agent-trace-cli');
-    });
+    await page.evaluate(applyScenarioPreset, 'agent-trace-cli');
 
     await expect
       .poll(() => readScenarioSnapshot(page), {
@@ -255,14 +243,7 @@ test.describe('Dev scenario replay in Electron', () => {
 
     await waitForScenarioBridge(page);
 
-    await page.evaluate(async () => {
-      const scenarios = (
-        window as unknown as {
-          __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-        }
-      ).__scenarios;
-      await scenarios.applyDevScenarioPreset('assembly-demo');
-    });
+    await page.evaluate(applyScenarioPreset, 'assembly-demo');
 
     await expect
       .poll(() => readChatTabSnapshot(page), {

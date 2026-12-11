@@ -1,5 +1,9 @@
 // @electron-lane linux
 import { collectPageErrors, expect, test } from './electron-fixtures';
+import {
+  applyScenarioPreset,
+  isScenarioPresetAndTestBridgeReady,
+} from '../helpers/desktop-test-window';
 
 test('assembly WebGL map names and pastes the copied fragment at the right-clicked junction', async ({
   electronApp,
@@ -9,19 +13,8 @@ test('assembly WebGL map names and pastes the copied fragment at the right-click
   await electronApp.evaluate(async ({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
   });
-  await page.waitForFunction(
-    () =>
-      typeof (window.__scenarios as { applyDevScenarioPreset?: unknown } | undefined)
-        ?.applyDevScenarioPreset === 'function' && !!window.__test,
-    null,
-    { timeout: 10_000 }
-  );
-  await page.evaluate(() => {
-    const scenarios = window.__scenarios as {
-      applyDevScenarioPreset: (presetId: string) => Promise<void>;
-    };
-    return scenarios.applyDevScenarioPreset('assembly-ui-cleanup-showcase');
-  });
+  await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
+  await page.evaluate(applyScenarioPreset, 'assembly-ui-cleanup-showcase');
 
   const copiedSequence = await page.evaluate(() => {
     const copied = window.__test?.getRichSequenceClipboard?.();

@@ -1,6 +1,6 @@
 import { persistedHistoryRow } from '../../test/fixtures/chat-conversation';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createEmptyConversationState,
   db,
@@ -51,7 +51,6 @@ describe('history readiness uses the actual shared read owner  H3)', () => {
     resetUseChatConversationHarness();
     vi.mocked(db.getConversationHistory).mockReset().mockResolvedValue([]);
   });
-  afterEach(cleanup);
 
   it('renders an actual first-read rejection and recovers from visible Retry without claiming empty or changing the pane/draft', async () => {
     vi.mocked(db.getConversationHistory)

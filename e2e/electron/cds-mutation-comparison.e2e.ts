@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { test, expect } from './electron-fixtures';
 import { verifyFinalCdsGallery } from './helpers/cds-final-workflow.mjs';
 import { verifyAnnotationMutationSectors } from './helpers/cds-annotation-mutation-workflow.mjs';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import { assertNonWrappedCdsConnector } from './helpers/cds-connector-workflow.mjs';
 import { presentedView } from './helpers/cds-comparison-pixels.mjs';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
@@ -19,11 +20,7 @@ test('final CDS chevrons mark non-wild-type residues without original labels or 
   page,
 }) => {
   await page.setViewportSize({ width: 1200, height: 693 });
-  await page.waitForFunction(
-    () =>
-      typeof (window as unknown as DesktopTestWindow).__scenarios?.applyDevScenarioPreset ===
-      'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   await page.evaluate(async () => {
     const runtime = window as unknown as DesktopTestWindow;
     runtime.__webglExposeForTests = true;
