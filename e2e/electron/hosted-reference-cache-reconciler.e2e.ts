@@ -30,6 +30,7 @@ import {
   prepareWebGLElectron,
 } from './fixtures/webgl-electron';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const REPAIR_CATALOG_ID = 'grch38';
 const ABSENT_CATALOG_ID = 'xenTro10';
@@ -104,15 +105,15 @@ telemetryTest(
       expect(failure?.annotations_ready).toBe(false);
       expect(start).not.toHaveProperty('genome_build');
       expect(failure).not.toHaveProperty('genome_build');
-      await testInfo.attach('hosted-install-correlated-failure', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'hosted-install-correlated-failure',
+        jsonAttachment({
           phases: ['started', 'failed'],
           durationMs: failure?.duration_ms,
           oneOperation: true,
           catalogBuildPresent: false,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     } finally {
       try {
         await cleanupWebGLElectron(app, userData);

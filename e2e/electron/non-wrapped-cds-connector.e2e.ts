@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { assertNonWrappedCdsConnector } from './helpers/cds-connector-workflow.mjs';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 for (const shape of ['linear', 'circular'] as const) {
   test(`${shape} map keeps a thin CDS connector above the amino acids`, async ({
@@ -55,19 +56,13 @@ for (const shape of ['linear', 'circular'] as const) {
       runtime.__webglRenderNowForTests();
       return feature.displayName;
     });
-    await test.info().attach(`${shape}-before-connector`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach(`${shape}-before-connector`, pngAttachment(await page.screenshot()));
     const result = await assertNonWrappedCdsConnector(page, {
       product: 'sequence',
       canvasTestId: 'sequence-minimap',
       featureName,
     });
-    await test.info().attach(`${shape}-cds-connector`, {
-      body: JSON.stringify(result),
-      contentType: 'application/json',
-    });
+    await test.info().attach(`${shape}-cds-connector`, jsonAttachment(result));
     expect(errors).toEqual([]);
   });
 }

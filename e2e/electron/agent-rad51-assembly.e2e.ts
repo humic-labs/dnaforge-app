@@ -8,6 +8,7 @@ import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool, currentCatalogPathForEntity } from './helpers/accepted-assembly-mcp';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
+import { pngAttachment } from '../helpers/test-attachments';
 
 let ownedSourceDirectory: string | null = null;
 test.afterEach(() => {
@@ -219,9 +220,7 @@ test('a create-entity agent completes the reported RAD51 Gibson assembly with na
         body: Buffer.from(JSON.stringify({ calls, lineage, registry })),
         contentType: 'application/json',
       });
-      await test
-        .info()
-        .attach('rad51-finalized', { body: await page.screenshot(), contentType: 'image/png' });
+      await test.info().attach('rad51-finalized', pngAttachment(await page.screenshot()));
     },
     {
       label: 'RAD51 authoring regression',

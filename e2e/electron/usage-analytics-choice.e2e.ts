@@ -9,6 +9,7 @@ import {
   workflowConsent,
   type WorkflowEvent,
 } from './helpers/native-workflow-telemetry';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test.use({ startupMode: 'production-empty' });
 
@@ -201,8 +202,9 @@ test('Usage Analytics re-enablement emits one accepted choice and survives a nat
   expect(workflowCollector.eventsSince(enabledCursor).filter(isSettingsEvent)).toHaveLength(1);
   expect(workflowCollector.eventsSince(firstOptOutCursor).filter(isRejection)).toEqual([]);
   expect(failures).toEqual([]);
-  await testInfo.attach('usage-analytics-native-receipt', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'usage-analytics-native-receipt',
+    jsonAttachment({
       userDataProfile: userDataProfile.path,
       originalPid,
       restartedPid: reopenedApp.process().pid,
@@ -225,7 +227,6 @@ test('Usage Analytics re-enablement emits one accepted choice and survives a nat
         .eventsSince(firstOptOutCursor)
         .filter(isScientificActivity),
       failures,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

@@ -2,6 +2,7 @@
 
 import type { Page } from '@playwright/test';
 import { test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type ChatWindow = {
   electronAPI: {
@@ -45,10 +46,7 @@ test.describe('Chat navigation controls', () => {
     const previousId = await openSavedConversation(page);
     await page.getByTestId('ai-input').fill('Keep my original draft');
     await expect(page.getByTestId('ai-history-panel')).toHaveCount(0);
-    await testInfo.attach('before-compact-new-chat', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('before-compact-new-chat', pngAttachment(await page.screenshot()));
     const compactAction = page
       .locator(
         '[data-testid="ai-new-conversation-button"], [data-testid="ai-active-conversation-title-button"]'
@@ -75,14 +73,11 @@ test.describe('Chat navigation controls', () => {
       [previousId, newId]
     );
     expect(rows.map((row) => row.id).sort()).toEqual([previousId, newId].sort());
-    await testInfo.attach('created-conversation-identities', {
-      body: JSON.stringify({ previousId, newId, rows }),
-      contentType: 'application/json',
-    });
-    await testInfo.attach('after-compact-new-chat', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(
+      'created-conversation-identities',
+      jsonAttachment({ previousId, newId, rows })
+    );
+    await testInfo.attach('after-compact-new-chat', pngAttachment(await page.screenshot()));
     await expect(page.getByTestId('ai-error')).toHaveCount(0);
     await page.getByTestId('ai-history-button').click();
     await page
@@ -105,10 +100,7 @@ test.describe('Chat navigation controls', () => {
         'pinned'
       );
       await expect(page.locator('[data-history-pinned="true"]')).toHaveCount(1);
-      await testInfo.attach(`before-${destination}`, {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach(`before-${destination}`, pngAttachment(await page.screenshot()));
       await page.getByTestId(`${destination}-button`).click();
       await expect(page.getByTestId('ai-history-launcher')).toHaveCount(0);
       await page.getByTestId('ai-tools-button').click();
@@ -125,10 +117,10 @@ test.describe('Chat navigation controls', () => {
       await expect(page.getByTestId('ai-history-panel')).toHaveCount(0);
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await expect(page.locator('[data-history-pinned="true"]')).toHaveCount(0);
-      await testInfo.attach(`collapsed-after-${destination}`, {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach(
+        `collapsed-after-${destination}`,
+        pngAttachment(await page.screenshot())
+      );
     }
     await expect(page.getByTestId('full-chat-view').filter({ visible: true })).toHaveAttribute(
       'data-conversation-id',

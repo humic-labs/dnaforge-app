@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('damaged .dnas recovers a preserved copy with explicit unknown bases and reopens', async ({
   page,
@@ -34,10 +35,7 @@ test('damaged .dnas recovers a preserved copy with explicit unknown bases and re
   const recover = page.getByTestId('loose-sequence-package-recover');
   await expect(recover).toBeVisible();
   await expect(page.getByTestId('loose-sequence-package-notice')).toContainText('N');
-  await testInfo.attach('before-recovery', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('before-recovery', pngAttachment(await page.screenshot()));
   await recover.click();
   const pkg = join(root, 'damaged recovered');
   await expect.poll(() => existsSync(join(pkg, '.forge/plasmid.json'))).toBe(true);
@@ -70,12 +68,6 @@ test('damaged .dnas recovers a preserved copy with explicit unknown bases and re
   await expect(page.getByTestId('sequence-error')).toHaveCount(0);
   expect(readFileSync(source)).toEqual(original);
   expect(errors).toEqual([]);
-  await testInfo.attach('after-reopen', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await testInfo.attach('recovery-state', {
-    body: JSON.stringify({ expected, meta, errors }),
-    contentType: 'application/json',
-  });
+  await testInfo.attach('after-reopen', pngAttachment(await page.screenshot()));
+  await testInfo.attach('recovery-state', jsonAttachment({ expected, meta, errors }));
 });

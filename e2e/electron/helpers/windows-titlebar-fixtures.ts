@@ -10,6 +10,7 @@ import {
   titlebarNativeEvaluation,
   type TitlebarNativeEvaluation,
 } from './titlebar-native-evaluation';
+import { jsonAttachment } from '../../helpers/test-attachments';
 
 interface TitlebarApplication {
   page: Page;
@@ -81,8 +82,9 @@ const windows = base.extend<TitlebarFixtures>({
         expect(child.signalCode).toBeNull();
         expect(child.exitCode).toBe(0);
         await expect.poll(() => Boolean(child.stdout?.closed && child.stderr?.closed)).toBe(true);
-        await testInfo.attach('titlebar-native-lifecycle', {
-          body: JSON.stringify({
+        await testInfo.attach(
+          'titlebar-native-lifecycle',
+          jsonAttachment({
             platform: process.platform,
             source: process.env.GITHUB_SHA,
             pid: child.pid,
@@ -90,9 +92,8 @@ const windows = base.extend<TitlebarFixtures>({
             signalCode: child.signalCode,
             stdoutClosed: child.stdout?.closed,
             stderrClosed: child.stderr?.closed,
-          }),
-          contentType: 'application/json',
-        });
+          })
+        );
         if (completed && testInfo.status === testInfo.expectedStatus) {
           workspace.cleanup();
           rmSync(userData, { recursive: true, force: true });

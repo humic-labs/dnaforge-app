@@ -39,6 +39,7 @@ import { userMessage } from '../../packages/core/user-messages/src/index';
 import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const FIXTURE_ROOT = join(
   __dirname,
@@ -1065,10 +1066,12 @@ extensibleContentTest(
     const before = await readAdjacentCaret();
     await adjacentProse.click({ position: caretPoint });
     const after = await readAdjacentCaret();
-    await test.info().attach('notebook-unknown-block-caret-placement', {
-      body: JSON.stringify({ before, after, caretPoint, placement: 'native_trailing_glyph_click' }),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach(
+        'notebook-unknown-block-caret-placement',
+        jsonAttachment({ before, after, caretPoint, placement: 'native_trailing_glyph_click' })
+      );
     await expect
       .poll(() =>
         editor.evaluate((element) => {
@@ -1711,15 +1714,15 @@ for (const resolution of ['save', 'discard'] as const) {
     const before = await readCaret();
     await page.keyboard.press('ArrowRight');
     const after = await readCaret();
-    await test.info().attach('notebook-close-caret-placement', {
-      body: JSON.stringify({
+    await test.info().attach(
+      'notebook-close-caret-placement',
+      jsonAttachment({
         before,
         after,
         caretPoint,
         placement: 'native_glyph_click_and_keyboard',
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     await expect
       .poll(() =>
         editor.evaluate((element) => {
@@ -1749,8 +1752,9 @@ for (const resolution of ['save', 'discard'] as const) {
       .toBe(true);
     const editCursor = workflowCollector.cursor();
     await page.keyboard.type(' LOCAL CLOSE RECOVERY');
-    await test.info().attach('notebook-close-after-typing', {
-      body: JSON.stringify(
+    await test.info().attach(
+      'notebook-close-after-typing',
+      jsonAttachment(
         await editor.evaluate((element) => {
           const nativeEditor = (element as TiptapEditorHTMLElement).editor;
           return nativeEditor
@@ -1762,9 +1766,8 @@ for (const resolution of ['save', 'discard'] as const) {
               }
             : null;
         })
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
     await expect(editor.locator('table')).toBeVisible();
     await expect(editor).toContainText('LOCAL CLOSE RECOVERY');
     const external = original.replace('Highlighted', 'EXTERNAL CLOSE AUTHORITY');

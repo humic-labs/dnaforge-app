@@ -8,6 +8,7 @@ import {
   sendWhenReady,
   setupCapturingToolLLM,
 } from './helpers/ai-tool-call-mock';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test('a saved-file assembly card opens its canonical native design', async ({
   page,
@@ -85,10 +86,9 @@ test('a saved-file assembly card opens its canonical native design', async ({
     referenceId
   );
   expect(references).toEqual([{ locator: expect.stringMatching(/^git:\/\/.+\.wpdesign\.json$/u) }]);
-  await test.info().attach('saved-file-assembly-card-before-click', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('saved-file-assembly-card-before-click', pngAttachment(await page.screenshot()));
   await chip.click();
   await expect
     .poll(() =>
@@ -108,8 +108,7 @@ test('a saved-file assembly card opens its canonical native design', async ({
   await expect(page.getByTestId('ai-error')).toHaveCount(0);
   expect(readFileSync(saved.path, 'utf8')).toBe(originalBytes);
   expect(pageErrors).toEqual([]);
-  await test.info().attach('saved-file-assembly-card-opened', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('saved-file-assembly-card-opened', pngAttachment(await page.screenshot()));
 });

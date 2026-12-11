@@ -18,6 +18,7 @@ import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const NOTEBOOK = 'Table interactions';
 
@@ -127,16 +128,16 @@ const test = base.extend<{
       await use(custody);
     } finally {
       await custody();
-      await testInfo.attach('native-clipboard-custody', {
-        body: JSON.stringify(
+      await testInfo.attach(
+        'native-clipboard-custody',
+        jsonAttachment(
           custody.result ?? {
             route: 'disposable-hosted-runner',
             platform: process.platform,
             snapshotRestoreClaimed: false,
           }
-        ),
-        contentType: 'application/json',
-      });
+        )
+      );
     }
   },
   nativeCopy: async ({ electronApp, page, clipboardCustody }, use) => {

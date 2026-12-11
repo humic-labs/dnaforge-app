@@ -9,6 +9,7 @@ import {
   userMessageValue,
   userMessageWithValues,
 } from '../../packages/core/user-messages/src/index';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const PROVIDER_SUMMARIES = {
   tamarind: 'Protein and molecular modeling tools.',
@@ -316,10 +317,9 @@ test.describe('Compute integrations — keyless provider boundary', () => {
         name: 'Remove endpoint',
       })
     ).toHaveCount(0);
-    await test.info().attach('intentional-service-restart-interruptions', {
-      body: JSON.stringify(restartInterruptions),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach('intentional-service-restart-interruptions', jsonAttachment(restartInterruptions));
     expect(
       errors,
       'endpoint installation/relaunch/removal must not hide API or renderer failures'

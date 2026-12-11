@@ -9,6 +9,7 @@ import { collectPageErrors, closeAndVerifyExited, expect, test } from './electro
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { FASTA_KIND_DECLARATION_EVENT } from '../../apps/desktop/src/shared/fasta-kind';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const PROJECT = 'E2E-3661 FASTA kind provenance';
 const SCENARIO_ROOT = '/mock/test/workspace/e2e3661-fasta-kind-provenance';
@@ -392,9 +393,9 @@ test('native FASTA provenance separates legacy reads from agent classification a
     expect(errors).toEqual([]);
     observations.sourceHashes = sourceHashes;
   } finally {
-    await testInfo.attach('FASTA native kind provenance', {
-      body: JSON.stringify({ observations, calls, errors }, null, 2),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'FASTA native kind provenance',
+      jsonAttachment({ observations, calls, errors }, 2)
+    );
   }
 });

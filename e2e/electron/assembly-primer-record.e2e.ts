@@ -8,6 +8,7 @@ import { injectReadyAssembly } from './helpers/ready-assembly';
 import { deleteLimsEntityProjection } from './helpers/lims-audit-oracle';
 import { deletePrimerProjectionRows } from './helpers/search-native-fixture-oracles';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function finalizeDesignInPanel(page: Page, panelId: string): Promise<void> {
   const finalizeButton = page.locator(
@@ -130,10 +131,12 @@ test.describe('assembly primer recording', () => {
         ),
       record.id as string
     );
-    await test.info().attach('finalized-sequence-saved-owner', {
-      body: JSON.stringify({ entity: productEntity[0], savedOwners }, null, 2),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach(
+        'finalized-sequence-saved-owner',
+        jsonAttachment({ entity: productEntity[0], savedOwners }, 2)
+      );
     expect(savedOwners).toEqual([
       expect.objectContaining({
         id: record.id,

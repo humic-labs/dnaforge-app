@@ -8,6 +8,7 @@ import {
   readOpenDialogCalls,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('replacement import keeps its source and destination after an older native preview completes', async ({
   page,
@@ -172,10 +173,10 @@ test('replacement import keeps its source and destination after an older native 
     await expect(wizard.getByTestId('import-review-row')).toHaveCount(1);
     await expect(wizard.getByText(basename(sources[1]), { exact: true })).toBeVisible();
     await expect(wizard.getByRole('alert')).toHaveCount(0);
-    await testInfo.attach('replacement-import-before-confirm', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(
+      'replacement-import-before-confirm',
+      pngAttachment(await page.screenshot())
+    );
     await wizard.getByTestId('import-confirm').click();
     await expect(wizard).toHaveCount(0);
     const readWrites = () =>
@@ -207,10 +208,10 @@ test('replacement import keeps its source and destination after an older native 
     const calls = await readOpenDialogCalls(electronApp);
     expect(calls.map((call) => call.returnedPaths)).toEqual(sources.map((source) => [source]));
     expect(errors).toEqual([]);
-    await testInfo.attach('native-import-request-ownership', {
-      body: JSON.stringify({ sources, staleDestination, attempts, writes, calls, errors }),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'native-import-request-ownership',
+      jsonAttachment({ sources, staleDestination, attempts, writes, calls, errors })
+    );
   } finally {
     await electronApp.evaluate(({ ipcMain }) => {
       type Handler = (...args: unknown[]) => Promise<unknown>;

@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { createTestWorkspace, fixturePath } from './fixtures/git-workspace';
 import { closeIndexedApp, launchIndexedApp, REPO_ROOT } from './indexed-view/harness';
+import { pngAttachment } from '../helpers/test-attachments';
 
 // eslint-disable-next-line no-empty-pattern -- This spec owns its Electron process and uses no browser fixtures.
 test('the viewer writes in its disposable project and preserves tracked starter files', async ({}, testInfo) => {
@@ -39,10 +40,10 @@ test('the viewer writes in its disposable project and preserves tracked starter 
       note
     );
     expect(readFileSync(note, 'utf8')).toBe('viewer note');
-    await testInfo.attach('recorded-feature-final-state', {
-      body: await viewer.page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(
+      'recorded-feature-final-state',
+      pngAttachment(await viewer.page.screenshot())
+    );
   } finally {
     await closeIndexedApp(viewer);
     if (video)

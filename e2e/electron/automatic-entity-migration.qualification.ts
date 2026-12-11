@@ -26,6 +26,7 @@ import { workspaceScopeKey } from '../../apps/desktop/src/shared/workspace-scope
 import { scopedProjectionId } from '../../apps/desktop/src/shared/workspace-scoped-identity';
 import { readCanonicalNotebookPackage } from '../../apps/desktop/src/db/notebook-package-migration';
 import { notebookPayloadPathsFromMarkdown } from '../../apps/desktop/src/db/notebook-markdown-codec';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR ??= join(
   process.cwd(),
@@ -63,10 +64,7 @@ const git = (root: string, ...args: string[]) =>
 
 async function screenshot(page: Page, info: TestInfo, name: string) {
   expect(page.video(), 'native journey records the complete window').not.toBeNull();
-  await info.attach(name, {
-    body: await page.screenshot({ fullPage: true }),
-    contentType: 'image/png',
-  });
+  await info.attach(name, pngAttachment(await page.screenshot({ fullPage: true })));
 }
 
 function observe(page: Page, errors: string[] = []) {
@@ -255,10 +253,10 @@ async function captureAutomaticMigrationFailure(
   original: unknown,
   input: FailureDiagnosticInput
 ) {
-  await info.attach(`${label}-ORIGINAL-automatic-assertion`, {
-    body: JSON.stringify({ automaticAssertionFailed: true, error: diagnosticError(original) }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    `${label}-ORIGINAL-automatic-assertion`,
+    jsonAttachment({ automaticAssertionFailed: true, error: diagnosticError(original) })
+  );
   const image = await boundedDiagnostic(async () => {
     await screenshot(page, info, `${label}-ORIGINAL-failure-before-any-intervention`);
     return 'attached';
@@ -418,15 +416,15 @@ async function captureAutomaticMigrationFailure(
           .filter((row) => row.name === 'Recovered primers' && row.path)
           .map((row) => row.path!)
       : [];
-  await info.attach(`${label}-ORIGINAL-readonly-runtime-state`, {
-    body: JSON.stringify({
+  await info.attach(
+    `${label}-ORIGINAL-readonly-runtime-state`,
+    jsonAttachment({
       image,
       renderer,
       native,
       filesystem: [...new Set([input.root, ...recoveredRoots])].map(diagnosticTree),
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
   return image.kind === 'result';
 }
 
@@ -604,17 +602,17 @@ test('managed arrivals preserve accepted identities, tombstones, saved links, hi
   expect(git(root, 'ls-files', '--stage', '--', 'staged.txt')).toBe(staged);
   await screenshot(page, info, 'managed-final-after-restart');
   expect(errors).toEqual([]);
-  await info.attach('accepted-identities-and-history', {
-    body: JSON.stringify({
+  await info.attach(
+    'accepted-identities-and-history',
+    jsonAttachment({
       root,
       accepted: before,
       reference: savedReference,
       priorHead,
       product: JSON.parse(product).id,
       molecular: JSON.parse(molecular).id,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 test('Open Folder in Place converts a plain local directory and leaves readonly source untouched without creating Git', async ({
@@ -753,10 +751,7 @@ test('old sequence packages and flat notebooks upgrade automatically before nati
         });
       } catch (error) {
         await info
-          .attach('notebook-diagnostic-capture-error', {
-            body: JSON.stringify(diagnosticError(error)),
-            contentType: 'application/json',
-          })
+          .attach('notebook-diagnostic-capture-error', jsonAttachment(diagnosticError(error)))
           .catch(() => undefined);
       }
       throw original;
@@ -981,15 +976,12 @@ test('startup migrates global legacy primers and imported compute results throug
       }
     );
   }, userDataProfile.path);
-  await info.attach('old-profile-draft-transfer-receipts', {
-    body: JSON.stringify(removedReceipts),
-    contentType: 'application/json',
-  });
+  await info.attach('old-profile-draft-transfer-receipts', jsonAttachment(removedReceipts));
   await screenshot(page, info, 'historical-rows-before-startup');
-  await info.attach('historical-primer-and-compute-input', {
-    body: JSON.stringify({ primerRows, originalCompute }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'historical-primer-and-compute-input',
+    jsonAttachment({ primerRows, originalCompute })
+  );
   let reopened = await relaunchElectron(undefined, 'window');
   page = reopened.page;
   observe(page, errors);
@@ -1020,10 +1012,7 @@ test('startup migrates global legacy primers and imported compute results throug
       );
     } catch (error) {
       await info
-        .attach('primers-diagnostic-capture-error', {
-          body: JSON.stringify(diagnosticError(error)),
-          contentType: 'application/json',
-        })
+        .attach('primers-diagnostic-capture-error', jsonAttachment(diagnosticError(error)))
         .catch(() => undefined);
     }
     if (captured) {
@@ -1031,17 +1020,17 @@ test('startup migrates global legacy primers and imported compute results throug
         page.evaluate(() => window.electronAPI.workspace.recoverLegacyPrimerLibrary())
       );
       await info
-        .attach('UNSCORED-manual-primer-owner-probe-AFTER-original-automatic-FAIL', {
-          body: JSON.stringify({
+        .attach(
+          'UNSCORED-manual-primer-owner-probe-AFTER-original-automatic-FAIL',
+          jsonAttachment({
             scoredAcceptance: false,
             automaticAssertionFailed: true,
             originalFailure: diagnosticError(original),
             action:
               'One diagnostic recoverLegacyPrimerLibrary call after original state capture; original assertion is always rethrown.',
             result: unscored,
-          }),
-          contentType: 'application/json',
-        })
+          })
+        )
         .catch(() => undefined);
     }
     throw original;
@@ -1103,10 +1092,7 @@ test('startup migrates global legacy primers and imported compute results throug
       });
     } catch (error) {
       await info
-        .attach('compute-diagnostic-capture-error', {
-          body: JSON.stringify(diagnosticError(error)),
-          contentType: 'application/json',
-        })
+        .attach('compute-diagnostic-capture-error', jsonAttachment(diagnosticError(error)))
         .catch(() => undefined);
     }
     throw original;
@@ -1142,14 +1128,14 @@ test('startup migrates global legacy primers and imported compute results throug
   ).toEqual([{ repo_uuid: receipt.workspace.uuid }]);
   await screenshot(page, info, 'startup-final-after-second-restart');
   expect(errors).toEqual([]);
-  await info.attach('automatic-startup-final-identities', {
-    body: JSON.stringify({
+  await info.attach(
+    'automatic-startup-final-identities',
+    jsonAttachment({
       primerFiles: files,
       recoveredPrimerWorkspace: receipt.workspace,
       computePaths: imported,
       output,
       originalCompute,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

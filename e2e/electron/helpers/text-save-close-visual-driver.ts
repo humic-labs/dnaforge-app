@@ -20,6 +20,7 @@ import {
 import { openRootAddPicker } from './explorer-add-picker';
 import { mountedScenarioFolder } from './mounted-scenario-folder';
 import type { VisualCapture } from './visual-capture';
+import { jsonAttachment, pngAttachment } from '../../helpers/test-attachments';
 
 export const TEXT_SAVE_CLOSE_CHANGES = [
   'text-close',
@@ -236,10 +237,7 @@ async function openText(page: Page): Promise<TextEditorTab> {
 }
 
 async function observe(driver: Driver, change: TextSaveCloseChange, values: object): Promise<void> {
-  await driver.testInfo.attach(`p11-${change}-observations`, {
-    body: JSON.stringify(values, null, 2),
-    contentType: 'application/json',
-  });
+  await driver.testInfo.attach(`p11-${change}-observations`, jsonAttachment(values, 2));
 }
 
 async function pendingText(
@@ -666,10 +664,10 @@ async function embeddedAssemblyClose(driver: Driver): Promise<void> {
         return { tab, sequenceDirty: tab ? bridge.getSequenceStore().isDirty(tab.entityId) : null };
       }),
     });
-    await driver.testInfo.attach('p11-embedded-assembly-entry-failure', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await driver.testInfo.attach(
+      'p11-embedded-assembly-entry-failure',
+      pngAttachment(await page.screenshot())
+    );
     throw error;
   }
   const packageRoot = await page.evaluate(() => {
@@ -802,10 +800,10 @@ async function embeddedAssemblyClose(driver: Driver): Promise<void> {
         stage: 'save-failed-ui',
         visibleText: await page.locator('body').innerText(),
       });
-      await driver.testInfo.attach('p11-embedded-assembly-save-failure', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await driver.testInfo.attach(
+        'p11-embedded-assembly-save-failure',
+        pngAttachment(await page.screenshot())
+      );
       throw error;
     }
   } finally {

@@ -15,6 +15,7 @@ import { buildMigrationDestinationLinkIndexWriterPayload } from '../../apps/desk
 import type { LegacyMigrationFastaRead } from '../../apps/desktop/src/shared/legacy-migration-read';
 import { NATIVE_WORKSPACE_MANIFEST_PATH } from '../../apps/desktop/src/shared/native-workspace-manifest';
 import { readLimsWorkspaceRetentionSnapshot } from './helpers/lims-audit-oracle';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const sources = [
   {
@@ -255,10 +256,10 @@ test('legacy FASTA reference navigation preserves readonly protein.fna and seque
   const manifestPath = join(root, NATIVE_WORKSPACE_MANIFEST_PATH);
   const manifestPresent = existsSync(manifestPath);
   expect(manifestPresent).toBe(false);
-  await testInfo.attach('legacy FASTA source and native projections before navigation', {
-    contentType: 'application/json',
-    body: JSON.stringify({ owners, projections: before, manifestPresent }),
-  });
+  await testInfo.attach(
+    'legacy FASTA source and native projections before navigation',
+    jsonAttachment({ owners, projections: before, manifestPresent })
+  );
   for (const row of before) {
     expect(row.status).toBe('current');
     expect(row.object_uuid).toMatch(/^[0-9a-f-]{36}$/u);

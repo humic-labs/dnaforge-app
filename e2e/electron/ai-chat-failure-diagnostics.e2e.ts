@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { test, expect } from './electron-fixtures';
 import { captureQualificationFailureDiagnostics } from './helpers/ai-chat-failure-diagnostics.mjs';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('failure diagnostics read an empty native conversation without starting inference', async ({
   page,
@@ -43,8 +44,5 @@ test('failure diagnostics read an empty native conversation without starting inf
       value: { isStreaming: false, streamingBlockCount: 0, textBlockCount: 0, toolBlockCount: 0 },
     },
   });
-  await testInfo.attach('native-failure-diagnostic-state', {
-    body: JSON.stringify(diagnostics),
-    contentType: 'application/json',
-  });
+  await testInfo.attach('native-failure-diagnostic-state', jsonAttachment(diagnostics));
 });

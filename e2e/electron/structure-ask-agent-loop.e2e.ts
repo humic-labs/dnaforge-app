@@ -49,6 +49,7 @@ import {
   molecularDocumentReferenceLocator,
   molecularDocumentReferenceSchema,
 } from '../../apps/desktop/src/shared/molecular-document-reference';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const PDB_3OAA = readFileSync(
   join(__dirname, '../../test-fixtures/structure-complexes/rcsb/3OAA.pdb'),
@@ -682,14 +683,10 @@ test.describe('structure Ask-Agent closed loop', () => {
     const selectedPhotonStats = await nativeSelectionGreenPixelStats(selectedCanvasPng);
     const selectedCssCanvasPng = await molstarCanvas.screenshot({ scale: 'css' });
     const selectedCssPhotonStats = await nativeSelectionGreenPixelStats(selectedCssCanvasPng);
-    await test.info().attach('3OAA-A57-selected-css-canvas', {
-      body: selectedCssCanvasPng,
-      contentType: 'image/png',
-    });
-    await test.info().attach('3OAA-A57-selected-css-photon-stats', {
-      body: JSON.stringify(selectedCssPhotonStats, null, 2),
-      contentType: 'application/json',
-    });
+    await test.info().attach('3OAA-A57-selected-css-canvas', pngAttachment(selectedCssCanvasPng));
+    await test
+      .info()
+      .attach('3OAA-A57-selected-css-photon-stats', jsonAttachment(selectedCssPhotonStats, 2));
     expect(
       selectedCssPhotonStats.count,
       `Native selection was not visible at CSS pixel scale: ${JSON.stringify(selectedCssPhotonStats)}`
@@ -752,17 +749,17 @@ test.describe('structure Ask-Agent closed loop', () => {
         )
         .toEqual({ dirty: false, saving: false, acknowledged: true });
     } finally {
-      await test.info().attach('final-native-notebook-save.json', {
-        contentType: 'application/json',
-        body: JSON.stringify({
+      await test.info().attach(
+        'final-native-notebook-save.json',
+        jsonAttachment({
           dirty: current.dirty,
           saving: current.saving,
           revision: current.revision,
           persistedRevision: current.persistedRevision,
           canonicalFingerprint: current.canonicalFingerprint,
           warnings: current.warnings,
-        }),
-      });
+        })
+      );
     }
     const saved = await readCanonicalNotebookPackage(
       {

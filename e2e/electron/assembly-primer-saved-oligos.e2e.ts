@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool, callStdioToolExpectingRejection } from './helpers/accepted-assembly-mcp';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type DraftPrimer = {
   id: string;
@@ -413,10 +414,7 @@ test('assembly primers stay linked to their saved oligos from the design and fro
       }
       await expect(page.getByTestId('assembly-primers-tm-context')).toContainText('binding part');
       await expect(page.getByTestId('assembly-primers-tm-context')).toContainText('nM');
-      await testInfo.attach('design-primer-table-linked', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach('design-primer-table-linked', pngAttachment(await page.screenshot()));
 
       await page.getByTestId('assembly-primers-restore-split').click();
       await expect
@@ -479,10 +477,7 @@ test('assembly primers stay linked to their saved oligos from the design and fro
       await expect(use.getByTestId('primer-assembly-use-revision')).toContainText(
         `design version ${draft.version}`
       );
-      await testInfo.attach('oligo-assembly-uses', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach('oligo-assembly-uses', pngAttachment(await page.screenshot()));
       await use.getByTestId('primer-assembly-use-open-design').click();
       await expect(page.getByTestId('assembly-primer-saved-oligo-0-reverse')).toBeVisible({
         timeout: 20_000,
@@ -521,14 +516,14 @@ test('assembly primers stay linked to their saved oligos from the design and fro
       expect(untouched.artifactRevision).toBe(retypedWithSplit.artifactRevision);
       expect(untouched.assemblyUses[0]).toMatchObject({ state: 'draft-primer-changed' });
       expect(await projectPrimers()).toHaveLength(4);
-      await testInfo.attach('design-primer-table-after-draft-edit', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
-      await testInfo.attach('assembly-primer-saved-oligos', {
-        body: JSON.stringify({ saved, repeated, unsplit, repaired, inspected, errors }),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'design-primer-table-after-draft-edit',
+        pngAttachment(await page.screenshot())
+      );
+      await testInfo.attach(
+        'assembly-primer-saved-oligos',
+        jsonAttachment({ saved, repeated, unsplit, repaired, inspected, errors })
+      );
       expect(errors).toEqual([]);
     },
     { label: 'Assembly primer saved oligos' }
@@ -614,10 +609,10 @@ test('opening an assembly links its primers to identical saved oligos with no pr
       await expect(page.getByTestId('assembly-primers-restore-split')).toContainText(
         'Restore binding split (1)'
       );
-      await testInfo.attach('assembly-primers-linked-on-open', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach(
+        'assembly-primers-linked-on-open',
+        pngAttachment(await page.screenshot())
+      );
 
       await expect
         .poll(() => savedDesignDocument(project.path, designId)?.design?.savedPrimerLinks?.length, {
@@ -702,10 +697,10 @@ test('a saved oligo keeps its assembly link after the assembly is finalized', as
       await cell.scrollIntoViewIfNeeded();
       await expect(cell).toHaveAttribute('data-link-state', 'linked', { timeout: 30_000 });
       await expect(page.getByTestId('assembly-primers-tm-context')).toContainText('500 nM');
-      await testInfo.attach('draft-and-oligo-share-one-concentration', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach(
+        'draft-and-oligo-share-one-concentration',
+        pngAttachment(await page.screenshot())
+      );
 
       const current = await call<DraftDesign>('get_design', { designId });
       const preview = await call<{
@@ -750,10 +745,10 @@ test('a saved oligo keeps its assembly link after the assembly is finalized', as
       await expect(use.getByTestId('primer-accepted-assembly-use-binding').first()).toContainText(
         editedForward.pbs.sequence
       );
-      await testInfo.attach('oligo-lists-the-accepted-assembly', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach(
+        'oligo-lists-the-accepted-assembly',
+        pngAttachment(await page.screenshot())
+      );
       expect(errors).toEqual([]);
     },
     { label: 'Assembly primer accepted oligos' }
@@ -836,10 +831,10 @@ test('oligos saved from a draft are the ones pinned when the assembly is finaliz
         project.path
       );
       expect(afterFinalize.map((row) => row.id).sort()).toEqual(savedOligoIds);
-      await testInfo.attach('finalized-with-saved-oligos', {
-        body: JSON.stringify({ saved, finalized, afterFinalize }),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'finalized-with-saved-oligos',
+        jsonAttachment({ saved, finalized, afterFinalize })
+      );
     },
     { label: 'Assembly primer saved oligos finalize' }
   );

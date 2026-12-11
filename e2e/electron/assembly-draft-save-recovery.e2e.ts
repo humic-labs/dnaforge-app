@@ -3,6 +3,7 @@ import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function draftName(page: Page, id: string): Promise<string | undefined> {
   return page.evaluate((id) => window.__test!.getDesignStore().designs[id]?.name, id);
@@ -202,16 +203,16 @@ test('published assembly Save shortcut drains a failed mirror and survives a col
     await expect.poll(() => draftName(restarted, id)).toBe('Explicit Save B');
     expect(readFileSync(path, 'utf8')).toBe(savedBytes);
     await expect(restarted.getByRole('tab', { name: /Explicit Save B/ })).toBeVisible();
-    await testInfo.attach('explicit-assembly-save', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'explicit-assembly-save',
+      jsonAttachment({
         designId: id,
         initialPid: initialProcess.pid,
         initialExitCode: initialProcess.exitCode,
         savedBytesUnchangedAfterColdReopen: true,
         inferenceRequestedByTest: false,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     chmodSync(workspace.dir, mode);
   }

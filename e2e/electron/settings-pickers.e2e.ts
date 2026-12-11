@@ -8,6 +8,7 @@ import { expect, test } from './electron-fixtures';
 import { createCapabilityClaudeFixture } from './fixtures/agent-capability-claude';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 import { createCapabilityGrokFixture } from './fixtures/agent-capability-grok';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function openSettings(page: Page): Promise<void> {
   if (!(await page.getByTestId('settings-panel').isVisible())) {
@@ -123,10 +124,10 @@ test.describe('Settings picker consistency', () => {
         }
       }
       expect(records.length).toBeGreaterThan(12);
-      await testInfo.attach('computed-picker-styles', {
-        body: JSON.stringify({ theme, oppositeBaseline, records }, null, 2),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'computed-picker-styles',
+        jsonAttachment({ theme, oppositeBaseline, records }, 2)
+      );
     });
   }
 

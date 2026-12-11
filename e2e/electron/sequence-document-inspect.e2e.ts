@@ -7,6 +7,7 @@ import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ workspace: TestWorkspace }>({
   // eslint-disable-next-line no-empty-pattern
@@ -85,10 +86,7 @@ test('workspace search sequence inspect returns schema-valid bases', async ({
     await expect(button).toBeVisible();
     await button.click();
     await expect(page.getByTestId('sequence-viewer-container')).toBeVisible();
-    await test.info().attach('opened-sequence', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('opened-sequence', pngAttachment(await page.screenshot()));
 
     const canvas = await call<Canvas>('app_views', { operation: { kind: 'inspect' } });
     const active = canvas.panels.find((panel) => panel.id === canvas.focusedPanelId);

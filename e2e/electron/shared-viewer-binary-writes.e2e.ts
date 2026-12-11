@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { setWorkspaceSyncRoleFixture } from './helpers/native-fixture-sql';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('native binary file publication refuses viewers and honors offline promotion', async ({
   page,
@@ -53,13 +54,13 @@ test('native binary file publication refuses viewers and honors offline promotio
   const accepted = await attempt();
   expect(accepted).toMatchObject({ kind: 'accepted', value: { path } });
   expect(readFileSync(path)).toEqual(Buffer.from(bytes));
-  await info.attach('binary-file-permission', {
-    body: JSON.stringify({
+  await info.attach(
+    'binary-file-permission',
+    jsonAttachment({
       denied,
       accepted,
       scope:
         'synthetic persisted role; actual native binary IPC and file publisher; no Cloud authorization or release claim',
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

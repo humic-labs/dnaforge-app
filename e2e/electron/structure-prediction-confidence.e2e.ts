@@ -8,6 +8,7 @@ import { expectScientificMolstarDraw } from './helpers/expect-scientific-molstar
 import { openStructureSettings, closeStructureSettings } from './helpers/structure-viewer-controls';
 import { MOLECULAR_DOCUMENT_SUFFIX } from '../../apps/desktop/src/shared/molecular-document';
 import { workspaceFileTreeReadinessEntry } from './helpers/workspace-file-tree-readiness';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const sequence = 'MKRISTTITTTITITTGNGAG';
 const cif = readFileSync(
@@ -209,9 +210,7 @@ for (const entry of ['sequence context menu', 'standalone coordinate file'] as c
       await closeStructureSettings(surface);
     };
     await expectConfidence(page);
-    await test
-      .info()
-      .attach('prediction-before-ai', { body: await page.screenshot(), contentType: 'image/png' });
+    await test.info().attach('prediction-before-ai', pngAttachment(await page.screenshot()));
     await panel.getByTestId('structure-ask-agent').click();
     await expect(page.getByTestId('ask-ai-picker')).toBeVisible({ timeout: 60_000 });
     await page.keyboard.press('Escape');
@@ -233,28 +232,23 @@ for (const entry of ['sequence context menu', 'standalone coordinate file'] as c
     ).snapshot;
     expect(snapshot.coordinates.sha256).toBe(sha(cif));
     if (entry === 'sequence context menu') expect(snapshot.source.source).toBe('alphafold');
-    await test
-      .info()
-      .attach('prediction-after-ai', { body: await page.screenshot(), contentType: 'image/png' });
+    await test.info().attach('prediction-after-ai', pngAttachment(await page.screenshot()));
     const restarted = await relaunchElectron();
     watch(restarted);
     await fileTreeItemByName(restarted, basename(documentPath)).dblclick();
     await expectConfidence(restarted);
     expect(readFileSync(documentPath, 'utf8')).toBe(savedBytes);
     expect(errors).toEqual([]);
-    await test.info().attach('prediction-reopened', {
-      body: await restarted.screenshot(),
-      contentType: 'image/png',
-    });
-    await test.info().attach('prediction-state', {
-      body: JSON.stringify({
+    await test.info().attach('prediction-reopened', pngAttachment(await restarted.screenshot()));
+    await test.info().attach(
+      'prediction-state',
+      jsonAttachment({
         entry,
         source: snapshot.source,
         coordinateSha256: snapshot.coordinates.sha256,
         requests,
         errors,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   });
 }

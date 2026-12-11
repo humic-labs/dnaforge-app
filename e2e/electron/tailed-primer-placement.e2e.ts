@@ -5,6 +5,7 @@ import { reverseComplement } from '@waypoint/sequence-utils';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool } from './helpers/accepted-assembly-mcp';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 for (const strand of [1, -1] as const) {
   test(`explicit tailed primer attachment renders the complete oligo on strand ${strand}`, async ({
@@ -100,14 +101,8 @@ for (const strand of [1, -1] as const) {
           )
           .toEqual({ drawn: 1, start: strand === 1 ? 94 : 100, end: strand === 1 ? 124 : 130 });
         expect(errors).toEqual([]);
-        await testInfo.attach('tailed-primer', {
-          body: JSON.stringify({ read, strand, errors }),
-          contentType: 'application/json',
-        });
-        await testInfo.attach('tailed-primer-canvas', {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
+        await testInfo.attach('tailed-primer', jsonAttachment({ read, strand, errors }));
+        await testInfo.attach('tailed-primer-canvas', pngAttachment(await page.screenshot()));
       },
       {
         label: 'Explicit primer attachment',

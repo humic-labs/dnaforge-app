@@ -6,8 +6,14 @@ import { basename, join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
-import { collectPageErrors, expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import {
+  collectPageErrors,
+  expect,
+  fileTreeItemByName,
+  testWithWorkspace,
+} from './electron-fixtures';
 import { FIXTURE_FILES } from './fixtures/git-workspace';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const recordingDir = join(homedir(), '.waypoint-test', 'e2e-4135-video');
 const inheritedRecordingDir = process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR;
@@ -151,11 +157,8 @@ test('Files resize and topology gestures preserve sharp sequence rendering', asy
       workspaceSha256: originalSha256,
     };
     checkpoints.push(observation);
-    await info.attach(`${name}-canvas`, { body: image, contentType: 'image/png' });
-    await info.attach(`${name}-window`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(`${name}-canvas`, pngAttachment(image));
+    await info.attach(`${name}-window`, pngAttachment(await page.screenshot()));
     await info.attach(`${name}-state`, {
       body: Buffer.from(JSON.stringify(observation)),
       contentType: 'application/json',

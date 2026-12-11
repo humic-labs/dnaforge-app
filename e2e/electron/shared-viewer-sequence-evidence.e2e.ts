@@ -9,6 +9,7 @@ import {
   sequencePackagePaths,
 } from '../../apps/desktop/src/db/sequence-package';
 import type { AppendSequenceEvidenceStateRequest } from '../../apps/desktop/src/shared/sequence-package-evidence';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('native sequence evidence commands refuse viewers and honor offline promotion', async ({
   page,
@@ -165,12 +166,12 @@ test('native sequence evidence commands refuse viewers and honor offline promoti
       (run) => run.status
     )
   ).toEqual(['completed', 'canceled']);
-  await info.attach('sequence-evidence-permissions', {
-    body: JSON.stringify({
+  await info.attach(
+    'sequence-evidence-permissions',
+    jsonAttachment({
       refusals,
       scope:
         'synthetic persisted role; actual native IPC and package publishers; prepared deterministic evidence, no alignment/model execution or Cloud/release claim',
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

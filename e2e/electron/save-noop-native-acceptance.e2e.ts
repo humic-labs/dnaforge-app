@@ -22,6 +22,7 @@ import {
   workflowConsent,
   nativeWorkflowResult,
 } from './helpers/native-workflow-telemetry';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const sourceContent = readFileSync('test-fixtures/sequences/circular/pUC19.gb', 'utf8');
 const sourceSequence = parseGenBankFull(sourceContent);
@@ -310,8 +311,9 @@ for (const input of cases) {
           expect(finalState.dirty).toBe(true);
           expect(finalState.pendingBindings).toEqual(nativeAfter.pendingBindings);
         }
-        await testInfo.attach('native-save-noop-result', {
-          body: JSON.stringify({
+        await testInfo.attach(
+          'native-save-noop-result',
+          jsonAttachment({
             documentId: document.documentId,
             case: input.name,
             readOnly: input.readOnly,
@@ -320,9 +322,8 @@ for (const input of cases) {
             nativeBefore,
             nativeAfter,
             noOpOutcome: terminal,
-          }),
-          contentType: 'application/json',
-        });
+          })
+        );
       })(),
     ]);
     const retention = await Promise.allSettled([

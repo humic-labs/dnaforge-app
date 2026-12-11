@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test, expect, type Page } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 function inventory(directory: string, prefix = ''): Record<string, string> {
   const result: Record<string, string> = {};
@@ -92,7 +93,7 @@ test('recovering a legacy job preserves every original member and opens stable c
   await page.getByTestId('settings-nav-integrations').click();
   const job = page.getByTestId(`compute-job-${jobId}`);
   await expect(job).toBeVisible();
-  await info.attach('before-recovery', { body: await page.screenshot(), contentType: 'image/png' });
+  await info.attach('before-recovery', pngAttachment(await page.screenshot()));
   await job.getByTestId('compute-job-recover').click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Recovered results are available in Files' })
@@ -135,7 +136,7 @@ test('recovering a legacy job preserves every original member and opens stable c
     ).toHaveCount(0);
   };
   await openResults(page);
-  await info.attach('after-recovery', { body: await page.screenshot(), contentType: 'image/png' });
+  await info.attach('after-recovery', pngAttachment(await page.screenshot()));
   const restarted = await relaunchElectron(root);
   restarted.on('pageerror', (error) => errors.push(error.message));
   await restarted.evaluate(async (root) => window.__test.waitForWorkspaceReconcileIdle(root), root);
@@ -143,8 +144,8 @@ test('recovering a legacy job preserves every original member and opens stable c
   expect(inventory(source)).toEqual(before);
   expect(inventory(targetRoot)).toEqual(settled);
   expect(errors).toEqual([]);
-  await info.attach('preserved-members', {
-    body: JSON.stringify({ before, after: inventory(source), recovered, settled }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'preserved-members',
+    jsonAttachment({ before, after: inventory(source), recovered, settled })
+  );
 });

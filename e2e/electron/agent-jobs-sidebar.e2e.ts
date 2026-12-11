@@ -7,6 +7,7 @@ import {
   AGENT_JOB_PROBE_PROMPT,
   createCapabilityCodexFixture,
 } from './fixtures/agent-capability-codex';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 type ContractProbeFixture = { contractProbeEnvironment: void };
 
@@ -406,10 +407,9 @@ test.describe('in-app agent long-running Jobs journey', () => {
     ).toHaveCount(1);
     expect(userInvocations()).toHaveLength(1);
 
-    await test.info().attach('acknowledged-empty-stop-responses', {
-      body: JSON.stringify(errors.acknowledgedEmptyStops),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach('acknowledged-empty-stop-responses', jsonAttachment(errors.acknowledgedEmptyStops));
     expect(errors.agentJobResponses).toEqual([]);
     expect(errors.page).toEqual([]);
     expect(errors.console).toEqual([]);

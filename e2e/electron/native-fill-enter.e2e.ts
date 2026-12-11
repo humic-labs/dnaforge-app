@@ -14,6 +14,7 @@ import type { Cell, TableData } from '../../apps/desktop/src/features/page/embed
 import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { type TestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { dblclickOpenableFileTreeRow } from './helpers/openable-workspace-sequence';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const NOTEBOOK = 'Table interactions';
 const FORMULA = '=$B1+B$1';
@@ -114,9 +115,7 @@ function cell(page: Page, row: number, col: number) {
   return page.getByTestId('table-grid').locator(`[data-cell-position="${row},${col}"]`);
 }
 
-test('Enter commits a mixed-reference formula and closes the cell editor', async ({
-  page,
-}) => {
+test('Enter commits a mixed-reference formula and closes the cell editor', async ({ page }) => {
   test.setTimeout(120_000);
   await dblclickOpenableFileTreeRow(
     page.locator(`[data-testid="file-tree-item"][data-entry-name="${NOTEBOOK}"]`)
@@ -167,12 +166,10 @@ test('Enter commits a mixed-reference formula and closes the cell editor', async
   try {
     await expect(editor).toHaveCount(0);
   } catch (error) {
-    await test.info().attach('after-enter', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
-    await test.info().attach('cell-editor', {
-      body: JSON.stringify({
+    await test.info().attach('after-enter', pngAttachment(await page.screenshot()));
+    await test.info().attach(
+      'cell-editor',
+      jsonAttachment({
         inputCount: await editor.count(),
         inputValue: (await editor.count()) > 0 ? await editor.inputValue() : null,
         valueAtEnter: await page.evaluate(
@@ -187,9 +184,8 @@ test('Enter commits a mixed-reference formula and closes the cell editor', async
             label: active?.getAttribute('aria-label') ?? null,
           };
         }),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     throw error;
   }
   await expect(cell(page, 0, 3)).toHaveText('20');

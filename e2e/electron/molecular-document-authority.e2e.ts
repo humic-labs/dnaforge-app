@@ -15,6 +15,7 @@ import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinat
 import { readSavedMolecularSnapshot } from './helpers/molecular-document';
 import { shouldSkipWithoutRealGpu, REAL_GPU_ONLY_SKIP_REASON } from './fixtures/molstar-live-webgl';
 import type { Page } from '@playwright/test';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const test = testWithWorkspace({ name: 'molecular-document-authority' }, (workspace) => {
@@ -546,9 +547,6 @@ test('MCP data and discovered document parameters survive native save, restart a
     expect(errors).toEqual([]);
   } finally {
     await client?.close();
-    await info.attach('molecular-document-tool-receipts', {
-      body: JSON.stringify(receipts, null, 2),
-      contentType: 'application/json',
-    });
+    await info.attach('molecular-document-tool-receipts', jsonAttachment(receipts, 2));
   }
 });

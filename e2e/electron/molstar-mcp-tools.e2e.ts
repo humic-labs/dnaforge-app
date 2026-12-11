@@ -36,6 +36,7 @@ import {
   type MolecularDocumentReference,
 } from '../../apps/desktop/src/shared/molecular-document-reference';
 import { listAllTools } from './helpers/mcp-tool-list';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type SavedMolecularDocumentResult = {
   referenceId: string;
@@ -62,10 +63,7 @@ async function openSavedMolecularReference(page: Page, saved: SavedMolecularDocu
     return await result.navigation;
   }, saved.referenceId);
   expect(opened).toMatchObject({ tabType: 'structure', entityId: saved.structureViewId });
-  await test.info().attach('saved-molecular-reference-destination', {
-    body: JSON.stringify(opened),
-    contentType: 'application/json',
-  });
+  await test.info().attach('saved-molecular-reference-destination', jsonAttachment(opened));
   const host = page.locator(`[id="tab-content-${opened.tabId}"]`);
   await expect(host).toHaveAttribute(
     'data-testid',
@@ -1068,10 +1066,12 @@ test.describe('Molstar MCP tools live bridge', () => {
     };
     const atomicDocument = JSON.parse(atomic.scene);
     collectJunctions(atomicDocument.root);
-    await test.info().attach('nucleotide-full-selection-and-junctions', {
-      body: JSON.stringify({ selection: atomicSelection, junctions }, null, 2),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach(
+        'nucleotide-full-selection-and-junctions',
+        jsonAttachment({ selection: atomicSelection, junctions }, 2)
+      );
     await expect.poll(async () => (await selection()).molstarElementCount).toBe(22);
     expect((await selection()).molstarSelectedResidues).toEqual([
       expect.objectContaining({
@@ -1493,10 +1493,7 @@ test.describe('Molstar MCP tools live bridge', () => {
         bounds: element.getBoundingClientRect().toJSON(),
       };
     }, point);
-    await test.info().attach('saved-story-camera-pointer-target', {
-      body: JSON.stringify(pointerTarget),
-      contentType: 'application/json',
-    });
+    await test.info().attach('saved-story-camera-pointer-target', jsonAttachment(pointerTarget));
     expect(pointerTarget.canvasReceivesPointer).toBe(true);
     const detailCamera = await cameraReadback();
     const inputMonitor = await canvas.evaluateHandle((element) => {
@@ -1567,14 +1564,14 @@ test.describe('Molstar MCP tools live bridge', () => {
         })
         .not.toBe(JSON.stringify(detailCamera.position));
     } finally {
-      await test.info().attach('saved-story-camera-input', {
-        body: JSON.stringify({
+      await test.info().attach(
+        'saved-story-camera-input',
+        jsonAttachment({
           before: detailCamera,
           observations: cameraObservations,
           input: await inputMonitor.evaluate((monitor) => monitor.stop()),
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
       await inputMonitor.dispose();
     }
     await chooseMolecularView(savedPanel, 'Detail');
@@ -1606,10 +1603,12 @@ test.describe('Molstar MCP tools live bridge', () => {
         structureViewId: saved.structureViewId,
       })
     );
-    await test.info().attach('saved-story-selection-and-native-readback', {
-      body: JSON.stringify({ selectedSavedView, savedSelection }, null, 2),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach(
+        'saved-story-selection-and-native-readback',
+        jsonAttachment({ selectedSavedView, savedSelection }, 2)
+      );
     expect(savedSelection.structures[0].currentSelection.molstarSelectedResidues).toEqual([
       expect.objectContaining({ position: 1, compId: 'ALA' }),
     ]);
@@ -2394,10 +2393,12 @@ test.describe('Molstar MCP tools live bridge', () => {
       scene: focused.scene,
     });
     if (unchanged.body.ok) {
-      await test.info().attach('unexpected-scene-reapplication', {
-        body: JSON.stringify({ before: focused.scene, result: unchanged.body }, null, 2),
-        contentType: 'application/json',
-      });
+      await test
+        .info()
+        .attach(
+          'unexpected-scene-reapplication',
+          jsonAttachment({ before: focused.scene, result: unchanged.body }, 2)
+        );
     }
     expect(unchanged.body).toMatchObject({
       ok: false,
@@ -2745,10 +2746,9 @@ test.describe('Molstar MCP tools live bridge', () => {
       await callMcpTool(apiUrl, 'mol_capture_screenshot', { structureViewId: capturedViewId })
     );
     await expectScreenshotHasVisibleStructure(page, reopenedImage, 'chat-opened document view');
-    await test.info().attach('document-view-reference-in-chat', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test
+      .info()
+      .attach('document-view-reference-in-chat', pngAttachment(await page.screenshot()));
     const reopened = expectMcpToolOk<Scene>(
       await callMcpTool(apiUrl, 'mol_get_scene', {
         ...molecularReadback.sceneDetails,
@@ -3314,10 +3314,7 @@ test.describe('Molstar MCP tools live bridge', () => {
         viewerId: open.viewerId,
       })
     );
-    await test.info().attach('inline-atomistic-native-appearance', {
-      body: JSON.stringify(appearance),
-      contentType: 'application/json',
-    });
+    await test.info().attach('inline-atomistic-native-appearance', jsonAttachment(appearance));
     expect(
       appearance.native.components.reduce((sum, component) => sum + component.elementCount, 0)
     ).toBe(5);

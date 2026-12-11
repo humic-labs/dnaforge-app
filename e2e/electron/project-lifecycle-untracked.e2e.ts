@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 for (const action of ['archive', 'trash'] as const) {
   test(`registered project without Git can ${action} and restore after reload`, async ({
@@ -53,10 +54,7 @@ for (const action of ['archive', 'trash'] as const) {
       const actions = () =>
         page.locator(`[data-testid="project-root-menu-button"][data-project-path="${root}"]`);
       await expect(actions()).toBeVisible();
-      await test.info().attach('before-project-removal', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test.info().attach('before-project-removal', pngAttachment(await page.screenshot()));
       await actions().click();
       await page
         .getByRole('menuitem', {
@@ -90,10 +88,9 @@ for (const action of ['archive', 'trash'] as const) {
         await expect(project.getByRole('button', { name: 'Delete now', exact: true })).toHaveCount(
           0
         );
-      await test.info().attach('removed-project-in-library', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test
+        .info()
+        .attach('removed-project-in-library', pngAttachment(await page.screenshot()));
       if (action === 'archive')
         await project.locator('[data-testid^="project-switcher-row-"]').click();
       else await project.getByRole('button', { name: 'Restore', exact: true }).click();
@@ -101,13 +98,13 @@ for (const action of ['archive', 'trash'] as const) {
       await expect.poll(state).toEqual(before);
       expect(readFileSync(join(root, 'experiment.txt'), 'utf8')).toBe(contents);
       expect(errors).toEqual([]);
+      await test.info().attach('restored-project', pngAttachment(await page.screenshot()));
       await test
         .info()
-        .attach('restored-project', { body: await page.screenshot(), contentType: 'image/png' });
-      await test.info().attach('registered-project-lifecycle', {
-        body: JSON.stringify({ action, before, after: await state(), errors }),
-        contentType: 'application/json',
-      });
+        .attach(
+          'registered-project-lifecycle',
+          jsonAttachment({ action, before, after: await state(), errors })
+        );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

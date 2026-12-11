@@ -57,6 +57,7 @@ import {
 } from './fixtures/webgl-electron';
 import { API_DIR } from './helpers/electron-application-paths';
 import { waitForViewerAlive } from './indexed-view/harness';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const repoRoot = resolve(__dirname, '../..');
 const apiRoot = API_DIR;
@@ -571,7 +572,7 @@ test.describe('managed alignment-index lifecycle', () => {
             });
         } finally {
           observations.push({ label, camera: await viewport(), truth: latest });
-          await testInfo.attach(label, { body: await page.screenshot(), contentType: 'image/png' });
+          await testInfo.attach(label, pngAttachment(await page.screenshot()));
         }
       };
       const panReadableWindow = async (label: string, span: number) => {
@@ -674,15 +675,12 @@ test.describe('managed alignment-index lifecycle', () => {
       await panReadableWindow('reopened-26612bp-pan', 26_612);
       expect(pageErrors).toEqual([]);
       expect(requestFailures).toEqual([]);
-      await testInfo.attach('saved-native-BAM-view', {
-        body: JSON.stringify(document, null, 2),
-        contentType: 'application/json',
-      });
+      await testInfo.attach('saved-native-BAM-view', jsonAttachment(document, 2));
     } finally {
-      await testInfo.attach('read-window-observations', {
-        body: JSON.stringify({ observations, pageErrors, requestFailures }, null, 2),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'read-window-observations',
+        jsonAttachment({ observations, pageErrors, requestFailures }, 2)
+      );
       if (journey) {
         await restoreOpenDialog(journey.app).catch(() => undefined);
         await cleanupWebGLElectron(journey.app, journey.userData);

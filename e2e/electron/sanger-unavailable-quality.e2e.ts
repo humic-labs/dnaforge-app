@@ -13,6 +13,7 @@ import {
   type WorkflowEvent,
 } from './helpers/native-workflow-telemetry';
 import { registerNativeWorkflowPrivacyValues } from './helpers/native-workflow-privacy-lifecycle';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const READ_NAME = 'SANGER_C1_WIRE_CANARY.ab1';
 const CALLED_BASES = 'ACGTAC';
@@ -419,10 +420,10 @@ test('a genuine AB1 without quality records preserves unavailable quality while 
   expect(workspace.git('rev-parse HEAD')).toBe(sourceHead);
   expect(workspace.git(`rev-parse "HEAD:${READ_NAME}"`)).toBe(sourceBlob);
   expect(errors).toEqual([]);
-  await info.attach('sanger-c1-unavailable-quality-native-paint', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach(
+    'sanger-c1-unavailable-quality-native-paint',
+    pngAttachment(await page.screenshot())
+  );
   await info.attach('sanger-c1-unavailable-quality-owner', {
     body: Buffer.from(JSON.stringify({ owner, painted, sourceHead, sourceBlob })),
     contentType: 'application/json',

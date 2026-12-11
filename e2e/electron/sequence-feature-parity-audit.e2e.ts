@@ -16,6 +16,7 @@ import {
 } from '../helpers/wrap-viewer';
 import { sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{
   auditFixture: 'smallCircular' | 'mg1655Complete';
@@ -41,10 +42,7 @@ test.afterEach(async ({ page }, info) => {
     ).__sequenceViewerDiagnostics?.viewportAnchor?.(),
     selections: (window as unknown as DesktopTestWindow).__test?.workspaceSelection,
   }));
-  await info.attach('parity-native-pointer-packets', {
-    body: JSON.stringify(packets),
-    contentType: 'application/json',
-  });
+  await info.attach('parity-native-pointer-packets', jsonAttachment(packets));
 });
 
 async function openWorkspaceSequence(page: Page, workspace: TestWorkspace): Promise<string> {

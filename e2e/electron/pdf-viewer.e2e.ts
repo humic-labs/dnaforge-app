@@ -5,6 +5,7 @@ import type { Page, Worker } from '@playwright/test';
 import type { ProtocolReviewRegistration } from '../../apps/desktop/src/features/paper-protocol-review/public/store';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({
   name: 'pdf-viewer',
@@ -546,10 +547,12 @@ test('closing a delayed PDF retires its actual raw worker and late content canno
   const tabs = page.locator('[role="tab"][data-tab-type="pdf"]');
   await expect(tabs).toHaveCount(0);
   const baseline = page.workers();
-  await test.info().attach('pdf-worker-baseline', {
-    body: JSON.stringify({ workerURLs: baseline.map((worker) => worker.url()) }),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach(
+      'pdf-worker-baseline',
+      jsonAttachment({ workerURLs: baseline.map((worker) => worker.url()) })
+    );
   type WorkerTarget = ReturnType<Page['workers']>[number];
   let cancelledWorker: WorkerTarget | undefined;
   let reopenedWorker: WorkerTarget | undefined;
@@ -641,13 +644,13 @@ test('closing a delayed PDF retires its actual raw worker and late content canno
     cancelledWorker = await soleOwnedPdfWorker(additionalWorkers);
     cancelledWorker.on('close', onCancelledClose);
     expect(await isPdfWorker(cancelledWorker)).toBe(true);
-    await test.info().attach('pdf-worker-cancel-target', {
-      body: JSON.stringify({
+    await test.info().attach(
+      'pdf-worker-cancel-target',
+      jsonAttachment({
         url: cancelledWorker.url(),
         generation: firstRegistration?.generationId,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     await assertPdfPageHasContent(page, 1, { minNonBackground: 100 });
     await expect(page.locator('.pdf-owned-text-generation')).toHaveCount(0);
     await expect(page.locator('[data-pdf-evidence-step]')).toHaveCount(0);
@@ -733,14 +736,14 @@ test('closing a delayed PDF retires its actual raw worker and late content canno
     expect(additionalWorkers()).toHaveLength(1);
     expect(additionalWorkers()).toContain(reopenedWorker);
     await assertPdfPageHasContent(page, 1, { minNonBackground: 100 });
-    await test.info().attach('pdf-worker-reopen-target', {
-      body: JSON.stringify({
+    await test.info().attach(
+      'pdf-worker-reopen-target',
+      jsonAttachment({
         url: reopenedWorker.url(),
         generation: reopenedRegistration?.generationId,
         cancelledClosed,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     await page.getByTestId(`tab-close-${activeOwnedTabId}`).click();
     await expect(tabs).toHaveCount(0);
     activeOwnedTabId = null;
@@ -802,10 +805,12 @@ test('an actual owned worker runtime error offers same-context Retry with a dist
       const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       return (await bridge.pdfReviewStateForTest())[path] ?? null;
     }, path);
-  await test.info().attach('pdf-error-worker-baseline', {
-    body: JSON.stringify({ workerURLs: baseline.map((worker) => worker.url()) }),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach(
+      'pdf-error-worker-baseline',
+      jsonAttachment({ workerURLs: baseline.map((worker) => worker.url()) })
+    );
   try {
     writeFileSync(path, bytes);
     await openPaper(page, path);
@@ -928,16 +933,16 @@ test('an actual owned worker runtime error offers same-context Retry with a dist
     expect(after?.generationId).not.toBe(before?.generationId);
     expect(recoveredClosed).toBe(false);
     await assertPdfPageHasContent(page, 2, { minNonBackground: 100 });
-    await test.info().attach('pdf-worker-error-retry-targets', {
-      body: JSON.stringify({
+    await test.info().attach(
+      'pdf-worker-error-retry-targets',
+      jsonAttachment({
         failedURL: failedWorker.url(),
         recoveredURL: recoveredWorker.url(),
         failedClosed,
         oldGeneration: before?.generationId,
         currentGeneration: after?.generationId,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     await page.getByTestId(`tab-close-${ownedTabId}`).click();
     await expect(tabs).toHaveCount(0);
     ownedTabId = null;

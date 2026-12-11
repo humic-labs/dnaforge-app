@@ -1,5 +1,6 @@
 // @electron-lane linux
 import { test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW = '1';
 
@@ -149,18 +150,18 @@ test('diagnostic only records the first native call from visible legacy primer r
     scope.__e2e4108RecoveryDiagnostic = state;
     return { channel, installedAt: state.installedAt };
   });
-  await testInfo.attach('diagnostic-first-call-observer-installation', {
-    body: JSON.stringify({ diagnosticOnly: true, installation }),
-    contentType: 'application/json',
-  });
+  await testInfo.attach(
+    'diagnostic-first-call-observer-installation',
+    jsonAttachment({ diagnosticOnly: true, installation })
+  );
   await expect(page.getByTestId('files-button')).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Save library primers as files', exact: true })
   ).toBeVisible();
-  await testInfo.attach('diagnostic-database-only-before-click', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach(
+    'diagnostic-database-only-before-click',
+    pngAttachment(await page.screenshot())
+  );
   await page.getByRole('button', { name: 'Save library primers as files', exact: true }).click();
 
   const currentBindings = () =>
@@ -207,8 +208,9 @@ test('diagnostic only records the first native call from visible legacy primer r
       throw new Error('The installed first-call diagnostic state is unavailable.');
     return scope.__e2e4108RecoveryDiagnostic;
   });
-  await testInfo.attach('diagnostic-first-native-recovery-calls', {
-    body: JSON.stringify(
+  await testInfo.attach(
+    'diagnostic-first-native-recovery-calls',
+    jsonAttachment(
       {
         diagnosticOnly: true,
         visibleState,
@@ -217,11 +219,9 @@ test('diagnostic only records the first native call from visible legacy primer r
         recordedCalls,
         rendererEvents,
       },
-      null,
       2
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
   const snapshot = await restarted
     .evaluate(({ app }) => {
       const scope = globalThis as typeof globalThis & {
@@ -316,8 +316,9 @@ test('diagnostic only records the first native call from visible legacy primer r
           ? { name: error.name, message: error.message, stack: error.stack }
           : { name: 'NonError', message: String(error) },
     }));
-  await testInfo.attach('diagnostic-first-native-recovery-call-and-readonly-state', {
-    body: JSON.stringify(
+  await testInfo.attach(
+    'diagnostic-first-native-recovery-call-and-readonly-state',
+    jsonAttachment(
       {
         diagnosticOnly: true,
         visibleState,
@@ -326,15 +327,13 @@ test('diagnostic only records the first native call from visible legacy primer r
         snapshot,
         rendererEvents,
       },
-      null,
       2
-    ),
-    contentType: 'application/json',
-  });
-  await testInfo.attach('diagnostic-state-after-native-result', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+    )
+  );
+  await testInfo.attach(
+    'diagnostic-state-after-native-result',
+    pngAttachment(await page.screenshot())
+  );
   const first = recordedCalls.calls[0];
   if (first?.status === 'thrown' && first.error) {
     const failure = new Error(first.error.message);

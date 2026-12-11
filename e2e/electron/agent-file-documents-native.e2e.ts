@@ -4,7 +4,12 @@ import { showProjectFiles } from './helpers/project-files';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { collectPageErrors, expect, finishElectronBrowserTrace, testWithWorkspace } from './electron-fixtures';
+import {
+  collectPageErrors,
+  expect,
+  finishElectronBrowserTrace,
+  testWithWorkspace,
+} from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import {
   interceptDialog,
@@ -12,6 +17,7 @@ import {
   getDialogResponseCount,
   getDialogCallCount,
 } from './helpers/dialog-intercept';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const codeName = 'Closed native owner.py';
 const tableName = 'Closed native owner.csv';
@@ -222,14 +228,18 @@ test('Save and Close includes a closed agent draft without opening a hidden edit
     expect(readFileSync(path, 'utf8')).toBe(original);
     expect((await dirty()).hasDirtyWork).toBe(true);
     expect(await getDialogCallCount(electronApp)).toBe(1);
-    await test.info().attach('pending-native-save-rejects-stale-ack', {
-      body: JSON.stringify({ activeRequestId: requestId, ...pending }, null, 2),
-      contentType: 'application/json',
-    });
-    await test.info().attach('last-live-window-before-save-and-close', {
-      body: await page.screenshot({ type: 'png' }),
-      contentType: 'image/png',
-    });
+    await test
+      .info()
+      .attach(
+        'pending-native-save-rejects-stale-ack',
+        jsonAttachment({ activeRequestId: requestId, ...pending }, 2)
+      );
+    await test
+      .info()
+      .attach(
+        'last-live-window-before-save-and-close',
+        pngAttachment(await page.screenshot({ type: 'png' }))
+      );
     await finishElectronBrowserTrace(electronApp, true);
     await electronApp.evaluate(() =>
       (globalThis as unknown as { saveAllAckProbe: { release(): void } }).saveAllAckProbe.release()
@@ -244,10 +254,9 @@ test('Save and Close includes a closed agent draft without opening a hidden edit
         { requestId, senderId },
       ],
     });
-    await test.info().attach('native-save-acknowledgement-before-close', {
-      body: JSON.stringify(evidence, null, 2),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach('native-save-acknowledgement-before-close', jsonAttachment(evidence, 2));
     expect(readFileSync(path, 'utf8')).toBe('\uFEFFagent\r\nbeta');
     expect(errors).toEqual([]);
   } finally {

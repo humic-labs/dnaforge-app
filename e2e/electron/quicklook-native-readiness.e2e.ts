@@ -5,6 +5,7 @@ import { join, relative } from 'node:path';
 import type { Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 function productPaths(root: string): string[] {
   return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
@@ -255,10 +256,10 @@ test('Quick Look promotion waits for native readiness and saves every immediatel
     expect(native.unavailable).toBeGreaterThan(0);
     expect(native.snapshotRequests).toBe(0);
     expect(native.retirements).toBe(native.restorations);
-    await info.attach('genuine-native-unavailability-after-loading-settled', {
-      body: JSON.stringify(native),
-      contentType: 'application/json',
-    });
+    await info.attach(
+      'genuine-native-unavailability-after-loading-settled',
+      jsonAttachment(native)
+    );
     await expect(page.getByTestId('sequence-viewer-container')).toBeVisible();
     await expect
       .poll(async () => {
@@ -276,10 +277,10 @@ test('Quick Look promotion waits for native readiness and saves every immediatel
         promotedId
       )
     ).toBe(bases);
-    await info.attach('promotion-awaiting-native-readiness', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(
+      'promotion-awaiting-native-readiness',
+      pngAttachment(await page.screenshot())
+    );
   } finally {
     await app.evaluate(() =>
       (globalThis as unknown as { __E2E4952: HeldRoots }).__E2E4952.release()
@@ -339,8 +340,5 @@ test('Quick Look promotion waits for native readiness and saves every immediatel
   expect((await tabs(page)).find((tab) => tab.id === original.id)?.entityId).toBe(promotedId);
   expect(errors).toEqual([]);
   await expect(page.getByTestId('toast-error')).toHaveCount(0);
-  await info.attach('promoted-sequence-saved-and-reopened', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('promoted-sequence-saved-and-reopened', pngAttachment(await page.screenshot()));
 });

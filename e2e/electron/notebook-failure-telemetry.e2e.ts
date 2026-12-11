@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { expect, test as base } from './electron-fixtures';
 import type { startPostHogTestCollector } from '../../tools/devops/analytics/posthog-test-collector.mjs';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const importCollector = new Function('specifier', 'return import(specifier)') as (
   specifier: string
@@ -91,10 +92,9 @@ test('caught notebook failures retain every attempt and safe native reason on th
   if (!documentId)
     throw new Error('The notebook editor did not publish its native document identity.');
   const cursor = notebookCollector.cursor();
-  await test.info().attach('before-stale-notebook-requests', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('before-stale-notebook-requests', pngAttachment(await page.screenshot()));
   const failures = await page.evaluate(async (documentId) => {
     const results: boolean[] = [];
     for (let index = 0; index < 8; index++) {
@@ -153,10 +153,9 @@ test('caught notebook failures retain every attempt and safe native reason on th
     ])
   ).toEqual([]);
   await expect(editor).toContainText('E2E4237_PRIVATE_CONTENT');
-  await test.info().attach('after-caught-notebook-requests', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('after-caught-notebook-requests', pngAttachment(await page.screenshot()));
   await test.info().attach('safe-native-notebook-observations', {
     body: Buffer.from(JSON.stringify(events)),
     contentType: 'application/json',

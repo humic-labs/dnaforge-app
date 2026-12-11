@@ -1,7 +1,13 @@
 // @electron-lane linux
 import { basename } from 'node:path';
-import { collectPageErrors, expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import {
+  collectPageErrors,
+  expect,
+  fileTreeItemByName,
+  testWithWorkspace,
+} from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({
   name: 'pdf-zoom-shortcuts',
@@ -48,10 +54,7 @@ test('standard zoom shortcuts resize only the focused PDF and retain the reading
   const originalWidth = Number(await canvas.getAttribute('width'));
   const native = await electronApp.browserWindow(page);
   const originalWindowZoom = await native.evaluate((window) => window.webContents.getZoomFactor());
-  await test.info().attach('pdf-before-keyboard-zoom', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('pdf-before-keyboard-zoom', pngAttachment(await page.screenshot()));
 
   await page.keyboard.press('ControlOrMeta+=');
   await expect(pdf.getByText('120%', { exact: true })).toBeVisible();
@@ -126,8 +129,5 @@ test('standard zoom shortcuts resize only the focused PDF and retain the reading
   await expect(page.getByTestId('pdf-tab-error')).toHaveCount(0);
   await expect(page.getByTestId('pdf-page-error')).toHaveCount(0);
   expect(errors).toEqual([]);
-  await test.info().attach('pdf-after-keyboard-zoom', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('pdf-after-keyboard-zoom', pngAttachment(await page.screenshot()));
 });

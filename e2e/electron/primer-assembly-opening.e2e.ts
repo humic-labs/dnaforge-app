@@ -14,6 +14,7 @@ import {
   openingFixture,
 } from './helpers/primer-assembly-opening-workflow.cjs';
 import { expect, testWithWorkspace } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const caseRelative = 'review-project/Cases/cumate-red-oe-pcr';
 const test = testWithWorkspace({ name: 'primer-assembly-opening' }, async (workspace) => {
@@ -100,12 +101,6 @@ test('double-click opens attached primers and every Final assemblies sequence pa
     failures: [],
   });
   expect(raw).toMatchObject({ status: 'passed', packageCount: 7, failures: [] });
-  await testInfo.attach('primer-assembly-opening-state', {
-    body: JSON.stringify(result),
-    contentType: 'application/json',
-  });
-  await testInfo.attach('final-assembly-opened', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('primer-assembly-opening-state', jsonAttachment(result));
+  await testInfo.attach('final-assembly-opened', pngAttachment(await page.screenshot()));
 });
