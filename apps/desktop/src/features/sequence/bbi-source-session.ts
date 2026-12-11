@@ -1,3 +1,4 @@
+import { createReaderLifetime } from './reader-lifetime';
 import {
   isIndexedBbiTrackSource,
   isUcscTrackSource,
@@ -67,10 +68,15 @@ export function createBbiSourceSession(input: {
   let openFlight: RefCountedOpenFlight | null = null;
   let openGeneration = 0;
   let recoveryPromise: Promise<void> | null = null;
-  let lifecycleGeneration = 0;
-  let lifecycle:
-    | { phase: 'active' }
-    | { phase: 'disposing' | 'disposed'; completion: Promise<void> } = { phase: 'active' };
+  const lifecycle = createReaderLifetime(async () => {
+    const pendingOpen = openFlight?.promise;
+    openFlight?.controller.abort();
+    if (pendingOpen || recoveryPromise) await Promise.allSettled([pendingOpen, recoveryPromise]);
+    await input.reader.closeSource(workerSourceKey);
+    currentHeader = null;
+    openFlight = null;
+    recoveryPromise = null;
+  });
 
   let admitSource: (signal: AbortSignal) => Promise<BbiRangeGrant>;
 
@@ -148,21 +154,20 @@ export function createBbiSourceSession(input: {
     }
   }
 
-  const assertActive = (generation: number): void => {
-    if (lifecycle.phase !== 'active' || generation !== lifecycleGeneration) throw abortError();
+  const assertActive = (): void => {
+    if (lifecycle.signal.aborted) throw abortError();
   };
 
   const ensureOpen = (callerSignal?: AbortSignal): Promise<BbiHeaderSummary> => {
-    if (lifecycle.phase !== 'active') return Promise.reject(abortError());
+    if (lifecycle.signal.aborted) return Promise.reject(abortError());
     if (callerSignal?.aborted) return Promise.reject(abortError());
-    const generation = lifecycleGeneration;
     if (currentHeader && Date.now() < grantExpiresAtMs - RANGE_GRANT_REFRESH_SKEW_MS) {
       return Promise.resolve(currentHeader);
     }
     if (!openFlight) {
       const cached = input.reader.peekOpen?.(workerSourceKey, input.format);
       if (cached) {
-        assertActive(generation);
+        assertActive();
         currentHeader = cached.header;
         grantExpiresAtMs = cached.expiresAtMs;
         openGeneration += 1;
@@ -175,7 +180,7 @@ export function createBbiSourceSession(input: {
         settled: false,
         promise: (async () => {
           const grant = await admitSource(controller.signal);
-          assertActive(generation);
+          assertActive();
           if (controller.signal.aborted) throw abortError();
           assertGrantMatchesDurableSource(input.source, grant);
           const header = await input.reader.open(
@@ -184,10 +189,10 @@ export function createBbiSourceSession(input: {
             grant,
             controller.signal
           );
-          assertActive(generation);
+          assertActive();
           if (controller.signal.aborted) throw abortError();
           await assertAssemblyCompatible(input.assembly, input.source, input.format, header);
-          assertActive(generation);
+          assertActive();
           if (controller.signal.aborted) throw abortError();
           currentHeader = header;
           grantExpiresAtMs = grant.expiresAtMs;
@@ -213,21 +218,20 @@ export function createBbiSourceSession(input: {
     failedGeneration: number,
     callerSignal?: AbortSignal
   ): Promise<void> => {
-    if (lifecycle.phase !== 'active') throw abortError();
+    if (lifecycle.signal.aborted) throw abortError();
     if (callerSignal?.aborted) throw abortError();
     if (openGeneration !== failedGeneration) return;
     if (!recoveryPromise) {
-      const generation = lifecycleGeneration;
       recoveryPromise = (async () => {
-        assertActive(generation);
+        assertActive();
         await input.reader.closeSource(workerSourceKey);
-        assertActive(generation);
+        assertActive();
         currentHeader = null;
         grantExpiresAtMs = 0;
         openFlight?.controller.abort();
         openFlight = null;
         await ensureOpen();
-        assertActive(generation);
+        assertActive();
       })();
       const pendingRecovery = recoveryPromise;
       const clearPendingRecovery = (): void => {
@@ -244,54 +248,28 @@ export function createBbiSourceSession(input: {
       operation: (context: BbiQueryContext) => Promise<T>
     ): Promise<T> {
       if (signal.aborted) throw abortError();
-      const generation = lifecycleGeneration;
-      assertActive(generation);
+      assertActive();
       let header = await ensureOpen(signal);
-      assertActive(generation);
+      assertActive();
       if (signal.aborted) throw abortError();
       const failedGeneration = openGeneration;
       try {
         const result = await operation({ sourceKey: workerSourceKey, header });
-        assertActive(generation);
+        assertActive();
         return result;
       } catch (error) {
         if (signal.aborted || !isBbiRangeGrantExpiredError(error)) throw error;
         await recoverMissingGrant(failedGeneration, signal);
         if (signal.aborted) throw abortError();
         header = await ensureOpen(signal);
-        assertActive(generation);
+        assertActive();
         if (signal.aborted) throw abortError();
         const result = await operation({ sourceKey: workerSourceKey, header });
-        assertActive(generation);
+        assertActive();
         return result;
       }
     },
-    dispose(): Promise<void> {
-      if (lifecycle.phase !== 'active') return lifecycle.completion;
-      lifecycleGeneration += 1;
-      const pending: Promise<unknown>[] = [];
-      if (openFlight) {
-        openFlight.controller.abort();
-        pending.push(openFlight.promise);
-      }
-      if (recoveryPromise) pending.push(recoveryPromise);
-      const completion = (async () => {
-        if (pending.length > 0) await Promise.allSettled(pending);
-        await input.reader.closeSource(workerSourceKey);
-        currentHeader = null;
-        grantExpiresAtMs = 0;
-        openFlight = null;
-        recoveryPromise = null;
-      })();
-      lifecycle = { phase: 'disposing', completion };
-      void completion.then(
-        () => {
-          lifecycle = { phase: 'disposed', completion };
-        },
-        () => undefined
-      );
-      return completion;
-    },
+    dispose: lifecycle.dispose,
   };
 }
 
