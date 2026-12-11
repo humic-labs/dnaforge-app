@@ -48,6 +48,7 @@ import { LazyMolstarViewer } from '../LazyMolstarViewer';
 import type { SequenceViewerProps } from './SequenceViewer';
 import { StructureViewerFrame } from './StructureViewerFrame';
 import { useStructureColorLegend } from '../hooks/useStructureColorLegend';
+import { useViewerHighlightGroups } from '../hooks/useSavedSelectionProjections';
 import { useNativeChainVisibility } from '../hooks/useNativeChainVisibility';
 import { residueLocationsForChain } from './SequenceTrack';
 import { HoverTooltip } from './HoverTooltip';
@@ -103,7 +104,6 @@ import {
 } from '../utils/viewRecipe';
 import {
   chainMatchesScopes,
-  filterHighlightGroupsForScopes,
   filterInteractionStateForScopes,
   filterLigandsForScopes,
   filterSequenceDataForScopes,
@@ -386,29 +386,12 @@ export function Structure3dPanel({
     currentData?.savedSelectionRefs,
     currentData?.structureArtifactRef
   );
-  const mergedHighlightGroups = useMemo(
-    () => [
-      ...(currentData?.highlightGroups ?? []),
-      ...durableSelections.groups,
-      ...(extraHighlightGroups ?? []),
-    ],
-    [currentData?.highlightGroups, durableSelections.groups, extraHighlightGroups]
-  );
-  const activeHighlightGroups = useMemo(() => {
-    const durableIds = new Set(
-      (currentData?.savedSelectionRefs ?? []).map((ref) => ref.selectionId)
-    );
-    return mergedHighlightGroups.filter((group) => !durableIds.has(group.id));
-  }, [currentData?.savedSelectionRefs, mergedHighlightGroups]);
-  const scopedHighlightGroups = useMemo(
-    () =>
-      filterHighlightGroupsForScopes(
-        activeHighlightGroups,
-        scopedSequenceData,
-        currentData,
-        ligandData
-      ),
-    [activeHighlightGroups, scopedSequenceData, currentData, ligandData]
+  const { mergedHighlightGroups, scopedHighlightGroups } = useViewerHighlightGroups(
+    currentData,
+    durableSelections.groups,
+    scopedSequenceData,
+    ligandData,
+    extraHighlightGroups
   );
   useResidueHighlight(plugin, scopedInteractionState, isLoaded, scopedHighlightGroups);
   useSelectionSideChainOverlay(

@@ -2,45 +2,42 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type {
+  ChainSequence,
   HighlightGroup,
+  LigandInfo,
+  Structure3dAttrs,
   SavedSelectionViewRef,
   StructureCoordinateArtifactRef,
 } from '../types';
 import { loadSavedSelectionProjectionsFromFolders } from '../utils/savedSelectionPersistence';
 
-const EMPTY_GROUPS: HighlightGroup[] = [];
+import { filterHighlightGroupsForScopes } from '../utils/structureScope';
+
+const EMPTY_PROJECTION: { groups: HighlightGroup[]; errors: string[] } = { groups: [], errors: [] };
 
 export function useSavedSelectionProjections(
   workspaceFolders: ReadonlyArray<{ path: string }>,
   refs: ReadonlyArray<SavedSelectionViewRef> | undefined,
   structureArtifactRef: StructureCoordinateArtifactRef | undefined
-): { groups: HighlightGroup[]; errors: string[] } {
-  const refsKey = useMemo(() => JSON.stringify(refs ?? []), [refs]);
-  const [state, setState] = useState<{ groups: HighlightGroup[]; errors: string[] }>({
-    groups: EMPTY_GROUPS,
-    errors: [],
-  });
+) {
+  const [state, setState] = useState(EMPTY_PROJECTION);
 
   useEffect(() => {
-    let cancelled = false;
     const currentRefs = refs ?? [];
     if (currentRefs.length === 0) {
-      setState({ groups: EMPTY_GROUPS, errors: [] });
-      return () => {
-        cancelled = true;
-      };
+      setState(EMPTY_PROJECTION);
+      return;
     }
     if (workspaceFolders.length === 0) {
       setState({
-        groups: EMPTY_GROUPS,
+        groups: EMPTY_PROJECTION.groups,
         errors: currentRefs.map(
           (ref) => `${ref.selectionId}: project unavailable for saved selection`
         ),
       });
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
+    let cancelled = false;
     void loadSavedSelectionProjectionsFromFolders(
       workspaceFolders,
       currentRefs,
@@ -55,7 +52,29 @@ export function useSavedSelectionProjections(
     return () => {
       cancelled = true;
     };
-  }, [workspaceFolders, refsKey, refs, structureArtifactRef]);
+  }, [workspaceFolders, refs, structureArtifactRef]);
 
   return state;
+}
+
+export function useViewerHighlightGroups(
+  attrs: Structure3dAttrs | undefined,
+  savedGroups: readonly HighlightGroup[],
+  chains: ChainSequence[] | null,
+  ligands: LigandInfo[],
+  extraGroups?: readonly HighlightGroup[]
+) {
+  const mergedHighlightGroups = useMemo(
+    () => [...(attrs?.highlightGroups ?? []), ...savedGroups, ...(extraGroups ?? [])],
+    [attrs?.highlightGroups, savedGroups, extraGroups]
+  );
+  const activeGroups = useMemo(() => {
+    const savedIds = new Set(attrs?.savedSelectionRefs?.map((ref) => ref.selectionId));
+    return mergedHighlightGroups.filter((group) => !savedIds.has(group.id));
+  }, [attrs?.savedSelectionRefs, mergedHighlightGroups]);
+  const scopedHighlightGroups = useMemo(
+    () => filterHighlightGroupsForScopes(activeGroups, chains, attrs, ligands),
+    [activeGroups, chains, attrs, ligands]
+  );
+  return { mergedHighlightGroups, scopedHighlightGroups };
 }
