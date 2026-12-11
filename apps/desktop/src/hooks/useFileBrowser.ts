@@ -294,11 +294,11 @@ function isMissingDirectoryError(err: unknown): boolean {
   return /\b(ENOENT|ENOTDIR)\b|no such file or directory|not a directory/i.test(message);
 }
 
-function findEntry(entries: FileEntry[], targetPath: string): FileEntry | null {
+export function findFileEntryByPath(entries: FileEntry[], targetPath: string): FileEntry | null {
   for (const entry of entries) {
     if (entry.path === targetPath) return entry;
     if (entry.children) {
-      const child = findEntry(entry.children, targetPath);
+      const child = findFileEntryByPath(entry.children, targetPath);
       if (child) return child;
     }
   }
@@ -606,14 +606,14 @@ export function useFileBrowser(
       let changed = false;
 
       for (const [index, path] of uniquePaths.entries()) {
-        const entry = findEntry(nextEntries, path);
+        const entry = findFileEntryByPath(nextEntries, path);
         if (!entry?.isDirectory) continue;
 
         const nextPath = uniquePaths[index + 1];
         const needsRefresh =
           nextPath !== undefined &&
           pathIsAtOrUnder(nextPath, path) &&
-          !findEntry(nextEntries, nextPath);
+          !findFileEntryByPath(nextEntries, nextPath);
         if (entry.children !== undefined && !needsRefresh) {
           if (!nextExpandedPaths.has(path)) {
             nextExpandedPaths.add(path);
