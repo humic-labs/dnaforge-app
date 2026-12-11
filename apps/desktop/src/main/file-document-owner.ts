@@ -1,3 +1,4 @@
+import { DocumentRequestReceipts, enqueueWorkingCopyOperation } from './working-copy-requests';
 import { tabularGrid, tabularGridRows } from '../shared/tabular-grid';
 import { CapturedDocumentSaves } from './captured-document-saves';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
@@ -139,16 +140,12 @@ interface WorkingCopy {
   saveTargets: Map<number, string>;
   saveReceipts: CapturedDocumentSaves<FileDocumentSnapshot>;
   tail: Promise<unknown>;
-  requests: Map<
-    string,
-    { fingerprint: string; promise: Promise<FileDocumentSnapshot>; bytes?: number }
-  >;
+  requests: DocumentRequestReceipts<{ fingerprint: string; promise: Promise<FileDocumentSnapshot> }>;
 }
 
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 const MAX_TABLE_BYTES = 20 * 1024 * 1024;
 const MAX_TABLE_ROWS = 1000;
-const MAX_RECEIPT_BYTES = 1024 * 1024;
 function receiptSnapshot(
   snapshot: FileDocumentSnapshot,
   metadataOnly = false
@@ -290,11 +287,10 @@ export class NativeFileDocumentOwner {
       if (receipt.state === 'failed') return Promise.reject(receipt.failure);
       return receipt.state === 'pending' ? receipt.pending : Promise.resolve(receipt.snapshot);
     }
-    const fingerprint = hash(JSON.stringify(request));
-    const cacheRequest =
-      request.requestId && !(client === 'renderer' && request.projection === 'document');
-    if (cacheRequest && request.requestId) {
-      const previous = document.requests.get(request.requestId);
+    const requestId = client === 'renderer' && request.projection === 'document' ? undefined : request.requestId;
+    const fingerprint = requestId ? hash(JSON.stringify(request)) : undefined;
+    if (requestId && fingerprint) {
+      const previous = document.requests.get(requestId);
       if (previous) {
         if (previous.fingerprint !== fingerprint)
           throw new NativeDocumentCommandError(
@@ -397,36 +393,18 @@ export class NativeFileDocumentOwner {
       }
       return this.publish(document);
     };
-    const admitted = document.tail.then(run);
-    document.tail = admitted.then(
-      () => undefined,
-      () => undefined
-    );
+    const admitted = enqueueWorkingCopyOperation(document, run);
     const pending = admitted.then((result) => ('save' in result ? result.save : result));
-    if (cacheRequest && request.requestId) {
-      const receipt: {
-        fingerprint: string;
-        promise: Promise<FileDocumentSnapshot>;
-        bytes?: number;
-      } = { fingerprint, promise: pending };
-      document.requests.set(request.requestId, receipt);
+    if (requestId && fingerprint) {
+      const requests = document.requests;
+      const receipt = requests.track(requestId, { fingerprint, promise: pending });
       void pending.then(
         (snapshot) => {
           const bounded = receiptSnapshot(snapshot);
-          receipt.bytes = Buffer.byteLength(JSON.stringify(bounded), 'utf8');
           receipt.promise = Promise.resolve(bounded);
-          let bytes = [...document.requests.values()].reduce(
-            (sum, value) => sum + (value.bytes ?? 0),
-            0
-          );
-          for (const [id, value] of document.requests) {
-            if (bytes <= MAX_RECEIPT_BYTES && document.requests.size <= 256) break;
-            if (value.bytes === undefined) continue;
-            document.requests.delete(id);
-            bytes -= value.bytes;
-          }
+          requests.settle(receipt, bounded);
         },
-        () => {}
+        (error) => requests.settle(receipt, error instanceof Error ? error.message : String(error))
       );
     }
     return pending;
@@ -446,7 +424,7 @@ export class NativeFileDocumentOwner {
     const legacy = legacyFileDraftSchema.parse(input);
     const admission = await this.options.admit(legacy.path, undefined, false);
     const document = await this.open(admission);
-    const pending = document.tail.then(async () => {
+    const pending = enqueueWorkingCopyOperation(document, async () => {
       admission.assertCurrent();
       let content: string;
       let tableData: TableData | undefined;
@@ -528,10 +506,6 @@ export class NativeFileDocumentOwner {
         recoveryId: hash(JSON.stringify(document.recovery)),
       };
     });
-    document.tail = pending.then(
-      () => undefined,
-      () => undefined
-    );
     return pending;
   }
 
@@ -679,9 +653,9 @@ export class NativeFileDocumentOwner {
     const current = await document;
     if (current.tablePackage?.status !== 'pending-promotion' && !current.pendingIdentityRetirement)
       return current;
-    const refresh = current.tail
-      .catch(() => {})
-      .then(async () => {
+    return enqueueWorkingCopyOperation(
+      current,
+      async () => {
         const retire = async () => {
           const pending = current.pendingIdentityRetirement;
           if (!pending) return;
@@ -739,12 +713,8 @@ export class NativeFileDocumentOwner {
         await retire();
         this.publish(current);
         return current;
-      });
-    current.tail = refresh.then(
-      () => undefined,
-      () => undefined
+      }
     );
-    return refresh;
   }
 
   private async load(
@@ -833,7 +803,7 @@ export class NativeFileDocumentOwner {
       saveTargets: new Map(),
       saveReceipts: new CapturedDocumentSaves(),
       tail: Promise.resolve(),
-      requests: new Map(),
+      requests: new DocumentRequestReceipts(1024 * 1024, 256),
     };
     if (
       document.pendingIdentityRetirement &&

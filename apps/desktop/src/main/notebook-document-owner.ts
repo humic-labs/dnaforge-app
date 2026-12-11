@@ -1,3 +1,4 @@
+import { DocumentRequestReceipts, enqueueWorkingCopyOperation } from './working-copy-requests';
 import {
   workTaskReferenceHref,
   containsWorkTaskPlacement,
@@ -178,17 +179,12 @@ interface NotebookCopy {
   saves: Map<number, Promise<NotebookDocumentSnapshot>>;
   saveReceipts: CapturedDocumentSaves<NotebookDocumentSnapshot>;
   warnings?: string[];
-  requests: Map<
-    string,
-    {
-      fingerprint: string;
-      pending?: Promise<NotebookDocumentSnapshot>;
-      receipt?: { revision: string; result?: unknown; saveCaptureId?: string };
-      failure?: { code: string; message: string; stateChanged: boolean | 'unknown' };
-      bytes: number;
-    }
-  >;
-  receiptBytes: number;
+  requests: DocumentRequestReceipts<{
+    fingerprint: string;
+    pending?: Promise<NotebookDocumentSnapshot>;
+    receipt?: { revision: string; result?: unknown; saveCaptureId?: string };
+    failure?: { code: string; message: string; stateChanged: boolean | 'unknown' };
+  }>;
 }
 const refused = (code: string, message: string) =>
   new NativeDocumentCommandError(code, message, false);
@@ -288,9 +284,9 @@ export class NativeNotebookWorkingCopyOwner {
     const route = await this.tableSourceRoute(sourceReference, context);
     await this.options.beforeExecute?.(route.backing.notebookDocumentId, 'inspect');
     const copy = await this.copy(route.backing.notebookDocumentId);
-    const run = copy.tail
-      .catch(() => {})
-      .then(async () => {
+    return enqueueWorkingCopyOperation(
+      copy,
+      async () => {
         const scope = await this.resolveCurrentScope(copy, false);
         this.assertTableContext(scope, context);
         copy.scope = scope;
@@ -332,12 +328,8 @@ export class NativeNotebookWorkingCopyOwner {
               : null,
           ...(currentReference ? { currentReference } : {}),
         };
-      });
-    copy.tail = run.then(
-      () => undefined,
-      () => undefined
+      }
     );
-    return run;
   }
   async withTableSource<T>(
     input: {
@@ -352,9 +344,9 @@ export class NativeNotebookWorkingCopyOwner {
     const route = await this.tableSourceRoute(reference, input.context);
     await this.options.beforeExecute?.(route.backing.notebookDocumentId, 'extract-table');
     const copy = await this.copy(route.backing.notebookDocumentId);
-    const run = copy.tail
-      .catch(() => {})
-      .then(async () => {
+    return enqueueWorkingCopyOperation(
+      copy,
+      async () => {
         let scope = await this.resolveCurrentScope(copy, true);
         this.assertTableContext(scope, input.context);
         copy.scope = scope;
@@ -532,12 +524,8 @@ export class NativeNotebookWorkingCopyOwner {
           if (publication) await publication.catch(() => {});
           active = false;
         }
-      });
-    copy.tail = run.then(
-      () => undefined,
-      () => undefined
+      }
     );
-    return run;
   }
   async resolveResourceReference(
     input: ResolveNotebookResourceReferenceRequest
@@ -684,12 +672,15 @@ export class NativeNotebookWorkingCopyOwner {
       copy.scope.assertCurrent();
       return structuredClone(snapshot);
     }
-    const fingerprint = createHash('sha256').update(canonicalNotebookJson(request)).digest('hex');
+    const serialized = canonicalNotebookJson(request);
     const cacheRequest =
       !(request.operation.kind === 'insert-reference' && request.operation.workTask) &&
       !['inspect', 'inspect-copy', 'schema'].includes(request.operation.kind) &&
       !(request.operation.kind === 'table' && request.operation.command.kind === 'inspect');
-    if (request.requestId && cacheRequest) {
+    const fingerprint = request.requestId && cacheRequest
+      ? createHash('sha256').update(serialized).digest('hex')
+      : undefined;
+    if (request.requestId && fingerprint) {
       const old = copy.requests.get(request.requestId);
       if (old) {
         if (old.fingerprint !== fingerprint)
@@ -706,7 +697,7 @@ export class NativeNotebookWorkingCopyOwner {
             old.failure.message,
             old.failure.stateChanged
           );
-        await copy.tail.catch(() => {});
+        await copy.tail;
         return {
           ...this.snapshot(copy),
           ...(old.receipt?.result !== undefined ? { result: old.receipt.result } : {}),
@@ -719,7 +710,7 @@ export class NativeNotebookWorkingCopyOwner {
         };
       }
     }
-    const requestBytes = Buffer.byteLength(canonicalNotebookJson(request));
+    const requestBytes = Buffer.byteLength(serialized);
     if (this.pendingRequestBytes + requestBytes > 128 * 1024 * 1024)
       throw refused(
         'NOTEBOOK_PENDING_BUDGET',
@@ -1102,14 +1093,8 @@ export class NativeNotebookWorkingCopyOwner {
       .finally(() => {
         this.pendingRequestBytes -= requestBytes;
       });
-    if (request.requestId && cacheRequest) {
-      const requestId = request.requestId,
-        entry: NotebookCopy['requests'] extends Map<string, infer T> ? T : never = {
-          fingerprint,
-          pending: promise,
-          bytes: 0,
-        };
-      copy.requests.set(requestId, entry);
+    if (request.requestId && fingerprint) {
+      const entry = copy.requests.track(request.requestId, { fingerprint, pending: promise });
       void promise.then(
         (snapshot) => {
           entry.pending = undefined;
@@ -1119,9 +1104,7 @@ export class NativeNotebookWorkingCopyOwner {
             ...(Buffer.byteLength(result) < 16384 ? { result: snapshot.result } : {}),
             ...(snapshot.saveCaptureId ? { saveCaptureId: snapshot.saveCaptureId } : {}),
           };
-          entry.bytes = Buffer.byteLength(JSON.stringify({ fingerprint, receipt: entry.receipt }));
-          copy.receiptBytes += entry.bytes;
-          this.trimReceipts(copy);
+          copy.requests.settle(entry, { fingerprint, receipt: entry.receipt });
         },
         (error) => {
           entry.pending = undefined;
@@ -1132,9 +1115,7 @@ export class NativeNotebookWorkingCopyOwner {
             stateChanged:
               error instanceof NativeDocumentCommandError ? error.stateChanged : 'unknown',
           };
-          entry.bytes = Buffer.byteLength(JSON.stringify({ fingerprint, failure: entry.failure }));
-          copy.receiptBytes += entry.bytes;
-          this.trimReceipts(copy);
+          copy.requests.settle(entry, { fingerprint, failure: entry.failure });
         }
       );
     }
@@ -1314,8 +1295,7 @@ export class NativeNotebookWorkingCopyOwner {
         recordTail: Promise.resolve(),
         saves: new Map(),
         saveReceipts: new CapturedDocumentSaves(),
-        requests: new Map(),
-        receiptBytes: 0,
+        requests: new DocumentRequestReceipts(262144),
       };
       copy.persistedRevision = this.revision(copy);
       if (record?.dirty) copy.recovery = record;
@@ -1328,14 +1308,6 @@ export class NativeNotebookWorkingCopyOwner {
     } catch (error) {
       if (this.copies.get(id) === pending) this.copies.delete(id);
       throw error;
-    }
-  }
-  private trimReceipts(copy: NotebookCopy): void {
-    for (const [id, entry] of copy.requests) {
-      if (copy.receiptBytes <= 262144) break;
-      if (entry.pending) continue;
-      copy.requests.delete(id);
-      copy.receiptBytes -= entry.bytes;
     }
   }
   private revision(copy: NotebookCopy): string {
@@ -1695,7 +1667,7 @@ export class NativeNotebookWorkingCopyOwner {
     await Promise.all(
       [...this.copies.values()].map(async (pending) => {
         const copy = await pending;
-        await copy.tail.catch(() => {});
+        await copy.tail;
         await Promise.allSettled(copy.saves.values());
         await this.persist(copy);
       })
