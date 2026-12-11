@@ -263,9 +263,9 @@ export async function expectTopDrawerResidueSelected(
     labelAsymId?: string;
     expectedSelectedVisibleResidueCount?: number;
   }
-): Promise<import('playwright').Locator> {
+): Promise<void> {
+  await showStructureSequences(page.locator('[data-testid="structure-drawer-content"]'));
   if (args.expectedSelectedVisibleResidueCount !== undefined) {
-    await showStructureSequences(page.locator('[data-testid="structure-drawer-content"]'));
     const selectedRows = page
       .locator(
         '[data-testid="structure-drawer-content"] [data-testid^="chain-track-"][data-collapsed="collapsed"]'
@@ -313,7 +313,6 @@ export async function expectTopDrawerResidueSelected(
   if (args.expectedSelectedVisibleResidueCount !== undefined) {
     expect(reality.selectedVisibleResidueCount).toBe(args.expectedSelectedVisibleResidueCount);
   }
-  return residue;
 }
 
 export async function openFixtureStructureDrawer(

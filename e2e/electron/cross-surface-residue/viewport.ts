@@ -127,7 +127,7 @@ export async function findVisibleCodonTarget(
           return fail('candidate-no-longer-has-exact-native-hit-and-receiver');
         }
         diagnostic.reason = 'candidate-rechecked';
-        return { ...candidate, codon: target };
+        return candidate;
       }
       const neighbors = [
         [-3, 0],
@@ -185,7 +185,7 @@ export async function findVisibleCodonTarget(
           for (const localX of targetXs) {
             if (!isCodon(localX, localY)) continue;
 
-            const candidates: Array<{ x: number; y: number }> = [];
+            const candidates: Array<{ x: number; y: number; interior: boolean }> = [];
             for (
               let y = Math.max(Math.floor(row.viewportYStart), localY - 24);
               y < Math.min(localY + 24, Math.ceil(row.viewportYEnd));
@@ -197,7 +197,11 @@ export async function findVisibleCodonTarget(
                 x += 2
               ) {
                 if (!isCodon(x, y)) continue;
-                candidates.push({ x, y });
+                candidates.push({
+                  x,
+                  y,
+                  interior: neighbors.every(([dx, dy]) => isTarget(x + dx, y + dy)),
+                });
               }
             }
             const centerX = candidates.reduce((sum, p) => sum + p.x, 0) / candidates.length;
@@ -224,21 +228,20 @@ export async function findVisibleCodonTarget(
             }
 
             const visible = candidates.filter((p) => isTarget(p.x, p.y));
-            if (!visible.length) continue;
-            visible.sort(
+            const interior = visible.filter((p) => p.interior);
+            const clickable = interior.length ? interior : visible;
+            if (!clickable.length) continue;
+            clickable.sort(
               (a, b) =>
                 Math.abs(a.x - centerX) +
                 Math.abs(a.y - centerY) -
                 Math.abs(b.x - centerX) -
                 Math.abs(b.y - centerY)
             );
-            const clickable =
-              visible.find(({ x, y }) => neighbors.every(([dx, dy]) => isTarget(x + dx, y + dy))) ??
-              visible[0];
             diagnostic.reason = 'exact-visible-target-resolved';
             return {
-              clientX: rect.left + clickable.x,
-              clientY: rect.top + clickable.y,
+              clientX: rect.left + clickable[0].x,
+              clientY: rect.top + clickable[0].y,
               codon: target,
               viewport,
             };
@@ -258,7 +261,7 @@ export async function findVisibleCodonTarget(
 export async function waitForVisibleCodonTarget(
   page: import('playwright').Page,
   expected: CodingDnaSelectionSnapshot,
-  options: { positionPointer?: boolean; candidate?: CodonPointerTarget } = {}
+  options: { positionPointer?: boolean } = {}
 ): Promise<CodonPointerTarget> {
   let visibleTarget: CodonPointerTarget | null = null;
   let previousFingerprint: string | null = null;
@@ -277,10 +280,7 @@ export async function waitForVisibleCodonTarget(
           await page.evaluate(
             () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
           );
-          let candidate = options.candidate
-            ? await findVisibleCodonTarget(page, expected, { candidate: options.candidate })
-            : null;
-          candidate ??= await findVisibleCodonTarget(page, expected, {
+          let candidate = await findVisibleCodonTarget(page, expected, {
             scrollClippedLaneIntoView: true,
           });
           if (candidate && options.positionPointer) {
@@ -319,10 +319,9 @@ export async function waitForVisibleCodonTarget(
 
 export async function clickVisibleCodonTarget(
   page: import('playwright').Page,
-  expected: CodingDnaSelectionSnapshot,
-  candidate?: CodonPointerTarget
+  expected: CodingDnaSelectionSnapshot
 ): Promise<CodonPointerTarget> {
-  const target = await waitForVisibleCodonTarget(page, expected, { positionPointer: true, candidate });
+  const target = await waitForVisibleCodonTarget(page, expected, { positionPointer: true });
 
   const current = await findVisibleCodonTarget(page, expected, { candidate: target });
   if (!current || JSON.stringify(current) !== JSON.stringify(target)) {
