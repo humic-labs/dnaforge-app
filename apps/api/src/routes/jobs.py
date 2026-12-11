@@ -1,30 +1,19 @@
 from __future__ import annotations
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
 from .agent_execution import (
     cancel_owned_job_response,
     get_owned_job_response,
     stream_owned_job_events_response,
 )
-from .mcp_auth import (
-    PersistentAgentAuthResult,
-    resolve_persistent_agent_request,
-)
+from .mcp_auth import PersistentAgentAuth
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
 
 @router.get("/{job_id}")
-async def get_job(
-    job_id: str,
-    auth_result: Annotated[
-        PersistentAgentAuthResult,
-        Depends(resolve_persistent_agent_request),
-    ],
-):
+async def get_job(job_id: str, auth_result: PersistentAgentAuth):
     agent_context, auth_error = auth_result
     return get_owned_job_response(
         job_id,
@@ -35,13 +24,7 @@ async def get_job(
 
 
 @router.get("/{job_id}/events")
-async def get_job_events(
-    job_id: str,
-    auth_result: Annotated[
-        PersistentAgentAuthResult,
-        Depends(resolve_persistent_agent_request),
-    ],
-):
+async def get_job_events(job_id: str, auth_result: PersistentAgentAuth):
     agent_context, auth_error = auth_result
     return stream_owned_job_events_response(
         job_id,
@@ -51,13 +34,7 @@ async def get_job_events(
 
 
 @router.delete("/{job_id}", status_code=204)
-async def cancel_job(
-    job_id: str,
-    auth_result: Annotated[
-        PersistentAgentAuthResult,
-        Depends(resolve_persistent_agent_request),
-    ],
-):
+async def cancel_job(job_id: str, auth_result: PersistentAgentAuth):
     agent_context, auth_error = auth_result
     return await cancel_owned_job_response(
         job_id,

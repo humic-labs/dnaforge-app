@@ -10,7 +10,7 @@ import secrets
 from datetime import datetime, timezone
 from typing import Annotated, Any, Literal, TypeAlias, TypedDict
 
-from fastapi import Header
+from fastapi import Depends, Header
 
 from ..capability_policy import has_required_capabilities
 from ..control_plane import get_control_plane_store
@@ -458,6 +458,11 @@ def resolve_persistent_agent_request(
         raw_capabilities=agent_capabilities,
         require_persistent_grant=True,
     )
+
+
+PersistentAgentAuth = Annotated[
+    PersistentAgentAuthResult, Depends(resolve_persistent_agent_request)
+]
 
 
 def _copy_client_info(client_info: MCPClientInfo | None) -> MCPClientInfo | None:
