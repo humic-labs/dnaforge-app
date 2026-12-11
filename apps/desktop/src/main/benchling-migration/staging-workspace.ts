@@ -801,14 +801,12 @@ export async function finalizeUnlockedMigrationRecovery(input: {
   }
   const mergedCollectionProjection =
     run.scope.kind === 'file' ? null : await readCollectionProjection(run.workspacePath);
+  const projectionReceipts = input.projectionReceipts ?? store.listProjectionReceipts(run.id);
   const sourceObjects =
     input.sourceObjects ??
     (await store.listSourceObjectMaterializationViewsCooperatively(run.id, {
-      retainContentForSourceObjectIds: catalogRecordSourceIds(
-        input.projectionReceipts ?? store.listProjectionReceipts(run.id)
-      ),
+      retainContentForSourceObjectIds: catalogRecordSourceIds(projectionReceipts),
     }));
-  const projectionReceipts = input.projectionReceipts ?? store.listProjectionReceipts(run.id);
   const relationshipResolutions =
     input.relationshipResolutions ?? store.listRelationshipResolutions(run.id);
   const migrationSourcesByObjectId = new Map<string, NativeWorkspaceMigrationSourceRef>();
@@ -825,6 +823,11 @@ export async function finalizeUnlockedMigrationRecovery(input: {
         };
     if (migrationSource) migrationSourcesByObjectId.set(capture.sourceObjectId, migrationSource);
   }
+  const catalogEntities = new Map(
+    currentManifest.schema === NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA
+      ? currentManifest.entities.map((entity) => [entity.id, entity] as const)
+      : []
+  );
   const reviewedNativeLinks: ReviewedNativeLink[] = [];
   for (const decision of input.actionId ? store.listImportDecisions(run.id, input.actionId) : []) {
     if (decision.kind !== 'unbound_exact_match' || decision.policy !== 'link_existing') continue;
@@ -852,26 +855,24 @@ export async function finalizeUnlockedMigrationRecovery(input: {
       migrationSource,
     });
     reviewedNativeLinks.push(link);
-    const existing = currentManifest.entities.find((entity) => entity.id === link.entity.id);
+    const existing = catalogEntities.get(link.entity.id);
     const linkedEntity = existing
       ? { ...existing, sourceIdentities: link.entity.sourceIdentities, migrationSource }
       : link.entity;
-    currentManifest = {
-      ...currentManifest,
-      entities: [
-        ...currentManifest.entities.filter((entity) => entity.id !== link.entity.id),
-        linkedEntity,
-      ],
-    };
+    catalogEntities.delete(link.entity.id);
+    catalogEntities.set(link.entity.id, linkedEntity);
   }
   const actionJournal = input.actionId
     ? await readBenchlingMigrationActionJournal(run.workspacePath, input.actionId)
     : null;
   if (currentManifest.schema === NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA && run.workspaceDbId) {
+    const reviewedIds = new Set(reviewedNativeLinks.map((link) => link.entity.id));
     const retainedEntities = [];
     for (const allocation of actionJournal?.allocations ?? []) {
-      if (allocation.writeDisposition !== 'retain') continue;
-      if (reviewedNativeLinks.some((link) => link.entity.id === allocation.destinationEntityId))
+      if (
+        allocation.writeDisposition !== 'retain' ||
+        reviewedIds.has(allocation.destinationEntityId)
+      )
         continue;
       const receipt = projectionReceipts.find(
         (entry) => entry.sourceObjectId === allocation.sourceObjectId
@@ -879,9 +880,7 @@ export async function finalizeUnlockedMigrationRecovery(input: {
       const migrationSource = migrationSourcesByObjectId.get(allocation.sourceObjectId);
       if (!receipt || !migrationSource)
         throw new Error('Retained destination is missing its source or receipt.');
-      const existing = currentManifest.entities.find(
-        (entity) => entity.id === allocation.destinationEntityId
-      );
+      const existing = catalogEntities.get(allocation.destinationEntityId);
       retainedEntities.push({
         ...existing,
         ...readRetainedNativeEntity({
@@ -894,13 +893,10 @@ export async function finalizeUnlockedMigrationRecovery(input: {
         }),
       });
     }
-    const retainedIds = new Set(retainedEntities.map((entity) => entity.id));
+    for (const entity of retainedEntities) catalogEntities.delete(entity.id);
     currentManifest = {
       ...currentManifest,
-      entities: [
-        ...currentManifest.entities.filter((entity) => !retainedIds.has(entity.id)),
-        ...retainedEntities,
-      ],
+      entities: [...catalogEntities.values(), ...retainedEntities],
     };
   }
   const currentManifestEntityById = new Map(
