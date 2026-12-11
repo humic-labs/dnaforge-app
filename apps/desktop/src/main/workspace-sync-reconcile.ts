@@ -408,12 +408,12 @@ function reconcileResources(sets: ResourceSets): ReconcileOutcome {
     const seeded = seedBothCreated(sets);
     let base = comparison.empty();
     type Indexes = typeof base;
-    function place(
+    const place = (
       indexes: Indexes,
       previous: ReconcileResource | null,
       next: ReconcileResource | null,
       label: string
-    ) {
+    ) => {
       const resourceId = must(parseResourceId((next ?? previous)!.id));
       const changed = next && previous?.contentHash !== next.contentHash;
       const createdPath = !previous && next ? must(parseWorkspacePath(next.path)) : null;
@@ -423,14 +423,14 @@ function reconcileResources(sets: ResourceSets): ReconcileOutcome {
       if (next && !revisionContent.has(result.slot.revisionId))
         revisionContent.set(result.slot.revisionId, next);
       return result.indexes;
-    }
+    };
     for (const resource of [
       root,
       ...[...seeded.values()].sort((a, b) => a.id.localeCompare(b.id)),
     ]) {
       base = place(base, null, resource, `base create ${resource.id}`);
     }
-    function branch(target: Map<string, ReconcileResource>, label: string) {
+    const branch = (target: Map<string, ReconcileResource>, label: string) => {
       let indexes = base;
       const ids = [...new Set([...seeded.keys(), ...target.keys()])].sort();
       for (const id of ids.filter((id) => !target.has(id))) {
@@ -450,7 +450,7 @@ function reconcileResources(sets: ResourceSets): ReconcileOutcome {
         indexes = place(indexes, null, target.get(id)!, `${label} create-resource ${id}`);
       }
       return indexes;
-    }
+    };
     const { slots, conflicts } = comparison.merge(
       base,
       branch(sets.local, 'local'),
