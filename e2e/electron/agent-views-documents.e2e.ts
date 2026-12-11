@@ -292,7 +292,7 @@ structureTest(
       type State = {
         revision: string;
         blockCount: number;
-        blocks: Array<{ block: Record<string, unknown> }>;
+        blocks: Array<{ index: number; block: Record<string, unknown> }>;
       };
       const inspect = () =>
         call<State>('notebook_document', { pageId, operation: { kind: 'inspect', limit: 50 } });
@@ -385,7 +385,27 @@ structureTest(
       const insertedStructures = structureRefIds((await inspect()).blocks);
       expect(insertedStructures).toHaveLength(1);
       await checkStructure();
-      const table = await insert({ kind: 'table', rows: 3, columns: 2 });
+      // The rendered structure embed rewrites its own block about a second after it appears.
+      // Let the notebook revision stay unchanged for two seconds before editing again. Remove
+      // this wait once the embed stops changing the revision, so this test covers that race.
+      let settled = '';
+      let unchanged = 0;
+      await expect
+        .poll(
+          async () => {
+            const { revision } = await inspect();
+            unchanged = revision === settled ? unchanged + 1 : 0;
+            settled = revision;
+            return unchanged;
+          },
+          { intervals: [500], timeout: 20_000 }
+        )
+        .toBeGreaterThanOrEqual(4);
+      const tableIndex = (await inspect()).blockCount;
+      await insert({ kind: 'table', rows: 3, columns: 2 });
+      const tableBlock = (await inspect()).blocks.find(({ index }) => index === tableIndex)?.block;
+      const table = { tableId: (tableBlock?.attrs as { refId?: unknown } | undefined)?.refId };
+      expect(tableBlock?.type).toBe('embed');
       expect(table.tableId).toEqual(expect.any(String));
       state = await inspect();
       await call('notebook_document', {

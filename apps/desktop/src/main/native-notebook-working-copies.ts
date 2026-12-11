@@ -10,6 +10,7 @@ import { searchEntitiesInDb } from './entity-discovery';
 import type { RegisteredProjectAuthority } from './registered-project-authority';
 import { prepareNotebookReferenceInsertion } from './notebook-reference-insertion';
 import { resolvePortablePrimerReferencePath } from '../shared/primer-reference-path';
+import { SEQUENCE_PACKAGE_FILE_KIND_ALIASES } from '../shared/sequence-package-contract';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, lstat, mkdir, readFile, readdir, rename, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
@@ -1544,8 +1545,11 @@ export function createNativeNotebookWorkingCopies(options: {
         !under(workspaceMutationRootIdentity(binding.path), scope.workspaceRoot)
       )
         throw new Error('Search for this exact entity in the notebook project.');
+      const sequencePackage =
+        source.type === 'sequence' &&
+        (SEQUENCE_PACKAGE_FILE_KIND_ALIASES as readonly string[]).includes(binding.file_kind);
       const file =
-        source.type === 'sequence'
+        source.type === 'sequence' && !sequencePackage
           ? await sourceFile(scope.workspaceRoot, binding.path)
           : undefined;
       const block = {
@@ -1557,9 +1561,20 @@ export function createNativeNotebookWorkingCopies(options: {
               entityType: source.type,
               entityId: entity.id,
               label: entity.name,
-              ...(file
-                ? { path: file.member, contentHash: file.hash, objectUuid: binding.object_uuid }
-                : {}),
+              ...(sequencePackage
+                ? {
+                    path: relative(
+                      workspaceMutationRootIdentity(scope.workspaceRoot),
+                      workspaceMutationRootIdentity(binding.path)
+                    )
+                      .split(sep)
+                      .join('/'),
+                    contentHash: binding.content_hash,
+                    objectUuid: binding.object_uuid,
+                  }
+                : file
+                  ? { path: file.member, contentHash: file.hash, objectUuid: binding.object_uuid }
+                  : {}),
             },
           },
         ],
@@ -1575,6 +1590,7 @@ export function createNativeNotebookWorkingCopies(options: {
             after.updated_at !== entity.updated_at ||
             next?.path !== binding.path ||
             next.object_uuid !== binding.object_uuid ||
+            next.content_hash !== binding.content_hash ||
             (file &&
               (await sourceFile(scope.workspaceRoot, binding.path)).revision !== file.revision)
           )
