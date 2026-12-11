@@ -11,7 +11,7 @@ vi.mock('./telemetry', () => ({
 vi.mock('../../platform', () => ({
   platform: () => ({ fs: { readFile: async () => new Uint8Array([37, 80, 68, 70]) } }),
 }));
-vi.mock('./usePdfSourceWatcher', () => ({ usePdfSourceWatcher: () => {} }));
+vi.mock('../../hooks/useFileChange', () => ({ useFileChange: () => {} }));
 vi.mock('./runtime', () => ({
   beginPdfLoad: () => ({
     result: Promise.resolve({ numPages: 2 }),

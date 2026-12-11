@@ -27,7 +27,7 @@ import { SessionListItem } from './SessionListItem';
 import { CloneListItem } from './CloneListItem';
 import { InlineSessionForm } from './InlineSessionForm';
 import type { PendingFile } from './InlineSessionForm';
-import { useReferenceWatcher } from '../hooks/useReferenceWatcher';
+import { useFileChange } from '../../../hooks/useFileChange';
 import {
   markAlignmentSidecarAutoLoadCompleted,
   startAlignmentEnrichmentAutoLoad,
@@ -159,7 +159,7 @@ export function AlignmentDrawerContent({
     checkStaleness(documentId);
   }, [checkStaleness, documentId]);
 
-  useReferenceWatcher(sourcePath, handleReferenceChanged);
+  useFileChange(sourcePath, handleReferenceChanged);
 
   const [alignmentError, setAlignmentError] = useState<string | null>(null);
 

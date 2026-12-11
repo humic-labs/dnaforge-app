@@ -18,7 +18,7 @@ import { PdfContinuousViewport, type PdfContinuousViewportHandle } from './PdfCo
 import './pdf.css';
 import { snapshotPdfBytes } from './snapshot';
 import { claimPdfRead, subscribePdfRead, type PdfReadOperation } from './telemetry';
-import { usePdfSourceWatcher } from './usePdfSourceWatcher';
+import { useFileChange } from '../../hooks/useFileChange';
 import { TelemetryBlockedSurface } from '../../components/TelemetryBlockedSurface';
 import { COMMAND_IDS, COMMAND_SCOPES, useCommandHandler, useCommandScope } from '../../commands';
 import { useCanvasStore } from '../canvas/store';
@@ -156,7 +156,7 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
     setLoadAttempt((attempt) => attempt + 1);
   }, []);
   useEffect(() => subscribePdfRead(tabId, () => setLoadAttempt((attempt) => attempt + 1)), [tabId]);
-  usePdfSourceWatcher(filePath, reload, () => setWatchUnavailable(true));
+  useFileChange(filePath, reload, () => setWatchUnavailable(true));
   const protocols = usePaperProtocolReviewStore((state) => state.protocols);
   const selectedStep = usePaperProtocolReviewStore((state) => state.selectedStep);
   const hoveredStep = usePaperProtocolReviewStore((state) => state.hoveredStep);

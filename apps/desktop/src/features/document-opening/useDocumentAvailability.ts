@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { watchFile } from '../../platform/file-watch';
 import { platform } from '../../platform';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import type { DocumentAvailability } from '../../shared/document-availability';
@@ -38,32 +39,21 @@ export function useDocumentAvailability(
 
   useEffect(() => {
     if (!canCheck || !path) return;
-    const { fs, on } = platform();
+    const { on } = platform();
     let disposed = false;
     let attempt = 0;
     let running = false;
     let runtimeBlocked = false;
     let runtimeReady = false;
     let readyRevision = 0;
-    const watches = new Map<string, Promise<boolean>>();
+    const watches = new Map<string, ReturnType<typeof watchFile>>();
     const update = (availability: DocumentAvailability) =>
       setResult({ workspaceRoot, path, isPackage, availability });
     const watch = (target: string) => {
       if (watches.has(target)) return;
-      watches.set(
-        target,
-        fs.watchFile(target).then(
-          () => true,
-          () => false
-        )
-      );
-    };
-    const unwatch = (target: string, watchResult: Promise<boolean>) => {
-      void watchResult
-        .then((started) => {
-          if (started) return fs.unwatchFile(target);
-        })
-        .catch(() => {});
+      const watcher = watchFile(target);
+      void watcher.ready.catch(() => {});
+      watches.set(target, watcher);
     };
     const check = () => {
       attempt++;
@@ -92,7 +82,7 @@ export function useDocumentAvailability(
             for (const target of needed) watch(target);
             for (const [target, watcher] of watches) {
               if (needed.has(target)) continue;
-              unwatch(target, watcher);
+              watcher.stop();
               watches.delete(target);
             }
             update(availability);
@@ -125,7 +115,7 @@ export function useDocumentAvailability(
       stopRefresh();
       stopListening();
       stopRuntime();
-      for (const [target, watcher] of watches) unwatch(target, watcher);
+      for (const watcher of watches.values()) watcher.stop();
     };
   }, [canCheck, workspaceRoot, path, isPackage]);
 

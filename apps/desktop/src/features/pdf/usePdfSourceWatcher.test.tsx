@@ -15,7 +15,7 @@ vi.mock('../../platform', () => ({
     fs: { watchFile: state.watch, unwatchFile: state.unwatch },
   }),
 }));
-import { usePdfSourceWatcher } from './usePdfSourceWatcher';
+import { useFileChange } from '../../hooks/useFileChange';
 function Mounted({
   changed = () => {},
   unavailable = () => {},
@@ -23,7 +23,7 @@ function Mounted({
   changed?: () => void;
   unavailable?: () => void;
 }) {
-  usePdfSourceWatcher('/controlled.pdf', changed, unavailable);
+  useFileChange('/controlled.pdf', changed, unavailable);
   return null;
 }
 beforeEach(() => {

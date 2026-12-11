@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
-import { platform } from '../../platform';
+import { useFileChange } from '../../hooks/useFileChange';
 
 type ScientificDocumentFileWatcherOptions = {
   filePath: string;
@@ -23,10 +23,8 @@ export function useScientificDocumentFileWatcher({
   onReload,
 }: ScientificDocumentFileWatcherOptions): ScientificDocumentFileWatcherResult {
   const [externalChangePending, setExternalChangePending] = useState(false);
-  const dirtyRef = useRef(isDirty);
   const onReloadRef = useRef(onReload);
   const suppressUntilRef = useRef(0);
-  dirtyRef.current = isDirty;
   onReloadRef.current = onReload;
 
   const reload = useCallback((discardChanges = false) => {
@@ -38,30 +36,11 @@ export function useScientificDocumentFileWatcher({
     suppressUntilRef.current = Date.now() + SELF_WRITE_SUPPRESS_MS;
   }, []);
 
-  useEffect(() => {
-    if (!filePath) return;
-    platform()
-      .fs.watchFile(filePath)
-      .catch((watchError: unknown) => {
-        console.warn('[ScientificDocumentTab] Failed to watch file:', watchError);
-      });
-
-    const unsubscribe = platform().on('file-changed', (...args: unknown[]) => {
-      if (args[0] !== filePath || Date.now() < suppressUntilRef.current) return;
-      if (dirtyRef.current) {
-        setExternalChangePending(true);
-      } else {
-        reload();
-      }
-    });
-
-    return () => {
-      platform()
-        .fs.unwatchFile(filePath)
-        .catch(() => {});
-      unsubscribe();
-    };
-  }, [filePath, reload]);
+  useFileChange(filePath, () => {
+    if (Date.now() < suppressUntilRef.current) return;
+    if (isDirty) setExternalChangePending(true);
+    else reload();
+  });
 
   return {
     externalChangePending,

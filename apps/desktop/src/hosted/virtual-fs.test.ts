@@ -1597,7 +1597,8 @@ describe('hosted virtual filesystem', () => {
     });
     const changed: string[] = [];
     const unsubscribe = subscribeHostedFileChanged((path) => changed.push(path));
-    const { fs } = openTestFileSystem(deps);
+    const { fs, controller } = openTestFileSystem(deps);
+    const subscribe = vi.spyOn(controller, 'subscribe');
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const path = hostedAbsolutePath(workspaceId, 'sequences/one.gbk');
     await fs.listChildren({
@@ -1605,9 +1606,15 @@ describe('hosted virtual filesystem', () => {
       parentRelativePath: 'sequences',
     });
     await fs.watchFile(path);
+    await fs.watchFile(path);
+    await fs.unwatchFile(path);
     await fs.beginWorkspaceMutation();
     await fs.writeTextFile(path, 'LOCUS replaced');
     await fs.endWorkspaceMutation();
+    await fs.unwatchFile(path);
+    await fs.watchFile(path);
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    await fs.unwatchFile(path);
     unsubscribe();
     expect(changed).toContain(path);
   });

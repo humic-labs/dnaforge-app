@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
+import { useFileChange } from '../../../hooks/useFileChange';
 import { platform } from '../../../platform';
 import { getNativeSequenceDocumentClient } from '../sequence-document-client';
 import { useSequenceStore } from '../store';
@@ -244,22 +245,11 @@ export function useFileWatcher({
     [documentId, filePath, setSequence]
   );
 
-  const handleFileChanged = useCallback(
-    (changedPath: string) => {
-      if (changedPath !== filePath) return;
-
-      if (Date.now() < suppressUntilRef.current) {
-        return;
-      }
-
-      if (isDirtyRef.current) {
-        setShowExternalChangeToast(true);
-      } else {
-        reloadFromDisk();
-      }
-    },
-    [filePath, reloadFromDisk]
-  );
+  const handleFileChanged = useCallback(() => {
+    if (Date.now() < suppressUntilRef.current) return;
+    if (isDirtyRef.current) setShowExternalChangeToast(true);
+    else void reloadFromDisk();
+  }, [reloadFromDisk]);
 
   const acceptExternalChange = useCallback(() => {
     setShowExternalChangeToast(false);
@@ -270,27 +260,7 @@ export function useFileWatcher({
     setShowExternalChangeToast(false);
   }, []);
 
-  useEffect(() => {
-    if (!filePath) return;
-
-    platform()
-      .fs.watchFile(filePath)
-      .catch((err) => {
-        console.warn('[useFileWatcher] Failed to start watching:', err);
-      });
-
-    const unsubscribe = platform().on('file-changed', (...args: unknown[]) => {
-      const changedPath = args[0] as string;
-      handleFileChanged(changedPath);
-    });
-
-    return () => {
-      platform()
-        .fs.unwatchFile(filePath)
-        .catch(() => {});
-      unsubscribe();
-    };
-  }, [filePath, handleFileChanged]);
+  useFileChange(filePath, handleFileChanged);
 
   useEffect(() => {
     if (!filePath) return;
@@ -310,7 +280,7 @@ export function useFileWatcher({
         if (!next || next === last) return;
         const first = last === '';
         last = next;
-        if (!first) handleFileChanged(filePath);
+        if (!first) handleFileChanged();
       };
       sync();
       unsubscribe = hostedWorkspaceSessionController.subscribe(sync);

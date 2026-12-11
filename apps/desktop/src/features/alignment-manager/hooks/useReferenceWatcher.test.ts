@@ -23,10 +23,10 @@ vi.mock('../../../platform', () => ({
   platform: () => mockPlatform,
 }));
 
-import { useReferenceWatcher } from './useReferenceWatcher';
+import { useFileChange } from '../../../hooks/useFileChange';
 import { platform } from '../../../platform';
 
-describe('useReferenceWatcher', () => {
+describe('useFileChange', () => {
   beforeEach(() => {
     fileChangedListeners = [];
   });
@@ -35,17 +35,18 @@ describe('useReferenceWatcher', () => {
     vi.clearAllMocks();
   });
 
-  it('calls watchFile on mount and unwatchFile on unmount', () => {
+  it('calls watchFile on mount and unwatchFile on unmount', async () => {
     const onChanged = vi.fn();
-    const { unmount } = renderHook(() => useReferenceWatcher('/path/ref.gb', onChanged));
+    const { unmount } = renderHook(() => useFileChange('/path/ref.gb', onChanged));
     expect(platform().fs.watchFile).toHaveBeenCalledWith('/path/ref.gb');
     unmount();
+    await Promise.resolve();
     expect(platform().fs.unwatchFile).toHaveBeenCalledWith('/path/ref.gb');
   });
 
   it('fires callback when file-changed event matches path', () => {
     const onChanged = vi.fn();
-    renderHook(() => useReferenceWatcher('/path/ref.gb', onChanged));
+    renderHook(() => useFileChange('/path/ref.gb', onChanged));
 
     for (const listener of fileChangedListeners) {
       listener('/path/ref.gb');
@@ -56,7 +57,7 @@ describe('useReferenceWatcher', () => {
 
   it('does NOT fire callback for different file path', () => {
     const onChanged = vi.fn();
-    renderHook(() => useReferenceWatcher('/path/ref.gb', onChanged));
+    renderHook(() => useFileChange('/path/ref.gb', onChanged));
 
     for (const listener of fileChangedListeners) {
       listener('/path/other.gb');
@@ -67,7 +68,7 @@ describe('useReferenceWatcher', () => {
 
   it('unsubscribes from file-changed events on unmount', () => {
     const onChanged = vi.fn();
-    const { unmount } = renderHook(() => useReferenceWatcher('/path/ref.gb', onChanged));
+    const { unmount } = renderHook(() => useFileChange('/path/ref.gb', onChanged));
 
     expect(fileChangedListeners.length).toBe(1);
     unmount();
@@ -76,7 +77,7 @@ describe('useReferenceWatcher', () => {
 
   it('does not watch when referencePath is empty', () => {
     const onChanged = vi.fn();
-    renderHook(() => useReferenceWatcher('', onChanged));
+    renderHook(() => useFileChange('', onChanged));
     expect(platform().fs.watchFile).not.toHaveBeenCalled();
     expect(fileChangedListeners.length).toBe(0);
   });
@@ -86,7 +87,7 @@ describe('useReferenceWatcher', () => {
     const callback1 = vi.fn(() => callCount++);
     const callback2 = vi.fn(() => callCount++);
 
-    const { rerender } = renderHook(({ cb }) => useReferenceWatcher('/path/ref.gb', cb), {
+    const { rerender } = renderHook(({ cb }) => useFileChange('/path/ref.gb', cb), {
       initialProps: { cb: callback1 },
     });
 
