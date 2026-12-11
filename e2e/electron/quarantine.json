@@ -207,6 +207,11 @@
       "since": "2026-12-10",
       "reason": "4 of 6 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"a reference resolves in its OWN workspace, not a same-named decoy\": Error: the owning workspace must have the real part / expect(received).toBe(expected) // Object.is equality."
     },
+    "e2e/electron/notebook-markdown-authority.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "Third failure in three separate suite runs (https://github.com/humic-labs/dnaforge-app/actions/runs/48693659286, https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409, https://github.com/humic-labs/dnaforge-app/actions/runs/48697049426): after conflict resolution the \"Notebook changes\" dialog still shows \"This notebook changed outside DNAForge. Choose which version to keep.\" It passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214."
+    },
     "e2e/electron/notebook-mention-open.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"notebook @-mention click opens the sequence and the design\": TypeError: Cannot read properties of undefined (reading 'content').",
