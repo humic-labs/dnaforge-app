@@ -30,16 +30,8 @@ DIAGNOSTIC_DIR="${NOTARY_DIAGNOSTIC_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}}"
 mkdir -p "$DIAGNOSTIC_DIR"
 DMG_BASENAME=$(printf '%s' "$(basename "$DMG")" | tr -c 'A-Za-z0-9._-' '_')
 SUBMIT_RECEIPT="$DIAGNOSTIC_DIR/notarytool-submit-${DMG_BASENAME}.json"
-set +e
-xcrun notarytool submit "$DMG" \
-  --apple-id "$APPLE_ID" \
-  --password "$APPLE_APP_SPECIFIC_PASSWORD" \
-  --team-id "$APPLE_TEAM_ID" \
-  --wait \
-  --output-format json > "$SUBMIT_RECEIPT"
-SUBMIT_EXIT=$?
-set -e
-cat "$SUBMIT_RECEIPT"
+SUBMIT_OUTPUT="$DIAGNOSTIC_DIR/notarytool-submit-${DMG_BASENAME}.log"
+SUBMISSION_ID_PATTERN='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
 
 json_field() {
   node -e '
@@ -51,19 +43,46 @@ json_field() {
   ' "$1" "$2"
 }
 
-SUBMISSION_ID=$(json_field "$SUBMIT_RECEIPT" id)
-SUBMISSION_STATUS=$(json_field "$SUBMIT_RECEIPT" status)
+lost_connection_to_apple() {
+  grep -qiE 'NSURLErrorDomain Code=-10(01|05|09)|network connection was lost|request timed out' "$1"
+}
+
+SUBMIT_ATTEMPTS=4
+for attempt in $(seq 1 "$SUBMIT_ATTEMPTS"); do
+  set +e
+  xcrun notarytool submit "$DMG" \
+    --apple-id "$APPLE_ID" \
+    --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+    --team-id "$APPLE_TEAM_ID" \
+    --wait \
+    --output-format json > "$SUBMIT_RECEIPT" 2> "$SUBMIT_OUTPUT"
+  SUBMIT_EXIT=$?
+  set -e
+  cat "$SUBMIT_RECEIPT"
+  cat "$SUBMIT_OUTPUT" >&2
+  SUBMISSION_ID=$(json_field "$SUBMIT_RECEIPT" id)
+  SUBMISSION_STATUS=$(json_field "$SUBMIT_RECEIPT" status)
+  if [[ "$SUBMISSION_ID" =~ $SUBMISSION_ID_PATTERN ]] || [ "$attempt" = "$SUBMIT_ATTEMPTS" ] ||
+    ! lost_connection_to_apple "$SUBMIT_OUTPUT"; then
+    break
+  fi
+  echo "notarize-dmg: lost the connection to Apple's notary service before it returned a result (attempt $attempt/$SUBMIT_ATTEMPTS); submitting again in $((60 * attempt))s" >&2
+  sleep $((60 * attempt))
+done
+
 if [ "$SUBMIT_EXIT" -ne 0 ] || [ "$SUBMISSION_STATUS" != "Accepted" ]; then
-  if [[ "$SUBMISSION_ID" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]]; then
+  if [[ "$SUBMISSION_ID" =~ $SUBMISSION_ID_PATTERN ]]; then
     NOTARY_LOG="$DIAGNOSTIC_DIR/notarytool-log-${SUBMISSION_ID}.json"
     if ! "$(dirname "$0")/fetch-notary-log.sh" "$SUBMISSION_ID" "$NOTARY_LOG"; then
       echo "::error::notarize-dmg: Apple report retrieval also failed; partial output remains at $NOTARY_LOG" >&2
     fi
+    echo "::error::notarize-dmg: Apple did not accept $DMG (submission $SUBMISSION_ID, status '${SUBMISSION_STATUS:-missing}', exit $SUBMIT_EXIT)" >&2
+  elif lost_connection_to_apple "$SUBMIT_OUTPUT"; then
+    echo "::error::notarize-dmg: lost the connection to Apple's notary service on all $SUBMIT_ATTEMPTS attempts; Apple returned no result for $DMG" >&2
   else
-    echo "::error::notarize-dmg: submission receipt did not contain a valid submission id" >&2
+    echo "::error::notarize-dmg: notarytool failed for $DMG without a submission id (exit $SUBMIT_EXIT)" >&2
   fi
-  echo "::error::notarize-dmg: Apple rejected $DMG (status '${SUBMISSION_STATUS:-missing}', exit $SUBMIT_EXIT)" >&2
-  echo "::error::notarize-dmg: submission receipt retained at $SUBMIT_RECEIPT" >&2
+  echo "::error::notarize-dmg: submission receipt retained at $SUBMIT_RECEIPT and notarytool output at $SUBMIT_OUTPUT" >&2
   exit 1
 fi
 echo "notarize-dmg: Apple accepted submission $SUBMISSION_ID"
