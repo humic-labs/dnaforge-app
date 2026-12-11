@@ -1,6 +1,6 @@
 'use client';
 
-import { UI_FIELD_CLASS } from '../../../../../components/ui/styles';
+import { UI_COMPACT_FIELD_LABEL_CLASS, UI_FIELD_CLASS } from '../../../../../components/ui/styles';
 import { memo, useRef } from 'react';
 import { MenuRow, MenuTrigger, useMenu } from '@waypoint/ui-components';
 import { PortalMenu } from '@/components/PortalMenu';
@@ -69,7 +69,7 @@ export const ViewRecipeDropdown = memo(function ViewRecipeDropdown({
 
   return (
     <div className="flex flex-col gap-1 min-w-0">
-      <span className="text-[10px] text-fg-muted uppercase tracking-wide">View</span>
+      <span className={UI_COMPACT_FIELD_LABEL_CLASS}>View</span>
       <MenuTrigger
         ref={triggerRef}
         density="compact"

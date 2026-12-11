@@ -1,5 +1,7 @@
 'use client';
 
+import { UI_COMPACT_FIELD_LABEL_CLASS } from '../../../../../components/ui/styles';
+
 import { MenuNativeSelect } from '@waypoint/ui-components';
 
 import type { StructureComplexMember } from '../types';
@@ -18,7 +20,7 @@ export function StructureFocusSelect({
 }: StructureFocusSelectProps) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[10px] text-fg-muted uppercase tracking-wide">Focus</span>
+      <span className={UI_COMPACT_FIELD_LABEL_CLASS}>Focus</span>
       <MenuNativeSelect
         aria-label="Focused structure member"
         value={activeMemberId}

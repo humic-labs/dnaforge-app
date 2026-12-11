@@ -1,5 +1,7 @@
 'use client';
 
+import { UI_COMPACT_FIELD_LABEL_CLASS } from '../../../../../components/ui/styles';
+
 import { StructureColorSelect } from './StructureColorSelect';
 
 import { memo, useState, useRef } from 'react';
@@ -100,7 +102,7 @@ export const ViewerControls = memo(function ViewerControls({
       )}
 
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] text-fg-muted uppercase tracking-wide">Color</span>
+        <span className={UI_COMPACT_FIELD_LABEL_CLASS}>Color</span>
         <StructureColorSelect
           extensions={proteinExtensions}
           label="Structure color mode"
