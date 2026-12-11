@@ -9,6 +9,7 @@ import type {
   NotebookConflictResolution,
   ResolveNotebookConflictRequest,
 } from '../shared/notebook-conflict';
+import { CapturedDocumentSaves } from './captured-document-saves';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { randomUUID, createHash } from 'node:crypto';
 import type { JSONContent } from '@tiptap/core';
@@ -159,10 +160,6 @@ export interface NativeNotebookOptions {
     extra?: { context?: NotebookCreationContext; source: 'agent' | 'file-explorer-new-menu' }
   ): Promise<NotebookDocumentSnapshot>;
 }
-type NotebookSaveReceipt =
-  | { state: 'pending'; pending: Promise<NotebookDocumentSnapshot> }
-  | { state: 'saved'; snapshot: NotebookDocumentSnapshot }
-  | { state: 'failed'; failure: unknown };
 
 interface NotebookCopy {
   referenceHistory: NativeNotebookReferenceHistory;
@@ -179,7 +176,7 @@ interface NotebookCopy {
   tableAliasConflict?: string;
   tableAliasBaseline?: { source: NativeNotebookSource; content: JSONContent };
   saves: Map<number, Promise<NotebookDocumentSnapshot>>;
-  saveReceipts: Map<string, NotebookSaveReceipt>;
+  saveReceipts: CapturedDocumentSaves<NotebookDocumentSnapshot>;
   warnings?: string[];
   requests: Map<
     string,
@@ -853,30 +850,10 @@ export class NativeNotebookWorkingCopyOwner {
           let result: unknown;
           if (operation.kind === 'save') return { save: this.save(copy) };
           if (operation.kind === 'capture-save') {
-            if (copy.saveReceipts.size >= 256) {
-              const settled = [...copy.saveReceipts].find(
-                ([, receipt]) => receipt.state !== 'pending'
-              );
-              if (!settled)
-                throw refused(
-                  'NOTEBOOK_SAVE_CAPTURE_LIMIT',
-                  'Wait for the captured saves before starting another.'
-                );
-              copy.saveReceipts.delete(settled[0]);
-            }
-            const saveCaptureId = randomUUID(),
-              pending = this.save(copy);
-            copy.saveReceipts.set(saveCaptureId, { state: 'pending', pending });
-            void pending.then(
-              (snapshot) => {
-                copy.saveReceipts.set(saveCaptureId, {
-                  state: 'saved',
-                  snapshot: structuredClone(snapshot),
-                });
-              },
-              (failure) => {
-                copy.saveReceipts.set(saveCaptureId, { state: 'failed', failure });
-              }
+            const saveCaptureId = copy.saveReceipts.capture(
+              () => this.save(copy),
+              structuredClone,
+              (message) => refused('NOTEBOOK_SAVE_CAPTURE_LIMIT', message)
             );
             return { ...this.snapshot(copy), saveCaptureId };
           }
@@ -1338,7 +1315,7 @@ export class NativeNotebookWorkingCopyOwner {
         tail: Promise.resolve(),
         recordTail: Promise.resolve(),
         saves: new Map(),
-        saveReceipts: new Map(),
+        saveReceipts: new CapturedDocumentSaves(),
         requests: new Map(),
         receiptBytes: 0,
       };

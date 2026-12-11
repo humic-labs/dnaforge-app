@@ -1,4 +1,5 @@
 import { tabularGrid, tabularGridRows } from '../shared/tabular-grid';
+import { CapturedDocumentSaves } from './captured-document-saves';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { tableDataForPersistence } from '../shared/table-document-data';
 import { isForgePackageMetaPath } from '../shared/forge-package-path';
@@ -136,7 +137,7 @@ interface WorkingCopy {
   pendingIdentityRetirement?: { previousDocumentId: string; documentId: string };
   saves: Map<number, Promise<FileDocumentSnapshot>>;
   saveTargets: Map<number, string>;
-  saveReceipts: Map<string, { promise: Promise<FileDocumentSnapshot>; settled: boolean }>;
+  saveReceipts: CapturedDocumentSaves<FileDocumentSnapshot>;
   tail: Promise<unknown>;
   requests: Map<
     string,
@@ -286,7 +287,8 @@ export class NativeFileDocumentOwner {
         throw new Error(
           'FILE_SAVE_CAPTURE_UNAVAILABLE: Observe the file before repeating its save.'
         );
-      return receipt.promise;
+      if (receipt.state === 'failed') return Promise.reject(receipt.failure);
+      return receipt.state === 'pending' ? receipt.pending : Promise.resolve(receipt.snapshot);
     }
     const fingerprint = hash(JSON.stringify(request));
     const cacheRequest =
@@ -357,25 +359,10 @@ export class NativeFileDocumentOwner {
         );
       if (request.operation.kind === 'save') return { save: this.save(document, admission) };
       if (request.operation.kind === 'capture-save') {
-        if (document.saveReceipts.size >= 256) {
-          const settled = [...document.saveReceipts].find(([, receipt]) => receipt.settled);
-          if (!settled)
-            throw new Error(
-              'FILE_SAVE_CAPTURE_LIMIT: Wait for the captured saves before starting another.'
-            );
-          document.saveReceipts.delete(settled[0]);
-        }
-        const saveCaptureId = randomUUID();
-        const receipt = { promise: this.save(document, admission), settled: false };
-        document.saveReceipts.set(saveCaptureId, receipt);
-        void receipt.promise.then(
-          (snapshot) => {
-            receipt.settled = true;
-            receipt.promise = Promise.resolve(receiptSnapshot(snapshot, true));
-          },
-          () => {
-            receipt.settled = true;
-          }
+        const saveCaptureId = document.saveReceipts.capture(
+          () => this.save(document, admission),
+          (snapshot) => receiptSnapshot(snapshot, true),
+          (message) => new Error(`FILE_SAVE_CAPTURE_LIMIT: ${message}`)
         );
         return { ...this.snapshot(document), saveCaptureId };
       }
@@ -844,7 +831,7 @@ export class NativeFileDocumentOwner {
           : undefined),
       saves: new Map(),
       saveTargets: new Map(),
-      saveReceipts: new Map(),
+      saveReceipts: new CapturedDocumentSaves(),
       tail: Promise.resolve(),
       requests: new Map(),
     };
