@@ -20,6 +20,8 @@ import {
   planCatalogFileRelocation,
 } from '../shared/catalog-relocation';
 import {
+  prepareCatalogEventRow,
+  upsertMemoryCatalogLink,
   catalogJsonObject,
   requireCatalogText,
   type CatalogEntityLinkInput,
@@ -55,6 +57,7 @@ import {
 } from '../shared/entity-reference-ipc';
 import { HostedCapabilityError } from './errors';
 import {
+  findCatalogMemoryBindingOwner,
   planCatalogMemoryFileBinding,
   type CatalogFileBindingRequest,
   type CatalogFileBindingRow,
@@ -954,6 +957,29 @@ export function createHostedMemoryDb(
     invalidateTableIndexes('catalog_entities');
   }
 
+  function bindHostedCatalogFile(
+    input: CatalogFileBindingRequest,
+    workspaceId: number | null,
+    discoveredEntity?: CatalogEntityRow
+  ): CatalogFileBindingRow {
+    const plan = planCatalogMemoryFileBinding(
+      input,
+      workspaceId,
+      table('catalog_entity_files') as unknown as CatalogFileBindingRow[],
+      Date.now(),
+      () => crypto.randomUUID()
+    );
+    if (discoveredEntity) publishCatalogEntity(discoveredEntity);
+    tables.set(
+      'catalog_entity_files',
+      plan.files.map((row) => ({ ...row }))
+    );
+    tables.set('catalog_entity_events', [...table('catalog_entity_events'), ...plan.events]);
+    invalidateTableIndexes('catalog_entity_files');
+    invalidateTableIndexes('catalog_entity_events');
+    return plan.binding;
+  }
+
   function requireActiveCatalogEntity(id: string): SqlRow {
     requireCatalogText(id, 'entity identity');
     const entity = table('catalog_entities').find((row) => row.id === id);
@@ -1240,21 +1266,7 @@ export function createHostedMemoryDb(
                 id: existing?.id,
                 ...workspaceFileCatalogRegistration(input),
               });
-        const plan = planCatalogMemoryFileBinding(
-          { ...input, entityId: row.id },
-          workspaceId,
-          table('catalog_entity_files') as unknown as CatalogFileBindingRow[],
-          Date.now(),
-          () => crypto.randomUUID()
-        );
-        publishCatalogEntity(row);
-        tables.set(
-          'catalog_entity_files',
-          plan.files.map((file) => ({ ...file }))
-        );
-        tables.set('catalog_entity_events', [...table('catalog_entity_events'), ...plan.events]);
-        invalidateTableIndexes('catalog_entity_files');
-        invalidateTableIndexes('catalog_entity_events');
+        bindHostedCatalogFile({ ...input, entityId: row.id }, workspaceId, row);
         return { ...row };
       });
     },
@@ -1355,52 +1367,24 @@ export function createHostedMemoryDb(
 
     async bindCatalogEntityFile(input: CatalogFileBindingRequest): Promise<CatalogFileBindingRow> {
       return runSerialized(async () => {
-        if (!table('catalog_entities').some((entity) => entity.id === input.entityId)) {
-          throw new Error('Catalog file binding entity does not exist.');
-        }
-        const workspace = input.workspaceRoot
-          ? table('workspaces').find(
-              (row) =>
-                row.path === input.workspaceRoot &&
-                row.archived_at == null &&
-                row.trashed_at == null
-            )
-          : undefined;
-        if (input.workspaceRoot && !workspace)
-          throw new Error('Catalog file binding workspace is not registered.');
+        const { entity, workspace } = findCatalogMemoryBindingOwner(input, table);
         const workspaceId = typeof workspace?.id === 'number' ? workspace.id : null;
-        const entity = table('catalog_entities').find((row) => row.id === input.entityId);
-        if (entity?.workspace_id !== workspaceId)
+        if (entity.workspace_id !== workspaceId)
           throw new Error('Hosted catalog binding must use its exact entity workspace owner.');
         if (input.workspaceRoot)
           requireHostedCatalogPath(
             input.workspaceRoot,
             input.path,
-            input.fileKind === 'folder' && entity?.type === 'folder'
+            input.fileKind === 'folder' && entity.type === 'folder'
           );
-        const plan = planCatalogMemoryFileBinding(
-          input,
-          workspaceId,
-          table('catalog_entity_files') as unknown as CatalogFileBindingRow[],
-          Date.now(),
-          () => crypto.randomUUID()
-        );
-        const events = [...table('catalog_entity_events'), ...plan.events];
-        tables.set(
-          'catalog_entity_files',
-          plan.files.map((row) => ({ ...row }))
-        );
-        tables.set('catalog_entity_events', events);
-        invalidateTableIndexes('catalog_entity_files');
-        invalidateTableIndexes('catalog_entity_events');
-        return plan.binding;
+        return bindHostedCatalogFile(input, workspaceId);
       });
     },
     async linkCatalogEntities(input: CatalogEntityLinkInput): Promise<CatalogEntityLinkRow> {
       return runSerialized(async () => {
         if (!input || typeof input !== 'object')
           throw new Error('Catalog relationship is invalid.');
-        const relation = requireCatalogText(input.relation, 'relationship relation');
+        requireCatalogText(input.relation, 'relationship relation');
         const confidence = input.confidence ?? 'suggested';
         if (!['suggested', 'confirmed', 'rejected'].includes(confidence))
           throw new Error('Catalog relationship confidence is invalid.');
@@ -1414,26 +1398,15 @@ export function createHostedMemoryDb(
           input.evidence == null
             ? null
             : JSON.stringify(catalogJsonObject(input.evidence, 'relationship evidence'));
-        const rows = table('catalog_entity_links');
-        const existing = rows.find(
-          (row) =>
-            row.source_entity_id === from.id &&
-            row.target_entity_id === to.id &&
-            row.relation === relation
-        );
-        const now = Date.now();
-        const row: CatalogEntityLinkRow = {
-          id: typeof existing?.id === 'string' ? existing.id : crypto.randomUUID(),
-          source_entity_id: input.sourceEntityId,
-          target_entity_id: input.targetEntityId,
-          relation,
-          confidence,
+        const row = upsertMemoryCatalogLink(
+          table('catalog_entity_links') as unknown as CatalogEntityLinkRow[],
+          input,
           evidence,
-          created_at: typeof existing?.created_at === 'number' ? existing.created_at : now,
-          updated_at: now,
-        };
-        if (existing) Object.assign(existing, row);
-        else rows.push({ ...row });
+          (link) => ({
+            id: typeof link.id === 'string' ? link.id : undefined,
+            created_at: typeof link.created_at === 'number' ? link.created_at : undefined,
+          })
+        );
         invalidateTableIndexes('catalog_entity_links');
         return { ...row };
       });
@@ -1445,24 +1418,7 @@ export function createHostedMemoryDb(
           throw new Error(
             'FASTA_KIND_HISTORY_PROTECTED: Native kind history requires the classification owner.'
           );
-        const row: CatalogEventRow = {
-          id:
-            input.id === undefined
-              ? crypto.randomUUID()
-              : requireCatalogText(input.id, 'event identity'),
-          entity_id: requireCatalogText(input.entityId, 'entity identity'),
-          event_type: requireCatalogText(input.eventType, 'event type'),
-          actor: input.actor === undefined ? 'user' : requireCatalogText(input.actor, 'event actor'),
-          summary:
-            input.summary == null ? null : requireCatalogText(input.summary, 'event summary'),
-          payload:
-            input.payload == null
-              ? null
-              : JSON.stringify(catalogJsonObject(input.payload, 'event payload')),
-          created_at: input.createdAt ?? Date.now(),
-        };
-        if (!Number.isSafeInteger(row.created_at) || row.created_at < 0)
-          throw new Error('Catalog event creation time is invalid.');
+        const row = prepareCatalogEventRow(input, () => crypto.randomUUID());
         requireActiveCatalogEntity(row.entity_id);
         const rows = table('catalog_entity_events');
         const existing = rows.find((event) => event.id === row.id);
