@@ -147,11 +147,6 @@
       "since": "2026-12-10",
       "reason": "With its helpers restored, 3 of 23 tests still fail locally: \"persists E2E-509 demo registry evidence across a full Electron restart\", \"opens the pUC19 registry entity into a real sequence tab\" and \"loads demo dataset, shows the WGS gap, and persists after renderer reload\" wait for the demo registry row demo-e2e509-strain-argf, which never appears after the dev scenario loads."
     },
-    "e2e/electron/mcp-accepted-reopen-retry.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"an exact reopen retry preserves the edited draft warm, stale, restarted, unloaded, and refuses resur\": Error: a tool call returned an error result."
-    },
     "e2e/electron/molstar-clear-cross-surface.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG blank MolStar canvas click and explicit clear clear every synced surface\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
