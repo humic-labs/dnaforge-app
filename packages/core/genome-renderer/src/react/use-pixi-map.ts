@@ -425,8 +425,14 @@ function usePixiMapImpl(options: PixiMapImplOptions): UsePixiMapResult {
 
   useEffect(() => {
     if (options.themeMode !== undefined) return;
-    return installWebGLThemeObserver({ stateRef, appRef });
-  }, [options.themeMode]);
+    return installWebGLThemeObserver({
+      stateRef,
+      appRef,
+      onThemeChange: () => {
+        if (!frameCircuitIsOpen()) invalidateRender();
+      },
+    });
+  }, [frameCircuitIsOpen, invalidateRender, options.themeMode]);
 
   useEffect(() => {
     const mode = options.themeMode;
