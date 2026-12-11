@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { openImportFilesMenu } from './helpers/application-menu';
 import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { _electron, type ElectronApplication } from '@playwright/test';
@@ -66,27 +67,6 @@ function launchEnv(posthogHost: string): NodeJS.ProcessEnv {
     POSTHOG_HOST: posthogHost,
     WAYPOINT_TEST: '1',
   };
-}
-
-async function clickApplicationMenuItemSoon(
-  electronApp: ElectronApplication,
-  label: string
-): Promise<void> {
-  await electronApp.evaluate(({ Menu }, targetLabel) => {
-    const menu = Menu.getApplicationMenu();
-    if (!menu) throw new Error('No application menu set');
-    const pending = [...menu.items];
-    while (pending.length > 0) {
-      const item = pending.shift();
-      if (!item) continue;
-      if (item.label === targetLabel) {
-        setTimeout(() => item.click(), 0);
-        return;
-      }
-      if (item.submenu) pending.push(...item.submenu.items);
-    }
-    throw new Error(`Menu item not found: ${targetLabel}`);
-  }, label);
 }
 
 test('real Electron emits accepted File, LIMS, and visible sequence-failure funnels without file data', async ({
@@ -319,7 +299,7 @@ DEFINITION  DNAFORGE_SEQUENCE_PARSE_CANARY_8A21
 
     await installOpenDialogQueue(app, [[failedSequencePath]]);
     const failedSequenceCursor = collector.cursor();
-    await clickApplicationMenuItemSoon(app, 'Import Files...');
+    await openImportFilesMenu(app);
     const importWizard = page.locator('[data-testid="import-wizard"]');
     await expect(importWizard).toBeVisible({ timeout: 15_000 });
     await expect(importWizard.locator('[data-testid="import-review-row"]')).toContainText(

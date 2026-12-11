@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { clickApplicationMenuItem } from './helpers/application-menu';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
@@ -11,26 +12,6 @@ import { realpathSync } from 'node:fs';
 
 const TEST_API_PORT = '8099';
 const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
-
-async function clickMenuItemByLabel(
-  electronApp: ElectronApplication,
-  label: string
-): Promise<void> {
-  await electronApp.evaluate(({ Menu }, targetLabel) => {
-    const menu = Menu.getApplicationMenu();
-    if (!menu) throw new Error('No application menu set');
-    const stack = [...menu.items];
-    while (stack.length > 0) {
-      const item = stack.shift()!;
-      if (item.label === targetLabel) {
-        item.click();
-        return;
-      }
-      if (item.submenu) stack.push(...item.submenu.items);
-    }
-    throw new Error(`Menu item not found: ${targetLabel}`);
-  }, label);
-}
 
 async function assertPersistedMissingTabOnStartup(
   tabType: 'sequence' | 'table',
@@ -321,11 +302,11 @@ test('reopening a table tab revalidates the file and Retry recovers after restor
     await expect(page.getByTestId('tabular-file-viewer')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('table-grid').getByText('SYN-001')).toBeVisible();
 
-    await clickMenuItemByLabel(app, 'Close Tab');
+    await clickApplicationMenuItem(app, 'Close Tab');
     await expect(page.locator(`[role="tab"][data-tab-type="table"]`)).toHaveCount(0);
     unlinkSync(csvPath);
 
-    await clickMenuItemByLabel(app, 'Reopen Closed Tab');
+    await clickApplicationMenuItem(app, 'Reopen Closed Tab');
     await expect(page.getByTestId('canvas-missing-file-tab')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('Failed to open table')).toHaveCount(0);
     await expect(page.getByText(/ENOENT|no such file/i)).toHaveCount(0);

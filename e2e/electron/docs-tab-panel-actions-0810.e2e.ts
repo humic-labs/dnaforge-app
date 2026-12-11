@@ -1,8 +1,9 @@
 // @electron-lane linux
+import { clickApplicationMenuItem } from './helpers/application-menu';
 import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ElectronApplication, Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, fileTreeItemByName } from './electron-fixtures';
 import { test as base, workflowConsent, workflowRows } from './helpers/native-workflow-telemetry';
 import { workspaceFixture } from './fixtures/git-workspace';
@@ -153,24 +154,6 @@ async function dragCanvasTab(page: Page, source: Locator, target: Locator, edge:
     await page.mouse.up();
   }
 }
-async function canvasMenu(app: ElectronApplication, label: string) {
-  await app.evaluate(({ Menu }, label) => {
-    const menu = Menu.getApplicationMenu();
-    if (!menu) throw new Error('Native application menu unavailable');
-    const pending = [...menu.items];
-    while (pending.length) {
-      const item = pending.shift();
-      if (!item) continue;
-      if (item.label === label) {
-        setTimeout(() => item.click(), 0);
-        return;
-      }
-      if (item.submenu) pending.push(...item.submenu.items);
-    }
-    throw new Error(`Native menu item unavailable: ${label}`);
-  }, label);
-}
-
 test('native canvas wire separates accepted pointer and keyboard navigation, placement, readiness and active-tab noop', async ({
   page,
   workspace,
@@ -478,12 +461,12 @@ for (const resolution of ['Save', "Don't Save"] as const) {
     await page.getByRole('dialog').getByRole('button', { name: resolution, exact: true }).click();
     await expect(page.getByRole('tab')).toHaveCount(0);
     expect(readFileSync(path, 'utf8')).toBe(resolution === 'Save' ? changed : original);
-    await canvasMenu(electronApp, 'Reopen Closed Tab');
+    await clickApplicationMenuItem(electronApp, 'Reopen Closed Tab', 'deferred');
     await expect(page.getByRole('tab')).toHaveCount(1);
-    await canvasMenu(electronApp, 'Reopen Closed Tab');
-    await canvasMenu(electronApp, 'Reopen Closed Tab');
+    await clickApplicationMenuItem(electronApp, 'Reopen Closed Tab', 'deferred');
+    await clickApplicationMenuItem(electronApp, 'Reopen Closed Tab', 'deferred');
     await expect(page.getByRole('tab')).toHaveCount(3);
-    await canvasMenu(electronApp, 'Reopen Closed Tab');
+    await clickApplicationMenuItem(electronApp, 'Reopen Closed Tab', 'deferred');
     await expect(page.getByRole('tab')).toHaveCount(3);
     await text.click();
     await editor.waitForLoad();

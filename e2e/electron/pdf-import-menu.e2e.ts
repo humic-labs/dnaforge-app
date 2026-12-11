@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { openImportFilesMenu } from './helpers/application-menu';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
@@ -30,18 +31,7 @@ test('File Import Files permits a PDF in the native picker and imports it into t
   page.on('pageerror', onPageError);
   await installOpenDialogQueue(electronApp, [[sourcePath]]);
   try {
-    await electronApp.evaluate(({ Menu }) => {
-      const pending = [...(Menu.getApplicationMenu()?.items ?? [])];
-      while (pending.length) {
-        const item = pending.shift()!;
-        if (item.label === 'Import Files...') {
-          setTimeout(() => item.click(), 0);
-          return;
-        }
-        if (item.submenu) pending.push(...item.submenu.items);
-      }
-      throw new Error('Import Files application-menu item missing');
-    });
+    await openImportFilesMenu(electronApp);
     await expect.poll(async () => (await readOpenDialogCalls(electronApp)).length).toBe(1);
     const [nativePicker] = await readOpenDialogCalls(electronApp);
     if (!nativePicker) throw new Error('Import Files did not reach the native picker');

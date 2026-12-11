@@ -1,9 +1,10 @@
 // @electron-lane linux
+import { openImportFilesMenu } from './helpers/application-menu';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import type { ElectronApplication, Page, TestInfo } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { waitForWorkspaceSyncDatabase } from '../../apps/desktop/src/db/workspace-sync-retry';
 import { collectPageErrors, expect, fileTreeItemByName, test } from './electron-fixtures';
 import {
@@ -15,21 +16,6 @@ import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
 const strainSource = 'Name,Genotype\nE2E-4180 retained strain,deltaA\n';
-
-async function importFiles(app: ElectronApplication) {
-  await app.evaluate(({ Menu }) => {
-    const pending = [...(Menu.getApplicationMenu()?.items ?? [])];
-    while (pending.length) {
-      const item = pending.shift()!;
-      if (item.label === 'Import Files...') {
-        setTimeout(() => item.click(), 0);
-        return;
-      }
-      if (item.submenu) pending.push(...item.submenu.items);
-    }
-    throw new Error('Import Files application-menu item missing');
-  });
-}
 
 async function capture(page: Page, testInfo: TestInfo, state: string) {
   await page.evaluate(() => document.fonts.ready);
@@ -114,7 +100,7 @@ test('general import keeps a scientific spreadsheet in the chosen project withou
   expect(await registeredStrains()).toEqual([]);
   await installOpenDialogQueue(electronApp, [[sourcePath], [sourcePath]]);
   try {
-    await importFiles(electronApp);
+    await openImportFilesMenu(electronApp);
     await expect(
       page.locator('[data-testid="import-wizard"], [data-testid="tabular-import-wizard"]')
     ).toBeVisible();
@@ -138,7 +124,7 @@ test('general import keeps a scientific spreadsheet in the chosen project withou
     expect(existsSync(destination)).toBe(false);
     expect(entityFiles(workspace.dir)).toEqual(initialEntities);
     expect(await registeredStrains()).toEqual([]);
-    await importFiles(electronApp);
+    await openImportFilesMenu(electronApp);
     await expect(wizard).toBeVisible();
     await wizard.getByRole('button', { name: 'Keep spreadsheet', exact: true }).click();
     await chooseDestination(page, workspace.dir);
@@ -178,7 +164,7 @@ test('creating records from a spreadsheet uses the selected nested folder and re
   const errors = collectPageErrors(page);
   await installOpenDialogQueue(electronApp, [[sourcePath]]);
   try {
-    await importFiles(electronApp);
+    await openImportFilesMenu(electronApp);
     const wizard = page.getByTestId('import-wizard');
     await expect(wizard).toBeVisible();
     await chooseDestination(page, workspace.dir, target);

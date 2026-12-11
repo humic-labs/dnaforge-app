@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { openImportFilesMenu } from './helpers/application-menu';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
@@ -134,18 +135,7 @@ test('replacement import keeps its source and destination after an older native 
       .click();
     await page.getByRole('button', { name: 'Use folder', exact: true }).click();
     await expect(wizard.getByTestId('import-row-destination')).toContainText('stale-destination');
-    await electronApp.evaluate(({ Menu }) => {
-      const pending = [...(Menu.getApplicationMenu()?.items ?? [])];
-      while (pending.length) {
-        const item = pending.shift()!;
-        if (item.label === 'Import Files...') {
-          setTimeout(() => item.click(), 0);
-          return;
-        }
-        if (item.submenu) pending.push(...item.submenu.items);
-      }
-      throw new Error('Import Files application-menu item missing');
-    });
+    await openImportFilesMenu(electronApp);
     await expect.poll(() => held(sources[2])).toBe(true);
     await release(sources[1]);
     await expect(wizard.getByText(basename(sources[1]), { exact: true })).toBeVisible();
