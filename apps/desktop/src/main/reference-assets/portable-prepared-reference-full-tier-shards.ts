@@ -1,5 +1,16 @@
 import { createHash } from 'node:crypto';
-import { brotliCompressSync, brotliDecompressSync, constants as zlibConstants } from 'node:zlib';
+import {
+  CacheFrameWriter,
+  FRAME_LENGTH_BYTES,
+  readCacheFrame,
+  sha256Bytes,
+  requireRecord,
+  assertOnlyKeys,
+  requireSha256,
+  requireSafeId,
+  requireText,
+  requirePositiveInteger,
+} from './prepared-cache-frame';
 
 import type {
   HostedReferenceFullTierShardAssetV1,
@@ -28,9 +39,6 @@ export const MAX_FULL_TIER_SHARD_MEMBERS_V1 = 512;
 export const MAX_FULL_TIER_SHARDS_V1 = 4_096;
 
 const FRAME_MAGIC = Buffer.from('DF-FTS1\n', 'ascii');
-const FRAME_LENGTH_BYTES = 8;
-const SHA256 = /^[0-9a-f]{64}$/;
-const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 interface FullTierShardMemberIdentityV1 {
   readonly id: string;
@@ -159,32 +167,15 @@ export function buildPortablePreparedReferenceFullTierShardV1(input: {
   if (headerBytes.byteLength > MAX_FULL_TIER_SHARD_HEADER_BYTES_V1) {
     throw new Error('Full-tier shard header exceeds its bounded byte length.');
   }
-  const headerLength = Buffer.allocUnsafe(4);
-  headerLength.writeUInt32BE(headerBytes.byteLength);
-  const chunks: Buffer[] = [FRAME_MAGIC, headerLength, headerBytes];
-  let uncompressedByteLength =
-    FRAME_MAGIC.byteLength + headerLength.byteLength + headerBytes.byteLength;
+  const frame = new CacheFrameWriter('Full-tier shard', FRAME_MAGIC, headerBytes);
   for (const object of planned.objects) {
-    const source = input.memberBytes.get(object.id);
-    if (!source) throw new Error(`Full-tier shard member "${object.id}" has no bytes.`);
-    const bytes = Buffer.from(source.buffer, source.byteOffset, source.byteLength);
-    verifyMemberBytes(object, bytes);
-    const length = Buffer.allocUnsafe(FRAME_LENGTH_BYTES);
-    length.writeBigUInt64BE(BigInt(bytes.byteLength));
-    chunks.push(length, bytes);
-    uncompressedByteLength += length.byteLength + bytes.byteLength;
+    frame.append(object, input.memberBytes.get(object.id));
   }
-  if (uncompressedByteLength > MAX_FULL_TIER_SHARD_UNCOMPRESSED_BYTES_V1) {
+  if (frame.byteLength > MAX_FULL_TIER_SHARD_UNCOMPRESSED_BYTES_V1) {
     throw new Error('Full-tier shard exceeds its bounded uncompressed byte length.');
   }
-  const frame = Buffer.concat(chunks, uncompressedByteLength);
-  const bytes = brotliCompressSync(frame, {
-    params: {
-      [zlibConstants.BROTLI_PARAM_MODE]: zlibConstants.BROTLI_MODE_GENERIC,
-      [zlibConstants.BROTLI_PARAM_QUALITY]: 4,
-      [zlibConstants.BROTLI_PARAM_SIZE_HINT]: frame.byteLength,
-    },
-  });
+  const uncompressedByteLength = frame.byteLength;
+  const bytes = frame.compress();
   if (bytes.byteLength > MAX_FULL_TIER_SHARD_COMPRESSED_BYTES_V1) {
     throw new Error('Full-tier shard exceeds its bounded compressed byte length.');
   }
@@ -299,38 +290,14 @@ export function parsePortablePreparedReferenceFullTierShardV1(input: {
   if (sha256Bytes(shardBytes) !== descriptor.sha256) {
     throw new Error('Full-tier shard checksum does not match its catalog descriptor.');
   }
-  let frame: Buffer;
-  try {
-    frame = brotliDecompressSync(shardBytes, {
-      maxOutputLength: descriptor.uncompressedByteLength,
-    });
-  } catch {
-    throw new Error('Full-tier shard Brotli frame could not be expanded within its bound.');
-  }
-  if (frame.byteLength !== descriptor.uncompressedByteLength) {
-    throw new Error('Full-tier shard expanded byte length does not match its descriptor.');
-  }
-  if (
-    frame.byteLength < FRAME_MAGIC.byteLength + 4 ||
-    !frame.subarray(0, FRAME_MAGIC.byteLength).equals(FRAME_MAGIC)
-  ) {
-    throw new Error('Full-tier shard frame magic is invalid.');
-  }
-  const headerLength = frame.readUInt32BE(FRAME_MAGIC.byteLength);
-  if (headerLength <= 0 || headerLength > MAX_FULL_TIER_SHARD_HEADER_BYTES_V1) {
-    throw new Error('Full-tier shard header length is invalid.');
-  }
-  let cursor = FRAME_MAGIC.byteLength + 4;
-  const headerEnd = cursor + headerLength;
-  if (headerEnd > frame.byteLength) throw new Error('Full-tier shard header is truncated.');
-  let headerValue: unknown;
-  try {
-    headerValue = JSON.parse(frame.subarray(cursor, headerEnd).toString('utf8')) as unknown;
-  } catch {
-    throw new Error('Full-tier shard header is not valid JSON.');
-  }
-  const header = parseHeader(headerValue);
-  cursor = headerEnd;
+  const frame = readCacheFrame(
+    'Full-tier shard',
+    FRAME_MAGIC,
+    MAX_FULL_TIER_SHARD_HEADER_BYTES_V1,
+    shardBytes,
+    descriptor.uncompressedByteLength
+  );
+  const header = parseHeader(frame.headerValue);
 
   const plan = portablePreparedReferenceFullTierShardPlanV1(input.bundle);
   const planned = plan.shards[descriptor.shardIndex]!;
@@ -343,35 +310,7 @@ export function parsePortablePreparedReferenceFullTierShardV1(input: {
     identities,
   });
 
-  const parsed: ParsedPortablePreparedReferenceFullTierShardMemberV1[] = [];
-  for (const [index, object] of planned.objects.entries()) {
-    if (cursor + FRAME_LENGTH_BYTES > frame.byteLength) {
-      throw new Error(`Full-tier shard member "${object.id}" length frame is truncated.`);
-    }
-    const framedLength = frame.readBigUInt64BE(cursor);
-    cursor += FRAME_LENGTH_BYTES;
-    if (framedLength > BigInt(Number.MAX_SAFE_INTEGER)) {
-      throw new Error(`Full-tier shard member "${object.id}" length is unsafe.`);
-    }
-    if (Number(framedLength) !== object.byteLength) {
-      throw new Error(`Full-tier shard member "${object.id}" length frame does not match.`);
-    }
-    const end = cursor + object.byteLength;
-    if (end > frame.byteLength) {
-      throw new Error(`Full-tier shard member "${object.id}" bytes are truncated.`);
-    }
-    const bytes = frame.subarray(cursor, end);
-    cursor = end;
-    verifyMemberBytes(object, bytes);
-    if (header.members[index]?.id !== object.id) {
-      throw new Error('Full-tier shard member order does not match its header.');
-    }
-    parsed.push(Object.freeze({ object, bytes }));
-  }
-  if (cursor !== frame.byteLength) {
-    throw new Error('Full-tier shard has trailing or unknown member bytes.');
-  }
-  return Object.freeze(parsed);
+  return frame.readMembers(header.members, planned.objects);
 }
 
 function parseCollectionDescriptor(
@@ -603,15 +542,6 @@ function rosterSha256(members: readonly FullTierShardMemberIdentityV1[]): string
   return createHash('sha256').update(JSON.stringify(members)).digest('hex');
 }
 
-function verifyMemberBytes(object: PortablePreparedReferenceObjectV1, bytes: Uint8Array): void {
-  if (bytes.byteLength !== object.byteLength) {
-    throw new Error(`Full-tier shard member "${object.id}" byte length does not match.`);
-  }
-  if (sha256Bytes(bytes) !== object.sha256) {
-    throw new Error(`Full-tier shard member "${object.id}" checksum does not match.`);
-  }
-}
-
 function sameShardDescriptor(
   left: HostedReferenceFullTierShardAssetV1,
   right: HostedReferenceFullTierShardAssetV1
@@ -633,53 +563,6 @@ function sameShardDescriptor(
 
 function sameStrings(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
-}
-
-function sha256Bytes(bytes: Uint8Array): string {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
-function requireRecord(value: unknown, label: string): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`${label} must be an object.`);
-  }
-  return value as Record<string, unknown>;
-}
-
-function assertOnlyKeys(
-  value: Record<string, unknown>,
-  keys: readonly string[],
-  label: string
-): void {
-  if (Object.keys(value).sort().join(',') !== [...keys].sort().join(',')) {
-    throw new Error(`${label} fields are invalid.`);
-  }
-}
-
-function requireSha256(value: unknown, label: string): string {
-  if (typeof value !== 'string' || !SHA256.test(value)) {
-    throw new Error(`${label} must be a lowercase SHA-256 digest.`);
-  }
-  return value;
-}
-
-function requireSafeId(value: unknown, label: string): string {
-  if (typeof value !== 'string' || !SAFE_ID.test(value) || value === '.' || value === '..') {
-    throw new Error(`${label} is not a safe logical ID.`);
-  }
-  return value;
-}
-
-function requireText(value: unknown, label: string): string {
-  if (typeof value !== 'string' || value.length === 0) throw new Error(`${label} must be text.`);
-  return value;
-}
-
-function requirePositiveInteger(value: unknown, label: string): number {
-  if (!Number.isSafeInteger(value) || (value as number) <= 0) {
-    throw new Error(`${label} must be a positive safe integer.`);
-  }
-  return value as number;
 }
 
 function requireNonNegativeInteger(value: unknown, label: string): number {
