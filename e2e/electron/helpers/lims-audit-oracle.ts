@@ -298,63 +298,66 @@ function parseFilter(value: unknown): LimsAuditFilter {
   return { subjectId, eventType };
 }
 
-export async function readLimsAuditEvents(
+async function readProfileRows<Row>(
   electronApp: ElectronApplication,
-  filter: LimsAuditFilter
-): Promise<LimsAuditEvent[]> {
-  const { subjectId, eventType } = parseFilter(filter);
+  sql: string,
+  ...params: Array<string | number | null>
+): Promise<Row[]> {
   return electronApp.evaluate(
-    ({ app }, input: LimsAuditFilter) => {
-      const runtimeProcess = process as typeof process & {
-        getBuiltinModule(id: string): unknown;
-      };
-      const moduleBuiltin = runtimeProcess.getBuiltinModule(
-        'module'
-      ) as typeof import('node:module');
-      const pathBuiltin = runtimeProcess.getBuiltinModule('path') as typeof import('node:path');
-      const requireFromApp = moduleBuiltin.createRequire(
-        pathBuiltin.join(app.getAppPath(), 'package.json')
-      );
-      const Database = requireFromApp('better-sqlite3') as typeof import('better-sqlite3');
-      const db = new Database(pathBuiltin.join(app.getPath('userData'), 'dnaforge.db'), {
+    ({ app }, { sql, params }) => {
+      const runtime = process as typeof process & { getBuiltinModule(id: string): unknown };
+      const { createRequire } = runtime.getBuiltinModule('module') as typeof import('node:module');
+      const { join } = runtime.getBuiltinModule('path') as typeof import('node:path');
+      const Database = createRequire(join(app.getAppPath(), 'package.json'))(
+        'better-sqlite3'
+      ) as typeof import('better-sqlite3');
+      const db = new Database(join(app.getPath('userData'), 'dnaforge.db'), {
         readonly: true,
         fileMustExist: true,
       });
       try {
         db.pragma('busy_timeout = 5000');
         db.pragma('query_only = ON');
-        const conditions: string[] = [];
-        const parameters: string[] = [];
-        if (input.subjectId !== undefined) {
-          conditions.push('subject_id = ?');
-          parameters.push(input.subjectId);
-        }
-        if (input.eventType !== undefined) {
-          conditions.push('event_type = ?');
-          parameters.push(input.eventType);
-        }
-        const rows = db
-          .prepare(
-            `SELECT event_seq, event_type, subject_table, subject_id, hash
-               FROM lims_audit
-              WHERE ${conditions.join(' AND ')}
-              ORDER BY event_seq ASC
-              LIMIT 100`
-          )
-          .all(...parameters) as SqliteAuditRow[];
-        return rows.map((row) => ({
-          eventSeq: row.event_seq,
-          eventType: row.event_type,
-          subjectTable: row.subject_table,
-          subjectId: row.subject_id,
-          hash: row.hash,
-        }));
+        return db.prepare<typeof params, Row>(sql).all(...params);
       } finally {
         db.close();
       }
     },
-    { subjectId, eventType }
+    { sql, params }
   );
+}
+
+export async function readLimsAuditEvents(
+  electronApp: ElectronApplication,
+  filter: LimsAuditFilter
+): Promise<LimsAuditEvent[]> {
+  const { subjectId, eventType } = parseFilter(filter);
+  const conditions: string[] = [];
+  const parameters: string[] = [];
+  if (subjectId !== undefined) {
+    conditions.push('subject_id = ?');
+    parameters.push(subjectId);
+  }
+  if (eventType !== undefined) {
+    conditions.push('event_type = ?');
+    parameters.push(eventType);
+  }
+  const rows = await readProfileRows<SqliteAuditRow>(
+    electronApp,
+    `SELECT event_seq, event_type, subject_table, subject_id, hash
+         FROM lims_audit
+        WHERE ${conditions.join(' AND ')}
+        ORDER BY event_seq ASC
+        LIMIT 100`,
+    ...parameters
+  );
+  return rows.map((row) => ({
+    eventSeq: row.event_seq,
+    eventType: row.event_type,
+    subjectTable: row.subject_table,
+    subjectId: row.subject_id,
+    hash: row.hash,
+  }));
 }
 
 export async function seedLimsStartupRepairCandidate(
@@ -450,48 +453,29 @@ export async function readLimsStartupRepairSnapshot(
   entityId: string
 ): Promise<LimsStartupRepairSnapshot> {
   const id = boundedText(entityId, 'entityId');
-  return electronApp.evaluate(({ app }, subjectId: string) => {
-    const runtimeProcess = process as typeof process & {
-      getBuiltinModule(id: string): unknown;
-    };
-    const moduleBuiltin = runtimeProcess.getBuiltinModule('module') as typeof import('node:module');
-    const pathBuiltin = runtimeProcess.getBuiltinModule('path') as typeof import('node:path');
-    const requireFromApp = moduleBuiltin.createRequire(
-      pathBuiltin.join(app.getAppPath(), 'package.json')
-    );
-    const Database = requireFromApp('better-sqlite3') as typeof import('better-sqlite3');
-    const db = new Database(pathBuiltin.join(app.getPath('userData'), 'dnaforge.db'), {
-      readonly: true,
-      fileMustExist: true,
-    });
-    try {
-      db.pragma('busy_timeout = 5000');
-      db.pragma('query_only = ON');
-      const row = db
-        .prepare(
-          `SELECT
-             (SELECT COUNT(*) FROM lims_safety_legacy_scan_candidates) AS candidate_count,
-             event_type,
-             actor
-           FROM lims_audit
-           WHERE subject_table = 'lims_entity' AND subject_id = ?
-             AND event_type = 'entity_restored'
-             AND actor = 'workspace-reconcile-missing-authority-repair'
-           ORDER BY event_seq DESC
-           LIMIT 1`
-        )
-        .get(subjectId) as
-        | { candidate_count: number; event_type: string | null; actor: string | null }
-        | undefined;
-      return {
-        candidateCount: row?.candidate_count ?? 0,
-        eventType: row?.event_type ?? null,
-        actor: row?.actor ?? null,
-      };
-    } finally {
-      db.close();
-    }
-  }, id);
+  const [row] = await readProfileRows<{
+    candidate_count: number;
+    event_type: string | null;
+    actor: string | null;
+  }>(
+    electronApp,
+    `SELECT
+       (SELECT COUNT(*) FROM lims_safety_legacy_scan_candidates) AS candidate_count,
+       event_type,
+       actor
+     FROM lims_audit
+     WHERE subject_table = 'lims_entity' AND subject_id = ?
+       AND event_type = 'entity_restored'
+       AND actor = 'workspace-reconcile-missing-authority-repair'
+     ORDER BY event_seq DESC
+     LIMIT 1`,
+    id
+  );
+  return {
+    candidateCount: row?.candidate_count ?? 0,
+    eventType: row?.event_type ?? null,
+    actor: row?.actor ?? null,
+  };
 }
 
 export async function readBenchlingNativeDataSnapshot(
@@ -499,56 +483,36 @@ export async function readBenchlingNativeDataSnapshot(
   workspacePath: string
 ): Promise<BenchlingNativeDataSnapshot> {
   const path = boundedText(workspacePath, 'workspacePath');
-  return electronApp.evaluate(({ app }, selectedWorkspacePath: string) => {
-    const runtimeProcess = process as typeof process & {
-      getBuiltinModule(id: string): unknown;
-    };
-    const moduleBuiltin = runtimeProcess.getBuiltinModule('module') as typeof import('node:module');
-    const pathBuiltin = runtimeProcess.getBuiltinModule('path') as typeof import('node:path');
-    const requireFromApp = moduleBuiltin.createRequire(
-      pathBuiltin.join(app.getAppPath(), 'package.json')
-    );
-    const Database = requireFromApp('better-sqlite3') as typeof import('better-sqlite3');
-    const db = new Database(pathBuiltin.join(app.getPath('userData'), 'dnaforge.db'), {
-      readonly: true,
-      fileMustExist: true,
-    });
-    try {
-      db.pragma('busy_timeout = 5000');
-      db.pragma('query_only = ON');
-      return db
-        .prepare(
-          `WITH selected_workspace AS (SELECT id FROM workspaces WHERE path = ?)
-           , pending_reference_births AS (
-             SELECT DISTINCT
-               json_extract(entity.value, '$.entityId') || '|' ||
-               json_extract(unresolved.value, '$.link.type') || '|' ||
-               COALESCE(json_extract(unresolved.value, '$.link.kind'), '') || '|' ||
-               lower(trim(json_extract(unresolved.value, '$.link.label'))) AS ref_key
-             FROM lims_audit AS audit,
-                  json_each(audit.payload, '$.insertedEntityIds') AS entity,
-                  json_each(audit.payload, '$.unresolvedLinks') AS unresolved
-             WHERE audit.event_type = 'import_batch_applied'
-               AND audit.workspace_id IN selected_workspace
-               AND json_extract(entity.value, '$.recordId') =
-                   json_extract(unresolved.value, '$.recordId')
-               AND json_extract(unresolved.value, '$.link.severity') IN
-                   ('provisional_stub', 'ambiguous')
-           )
-           SELECT
-             (SELECT COUNT(*) FROM catalog_entities WHERE workspace_id IN selected_workspace) AS catalogEntities,
-             (SELECT COUNT(*) FROM lims_entity WHERE workspace_id IN selected_workspace) AS limsEntities,
-             (SELECT COUNT(*) FROM catalog_provider_bindings b JOIN catalog_entities e ON e.id = b.entity_id WHERE e.workspace_id IN selected_workspace) AS providerBindings,
-             (SELECT COUNT(*) FROM catalog_entity_links l JOIN catalog_entities e ON e.id = l.source_entity_id WHERE e.workspace_id IN selected_workspace) AS catalogLinks,
-             (SELECT COUNT(*) FROM lims_link l JOIN lims_entity e ON e.id = l.from_entity_id WHERE e.workspace_id IN selected_workspace AND l.tombstone = 0) AS limsLinks,
-             (SELECT COUNT(*) FROM lims_audit WHERE workspace_id IN selected_workspace) AS limsAuditRows,
-             (SELECT COUNT(*) FROM pending_reference_births) AS pendingReferences;`
-        )
-        .get(selectedWorkspacePath) as BenchlingNativeDataSnapshot;
-    } finally {
-      db.close();
-    }
-  }, path);
+  const [row] = await readProfileRows<BenchlingNativeDataSnapshot>(
+    electronApp,
+    `WITH selected_workspace AS (SELECT id FROM workspaces WHERE path = ?)
+     , pending_reference_births AS (
+       SELECT DISTINCT
+         json_extract(entity.value, '$.entityId') || '|' ||
+         json_extract(unresolved.value, '$.link.type') || '|' ||
+         COALESCE(json_extract(unresolved.value, '$.link.kind'), '') || '|' ||
+         lower(trim(json_extract(unresolved.value, '$.link.label'))) AS ref_key
+       FROM lims_audit AS audit,
+            json_each(audit.payload, '$.insertedEntityIds') AS entity,
+            json_each(audit.payload, '$.unresolvedLinks') AS unresolved
+       WHERE audit.event_type = 'import_batch_applied'
+         AND audit.workspace_id IN selected_workspace
+         AND json_extract(entity.value, '$.recordId') =
+             json_extract(unresolved.value, '$.recordId')
+         AND json_extract(unresolved.value, '$.link.severity') IN
+             ('provisional_stub', 'ambiguous')
+     )
+     SELECT
+       (SELECT COUNT(*) FROM catalog_entities WHERE workspace_id IN selected_workspace) AS catalogEntities,
+       (SELECT COUNT(*) FROM lims_entity WHERE workspace_id IN selected_workspace) AS limsEntities,
+       (SELECT COUNT(*) FROM catalog_provider_bindings b JOIN catalog_entities e ON e.id = b.entity_id WHERE e.workspace_id IN selected_workspace) AS providerBindings,
+       (SELECT COUNT(*) FROM catalog_entity_links l JOIN catalog_entities e ON e.id = l.source_entity_id WHERE e.workspace_id IN selected_workspace) AS catalogLinks,
+       (SELECT COUNT(*) FROM lims_link l JOIN lims_entity e ON e.id = l.from_entity_id WHERE e.workspace_id IN selected_workspace AND l.tombstone = 0) AS limsLinks,
+       (SELECT COUNT(*) FROM lims_audit WHERE workspace_id IN selected_workspace) AS limsAuditRows,
+       (SELECT COUNT(*) FROM pending_reference_births) AS pendingReferences;`,
+    path
+  );
+  return row;
 }
 
 export async function readLimsEntityProjectionByStableObjectId(
@@ -556,57 +520,15 @@ export async function readLimsEntityProjectionByStableObjectId(
   stableObjectId: string
 ): Promise<LimsEntityProjectionSnapshot[]> {
   const id = boundedText(stableObjectId, 'stableObjectId');
-  return electronApp.evaluate(({ app }, requestedStableObjectId: string) => {
-    const runtimeProcess = process as typeof process & {
-      getBuiltinModule(id: string): unknown;
-    };
-    const moduleBuiltin = runtimeProcess.getBuiltinModule('module') as typeof import('node:module');
-    const pathBuiltin = runtimeProcess.getBuiltinModule('path') as typeof import('node:path');
-    const requireFromApp = moduleBuiltin.createRequire(
-      pathBuiltin.join(app.getAppPath(), 'package.json')
-    );
-    const Database = requireFromApp('better-sqlite3') as typeof import('better-sqlite3');
-    const db = new Database(pathBuiltin.join(app.getPath('userData'), 'dnaforge.db'), {
-      readonly: true,
-      fileMustExist: true,
-    });
-    try {
-      db.pragma('busy_timeout = 5000');
-      db.pragma('query_only = ON');
-      const rows = db
-        .prepare(
-          `SELECT l.id, l.name, l.kind, l.registry_id, l.tombstone, l.archived_at,
-                  l.schema_revision_id, l.event_seq, l.fields
-             FROM lims_entity AS l
-             JOIN catalog_provider_bindings AS b ON b.entity_id = l.id
-            WHERE b.stable_object_id = ?`
-        )
-        .all(requestedStableObjectId) as Array<{
-        id: string;
-        name: string;
-        kind: string;
-        registry_id: string | null;
-        tombstone: number;
-        archived_at: number | null;
-        schema_revision_id: string;
-        event_seq: number;
-        fields: string;
-      }>;
-      return rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        kind: row.kind,
-        registryId: row.registry_id,
-        tombstone: row.tombstone,
-        archivedAt: row.archived_at,
-        schemaRevisionId: row.schema_revision_id,
-        eventSeq: row.event_seq,
-        fields: row.fields,
-      }));
-    } finally {
-      db.close();
-    }
-  }, id);
+  return readProfileRows<LimsEntityProjectionSnapshot>(
+    electronApp,
+    `SELECT l.id, l.name, l.kind, l.registry_id AS registryId, l.tombstone, l.archived_at AS archivedAt,
+            l.schema_revision_id AS schemaRevisionId, l.event_seq AS eventSeq, l.fields
+       FROM lims_entity AS l
+       JOIN catalog_provider_bindings AS b ON b.entity_id = l.id
+      WHERE b.stable_object_id = ?`,
+    id
+  );
 }
 
 export async function readLimsEntityProjectionById(
@@ -614,56 +536,14 @@ export async function readLimsEntityProjectionById(
   entityId: string
 ): Promise<LimsEntityProjectionSnapshot[]> {
   const id = boundedText(entityId, 'entityId');
-  return electronApp.evaluate(({ app }, requestedEntityId: string) => {
-    const runtimeProcess = process as typeof process & {
-      getBuiltinModule(id: string): unknown;
-    };
-    const moduleBuiltin = runtimeProcess.getBuiltinModule('module') as typeof import('node:module');
-    const pathBuiltin = runtimeProcess.getBuiltinModule('path') as typeof import('node:path');
-    const requireFromApp = moduleBuiltin.createRequire(
-      pathBuiltin.join(app.getAppPath(), 'package.json')
-    );
-    const Database = requireFromApp('better-sqlite3') as typeof import('better-sqlite3');
-    const db = new Database(pathBuiltin.join(app.getPath('userData'), 'dnaforge.db'), {
-      readonly: true,
-      fileMustExist: true,
-    });
-    try {
-      db.pragma('busy_timeout = 5000');
-      db.pragma('query_only = ON');
-      const rows = db
-        .prepare(
-          `SELECT id, name, kind, registry_id, tombstone, archived_at,
-                  schema_revision_id, event_seq, fields
-             FROM lims_entity
-            WHERE id = ?`
-        )
-        .all(requestedEntityId) as Array<{
-        id: string;
-        name: string;
-        kind: string;
-        registry_id: string | null;
-        tombstone: number;
-        archived_at: number | null;
-        schema_revision_id: string;
-        event_seq: number;
-        fields: string;
-      }>;
-      return rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        kind: row.kind,
-        registryId: row.registry_id,
-        tombstone: row.tombstone,
-        archivedAt: row.archived_at,
-        schemaRevisionId: row.schema_revision_id,
-        eventSeq: row.event_seq,
-        fields: row.fields,
-      }));
-    } finally {
-      db.close();
-    }
-  }, id);
+  return readProfileRows<LimsEntityProjectionSnapshot>(
+    electronApp,
+    `SELECT id, name, kind, registry_id AS registryId, tombstone, archived_at AS archivedAt,
+            schema_revision_id AS schemaRevisionId, event_seq AS eventSeq, fields
+       FROM lims_entity
+      WHERE id = ?`,
+    id
+  );
 }
 
 export function readLimsStrainProjectionInReadonlyDb(
@@ -699,44 +579,21 @@ export async function countLimsLinks(
       filter.toEntityId === undefined ? null : boundedText(filter.toEntityId, 'toEntityId'),
     type: filter.type === undefined ? null : boundedText(filter.type, 'type'),
   };
-  return electronApp.evaluate(({ app }, requested) => {
-    const runtimeProcess = process as typeof process & {
-      getBuiltinModule(id: string): unknown;
-    };
-    const moduleBuiltin = runtimeProcess.getBuiltinModule('module') as typeof import('node:module');
-    const pathBuiltin = runtimeProcess.getBuiltinModule('path') as typeof import('node:path');
-    const requireFromApp = moduleBuiltin.createRequire(
-      pathBuiltin.join(app.getAppPath(), 'package.json')
-    );
-    const Database = requireFromApp('better-sqlite3') as typeof import('better-sqlite3');
-    const db = new Database(pathBuiltin.join(app.getPath('userData'), 'dnaforge.db'), {
-      readonly: true,
-      fileMustExist: true,
-    });
-    try {
-      db.pragma('busy_timeout = 5000');
-      db.pragma('query_only = ON');
-      const row = db
-        .prepare(
-          `SELECT COUNT(*) AS n
-             FROM lims_link
-            WHERE from_entity_id = ?
-              AND (? IS NULL OR to_entity_id = ?)
-              AND (? IS NULL OR type = ?)
-              AND tombstone = 0`
-        )
-        .get(
-          requested.fromEntityId,
-          requested.toEntityId,
-          requested.toEntityId,
-          requested.type,
-          requested.type
-        ) as { n: number };
-      return row.n;
-    } finally {
-      db.close();
-    }
-  }, request);
+  const [row] = await readProfileRows<{ n: number }>(
+    electronApp,
+    `SELECT COUNT(*) AS n
+       FROM lims_link
+      WHERE from_entity_id = ?
+        AND (? IS NULL OR to_entity_id = ?)
+        AND (? IS NULL OR type = ?)
+        AND tombstone = 0`,
+    request.fromEntityId,
+    request.toEntityId,
+    request.toEntityId,
+    request.type,
+    request.type
+  );
+  return row.n;
 }
 
 export async function readLimsReviewedTableRecords(
@@ -744,36 +601,15 @@ export async function readLimsReviewedTableRecords(
   workspacePath: string
 ): Promise<LimsReviewedTableRecordSnapshot[]> {
   const path = boundedText(workspacePath, 'workspacePath');
-  return electronApp.evaluate(({ app }, requestedWorkspacePath: string) => {
-    const runtimeProcess = process as typeof process & {
-      getBuiltinModule(id: string): unknown;
-    };
-    const moduleBuiltin = runtimeProcess.getBuiltinModule('module') as typeof import('node:module');
-    const pathBuiltin = runtimeProcess.getBuiltinModule('path') as typeof import('node:path');
-    const requireFromApp = moduleBuiltin.createRequire(
-      pathBuiltin.join(app.getAppPath(), 'package.json')
-    );
-    const Database = requireFromApp('better-sqlite3') as typeof import('better-sqlite3');
-    const db = new Database(pathBuiltin.join(app.getPath('userData'), 'dnaforge.db'), {
-      readonly: true,
-      fileMustExist: true,
-    });
-    try {
-      db.pragma('busy_timeout = 5000');
-      db.pragma('query_only = ON');
-      return db
-        .prepare(
-          `SELECT e.id, l.fields, e.metadata
-             FROM catalog_entities AS e
-             JOIN lims_entity AS l ON l.id = e.id
-             JOIN workspaces AS w ON w.id = e.workspace_id
-            WHERE e.type = 'record' AND w.path = ?`
-        )
-        .all(requestedWorkspacePath) as LimsReviewedTableRecordSnapshot[];
-    } finally {
-      db.close();
-    }
-  }, path);
+  return readProfileRows<LimsReviewedTableRecordSnapshot>(
+    electronApp,
+    `SELECT e.id, l.fields, e.metadata
+       FROM catalog_entities AS e
+       JOIN lims_entity AS l ON l.id = e.id
+       JOIN workspaces AS w ON w.id = e.workspace_id
+      WHERE e.type = 'record' AND w.path = ?`,
+    path
+  );
 }
 
 export async function readLimsWorkspaceRetentionSnapshot(
