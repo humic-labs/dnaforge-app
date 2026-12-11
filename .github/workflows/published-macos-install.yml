@@ -1,0 +1,85 @@
+name: Published macOS install
+on:
+  schedule:
+    - cron: '41 9 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [dev, staging, prod]
+    paths:
+      - .github/workflows/published-macos-install.yml
+      - scripts/release/desktop-qualify.mjs
+      - scripts/release/desktop-native-lane.mjs
+      - scripts/release/verify-macos-direct-download-install.sh
+
+permissions:
+  contents: read
+
+jobs:
+  releases:
+    name: Select published Stable versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.pair.outputs.version }}
+      previous: ${{ steps.pair.outputs.previous }}
+      source: ${{ steps.pair.outputs.source }}
+    steps:
+      - id: pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MIRROR: humic-labs/dnaforge-update-mirror
+        run: |
+          set -euo pipefail
+          tags=$(gh api --paginate "repos/$MIRROR/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
+            jq -Rnec '[inputs | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))]
+              | unique | sort_by(ltrimstr("v") | split(".") | map(tonumber))
+              | reverse | .[:2] | select(length == 2)')
+          current=$(jq -r '.[0]' <<< "$tags")
+          previous=$(jq -r '.[1]' <<< "$tags")
+          source=$(gh api "repos/$GITHUB_REPOSITORY/commits/$current" --jq .sha)
+          {
+            echo "version=${current#v}"
+            echo "previous=${previous#v}"
+            echo "source=$source"
+          } >> "$GITHUB_OUTPUT"
+  install:
+    name: Install and upgrade on macOS ${{ matrix.arch }}
+    needs: releases
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    env:
+      ARCH: ${{ matrix.arch }}
+      VERSION: ${{ needs.releases.outputs.version }}
+      STABLE: ${{ needs.releases.outputs.previous }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/desktop-release-tools
+        with:
+          version: ${{ env.VERSION }}
+          artifacts: 'false'
+          plan: 'false'
+      - name: Fetch and verify the published disk images
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/desktop-qualify.mjs prepare-published-macos
+      - name: Verify a fresh install, upgrade and relaunch
+        env:
+          DIRECT_INSTALL_EVIDENCE_DIR: ${{ runner.temp }}/evidence
+          DIRECT_INSTALL_SOURCE_SHA: ${{ needs.releases.outputs.source }}
+          DIRECT_INSTALL_ARCH: ${{ matrix.arch }}
+          DNAFORGE_ACCEPTANCE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: scripts/release/verify-macos-direct-download-install.sh "$CANDIDATE_DMG" "$VERSION" "$PREVIOUS_DMG" "$STABLE"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: published-install-${{ matrix.arch }}
+          path: ${{ runner.temp }}/evidence/direct-install-receipt.json
+          if-no-files-found: error
