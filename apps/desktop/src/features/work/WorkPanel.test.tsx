@@ -33,9 +33,14 @@ const client = vi.hoisted(() => ({
   reminders: vi.fn(),
   reminderCommand: vi.fn(),
   dates: vi.fn(),
+  onLifecycle: vi.fn(),
 }));
 vi.mock('../../platform', () => ({
-  platform: () => ({ workTasks: client, lims: { queryRegistrySummaries: client.records } }),
+  platform: () => ({
+    workTasks: client,
+    lims: { queryRegistrySummaries: client.records },
+    workspaceMutations: { onLifecycle: client.onLifecycle },
+  }),
 }));
 
 const readSource: WorkSourceReader = (source) =>
@@ -477,6 +482,7 @@ describe('linked work', () => {
     expect(button).toBeDisabled();
     act(() => notifyWorkspaceReconciled(project.root));
     await waitFor(() => expect(button).toBeEnabled());
+    expect(client.onLifecycle).not.toHaveBeenCalled();
   });
   it.each(['tasks', 'record dates'])(
     'rejects pages from different snapshots for %s',
