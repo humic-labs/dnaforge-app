@@ -21,8 +21,7 @@ const test = testWithWorkspace({ name: 'docs-digest-copy' }, (ws) => {
       '',
     ].join('\n')
   );
-  ws.git('add -A');
-  ws.git('commit -m "Add synthetic digest copy input"');
+  ws.commit('Add synthetic digest copy input', '-A');
 });
 
 test('copy one EcoRI virtual fragment through visible controls', async ({ page, electronApp }) => {

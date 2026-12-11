@@ -39,8 +39,7 @@ const test = testWithWorkspace({ name: 'notebook-reference-chips' }, (ws) => {
     mkdirSync(dirname(dest), { recursive: true });
     cpSync(join(BUNDLE, rel), dest);
   }
-  ws.git('add .');
-  ws.git('commit -m "flagship notebook + CIDAR parts"');
+  ws.commit('flagship notebook + CIDAR parts');
 });
 
 async function openFlagshipNotebook(page: import('@playwright/test').Page) {

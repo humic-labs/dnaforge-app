@@ -100,8 +100,7 @@ test.describe('primer file authority', () => {
     page.on('pageerror', (error) => pageErrors.push(error.message));
     const genomePath = join(workspace.dir, 'ecoli-mg1655-complete.gb');
     copyFileSync(fixturePath('mg1655Complete'), genomePath);
-    workspace.git('add ecoli-mg1655-complete.gb');
-    workspace.git('commit -m "e2e: add complete MG1655 primer stress fixture"');
+    workspace.commit('e2e: add complete MG1655 primer stress fixture', 'ecoli-mg1655-complete.gb');
     const { product: packagedGenomePath } = await waitForPackagedSequence(
       workspace.dir,
       genomePath,

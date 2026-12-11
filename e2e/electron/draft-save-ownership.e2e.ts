@@ -37,8 +37,7 @@ const test = testWithWorkspace({ name: 'draft-save-ownership' }, (workspace) => 
       },
     })
   );
-  workspace.git('add .');
-  workspace.git('commit -m "draft save ownership fixture"');
+  workspace.commit('draft save ownership fixture');
 });
 
 test('edits made during a native protocol save remain unsaved until the next save', async ({

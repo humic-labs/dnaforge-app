@@ -20,8 +20,7 @@ const test = base.extend<{ workspace: SearchFixture }>({
       const bytes = readFileSync(workspace.gbFile, 'utf8').replaceAll('pUC19', 'SearchDup3215');
       renameSync(workspace.gbFile, path);
       writeFileSync(path, bytes);
-      workspace.git('add -A');
-      workspace.git('commit -m "Duplicate-name native search fixture"');
+      workspace.commit('Duplicate-name native search fixture', '-A');
       return { ...workspace, gbFile: path, files: [path] };
     };
     const first = prepare(primary);

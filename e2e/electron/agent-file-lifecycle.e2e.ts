@@ -11,8 +11,7 @@ const bytes = 'Native recovery α\r\nExact second line\r\n';
 const test = testWithWorkspace({ name: 'agent-file-lifecycle' }, (workspace) => {
   writeFileSync(join(workspace.dir, fileName), bytes);
   writeFileSync(join(workspace.dir, 'Unrelated.txt'), 'Leave this unchanged');
-  workspace.git('add .');
-  workspace.git('commit -m "Individual file lifecycle fixtures"');
+  workspace.commit('Individual file lifecycle fixtures');
 });
 
 test('human Trash, agent restore and confirmed permanent deletion share exact native entries', async ({

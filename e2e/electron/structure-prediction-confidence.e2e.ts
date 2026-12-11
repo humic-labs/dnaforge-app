@@ -29,8 +29,7 @@ const test = testWithWorkspace(
       ),
       join(workspace.dir, 'prediction.cif')
     );
-    workspace.git('add .');
-    workspace.git('commit -m "Add sequence and unchanged prediction coordinates"');
+    workspace.commit('Add sequence and unchanged prediction coordinates');
   }
 );
 

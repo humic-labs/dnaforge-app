@@ -16,7 +16,7 @@ import {
 } from 'fs';
 import { join, basename } from 'path';
 import { homedir } from 'os';
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 
 const TEST_TMP_DIR = join(homedir(), '.waypoint-test');
 mkdirSync(TEST_TMP_DIR, { recursive: true });
@@ -30,6 +30,7 @@ export interface TestWorkspace {
   files: string[];
 
   git: (args: string) => string;
+  commit: (message: string, ...addArgs: string[]) => void;
 
   editFile: (content: string) => void;
 
@@ -178,20 +179,25 @@ export function materializeFixtureFile(fixture: FixtureKey, destPath: string): v
   }
 }
 
-function makeGitHelper(cwd: string) {
-  return (args: string): string => {
+function workspaceGit(cwd: string) {
+  const options = { cwd, encoding: 'utf8', stdio: 'pipe' } as const;
+  function git(args: string | readonly string[]): string {
     try {
-      return execSync(`git ${args}`, {
-        cwd,
-        encoding: 'utf-8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-      }).trim();
+      const output = typeof args === 'string'
+        ? execSync(`git ${args}`, options)
+        : execFileSync('git', args, options);
+      return output.trim();
     } catch (err: unknown) {
       const e = err as { stderr?: Buffer };
       if (e.stderr?.toString().includes('does not have any commits')) return '';
       throw err;
     }
-  };
+  }
+  function commit(message: string, ...addArgs: string[]): void {
+    git(['add', ...(addArgs.length ? addArgs : ['.'])]);
+    git(['commit', '-m', message]);
+  }
+  return { git, commit };
 }
 
 export interface TestWorkspaceOptions {
@@ -228,7 +234,7 @@ export function createTestWorkspace(options?: TestWorkspaceOptions): TestWorkspa
   ) {
     throw new Error('Allocated workspace identity changed before fixture writes.');
   }
-  const git = makeGitHelper(dir);
+  const { git, commit } = workspaceGit(dir);
   const copiedFiles: string[] = [];
 
   const primarySrc = join(FIXTURES_DIR, FIXTURE_FILES[fixture]);
@@ -266,6 +272,7 @@ export function createTestWorkspace(options?: TestWorkspaceOptions): TestWorkspa
     gbFile,
     files: copiedFiles,
     git,
+    commit,
     editFile: (content: string) => writeFileSync(workspace.gbFile, content),
     readFile: () => readFileSync(workspace.gbFile, 'utf-8'),
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
@@ -295,7 +302,7 @@ export function createStagedWorkspace(options?: {
 }): TestWorkspace {
   const { name, fixture = 'smallCircular' } = options ?? {};
   const dir = mkdtempSync(join(TEST_TMP_DIR, `waypoint-e2e-${name ?? 'staged'}-`));
-  const git = makeGitHelper(dir);
+  const { git, commit } = workspaceGit(dir);
 
   const primarySrc = join(FIXTURES_DIR, FIXTURE_FILES[fixture]);
   if (!existsSync(primarySrc)) {
@@ -320,6 +327,7 @@ export function createStagedWorkspace(options?: {
     gbFile,
     files: [gbFile],
     git,
+    commit,
     editFile: (content: string) => writeFileSync(gbFile, content),
     readFile: () => readFileSync(gbFile, 'utf-8'),
     cleanup: () => rmSync(dir, { recursive: true, force: true }),

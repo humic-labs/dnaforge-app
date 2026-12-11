@@ -30,8 +30,7 @@ const test = testWithWorkspace({ name: 'file-explorer-new-menu' }, (ws) => {
   for (let i = 0; i < 60; i++) {
     writeFileSync(join(deepDir, `aaa-filler-${String(i).padStart(3, '0')}.txt`), `filler ${i}\n`);
   }
-  ws.git('add .');
-  ws.git('commit -m "Add nested folder"');
+  ws.commit('Add nested folder');
 });
 
 async function menuItemLabels(menu: Locator) {

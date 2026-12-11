@@ -30,8 +30,7 @@ const test = base.extend<{
 }>({
   workspace: workspaceFixture({ name: 'linear-end-center', empty: true }, (workspace) => {
     copyFileSync(LINEAR_FIXTURE, join(workspace.dir, basename(LINEAR_FIXTURE)));
-    workspace.git('add .');
-    workspace.git('commit -m "Add linear fixture"');
+    workspace.commit('Add linear fixture');
   }),
   electronApp: async ({ workspace }, use, testInfo) => {
     const userData = createWebGLUserData(

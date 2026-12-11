@@ -125,8 +125,7 @@ const test = testWithWorkspace(
         })
       )
     );
-    workspace.git('add .');
-    workspace.git('commit -m "Add deposited protein coordinates"');
+    workspace.commit('Add deposited protein coordinates');
   }
 );
 

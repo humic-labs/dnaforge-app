@@ -17,8 +17,7 @@ const edited = 'Changed before restarting.\n';
 const filename = 'restart-notes.txt';
 const test = testWithWorkspace({ name: 'failed-edit-restart' }, (workspace) => {
   writeFileSync(join(workspace.dir, filename), original);
-  workspace.git('add .');
-  workspace.git('commit -m "Add restart fixture"');
+  workspace.commit('Add restart fixture');
 });
 
 async function refuseNextSequenceInsertion(app: ElectronApplication): Promise<void> {

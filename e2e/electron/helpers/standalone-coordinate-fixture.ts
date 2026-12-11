@@ -32,6 +32,5 @@ export function declareStandaloneCoordinateFiles(
   const path = join(workspace.dir, NATIVE_WORKSPACE_MANIFEST_PATH);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, manifest, { flag: 'wx' });
-  workspace.git('add -- .forge/catalog.json');
-  workspace.git('commit -m "Declare standalone coordinate file identities"');
+  workspace.commit('Declare standalone coordinate file identities', '--', '.forge/catalog.json');
 }

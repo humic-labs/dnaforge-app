@@ -135,8 +135,7 @@ for (const kind of ['track-view', 'molecular-document'] as const) {
       { kind, document, path, root: workspace.dir }
     );
     const before = JSON.parse(readFileSync(path, 'utf8'));
-    workspace.git('add -A');
-    workspace.git('commit -m "Add native metadata fixture"');
+    workspace.commit('Add native metadata fixture', '-A');
     await page.evaluate(async (root) => {
       const bridge = window.__test as typeof window.__test & {
         reconcileWorkspaceRootForTest: (root: string) => Promise<void>;

@@ -24,8 +24,7 @@ const test = base.extend<{ strand: 1 | -1; workspace: TestWorkspace }>({
             `     CDS             ${location}\n                     /gene="OriginSpanGene"`
         )
     );
-    workspace.git('add .');
-    workspace.git('commit -m "Set up the complete gene, transcript and CDS stack"');
+    workspace.commit('Set up the complete gene, transcript and CDS stack');
     try {
       await use(workspace);
     } finally {

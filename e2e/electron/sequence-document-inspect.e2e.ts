@@ -16,8 +16,7 @@ const test = base.extend<{ workspace: TestWorkspace }>({
     const bytes = readFileSync(workspace.gbFile, 'utf8').replaceAll('pUC19', 'E2E4217Seq');
     renameSync(workspace.gbFile, path);
     writeFileSync(path, bytes);
-    workspace.git('add -A');
-    workspace.git('commit -m "E2E-4217 inspect fixture"');
+    workspace.commit('E2E-4217 inspect fixture', '-A');
     const prepared = { ...workspace, gbFile: path, files: [path] };
     try {
       await use(prepared);

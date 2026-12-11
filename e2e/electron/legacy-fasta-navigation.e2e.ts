@@ -79,8 +79,7 @@ const test = base.extend({
     const indexPath = join(workspace.dir, index.relativePath);
     mkdirSync(dirname(indexPath), { recursive: true });
     writeFileSync(indexPath, index.text);
-    workspace.git('add -A');
-    workspace.git('commit -m "Stage historical FASTA references"');
+    workspace.commit('Stage historical FASTA references', '-A');
     await use(workspace);
   },
   page: async ({ electronApp }, use) => {

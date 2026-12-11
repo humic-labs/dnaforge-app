@@ -28,8 +28,7 @@ const test = testWithWorkspace({ name: 'notebook-at-registry-search' }, (ws) => 
   }
   mkdirSync(join(ws.dir, dirname(STRUCTURE_REL)), { recursive: true });
   cpSync(STRUCTURE_SOURCE, join(ws.dir, STRUCTURE_REL));
-  ws.git('add .');
-  ws.git('commit -m "add notebook and structure"');
+  ws.commit('add notebook and structure');
   declareStandaloneCoordinateFiles(ws, [STRUCTURE_REL]);
 });
 

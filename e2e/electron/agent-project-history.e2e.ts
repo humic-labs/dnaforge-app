@@ -16,8 +16,7 @@ const second = 'Agent staged.txt';
 const test = testWithWorkspace({ name: 'agent-project-history' }, (workspace) => {
   writeFileSync(join(workspace.dir, first), 'initial first\r\n');
   writeFileSync(join(workspace.dir, second), 'initial second\n');
-  workspace.git('add .');
-  workspace.git('commit -m "Project history fixtures"');
+  workspace.commit('Project history fixtures');
 });
 
 test.use({ sidecarOwnership: 'electron' });

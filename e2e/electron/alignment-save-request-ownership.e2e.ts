@@ -15,8 +15,7 @@ import {
 const test = testWithWorkspace({ name: 'alignment-save-request-ownership' }, (workspace) => {
   const sequence = parseGenBankFull(readFileSync(workspace.gbFile, 'utf8')).sequence;
   writeFileSync(join(workspace.dir, 'matching-clone.fasta'), `>matching-clone\n${sequence}\n`);
-  workspace.git('add .');
-  workspace.git('commit -m "Add matching alignment input"');
+  workspace.commit('Add matching alignment input');
 });
 
 type SavedHistory = {

@@ -18,8 +18,7 @@ const test = base.extend({
       const id = String(index).padStart(3, '0');
       writeFileSync(join(results, `result-${id}.txt`), `Recovered result ${id}\nReads: 42`);
     }
-    workspace.git('add recovered-results');
-    workspace.git('commit -m "add recovered result fixtures"');
+    workspace.commit('add recovered result fixtures', 'recovered-results');
     await use(workspace);
   },
 });

@@ -15,8 +15,7 @@ const test = base.extend<{ workspace: TestWorkspace; otherProject: TestWorkspace
       mkdirSync(join(workspace.dir, folder), { recursive: true });
       writeFileSync(join(workspace.dir, folder, 'notes.txt'), `${folder}\n`);
     }
-    workspace.git('add .');
-    workspace.git('commit -m "Seed collapse branches"');
+    workspace.commit('Seed collapse branches');
   }),
   // eslint-disable-next-line no-empty-pattern
   otherProject: async ({}, use) => {

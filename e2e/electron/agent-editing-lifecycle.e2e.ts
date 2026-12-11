@@ -10,8 +10,7 @@ import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 const fileName = 'Agent annotation tracks.gb';
 const test = testWithWorkspace({ name: 'agent-annotation-tracks' }, (workspace) => {
   copyFileSync(fixturePath('mg1655Complete'), join(workspace.dir, fileName));
-  workspace.git('add .');
-  workspace.git('commit -m "Annotation track workflow fixture"');
+  workspace.commit('Annotation track workflow fixture');
 });
 
 type TrackState = {

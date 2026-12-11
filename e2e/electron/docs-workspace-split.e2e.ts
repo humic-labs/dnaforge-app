@@ -32,8 +32,7 @@ const test = testWithWorkspace({ name: 'docs-workspace-split' }, (workspace) => 
     join(workspace.dir, 'Docs_split_B_03.gb'),
     linearGenBank('DOCS_SPLIT_B_03', SEQUENCE_B)
   );
-  workspace.git('add Docs_split_A_03.gb Docs_split_B_03.gb');
-  workspace.git('commit -m "add split guide fixtures"');
+  workspace.commit('add split guide fixtures', 'Docs_split_A_03.gb', 'Docs_split_B_03.gb');
 });
 
 async function panelForTab(page: Page, tabLabel: string): Promise<string> {

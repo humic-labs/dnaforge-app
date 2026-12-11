@@ -11,8 +11,7 @@ const test = base.extend({
     mkdirSync(join(workspace.dir, 'sibling-folder'));
     writeFileSync(join(workspace.dir, 'opened-folder', 'kept.txt'), keptContents);
     writeFileSync(join(workspace.dir, 'sibling-folder', 'sibling.txt'), 'Sibling file.');
-    workspace.git('add .');
-    workspace.git('commit -m "Seed Files refresh coverage"');
+    workspace.commit('Seed Files refresh coverage');
     await use(workspace);
   },
 });

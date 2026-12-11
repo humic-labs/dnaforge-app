@@ -388,8 +388,7 @@ const test = base.extend<{ privacyRuntime: PrivacyRuntime; consentRegime: 'opt_i
       join(workspace.dir, PRIVATE_FILE_NAME),
       `LOCUS       E2E2001                 30 bp    DNA     linear\nORIGIN\n        1 ${PRIVATE_SEQUENCE.toLowerCase()}\n//\n`
     );
-    workspace.git('add -- E2E2001_FILENAME_SECRET.gb');
-    workspace.git('commit -m "Add synthetic telemetry privacy fixture"');
+    workspace.commit('Add synthetic telemetry privacy fixture', '--', 'E2E2001_FILENAME_SECRET.gb');
     await use(workspace);
   },
 });
@@ -413,8 +412,7 @@ const sdkTest = test.extend({
         })
       )
     );
-    workspace.git('add -A');
-    workspace.git('commit -m "Prepare native telemetry privacy fixture"');
+    workspace.commit('Prepare native telemetry privacy fixture', '-A');
     await use(workspace);
     expect(privacyRuntime.collector.findLeaks([rawPath, paths.productPath])).toEqual([]);
   },

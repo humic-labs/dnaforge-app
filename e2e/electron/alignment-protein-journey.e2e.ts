@@ -49,8 +49,7 @@ const test = testWithWorkspace(
       `@matching-read\n${reference}\n+\n${'I'.repeat(reference.length)}\n` +
         `@changed-read\n${alternate.join('')}\n+\n${'I'.repeat(reference.length)}\n`
     );
-    workspace.git('add .');
-    workspace.git('commit -m "Add independently specified clone inputs"');
+    workspace.commit('Add independently specified clone inputs');
   }
 );
 
