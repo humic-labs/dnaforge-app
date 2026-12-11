@@ -255,47 +255,20 @@ export async function setupAITest(page: Page): Promise<void> {
   await page.route('**/mcp/caller', async (route) => {
     await route.fulfill({ json: { ok: true, caller: TEST_AGENT_CALLER } });
   });
-  await page.evaluate((apiKey) => {
-    type ProviderStatus = { isConfigured: boolean; keySource: 'keyring' | 'none' | 'env' };
-    type AISettingsState = {
-      provider: 'anthropic';
-      model: string;
-      assistantRoute: {
-        kind: 'provider';
-        provider: 'anthropic';
-        model: string;
-      };
-      agentTransport: null;
-      isConfigured: boolean;
-      providerStatuses: Record<string, ProviderStatus>;
-      keyringError: null;
-      isLoading: boolean;
-    };
-    type AISettingsStore = {
-      getState: () => AISettingsState;
-      setState: (state: Partial<AISettingsState>) => void;
-    };
+  await page.evaluate(async () => {
+    const store = (window as AppDevTestWindow).__aiSettingsStore;
+    if (!store) throw new Error('window.__aiSettingsStore is not available');
 
     const model = 'claude-sonnet-4-6';
-    localStorage.setItem('dnaforge-browser-mock-keyring:dnaforge:anthropic_api_key', apiKey);
-
-    const store = (window as unknown as { __aiSettingsStore?: AISettingsStore }).__aiSettingsStore;
-    if (!store) throw new Error('window.__aiSettingsStore is not available');
-    const state = store.getState();
     store.setState({
       provider: 'anthropic',
       model,
       assistantRoute: { kind: 'provider', provider: 'anthropic', model },
       agentTransport: null,
-      isConfigured: true,
-      providerStatuses: {
-        ...state.providerStatuses,
-        anthropic: { isConfigured: true, keySource: 'keyring' },
-      },
-      keyringError: null,
       isLoading: false,
     });
-  }, 'sk-ant-test-key-for-e2e-testing');
+    await store.getState().setApiKey('anthropic', 'sk-ant-test-key-for-e2e-testing');
+  });
 }
 
 function createToolCallSSE(
