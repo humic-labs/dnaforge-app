@@ -21,6 +21,8 @@ import {
   withKeyDown,
   withPlatformCommandKey,
   resetCrossSurfaceTestPage,
+  openFixtureStructureDrawer,
+  selectFirstStructureCandidate,
 } from './cross-surface-residue';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
@@ -64,28 +66,8 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
             timeout: 15_000,
           });
 
-          await page.evaluate(
-            (resolverResult) =>
-              window.__test!.setStructureDrawerResolverResultForTest(resolverResult),
-            atpGSingleCandidateResult()
-          );
-          const openedDrawer = await page.evaluate(
-            ({ path, label }) => window.__test!.openStructureDrawerForCdsLabel(path, label),
-            { path: documentId, label: 'atpG' }
-          );
-          expect(openedDrawer).toMatchObject({ ok: true });
-          await page.locator('[data-testid="structure-candidate-row"]').first().click();
-          await expect
-            .poll(
-              async () => page.evaluate(() => window.__test!.getStructureDrawerState().status),
-              { timeout: 30_000, intervals: [100, 250, 500] }
-            )
-            .toBe('ready');
-          await expect(page.locator('[data-testid="structure-3d-panel"]')).toHaveAttribute(
-            'data-render-state',
-            'loaded',
-            { timeout: 30_000 }
-          );
+          await openFixtureStructureDrawer(page, documentId, 'atpG', atpGSingleCandidateResult());
+          await selectFirstStructureCandidate(page);
           const targetResidue = (
             await liveStructureResiduesForResidueIndex(
               page,

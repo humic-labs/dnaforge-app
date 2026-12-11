@@ -15,10 +15,12 @@ import {
   thrLTest,
   vps8ForwardCodonForResidueIndex,
   vps8Rcsb8qx8CandidateResult,
-  waitForResidueSelectionStore,
   waitForSelectedCodonOutlineDraw,
   waitForVisibleCodonTarget,
   resetCrossSurfaceTestPage,
+  openFixtureStructureDrawer,
+  openInteractiveSequenceCanvas,
+  selectFirstStructureCandidate,
 } from './cross-surface-residue';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import {
@@ -56,51 +58,16 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
         resolveMigratedFixtureSequence(vps8Workspace.dir, vps8Workspace.gbFile);
       await expect.poll(publishedFile).not.toBe(vps8Workspace.gbFile);
       const documentId = await openSequenceDocument(page, publishedFile());
-      await page.evaluate(
-        (path) => (window.__test as any).setSequenceViewMode?.(path, '2d'),
-        documentId
-      );
-      await waitForResidueSelectionStore(page, documentId);
-      await expect
-        .poll(
-          async () =>
-            page.evaluate(() => {
-              const diagnostics = (window as unknown as DesktopTestWindow)
-                .__sequenceViewerDiagnostics;
-              return (
-                typeof diagnostics?.hitTargetAt === 'function' &&
-                typeof diagnostics?.scrollToBiologicalPosition === 'function'
-              );
-            }),
-          { timeout: 30_000, intervals: [100, 250, 500] }
-        )
-        .toBe(true);
+      await openInteractiveSequenceCanvas(page, documentId, 30_000);
 
-      await page.evaluate(
-        (resolverResult) => window.__test!.setStructureDrawerResolverResultForTest(resolverResult),
+      await openFixtureStructureDrawer(
+        page,
+        documentId,
+        'VPS8 CDS (CORVET complex membrane-binding subunit VPS8)',
         vps8Rcsb8qx8CandidateResult()
       );
-      const openedDrawer = await page.evaluate(
-        ({ path, label }) => window.__test!.openStructureDrawerForCdsLabel(path, label),
-        {
-          path: documentId,
-          label: 'VPS8 CDS (CORVET complex membrane-binding subunit VPS8)',
-        }
-      );
-      expect(openedDrawer).toMatchObject({ ok: true });
       await expect(page.locator('[data-testid="structure-candidate-row"]')).toHaveCount(2);
-      await page.locator('[data-testid="structure-candidate-row"]').first().click();
-      await expect
-        .poll(async () => page.evaluate(() => window.__test!.getStructureDrawerState().status), {
-          timeout: 30_000,
-          intervals: [100, 250, 500],
-        })
-        .toBe('ready');
-      await expect(page.locator('[data-testid="structure-3d-panel"]')).toHaveAttribute(
-        'data-render-state',
-        'loaded',
-        { timeout: 30_000 }
-      );
+      await selectFirstStructureCandidate(page);
 
       await expect
         .poll(
