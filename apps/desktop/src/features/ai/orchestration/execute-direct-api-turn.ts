@@ -1,5 +1,4 @@
 import { runDesktopChatExchange, type DesktopChatExchangeOptions } from './desktop-chat-transcript';
-import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { withUserMessage } from '@waypoint/user-messages';
 
 import type { AgentAttachmentManifest } from '../../../shared/agent-attachments';
@@ -13,8 +12,7 @@ import { ASSISTANT_ROUTE_CAPABILITIES } from '../assistant-route-capabilities';
 import { registerMolecularHydrogenRequest } from '../molecular-hydrogen-request';
 import { writeMolecularTrialSentPromptSnapshot } from '../molecular-prompt-trials';
 import { buildSystemPrompt } from '../prompts/system-prompt';
-import type { ChatMessage } from './chat-types';
-import { desktopTurnMessages } from './model-messages';
+import { desktopTurnMessages, type DesktopTurnInputOptions } from './model-messages';
 
 export class DirectApiTurnExecutionError extends Error {
   readonly statusCode?: number;
@@ -41,16 +39,7 @@ export interface ExecuteDirectApiTurnOptions extends DesktopChatExchangeOptions 
   readonly attachments?: readonly AgentAttachmentManifest[];
 }
 
-function buildDirectApiTurnInput(options: {
-  readonly folders: WorkspaceFolder[];
-  readonly messages: readonly ChatMessage[];
-  readonly hasWorkspace: boolean;
-  readonly conversationId?: string;
-}): {
-  readonly developerInstructions: string;
-  readonly userMessage: string;
-  readonly priorConversationContext: string | null;
-} {
+function buildDirectApiTurnInput(options: DesktopTurnInputOptions) {
   const history = desktopTurnMessages(options.messages, options.currentUserMessageId, 'Direct API');
   const developerInstructions = `${buildSystemPrompt(
     options.folders,

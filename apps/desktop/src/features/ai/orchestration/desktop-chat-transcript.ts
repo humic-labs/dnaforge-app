@@ -62,9 +62,17 @@ export interface DesktopChatExchangeOptions {
   readonly finishTurn: FinishChatTurn;
 }
 
+type DesktopTurnResult = DirectApiTurnResult | HostedCodexTurnResult;
+
+function isFailedTurn<Result extends DesktopTurnResult>(
+  result: Result
+): result is Result & { ok: false } {
+  return result.ok === false;
+}
+
 export async function runDesktopChatExchange<
   Request extends DirectApiTurnIdentity,
-  Result extends DirectApiTurnResult | HostedCodexTurnResult,
+  Result extends DesktopTurnResult,
 >(
   options: DesktopChatExchangeOptions,
   route: keyof typeof transcriptFormats,
@@ -282,7 +290,7 @@ export async function runDesktopChatExchange<
     signal.addEventListener('abort', stop, { once: true });
     const result = await bridge.startTurn(request);
     await eventQueue.drain();
-    if (!result.ok && !signal.aborted) {
+    if (isFailedTurn(result) && !signal.aborted) {
       await keepPartialMessages();
       throw failureError(result);
     }

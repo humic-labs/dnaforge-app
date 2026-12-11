@@ -1,17 +1,8 @@
-import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { ASSISTANT_ROUTE_CAPABILITIES } from '../assistant-route-capabilities';
-import type { ChatMessage } from '../orchestration/chat-types';
-import { desktopTurnMessages } from '../orchestration/model-messages';
+import { desktopTurnMessages, type DesktopTurnInputOptions } from '../orchestration/model-messages';
 import { buildSystemPrompt } from './system-prompt';
 
-export interface BuildHostedCodexTurnInputOptions {
-  readonly folders: WorkspaceFolder[];
-  readonly messages: readonly ChatMessage[];
-  readonly currentUserMessageId: string;
-  readonly hasWorkspace: boolean;
-  readonly additionalAgentInstructions?: string;
-  readonly conversationId?: string;
-}
+export type BuildHostedCodexTurnInputOptions = DesktopTurnInputOptions;
 
 export function buildHostedCodexTurnInput(options: BuildHostedCodexTurnInputOptions): {
   readonly developerInstructions: string;

@@ -1,3 +1,4 @@
+import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import type { ModelMessage } from 'ai';
 import type { ChatMessage } from './chat-types';
 import { serializePromptDataFence } from './prompt-untrusted-data';
@@ -124,6 +125,15 @@ export function convertToModelMessages(messages: ChatMessage[]): ModelMessage[] 
   }
 
   return result;
+}
+
+export interface DesktopTurnInputOptions {
+  readonly folders: WorkspaceFolder[];
+  readonly messages: readonly ChatMessage[];
+  readonly currentUserMessageId: string;
+  readonly hasWorkspace: boolean;
+  readonly additionalAgentInstructions?: string;
+  readonly conversationId?: string;
 }
 
 export function desktopTurnMessages(
