@@ -21,7 +21,7 @@ archive="$RUNNER_TEMP/linux-electron-runtime.tar.zst"
   printf '%s\0' node_modules apps/desktop/out apps/desktop/resources/binaries/opendataloader-pdf apps/desktop/resources/helpers
   find apps packages -type d -name node_modules -prune -print0
 } > "$RUNNER_TEMP/linux-electron-runtime.paths"
-tar --exclude='*/.cache' --exclude='*/.git' --exclude='*/__pycache__' \
+tar --exclude='*/.cache' --exclude='*/.git' --exclude='*/.github' --exclude='*/__pycache__' \
   -I 'zstd -T2 -2' -cf "$archive" --null -T "$RUNNER_TEMP/linux-electron-runtime.paths" \
   -C "$portable" apps/api/.venv
 python3 - "$archive" "$GITHUB_SHA" <<'PY'

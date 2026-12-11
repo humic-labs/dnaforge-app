@@ -31,7 +31,7 @@ def restore(archive, manifest, root):
                     ("apps", "desktop", "out"), ("apps", "desktop", "resources"), ("apps", "api", ".venv"),
                 )
                 require(parts and allowed and not ({"..", "/", ".git", ".github"} & set(parts)),
-                        "Unexpected runtime member")
+                        f"Unexpected runtime member: {entry.name}")
                 total += entry.size
                 count += 1
                 require(total <= 24 * 1024**3 and count <= 1200000, "Runtime exceeds its limits")
