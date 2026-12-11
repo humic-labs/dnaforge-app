@@ -15,6 +15,7 @@ import { createTestWorkspace } from '../fixtures/git-workspace';
 import { ensurePlaywrightFfmpegInstalled } from '../playwright-ffmpeg';
 import { ELECTRON_APPLICATION_ROOT } from '../helpers/electron-application-paths';
 import { waitForPaintFlush } from '../../helpers/wait-for-settled';
+import { isWorkspaceRootMounted } from '../helpers/renderer-workspace-mount';
 
 export const REPO_ROOT = join(__dirname, '../../..');
 const APPLICATION_ROOT = ELECTRON_APPLICATION_ROOT;
@@ -217,14 +218,7 @@ export async function launchIndexedApp(
       const win = BrowserWindow.getAllWindows()[0];
       win?.setContentSize?.(1680, 1500);
     });
-    await page.waitForFunction(
-      (path) =>
-        (window as unknown as { __test?: { getWorkspaceRootPaths?: () => string[] } }).__test
-          ?.getWorkspaceRootPaths?.()
-          .includes(path) ?? false,
-      workspace,
-      { timeout: 30_000 }
-    );
+    await page.waitForFunction(isWorkspaceRootMounted, workspace, { timeout: 30_000 });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Page.enable');
     return { app, page, userData, workspace, cdp, provenance };

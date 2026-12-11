@@ -9,6 +9,7 @@ import {
 } from './fixtures/webgl-electron';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { mountAndReconcileWorkspace } from './helpers/renderer-workspace-mount';
 
 const test = base.extend<{
   workspace: TestWorkspace;
@@ -47,10 +48,7 @@ async function openFixture(page: Page, workspace: TestWorkspace): Promise<void> 
   await page.evaluate(() => {
     (window as unknown as DesktopTestWindow).__webglExposeForTests = true;
   });
-  await page.evaluate(async (root) => {
-    await (window as unknown as DesktopTestWindow).__test.mountFolderInPlace(root);
-    await (window as unknown as DesktopTestWindow).__test.waitForWorkspaceReconcileIdle(root);
-  }, workspace.dir);
+  await page.evaluate(mountAndReconcileWorkspace, workspace.dir);
   await page.evaluate(
     async (path) => {
       await (window as unknown as DesktopTestWindow).__test.openSequenceTab(path);

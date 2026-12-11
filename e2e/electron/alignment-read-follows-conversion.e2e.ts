@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { test, expect } from './electron-fixtures';
+import { mountAndReconcileWorkspace } from './helpers/renderer-workspace-mount';
 
 interface ConversionTestWindow {
   electronAPI: {
@@ -89,11 +90,7 @@ test('a saved alignment re-runs after its plain reference and read both become p
     })
   );
 
-  await page.evaluate(async (root) => {
-    const w = window as unknown as ConversionTestWindow;
-    await w.__test.mountFolderInPlace(root);
-    await w.__test.waitForWorkspaceReconcileIdle(root);
-  }, projectRoot);
+  await page.evaluate(mountAndReconcileWorkspace, projectRoot);
 
   const readProduct = join(projectRoot, 'clone', 'clone.gb');
   await expect.poll(() => existsSync(readProduct), { timeout: 20_000 }).toBe(true);

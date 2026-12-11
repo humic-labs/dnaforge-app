@@ -5,6 +5,11 @@ import { computeChecksum } from '@waypoint/sequence-utils';
 import { test, expect } from './electron-fixtures';
 import { collectLimsRuntimeFailures, openLimsRegistry } from './lims-shared';
 import { primerRelationshipProjectionOracle } from './helpers/lims-audit-oracle';
+import {
+  isWorkspaceMountReady,
+  mountWorkspaceFolder,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 
 test('recovered primer relationships survive projection loss and remain visible across projects', async ({
   noWorkspacePage: page,
@@ -86,13 +91,9 @@ test('recovered primer relationships survive projection loss and remain visible 
     },
     { bases, contentHash }
   );
-  await page.waitForFunction(() => typeof window.__test?.mountFolderInPlace === 'function');
+  await page.waitForFunction(isWorkspaceMountReady);
   const mount = () =>
-    page.evaluate(async (root) => {
-      await (
-        window.__test as unknown as { mountFolderInPlace(root: string): Promise<void> }
-      ).mountFolderInPlace(root);
-    }, fixture.owner.rootPath);
+    page.evaluate(mountWorkspaceFolder, fixture.owner.rootPath);
   await mount();
   await expect
     .poll(async () =>
@@ -108,11 +109,7 @@ test('recovered primer relationships survive projection loss and remain visible 
       }, fixture.primerId)
     )
     .toMatchObject({ artifact: { schema: 'dnaforge.primer' }, errors: [] });
-  await page.evaluate(async (root) => {
-    await (
-      window.__test as unknown as { waitForWorkspaceReconcileIdle(root: string): Promise<void> }
-    ).waitForWorkspaceReconcileIdle(root);
-  }, fixture.owner.rootPath);
+  await page.evaluate(waitForWorkspaceReconciliation, fixture.owner.rootPath);
   const recovered = await page.evaluate(
     async (id) => (await window.electronAPI.lims.queryEntities({ id, limit: 1 }))[0],
     fixture.primerId

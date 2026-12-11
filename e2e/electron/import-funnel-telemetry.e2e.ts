@@ -20,6 +20,7 @@ import {
   readOpenDialogCalls,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
 interface CapturedPostHogEvent {
   event?: string;
@@ -173,11 +174,7 @@ DEFINITION  DNAFORGE_SEQUENCE_PARSE_CANARY_8A21
       await bridge.waitForWorkspaceReconcileIdle(expectedRoot);
       return expectedRoot;
     }, workspace.dir);
-    const activeRoots = await page.evaluate(() =>
-      (
-        window as unknown as { __test: { getWorkspaceRootPaths: () => string[] } }
-      ).__test.getWorkspaceRootPaths()
-    );
+    const activeRoots = await page.evaluate(readWorkspaceRoots);
     expect(activeRoots).toContain(reconciledRoot);
     const cursor = collector.cursor();
 

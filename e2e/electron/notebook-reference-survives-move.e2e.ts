@@ -19,6 +19,7 @@ import {
   rmSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 const FIXTURE = join(
   __dirname,
@@ -190,9 +191,7 @@ test('a reference survives the workspace being reorganised', async ({
     workspace.dir
   );
 
-  await page.evaluate(async (root) => {
-    await window.__test.waitForWorkspaceReconcileIdle(root);
-  }, workspace.dir);
+  await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
   await expect
     .poll(() =>
       page.evaluate(async (path) => {

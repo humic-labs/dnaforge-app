@@ -9,7 +9,10 @@ import {
 import { basename, join } from 'node:path';
 import { openSequenceDocument } from './electron-fixtures';
 import { ensurePlaywrightFfmpegInstalled } from './playwright-ffmpeg';
-import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
+import {
+  mountRendererWorkspace,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import { wrapNucleotidePoint } from '../helpers/wrap-viewer';
 import {
@@ -87,10 +90,7 @@ const test = base.extend<{
     const page = await electronApp.firstWindow();
     await prepareWebGLPage(page);
     await mountRendererWorkspace(page, workspace.dir);
-    await page.evaluate(
-      (root) => window.__test!.waitForWorkspaceReconcileIdle!(root),
-      workspace.dir
-    );
+    await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
     await use(page);
   },
 });

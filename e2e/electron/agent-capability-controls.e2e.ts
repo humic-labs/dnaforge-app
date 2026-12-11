@@ -27,6 +27,7 @@ import {
 import { createCapabilityClaudeFixture } from './fixtures/agent-capability-claude';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 import { createCapabilityGrokFixture } from './fixtures/agent-capability-grok';
+import { readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
 const PROVIDER_ANSWER = 'E2E2565_CUSTOM_COMMAND_APPLIED';
 
@@ -715,11 +716,7 @@ test.describe('agent capability controls', () => {
       }, workspace.dir);
       await expect
         .poll(() =>
-          page.evaluate(() =>
-            (
-              window as unknown as { __test: { getWorkspaceRootPaths(): string[] } }
-            ).__test.getWorkspaceRootPaths()
-          )
+          page.evaluate(readWorkspaceRoots)
         )
         .toEqual([workspace.dir]);
       await s1Enable(page);
@@ -864,11 +861,7 @@ test.describe('agent capability controls', () => {
         );
         await expect
           .poll(() =>
-            restored.evaluate(() =>
-              (
-                window as unknown as { __test: { getWorkspaceRootPaths(): string[] } }
-              ).__test.getWorkspaceRootPaths()
-            )
+            restored.evaluate(readWorkspaceRoots)
           )
           .toEqual(expect.arrayContaining([workspace.dir, secondRoot]));
         return restored;
@@ -895,11 +888,7 @@ test.describe('agent capability controls', () => {
         },
         { name, root: workspace.dir }
       );
-      const roots = await page.evaluate(() =>
-        (
-          window as unknown as { __test: { getWorkspaceRootPaths: () => string[] } }
-        ).__test.getWorkspaceRootPaths()
-      );
+      const roots = await page.evaluate(readWorkspaceRoots);
       expect(roots).toEqual(expect.arrayContaining([workspace.dir, secondRoot]));
       const discovery = await page.evaluate(
         (root) =>

@@ -1,9 +1,38 @@
 import { expect, type Page } from '@playwright/test';
 
-type WorkspaceBridge = {
-  getWorkspaceRootPaths?: () => string[];
-  mountFolderInPlace?: (path: string) => Promise<void>;
+type WorkspaceTestWindow = Window & {
+  __test: {
+    mountFolderInPlace(path: string): Promise<void>;
+    waitForWorkspaceReconcileIdle(path: string): Promise<void>;
+    getWorkspaceRootPaths(): string[];
+  };
 };
+
+export function isWorkspaceMountReady(): boolean {
+  return typeof (window as WorkspaceTestWindow).__test?.mountFolderInPlace === 'function';
+}
+
+export function mountWorkspaceFolder(path: string): Promise<void> {
+  return (window as WorkspaceTestWindow).__test.mountFolderInPlace(path);
+}
+
+export function waitForWorkspaceReconciliation(path: string): Promise<void> {
+  return (window as WorkspaceTestWindow).__test.waitForWorkspaceReconcileIdle(path);
+}
+
+export function readWorkspaceRoots(): string[] {
+  return (window as WorkspaceTestWindow).__test.getWorkspaceRootPaths();
+}
+
+export function isWorkspaceRootMounted(path: string): boolean {
+  return (window as WorkspaceTestWindow).__test?.getWorkspaceRootPaths?.().includes(path) ?? false;
+}
+
+export async function mountAndReconcileWorkspace(path: string): Promise<void> {
+  const bridge = (window as WorkspaceTestWindow).__test;
+  await bridge.mountFolderInPlace(path);
+  await bridge.waitForWorkspaceReconcileIdle(path);
+}
 
 export async function mountRendererWorkspace(page: Page, workspacePath: string): Promise<void> {
   await expect
@@ -11,7 +40,7 @@ export async function mountRendererWorkspace(page: Page, workspacePath: string):
       async () => {
         try {
           return await page.evaluate(async (path) => {
-            const bridge = (window as unknown as { __test?: WorkspaceBridge }).__test;
+            const bridge = (window as WorkspaceTestWindow).__test;
             if (bridge?.getWorkspaceRootPaths?.().includes(path)) return true;
             if (!bridge?.getWorkspaceRootPaths || !bridge.mountFolderInPlace) return false;
             await bridge.mountFolderInPlace(path);

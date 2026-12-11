@@ -16,6 +16,7 @@ import {
   createWebGLUserData,
   printWebGLElectronDiagnostics,
 } from './fixtures/webgl-electron';
+import { isWorkspaceMountReady } from './helpers/renderer-workspace-mount';
 
 interface SearchStartReceipt {
   readonly id: string;
@@ -50,16 +51,7 @@ async function launchJourneyApp(
       WAYPOINT_PRIMER_SEARCH_E2E_BARRIER: barrierRoot,
     });
     const page = await prepareWorkspaceJourneyWindow(app, userData);
-    await page.waitForFunction(
-      () =>
-        typeof (
-          window as unknown as {
-            __test?: { mountFolderInPlace?: unknown; openSequenceTab?: unknown };
-          }
-        ).__test?.mountFolderInPlace === 'function',
-      null,
-      { timeout: 30_000 }
-    );
+    await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
     await page.evaluate(() => {
       (window as unknown as { __webglExposeForTests?: boolean }).__webglExposeForTests = true;
     });

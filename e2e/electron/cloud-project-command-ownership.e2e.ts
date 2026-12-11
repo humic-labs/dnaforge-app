@@ -10,6 +10,7 @@ import {
   snapshot,
   type Controls,
 } from './helpers/held-cloud-commands';
+import { mountAndReconcileWorkspace } from './helpers/renderer-workspace-mount';
 
 test.use({ sidecarOwnership: 'electron' });
 
@@ -89,10 +90,7 @@ test('changing the active project retires its cloud command without releasing th
     await expect(backup).toHaveText('Backing up');
     await expect(backup).toBeDisabled();
 
-    await page.evaluate(async (path) => {
-      await window.__test.mountFolderInPlace(path);
-      await window.__test.waitForWorkspaceReconcileIdle(path);
-    }, second.rootPath);
+    await page.evaluate(mountAndReconcileWorkspace, second.rootPath);
     await expect(modal).toBeVisible();
     await expect
       .poll(() =>

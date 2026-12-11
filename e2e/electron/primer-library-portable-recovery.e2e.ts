@@ -3,6 +3,10 @@ import { cpSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import {
+  mountWorkspaceFolder,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 
 process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW = '1';
 
@@ -41,7 +45,7 @@ test.describe.serial('portable legacy primer recovery', () => {
     relaunchElectron,
   }, testInfo) => {
     test.setTimeout(240_000);
-    await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), workspace.dir);
+    await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
     await electronApp.evaluate(({ app }, rows) => {
       const runtime = process as typeof process & { getBuiltinModule(id: string): unknown };
       const modules = runtime.getBuiltinModule('module') as typeof import('node:module');
@@ -167,11 +171,8 @@ test.describe.serial('portable legacy primer recovery', () => {
     expect(
       await page.evaluate(() => window.electronAPI.db.select('SELECT COUNT(*) AS n FROM primers'))
     ).toEqual([{ n: 0 }]);
-    await page.evaluate((root) => window.__test.mountFolderInPlace(root), recoveredFolder);
-    await page.evaluate(
-      (root) => window.__test.waitForWorkspaceReconcileIdle(root),
-      recoveredFolder
-    );
+    await page.evaluate(mountWorkspaceFolder, recoveredFolder);
+    await page.evaluate(waitForWorkspaceReconciliation, recoveredFolder);
     const restored = await page.evaluate(() =>
       window.electronAPI.db.select<
         Array<{

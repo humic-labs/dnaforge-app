@@ -28,7 +28,10 @@ import {
   resetCrossSurfaceTestPage,
 } from './cross-surface-residue';
 import { openSequenceDocument } from './electron-fixtures';
-import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
+import {
+  mountRendererWorkspace,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import { showStructureSequence, showStructureSequences } from './helpers/structure-viewer-controls';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
@@ -57,10 +60,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
         (window as unknown as DesktopTestWindow).__forceMainThreadCanvas = true;
       });
       await mountRendererWorkspace(page, vps8Workspace.dir);
-      await page.evaluate(
-        (root) => window.__test!.waitForWorkspaceReconcileIdle(root),
-        vps8Workspace.dir
-      );
+      await page.evaluate(waitForWorkspaceReconciliation, vps8Workspace.dir);
       const publishedFile = () =>
         resolveMigratedFixtureSequence(vps8Workspace.dir, vps8Workspace.gbFile);
       await expect.poll(publishedFile).not.toBe(vps8Workspace.gbFile);
@@ -344,10 +344,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
         (window as unknown as DesktopTestWindow).__forceMainThreadCanvas = true;
       });
       await mountRendererWorkspace(page, workspace.dir);
-      await page.evaluate(
-        (root) => window.__test!.waitForWorkspaceReconcileIdle(root),
-        workspace.dir
-      );
+      await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
       const publishedFile = () => resolveMigratedFixtureSequence(workspace.dir, sequencePath);
       await expect.poll(publishedFile).not.toBe(sequencePath);
       const { documentId } = await openSequenceDocument(page, publishedFile());

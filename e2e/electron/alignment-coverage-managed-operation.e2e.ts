@@ -34,6 +34,7 @@ import {
   printWebGLElectronDiagnostics,
 } from './fixtures/webgl-electron';
 import { waitForViewerAlive } from './indexed-view/harness';
+import { isWorkspaceMountReady, mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 const repoRoot = resolve(__dirname, '../..');
 const helperSuffix =
@@ -137,23 +138,8 @@ async function launchJourneyApp(workspace: TestWorkspace): Promise<JourneyApp> {
       DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
     });
     const page = await prepareWorkspaceJourneyWindow(app, userData);
-    await page.waitForFunction(
-      () =>
-        typeof (
-          window as unknown as {
-            __test?: { mountFolderInPlace?: unknown };
-          }
-        ).__test?.mountFolderInPlace === 'function',
-      null,
-      { timeout: 30_000 }
-    );
-    await page.evaluate(async (workspaceRoot) => {
-      await (
-        window as unknown as {
-          __test: { mountFolderInPlace: (path: string) => Promise<void> };
-        }
-      ).__test.mountFolderInPlace(workspaceRoot);
-    }, workspace.dir);
+    await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
+    await page.evaluate(mountWorkspaceFolder, workspace.dir);
     return { app, page, userData };
   } catch (error) {
     await cleanupWebGLElectron(app, userData);

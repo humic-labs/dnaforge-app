@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
+import { mountAndReconcileWorkspace } from './helpers/renderer-workspace-mount';
 
 interface ConversionTab {
   type: string;
@@ -65,11 +66,7 @@ test('loose project sequences explain refusals and convert into packages', async
   writeFileSync(fastaPath, `>probe\n${PROBE_SEQUENCE}\n`);
   writeFileSync(dnasPath, SGD_DNAS);
 
-  await page.evaluate(async (root) => {
-    const w = window as unknown as ConversionTestWindow;
-    await w.__test.mountFolderInPlace(root);
-    await w.__test.waitForWorkspaceReconcileIdle(root);
-  }, projectRoot);
+  await page.evaluate(mountAndReconcileWorkspace, projectRoot);
 
   expect(existsSync(clonePath)).toBe(false);
   expect(existsSync(join(projectRoot, 'clone-1-verified', '.forge', 'plasmid.json'))).toBe(true);
@@ -171,11 +168,7 @@ test('a loose RNA FASTA becomes an RNA package that keeps its molecule type thro
   const sourcePath = join(projectRoot, 'guide-rna.fasta');
   writeFileSync(sourcePath, `>guide-rna\n${RNA_SEQUENCE}\n`);
 
-  await page.evaluate(async (root) => {
-    const w = window as unknown as ConversionTestWindow;
-    await w.__test.mountFolderInPlace(root);
-    await w.__test.waitForWorkspaceReconcileIdle(root);
-  }, projectRoot);
+  await page.evaluate(mountAndReconcileWorkspace, projectRoot);
 
   const packageRoot = join(projectRoot, 'guide-rna');
   const productPath = join(packageRoot, 'guide-rna.gb');
@@ -303,11 +296,7 @@ test('NCBI-style mRNA FASTA imports as cDNA by default and converts to RNA on re
   const declaredPath = join(projectRoot, 'guide-mrna.fasta');
   writeFileSync(declaredPath, `>guide transcript mRNA\n${CLONE_SEQUENCE}\n`);
 
-  await page.evaluate(async (root) => {
-    const w = window as unknown as ConversionTestWindow;
-    await w.__test.mountFolderInPlace(root);
-    await w.__test.waitForWorkspaceReconcileIdle(root);
-  }, projectRoot);
+  await page.evaluate(mountAndReconcileWorkspace, projectRoot);
 
   const refseqProduct = readFileSync(join(projectRoot, 'tp53', 'tp53.gb'), 'utf8');
   expect(refseqProduct).toMatch(/^LOCUS\s+\S+\s+\d+ bp\s+DNA\s/m);
