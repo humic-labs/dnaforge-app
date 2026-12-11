@@ -1,147 +1,87 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type Database from 'better-sqlite3';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createSchemaTestDb } from './__tests__/schema-test-db';
+import { expect, it, vi } from 'vitest';
+import { withSchemaTestWorkspace } from './__tests__/schema-test-workspace';
 import { createNativeFileDocuments } from './native-file-documents';
 
-let db: Database.Database;
-let directory: string;
 let root: string;
-let profile: string;
+let file: string;
+let owner: ReturnType<typeof createNativeFileDocuments>;
 
-beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'project-lifecycle-migration-'));
+withSchemaTestWorkspace('project-lifecycle-migration-', async ({ db, root: directory }) => {
   root = join(directory, 'project');
-  profile = join(directory, 'profile');
+  file = join(root, 'experiment.txt');
   await mkdir(root);
-  await writeFile(join(root, 'experiment.txt'), 'original experiment');
-  db = createSchemaTestDb();
-});
-
-afterEach(async () => {
-  db?.close();
-  await rm(directory, { recursive: true, force: true });
-});
-
-for (const retained of [false, true]) {
-  it(`waits for an active recovery transfer before ${retained ? 'refusing a retained draft' : 'allowing project removal'}`, async () => {
-    const owner = createNativeFileDocuments({
-      db: () => db,
-      workspaceRoots: () => [root],
-      writableWorkspaceRoots: () => [root],
-      profileDirectory: () => profile,
-    });
-    owner.beginLegacyMigration();
-    let completed = false;
-    let removalStarted = false;
-    const removal = owner
-      .withCleanPaths([root], async () => {
-        removalStarted = true;
-        return 'removed from active projects';
-      })
-      .then(
-        (result) => {
-          completed = true;
-          return { result };
-        },
-        (error: Error) => {
-          completed = true;
-          return { error };
-        }
-      );
-    await new Promise<void>((resolve) => setImmediate(resolve));
-    expect(completed).toBe(false);
-    expect(removalStarted).toBe(false);
-    await owner.completeLegacyMigration(retained ? [join(root, 'experiment.txt')] : []);
-    const outcome = await removal;
-    if (retained) {
-      expect(outcome).toMatchObject({
-        error: expect.objectContaining({
-          message: expect.stringContaining('LEGACY_FILE_DRAFT_MIGRATION_REQUIRED'),
-        }),
-      });
-      expect(removalStarted).toBe(false);
-    } else {
-      expect(outcome).toEqual({ result: 'removed from active projects' });
-      expect(removalStarted).toBe(true);
-    }
-    expect(await readFile(join(root, 'experiment.txt'), 'utf8')).toBe('original experiment');
-    await owner.close();
-  });
-}
-
-for (const retained of [false, true]) {
-  it(`repeated recovery start releases an existing lifecycle waiter after ${retained ? 'retained-draft refusal' : 'clean completion'}`, async () => {
-    const owner = createNativeFileDocuments({
-      db: () => db,
-      workspaceRoots: () => [root],
-      writableWorkspaceRoots: () => [root],
-      profileDirectory: () => profile,
-    });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    let completed = false;
-    let removalStarted = false;
-    const removal = (() => {
-      owner.beginLegacyMigration();
-      return owner.withCleanPaths([root], async () => {
-        removalStarted = true;
-        return 'removed from active projects';
-      });
-    })().then(
-      (result) => {
-        completed = true;
-        return { result };
-      },
-      (error: Error) => {
-        completed = true;
-        return { error };
-      }
-    );
-    try {
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      expect(completed).toBe(false);
-      expect(removalStarted).toBe(false);
-      owner.beginLegacyMigration();
-      await owner.completeLegacyMigration(retained ? [join(root, 'experiment.txt')] : []);
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      await vi.waitFor(
-        () =>
-          expect(completed, 'completed transfer must release its existing lifecycle waiter').toBe(
-            true
-          ),
-        { timeout: 250, interval: 5 }
-      );
-      const outcome = await removal;
-      if (retained) {
-        expect(outcome).toMatchObject({
-          error: expect.objectContaining({
-            message: expect.stringContaining('LEGACY_FILE_DRAFT_MIGRATION_REQUIRED'),
-          }),
-        });
-        expect(removalStarted).toBe(false);
-      } else {
-        expect(outcome).toEqual({ result: 'removed from active projects' });
-        expect(removalStarted).toBe(true);
-      }
-      expect(await readFile(join(root, 'experiment.txt'), 'utf8')).toBe('original experiment');
-    } finally {
-      await vi.runOnlyPendingTimersAsync();
-      await removal;
-      vi.useRealTimers();
-      await owner.close();
-    }
-  });
-}
-
-it('a recovery transfer started after completion holds new lifecycle waiters until its own completion', async () => {
-  const owner = createNativeFileDocuments({
+  await writeFile(file, 'original experiment');
+  owner = createNativeFileDocuments({
     db: () => db,
     workspaceRoots: () => [root],
     writableWorkspaceRoots: () => [root],
-    profileDirectory: () => profile,
+    profileDirectory: () => join(directory, 'profile'),
   });
+});
+
+for (const restart of [false, true]) {
+  for (const retained of [false, true]) {
+    const name = restart
+      ? `repeated recovery start releases an existing lifecycle waiter after ${retained ? 'retained-draft refusal' : 'clean completion'}`
+      : `waits for an active recovery transfer before ${retained ? 'refusing a retained draft' : 'allowing project removal'}`;
+    it(name, async () => {
+      if (restart) vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      owner.beginLegacyMigration();
+      let completed = false;
+      const remove = vi.fn(async () => 'removed from active projects');
+      const removal = owner
+        .withCleanPaths([root], remove)
+        .then(
+          (result) => ({ result }),
+          (error: Error) => ({ error })
+        )
+        .finally(() => {
+          completed = true;
+        });
+      try {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(completed).toBe(false);
+        expect(remove).not.toHaveBeenCalled();
+        if (restart) owner.beginLegacyMigration();
+        await owner.completeLegacyMigration(retained ? [file] : []);
+        if (restart) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          await vi.waitFor(
+            () =>
+              expect(
+                completed,
+                'completed transfer must release its existing lifecycle waiter'
+              ).toBe(true),
+            { timeout: 250, interval: 5 }
+          );
+        }
+        if (retained) {
+          await expect(removal).resolves.toMatchObject({
+            error: expect.objectContaining({
+              message: expect.stringContaining('LEGACY_FILE_DRAFT_MIGRATION_REQUIRED'),
+            }),
+          });
+          expect(remove).not.toHaveBeenCalled();
+        } else {
+          await expect(removal).resolves.toEqual({ result: 'removed from active projects' });
+          expect(remove).toHaveBeenCalledOnce();
+        }
+        expect(await readFile(file, 'utf8')).toBe('original experiment');
+      } finally {
+        if (restart) {
+          await vi.runOnlyPendingTimersAsync();
+          await removal;
+          vi.useRealTimers();
+        }
+        await owner.close();
+      }
+    });
+  }
+}
+
+it('a recovery transfer started after completion holds new lifecycle waiters until its own completion', async () => {
   owner.beginLegacyMigration();
   await owner.completeLegacyMigration([]);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -162,7 +102,7 @@ it('a recovery transfer started after completion holds new lifecycle waiters unt
     await owner.completeLegacyMigration([]);
     await expect(removal).resolves.toEqual({ result: 'second transfer completed' });
     expect(removalStarted).toBe(true);
-    expect(await readFile(join(root, 'experiment.txt'), 'utf8')).toBe('original experiment');
+    expect(await readFile(file, 'utf8')).toBe('original experiment');
   } finally {
     await vi.runOnlyPendingTimersAsync();
     await removal;
