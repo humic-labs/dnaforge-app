@@ -1,6 +1,13 @@
+import type { ResolvedAgentPermissions } from '../../../shared/agent-permissions';
 import { getEntityReferencesByIds } from '../../../db/entity-references';
-import type { DirectApiTurnEvent } from '../../../shared/direct-api-turn-ipc';
-import type { HostedCodexTurnEvent } from '../../../shared/hosted-codex-ipc';
+import type {
+  DirectApiTurnBridge,
+  DirectApiTurnEvent,
+  DirectApiTurnIdentity,
+  DirectApiTurnResult,
+} from '../../../shared/direct-api-turn-ipc';
+import type { HostedCodexBridge } from '../../../shared/hosted-ai-bridge';
+import type { HostedCodexTurnEvent, HostedCodexTurnResult } from '../../../shared/hosted-codex-ipc';
 import { hostedCodexStoppedAnswer } from '../../../shared/hosted-codex-stopped-answer';
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { isReferenceCreationTool } from '../references/constants';
@@ -34,7 +41,12 @@ const transcriptFormats = {
   'direct-api': { logName: 'DirectApi', completedReason: 'completed' },
 } as const;
 
-export interface DesktopChatTranscriptOptions {
+export interface DesktopChatExchangeOptions {
+  readonly permissions: ResolvedAgentPermissions;
+  readonly expandedMessages: readonly ChatMessage[];
+  readonly currentUserMessageId: string;
+  readonly workspacePath: string | null;
+  readonly additionalAgentInstructions?: string;
   readonly set: ChatStoreSet;
   readonly get: ChatStoreGet;
   readonly conversationId: string;
@@ -50,10 +62,27 @@ export interface DesktopChatTranscriptOptions {
   readonly finishTurn: FinishChatTurn;
 }
 
-export function createDesktopChatTranscript(
-  options: DesktopChatTranscriptOptions,
-  route: keyof typeof transcriptFormats
-) {
+type DesktopTurnResult = DirectApiTurnResult | HostedCodexTurnResult;
+
+function isFailedTurn<Result extends DesktopTurnResult>(
+  result: Result
+): result is Result & { ok: false } {
+  return result.ok === false;
+}
+
+export async function runDesktopChatExchange<
+  Request extends DirectApiTurnIdentity,
+  Result extends DesktopTurnResult,
+>(
+  options: DesktopChatExchangeOptions,
+  route: keyof typeof transcriptFormats,
+  bridge: Pick<DirectApiTurnBridge | HostedCodexBridge, 'stopTurn' | 'onTurnEvent'> & {
+    startTurn(request: Request): Promise<Result>;
+  },
+  request: Request,
+  failureError: (failure: Result & { ok: false }) => Error,
+  incompleteStreamError: () => Error
+): Promise<'completed' | 'stopped'> {
   const format = transcriptFormats[route];
   const {
     set,
@@ -240,18 +269,38 @@ export function createDesktopChatTranscript(
     return stopped ? 'stopped' : 'completed';
   }
 
-  return {
-    enqueue(event: TranscriptEvent) {
+  const { signal } = controller;
+  const { workflowId, runId } = request;
+  const unsubscribe = bridge.onTurnEvent((event) => {
+    if (
+      event.workflowId === workflowId &&
+      event.runId === runId &&
+      event.turnId === request.turnId
+    ) {
       eventQueue.enqueue(async () => {
         if (event.kind === 'text_delta') updateText(event.delta);
         else await appendTool(event);
       });
-    },
-    drain: eventQueue.drain,
-    get text() {
-      return completeText;
-    },
-    keepPartialMessages,
-    finish,
+    }
+  });
+  const stop = () => {
+    void bridge.stopTurn({ workflowId, runId, turnId: request.turnId }).catch(() => undefined);
   };
+  try {
+    signal.addEventListener('abort', stop, { once: true });
+    const result = await bridge.startTurn(request);
+    await eventQueue.drain();
+    if (isFailedTurn(result) && !signal.aborted) {
+      await keepPartialMessages();
+      throw failureError(result);
+    }
+    if (result.ok && result.text !== completeText) {
+      await keepPartialMessages();
+      throw incompleteStreamError();
+    }
+    return await finish(signal.aborted || (result.ok && result.outcome === 'stopped'));
+  } finally {
+    signal.removeEventListener('abort', stop);
+    unsubscribe();
+  }
 }
