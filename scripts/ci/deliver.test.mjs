@@ -2,65 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deliverPullRequest, enqueueQualifiedPullRequest, inspectPullRequest, parseArguments, promoteQualifiedPullRequest } from './deliver.mjs';
 import { branchPolicy, policy } from './merge-policy.mjs';
-import { qualifiedFixture } from './delivery-fixture.mjs';
+import { deliveryProvider, qualifiedFixture } from './delivery-fixture.mjs';
 
 const head = '1'.repeat(40);
 const merge = '5'.repeat(40);
 const route = `repos/${policy.repository.name}`;
 const local = { expectedHead: head, localHead: head, localStatus: '' };
 
-function apiFixture(target = 'dev') {
-  const { candidate, observation } = qualifiedFixture(target);
-  const calls = [], writes = [], artifactRuns = [];
-  let queued = false, merged = false;
-  const harness = { candidate, observation, calls, writes, artifactRuns, mergeAfterEnqueue: true };
-  const api = (path, options = {}) => {
-    calls.push({ path, ...options });
-    if (path === 'graphql') {
-      const query = options.body.query;
-      if (query.startsWith('mutation')) writes.push({ path, ...options });
-      if (query.includes('markPullRequestReadyForReview')) {
-        candidate.draft = false;
-        const run = observation.runs[0];
-        observation.jobs[run.id + 100] = observation.jobs[run.id];
-        run.id += 100;
-        return { data: { markPullRequestReadyForReview: { pullRequest: { id: candidate.node_id, isDraft: false, headRefOid: head } } } };
-      }
-      if (query.includes('enqueuePullRequest')) {
-        queued = true;
-        return { data: { enqueuePullRequest: { mergeQueueEntry: { id: 'QUEUE_99', state: 'QUEUED' } } } };
-      }
-      if (queued && harness.mergeAfterEnqueue) merged = true;
-      return { data: { repository: { pullRequest: { state: merged ? 'MERGED' : 'OPEN', headRefOid: head, merged,
-        mergeCommit: merged ? { oid: merge } : null, mergeQueueEntry: queued && !merged ? { id: 'QUEUE_99', state: 'QUEUED' } : null } } } };
-    }
-    if (options.method === 'PUT') {
-      assert.equal(path, `${route}/pulls/99/merge`);
-      writes.push({ path, ...options });
-      merged = true;
-      return { merged: true, sha: merge };
-    }
-    assert.equal(options.method ?? 'GET', 'GET');
-    if (path === route) return observation.repository;
-    if (path === `${route}/pulls/99`) return { ...structuredClone(candidate), ...(merged ? { merged: true, state: 'closed', merge_commit_sha: merge } : {}) };
-    if (path.startsWith(`${route}/branches/`)) return { commit: { sha: merged ? merge : candidate.base.sha } };
-    if (path === `${route}/rules/branches/${target}`) return observation.rules;
-    if (path.includes('/files?')) return observation.changedPaths.map((filename) => ({ filename }));
-    if (path.includes('/actions/runs?')) return { workflow_runs: structuredClone(observation.runs) };
-    if (path.includes('/check-runs?')) return { check_runs: observation.checks };
-    if (path.includes('/jobs?')) return { jobs: observation.jobs[Number(path.match(/runs\/(\d+)/u)[1])] };
-    if (path.includes('/commits/')) {
-      const sha = path.split('/').at(-1);
-      return sha === observation.sourceCommit.sha ? observation.sourceCommit : { sha, commit: { tree: { sha: observation.promotion.sourceTree } } };
-    }
-    if (path.includes('/compare/')) return { status: 'identical' };
-    throw new Error(`Unexpected request ${path}`);
-  };
-  return Object.assign(harness, { api, readArtifact: (run) => {
-    artifactRuns.push(run.id);
-    return { value: observation.qualification, artifact: { id: 99 } };
-  } });
-}
+const apiFixture = (target = 'dev') => deliveryProvider(qualifiedFixture(target));
 
 test('preparation is read-only; delivery needs no recurring authorization flag', () => {
   assert.equal(parseArguments(['--pr', '99']).command, 'inspect');
