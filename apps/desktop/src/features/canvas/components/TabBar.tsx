@@ -25,7 +25,6 @@ interface TabBarProps {
   panelId: string;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
-  onReorderTab?: (fromIndex: number, toIndex: number) => void;
 }
 
 export const TabBar = React.memo(function TabBar({
@@ -34,7 +33,6 @@ export const TabBar = React.memo(function TabBar({
   panelId,
   onSelectTab,
   onCloseTab,
-  onReorderTab,
 }: TabBarProps) {
   useSequenceStore((state) =>
     tabs
@@ -227,7 +225,6 @@ export const TabBar = React.memo(function TabBar({
           gitStatus={getTabGitStatus(tab.entityId)}
           onSelect={onSelectTab}
           onClose={onCloseTab}
-          onReorder={onReorderTab}
           onContextMenu={handleContextMenu}
           onStartRename={handleStartRename}
           onRename={handleRename}
