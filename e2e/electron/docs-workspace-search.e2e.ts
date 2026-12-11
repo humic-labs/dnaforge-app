@@ -1,5 +1,6 @@
 // @electron-lane linux
-import { basename, join } from 'node:path';
+import { createNotebookFromRootMenu } from './helpers/notebook-creation';
+import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
 
 test('create, save, close, search for, and reopen a notebook by its exact title', async ({
@@ -8,27 +9,7 @@ test('create, save, close, search for, and reopen a notebook by its exact title'
 }) => {
   const title = 'Docs notebook search 02';
   const witness = 'Notebook title search witness 02: amber river cedar.';
-  const root = page.locator(
-    `button[role="treeitem"][data-entry-path=${JSON.stringify(workspace.dir)}]`
-  );
-  await expect(root).toBeVisible({ timeout: 15_000 });
-
-  await root.click({ button: 'right' });
-  const rootMenu = page.getByRole('menu', {
-    name: new RegExp(`File actions for ${basename(workspace.dir)}`),
-  });
-  await rootMenu.getByRole('menuitem', { name: 'New…' }).click();
-  const picker = page.getByTestId('explorer-add-picker');
-  await picker.getByRole('menuitem', { name: 'Notebook Entry' }).click();
-  await page
-    .getByRole('menu', { name: 'Notebook Entry actions' })
-    .getByRole('menuitem', { name: 'Create' })
-    .click();
-
-  const nameInput = page.locator('[data-testid="file-tree-item"] input');
-  await expect(nameInput).toHaveValue('Untitled');
-  await nameInput.fill(title);
-  await nameInput.press('Enter');
+  await createNotebookFromRootMenu(page, workspace.dir, title);
   await expect(
     page.locator(`[role="treeitem"][data-entry-path=${JSON.stringify(join(workspace.dir, title))}]`)
   ).toBeVisible({ timeout: 30_000 });

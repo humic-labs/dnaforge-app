@@ -1,6 +1,7 @@
 // @electron-lane linux
+import { createNotebookFromRootButton } from './helpers/notebook-creation';
 import { readFile, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
@@ -13,18 +14,7 @@ test('native Save closes the notebook and reload failures use structured recover
   const title = 'Notebook save and close probe';
   const content = 'This exact notebook content survives Save and Close.';
   const errors = collectPageErrors(page);
-  await page
-    .getByRole('button', { name: `Create in ${basename(workspace.dir)}`, exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Notebook Entry', exact: true }).click();
-  await page
-    .getByRole('menu', { name: 'Notebook Entry actions', exact: true })
-    .getByRole('menuitem', { name: 'Create', exact: true })
-    .click();
-  const name = page.getByTestId('file-tree-rename-input');
-  await name.fill(title);
-  await name.press('Enter');
-  await expect(name).toHaveCount(0);
+  await createNotebookFromRootButton(page, workspace.dir, title);
   const editor = page.getByTestId('notebook-editor-body').locator('[contenteditable="true"]');
   await expect(editor).toBeVisible();
   await editor.fill(content);

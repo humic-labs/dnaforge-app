@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { createNotebookFromRootButton } from './helpers/notebook-creation';
 import { execFile } from 'node:child_process';
 import { chmod, open, readFile, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
@@ -95,18 +96,7 @@ async function probeMetadataWrite(path: string) {
 }
 
 async function createNotebook(page: Page, workspaceRoot: string, title: string) {
-  await page
-    .getByRole('button', { name: `Create in ${basename(workspaceRoot)}`, exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Notebook Entry', exact: true }).click();
-  await page
-    .getByRole('menu', { name: 'Notebook Entry actions', exact: true })
-    .getByRole('menuitem', { name: 'Create', exact: true })
-    .click();
-  const name = page.getByTestId('file-tree-rename-input');
-  await name.fill(title);
-  await name.press('Enter');
-  await expect(name).toHaveCount(0);
+  await createNotebookFromRootButton(page, workspaceRoot, title);
 
   const editor = page.getByTestId('notebook-editor-body').locator('[contenteditable="true"]');
   await expect(editor).toBeVisible();

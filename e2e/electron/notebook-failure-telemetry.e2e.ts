@@ -1,8 +1,9 @@
 // @electron-lane linux
+import { createNotebookFromRootButton } from './helpers/notebook-creation';
 import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { expect, test as base } from './electron-fixtures';
 import type { startPostHogTestCollector } from '../../tools/devops/analytics/posthog-test-collector.mjs';
@@ -61,18 +62,7 @@ test('caught notebook failures retain every attempt and safe native reason on th
   await notebookCollector.waitForAcceptedEvent('app_session_started', { timeoutMs: 20_000 });
 
   const title = 'E2E4237_PRIVATE_NOTEBOOK';
-  await page
-    .getByRole('button', { name: `Create in ${basename(workspace.dir)}`, exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Notebook Entry', exact: true }).click();
-  await page
-    .getByRole('menu', { name: 'Notebook Entry actions', exact: true })
-    .getByRole('menuitem', { name: 'Create', exact: true })
-    .click();
-  const input = page.getByTestId('file-tree-rename-input');
-  await input.fill(title);
-  await input.press('Enter');
-  await expect(input).toHaveCount(0);
+  await createNotebookFromRootButton(page, workspace.dir, title);
   const editor = page.getByTestId('notebook-editor-body').locator('[contenteditable="true"]');
   await editor.fill('E2E4237_PRIVATE_CONTENT');
   await editor.press('ControlOrMeta+s');
