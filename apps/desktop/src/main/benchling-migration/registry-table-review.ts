@@ -5,7 +5,6 @@ import {
   type RegistryTableMappingDecision,
   type RegistryTableReviewCandidate,
 } from '../../shared/benchling-registry-table-review';
-import type { SourceRelationship } from '../../shared/benchling-migration';
 import { classifyLimsEntityFieldIssues } from '@waypoint/scientific-artifacts/shared/lims';
 import {
   isExactProviderStableId,
@@ -13,7 +12,6 @@ import {
 } from '@waypoint/scientific-artifacts/shared/provider-object-reference';
 import { localBundleProvenanceUrn } from './native-export-decoder';
 import {
-  readNativeExportArchiveEntries,
   readNativeExportArchiveEntryPreview,
   type ValidatedNativeExportArchive,
 } from './native-export-archive';
@@ -23,27 +21,27 @@ import {
   REGISTRY_TABLE_MAX_ENTRY_BYTES,
   REGISTRY_TABLE_MAX_TOTAL_BYTES,
   convertRegistryCell,
+  registryRowRelationships,
   type RegistryTableRow,
 } from './registry-table-input';
 
 export async function surveyRegistryTableReviews(
-  archive: ValidatedNativeExportArchive
+  archive: ValidatedNativeExportArchive,
+  retain?: (entryPath: string, bytes: Uint8Array) => void
 ): Promise<readonly RegistryTableReviewCandidate[]> {
   const schemas = await readLocalRegistryTableSchemas(archive);
-  const paths = archive.entries
+  const tables = archive.entries
     .filter(
       (entry) => !entry.isDirectory && /\.(csv|tsv)$/iu.test(entry.path) && !schemas.has(entry.path)
     )
-    .map((entry) => entry.path)
-    .sort();
-  if (paths.length === 0) return [];
-  if (paths.length > 100)
+    .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+  if (tables.length > 100)
     throw new Error('Registry table review supports at most 100 tables per ZIP.');
   let captureBytes = 0;
   let previewBytes = 0;
   const candidates: RegistryTableReviewCandidate[] = [];
-  for (const entryPath of paths) {
-    const entry = archive.entries.find((entry) => entry.path === entryPath)!;
+  for (const entry of tables) {
+    const entryPath = entry.path;
     const canCapture =
       entry.uncompressedSize <= REGISTRY_TABLE_MAX_ENTRY_BYTES &&
       captureBytes + entry.uncompressedSize <= REGISTRY_TABLE_MAX_TOTAL_BYTES;
@@ -70,10 +68,7 @@ export async function surveyRegistryTableReviews(
     }
     captureBytes += bytes.byteLength;
     try {
-      const table = parseRegistryDelimitedTable(
-        new TextDecoder('utf-8', { fatal: true }).decode(bytes),
-        /\.tsv$/iu.test(entryPath) ? '\t' : ','
-      );
+      const table = decodeRegistryTable(entryPath, bytes);
       const previewRows = table.rows
         .slice(0, 3)
         .map((row) => row.map((cell) => (cell.length > 160 ? `${cell.slice(0, 159)}…` : cell)));
@@ -85,6 +80,7 @@ export async function surveyRegistryTableReviews(
         throw new Error(
           'This export exceeds the table preview limit. Keep this table in the original ZIP, or import it separately.'
         );
+      retain?.(entryPath, bytes);
       candidates.push({
         ...source,
         status: 'ready',
@@ -113,7 +109,10 @@ export async function readReviewedRegistryTableRows({
   decisions: readonly RegistryTableMappingDecision[];
   actionId: string;
 }): Promise<readonly RegistryTableRow[]> {
-  const candidates = await surveyRegistryTableReviews(archive);
+  const entries = new Map<string, Uint8Array>();
+  const candidates = await surveyRegistryTableReviews(archive, (path, bytes) =>
+    entries.set(path, bytes)
+  );
   const byPath = new Map<string, RegistryTableMappingDecision>();
   for (const raw of decisions) {
     const decision = parseRegistryTableMappingDecision(raw);
@@ -150,38 +149,23 @@ export async function readReviewedRegistryTableRows({
       throw new Error('Registry table columns or rows changed after review.');
     selected.push({ candidate, decision: { ...decision, outcome: decision.outcome } });
   }
-  if (!selected.length) return [];
-  const entries = await readNativeExportArchiveEntries(
-    archive,
-    selected.map(({ candidate }) => candidate.entryPath),
-    REGISTRY_TABLE_MAX_ENTRY_BYTES,
-    REGISTRY_TABLE_MAX_TOTAL_BYTES
-  );
   const result: RegistryTableRow[] = [];
   const identities = new Set<string>();
   let resultBytes = 0;
   for (const { candidate, decision } of selected) {
-    const bytes = entries.get(candidate.entryPath);
-    if (
-      !bytes ||
-      digest(bytes) !== candidate.entrySha256 ||
-      bytes.byteLength !== candidate.entrySizeBytes
-    )
-      throw new Error('Registry table changed while reading its reviewed rows.');
-    const table = parseRegistryDelimitedTable(
-      new TextDecoder('utf-8', { fatal: true }).decode(bytes),
-      /\.tsv$/iu.test(candidate.entryPath) ? '\t' : ','
-    );
-    const fields = decision.outcome.columns.flatMap((column, index) =>
+    const table = decodeRegistryTable(candidate.entryPath, entries.get(candidate.entryPath)!);
+    const mapped = decision.outcome.columns.flatMap((column, index) =>
       column.kind === 'field'
         ? [
             {
+              index,
               sourceFieldId: `column-${index + 1}`,
               definition: { key: `column_${index + 1}`, label: column.label, type: column.type },
             },
           ]
         : []
     );
+    const fields = mapped.map(({ sourceFieldId, definition }) => ({ sourceFieldId, definition }));
     const schema = {
       sourceSchemaId: `local-table-schema-${digest(candidate.entryPath).slice(0, 24)}`,
       sourceRevisionId: `local-table-revision-${digest(JSON.stringify(fields)).slice(0, 24)}`,
@@ -193,6 +177,7 @@ export async function readReviewedRegistryTableRows({
           ?.replace(/\.(csv|tsv)$/iu, '') || 'Imported record',
       fields,
     };
+    const definitions = fields.map(({ definition }) => definition);
     const nameIndex = decision.outcome.columns.findIndex((column) => column.kind === 'name');
     const providerIndex = decision.outcome.columns.findIndex(
       (column) => column.kind === 'provider_id'
@@ -216,52 +201,24 @@ export async function readReviewedRegistryTableRows({
         throw new Error('Registry table rows contain duplicate record identities.');
       identities.add(id);
       const fieldValues: Record<string, unknown> = {};
-      const relationships: SourceRelationship[] = [];
-      const relationshipFields: Array<{
-        fieldKey: string;
-        sourceRelationshipId: string;
-        sourceTargetId: string;
-      }> = [];
-      for (const [columnIndex, column] of decision.outcome.columns.entries()) {
-        if (column.kind !== 'field') continue;
+      const rowRelations = registryRowRelationships(id, candidate.entryPath);
+      for (const { index: columnIndex, sourceFieldId, definition } of mapped) {
         const value = cells[columnIndex];
-        const key = `column_${columnIndex + 1}`;
-        if (value === '' && column.type !== 'text' && column.type !== 'long_text') {
+        const { key, type } = definition;
+        if (value === '' && type !== 'text' && type !== 'long_text') {
           fieldValues[key] = null;
           continue;
         }
-        if (column.type === 'record_relationship') {
+        if (type === 'record_relationship') {
           const target = value.trim();
           if (!isExactProviderStableId(target) || providerObjectClassForStableId(target) === null)
             throw new Error(
               `Registry table row ${rowOrdinal}, column ${columnIndex + 1} requires an exact Benchling target ID.`
             );
-          const relationshipId = `registry:${id}:column-${columnIndex + 1}`;
-          relationships.push({
-            id: relationshipId,
-            sourceObjectId: id,
-            targetSourceId: target,
-            relationType: key,
-            direction: 'outbound',
-            evidence: [{ kind: 'stable_id', value: target, sourcePath: candidate.entryPath }],
-          });
-          relationshipFields.push({
-            fieldKey: key,
-            sourceRelationshipId: relationshipId,
-            sourceTargetId: target,
-          });
-        } else
-          fieldValues[key] = convertRegistryCell(value, {
-            key,
-            label: column.label,
-            type: column.type,
-          });
+          rowRelations.add(key, sourceFieldId, target);
+        } else fieldValues[key] = convertRegistryCell(value, definition);
       }
-      const issues = classifyLimsEntityFieldIssues(
-        schema.name,
-        fieldValues,
-        fields.map(({ definition }) => definition)
-      );
+      const issues = classifyLimsEntityFieldIssues(schema.name, fieldValues, definitions);
       if (issues.malformed.length)
         throw new Error(`Registry table row ${rowOrdinal}: ${issues.malformed.join('; ')}`);
       const row: RegistryTableRow = {
@@ -277,7 +234,7 @@ export async function readReviewedRegistryTableRows({
           sourcePath: candidate.entryPath,
           attachmentHashes: [],
           memberships: [],
-          relationships,
+          relationships: rowRelations.relationships,
           metadata: {
             nativeExport: {
               decoderVersion: 'benchling-reviewed-table.v1',
@@ -300,7 +257,7 @@ export async function readReviewedRegistryTableRows({
               inputAuthority: 'reviewed_local_table',
               schemaRevision: schema,
               fieldValues,
-              relationshipFields,
+              relationshipFields: rowRelations.relationshipFields,
               reviewedTable: { actionId, rowOrdinal, headers: table.headers, cells, decision },
               sourceSchemaDefinition: schema,
               incomplete: issues.incomplete,
@@ -320,6 +277,13 @@ export async function readReviewedRegistryTableRows({
   return result;
 }
 
-function digest(value: string | Uint8Array): string {
+function decodeRegistryTable(path: string, bytes: Uint8Array) {
+  return parseRegistryDelimitedTable(
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+    /\.tsv$/iu.test(path) ? '\t' : ','
+  );
+}
+
+function digest(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
