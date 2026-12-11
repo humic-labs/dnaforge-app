@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { openSqliteConnection } from './sqlite-connection';
+import * as receipts from './workspace-sync-receipt-ledger';
 import { z } from 'zod';
-import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
 import type { CommittedOptionalAnalyticsReceipt } from './analytics-outbox';
 import { assertCommittedDatabaseReadAllowed } from './workspace-sync-database-fence';
 import { workspaceSyncErrorCode } from './workspace-sync-observation';
@@ -21,29 +20,15 @@ type RestoreProperties = {
 };
 export type WorkspaceSyncRestoreTelemetryEvent =
   CommittedOptionalAnalyticsReceipt<RestoreProperties>;
-type RestoreTelemetry = {
-  captureOrigin(): OptionalTelemetryOrigin | null;
-  currentAccountId(): string | null;
-  openCommittedDatabase?(db: Database.Database): Database.Database;
-  publish(readCommitted: () => WorkspaceSyncRestoreTelemetryEvent | null): boolean;
-};
-const clock = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
-const originSchema = z
-  .object({
-    consentScope: z.string().uuid(),
-    contextId: z.string().uuid(),
-    processId: z.string().uuid(),
-    classification: z.enum(['synthetic', 'private', 'unknown', 'eligible_release']),
-  })
-  .strict();
+type RestoreTelemetry = receipts.WorkspaceSyncReceiptTelemetry<WorkspaceSyncRestoreTelemetryEvent>;
 const nativeSchema = z
   .object({
     lock_id: z.string().uuid(),
     owner_account_id: z.string().min(1).max(128),
     source_remote_version_id: z.string().min(1).max(128),
     status: z.enum(['restoring', 'completed', 'failed', 'canceled']),
-    started_at: clock,
-    completed_at: clock.nullable(),
+    started_at: receipts.receiptClock,
+    completed_at: receipts.receiptClock.nullable(),
     error_message: z.string().nullable(),
   })
   .strict();
@@ -53,13 +38,13 @@ const attemptSchema = z
     parentOperationId: z.string().uuid().nullable(),
     sourceVersionId: z.string().min(1).max(128),
     acceptedEventId: z.string().uuid(),
-    origin: originSchema,
-    startedAtMs: clock,
+    origin: receipts.receiptOriginSchema,
+    startedAtMs: receipts.receiptClock,
     terminal: z
       .object({
         eventId: z.string().uuid(),
         outcome: z.enum(['restored', 'failed']),
-        occurredAtMs: clock,
+        occurredAtMs: receipts.receiptClock,
         errorCode: z
           .string()
           .max(64)
@@ -121,12 +106,10 @@ function nativeRestore(db: Database.Database, lockId: string) {
   return row.success ? row.data : null;
 }
 function ledger(db: Database.Database, key: string): Ledger | null {
-  const row = z
-    .object({ value: z.string() })
-    .safeParse(db.prepare('SELECT value FROM settings WHERE key=?').get(key));
-  if (!row.success) return null;
+  const encoded = receipts.encodedReceipt(db, key);
+  if (encoded === null) return null;
   try {
-    const parsed = ledgerSchema.safeParse(JSON.parse(row.data.value));
+    const parsed = ledgerSchema.safeParse(JSON.parse(encoded));
     return parsed.success && key === WORKSPACE_SYNC_RESTORE_RECEIPT_PREFIX + parsed.data.lockId
       ? parsed.data
       : null;
@@ -163,7 +146,7 @@ export function acceptWorkspaceSyncRestoreTelemetry(db: Database.Database, lockI
       )
         return;
       if (!stored && db.prepare('SELECT 1 FROM settings WHERE key=?').get(key)) return;
-      const origin = originSchema.safeParse(telemetry.captureOrigin());
+      const origin = receipts.receiptOriginSchema.safeParse(telemetry.captureOrigin());
       if (!origin.success) return;
       const previous = stored?.attempts.at(-1);
       save(
@@ -229,13 +212,7 @@ function committedStage(
   terminal: boolean,
   adapter: RestoreTelemetry
 ): WorkspaceSyncRestoreTelemetryEvent | null {
-  const reader =
-    db.name === ':memory:'
-      ? db
-      : (adapter.openCommittedDatabase?.(db) ??
-        openSqliteConnection(db.name, { readonly: true, fileMustExist: true }));
-  try {
-    assertCommittedDatabaseReadAllowed(reader);
+  return receipts.readCommittedReceipt(db, adapter, (reader) => {
     if (telemetry !== adapter) return null;
     const stored = ledger(reader, key);
     if (!stored || adapter.currentAccountId() !== stored.ownerAccountId) return null;
@@ -264,22 +241,14 @@ function committedStage(
         },
       },
     };
-  } finally {
-    if (reader !== db) reader.close();
-  }
+  });
 }
 export function publishWorkspaceSyncRestoreTelemetry(db: Database.Database): void {
   try {
     assertCommittedDatabaseReadAllowed(db);
     const adapter = telemetry;
     if (!adapter) return;
-    const rows = z
-      .array(z.object({ key: z.string() }))
-      .parse(
-        db
-          .prepare('SELECT key FROM settings WHERE substr(key,1,?)=? ORDER BY key')
-          .all(WORKSPACE_SYNC_RESTORE_RECEIPT_PREFIX.length, WORKSPACE_SYNC_RESTORE_RECEIPT_PREFIX)
-      );
+    const rows = receipts.receiptKeys(db, WORKSPACE_SYNC_RESTORE_RECEIPT_PREFIX);
     for (const { key } of rows) {
       const stored = ledger(db, key);
       if (!stored || adapter.currentAccountId() !== stored.ownerAccountId) continue;
@@ -294,8 +263,5 @@ export function publishWorkspaceSyncRestoreTelemetry(db: Database.Database): voi
   } catch {}
 }
 export function purgeWorkspaceSyncRestoreTelemetry(db: Database.Database): void {
-  db.prepare('DELETE FROM settings WHERE substr(key,1,?)=?').run(
-    WORKSPACE_SYNC_RESTORE_RECEIPT_PREFIX.length,
-    WORKSPACE_SYNC_RESTORE_RECEIPT_PREFIX
-  );
+  receipts.purgeReceiptKeys(db, WORKSPACE_SYNC_RESTORE_RECEIPT_PREFIX);
 }

@@ -24,6 +24,51 @@ export const receiptOriginSchema = z
   })
   .strict();
 
+export function receiptKeys(db: Database.Database, prefix: string) {
+  return z
+    .array(z.object({ key: z.string() }))
+    .parse(
+      db
+        .prepare('SELECT key FROM settings WHERE substr(key,1,?) = ? ORDER BY key')
+        .all(prefix.length, prefix)
+    );
+}
+
+export function purgeReceiptKeys(db: Database.Database, prefix: string): void {
+  db.prepare('DELETE FROM settings WHERE substr(key,1,?) = ?').run(prefix.length, prefix);
+}
+
+export function encodedReceipt(db: Database.Database, key: string): string | null {
+  const row = z
+    .object({ value: z.string() })
+    .safeParse(db.prepare('SELECT value FROM settings WHERE key = ?').get(key));
+  return row.success ? row.data.value : null;
+}
+
+function openReceiptReader(
+  db: Database.Database,
+  adapter: Pick<WorkspaceSyncReceiptTelemetry<unknown>, 'openCommittedDatabase'>
+): Database.Database {
+  return db.name === ':memory:'
+    ? db
+    : (adapter.openCommittedDatabase?.(db) ??
+        openSqliteConnection(db.name, { readonly: true, fileMustExist: true }));
+}
+
+export function readCommittedReceipt<T>(
+  db: Database.Database,
+  adapter: Pick<WorkspaceSyncReceiptTelemetry<unknown>, 'openCommittedDatabase'>,
+  read: (reader: Database.Database) => T
+): T {
+  const reader = openReceiptReader(db, adapter);
+  try {
+    assertCommittedDatabaseReadAllowed(reader);
+    return read(reader);
+  } finally {
+    if (reader !== db) reader.close();
+  }
+}
+
 export type WorkspaceSyncReceiptTimes = {
   operation_id: string;
   parent_action_id?: string;
@@ -101,14 +146,12 @@ export function workspaceSyncReceiptLedger<
     db: Database.Database,
     key: string
   ): { value: Ledger; encoded: string } | null {
-    const row = z
-      .object({ value: z.string() })
-      .safeParse(db.prepare('SELECT value FROM settings WHERE key = ?').get(key));
-    if (!row.success) return null;
+    const encoded = encodedReceipt(db, key);
+    if (encoded === null) return null;
     try {
-      const parsed = ledgerSchema.safeParse(JSON.parse(row.data.value));
+      const parsed = ledgerSchema.safeParse(JSON.parse(encoded));
       return parsed.success && key === prefix + parsed.data.jobId
-        ? { value: parsed.data, encoded: row.data.value }
+        ? { value: parsed.data, encoded }
         : null;
     } catch {
       return null;
@@ -208,7 +251,7 @@ export function workspaceSyncReceiptLedger<
   }
 
   function purgeReceipts(db: Database.Database): void {
-    db.prepare('DELETE FROM settings WHERE substr(key,1,?) = ?').run(prefix.length, prefix);
+    purgeReceiptKeys(db, prefix);
   }
 
   function buildEvent(
@@ -243,10 +286,7 @@ export function workspaceSyncReceiptLedger<
 
       const readStage = (key: string, operationId: string, stage: 'accepted' | 'terminal') => {
         const fileBacked = db.name !== ':memory:';
-        const reader = fileBacked
-          ? (adapter.openCommittedDatabase?.(db) ??
-            openSqliteConnection(db.name, { readonly: true, fileMustExist: true }))
-          : db;
+        const reader = openReceiptReader(db, adapter);
         try {
           assertCommittedDatabaseReadAllowed(reader);
           if (telemetry !== adapter) return null;
@@ -261,15 +301,7 @@ export function workspaceSyncReceiptLedger<
         }
       };
 
-      const rows = z
-        .array(z.object({ key: z.string() }))
-        .parse(
-          jobId === undefined
-            ? db
-                .prepare('SELECT key FROM settings WHERE substr(key,1,?) = ? ORDER BY key')
-                .all(prefix.length, prefix)
-            : [{ key: prefix + jobId }]
-        );
+      const rows = jobId === undefined ? receiptKeys(db, prefix) : [{ key: prefix + jobId }];
       for (const { key } of rows) {
         try {
           const stored = readLedger(db, key);
