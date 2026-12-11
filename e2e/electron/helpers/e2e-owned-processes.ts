@@ -875,6 +875,7 @@ export interface E2eElectronGeneration {
   failure: ChildProcessCloseFailure;
   pending?: Promise<void>;
   pendingIdentityOnly?: boolean;
+  recoveredIdentityTimeout?: ProcessInspectionTimeoutError;
 }
 
 export function parseE2eProcessCensus(output: string): E2eProcessCensusRow[] {
@@ -1273,7 +1274,26 @@ export function sampleE2eElectronGeneration(
       }
       if (options.identityOnly && !generation.main)
         throw new Error('Electron E2E identity monitoring requires a complete generation binding.');
-      let rows = await readE2eProcessCensus(options);
+      let rows: E2eProcessCensusRow[];
+      try {
+        rows = await readE2eProcessCensus(options);
+      } catch (error) {
+        if (
+          process.platform !== 'darwin' ||
+          !options.identityOnly ||
+          generation.recoveredIdentityTimeout ||
+          !(error instanceof ProcessInspectionTimeoutError) ||
+          error.command !== 'ps'
+        )
+          throw error;
+        generation.recoveredIdentityTimeout = error;
+        console.warn(
+          'Repeating the released macOS identity query with full process details.',
+          error.message
+        );
+        options = { ...options, identityOnly: false };
+        rows = await readE2eProcessCensus(options);
+      }
       const proofs: VerifiedExternalCrashpad[] = [];
       if (
         !options.identityOnly &&
