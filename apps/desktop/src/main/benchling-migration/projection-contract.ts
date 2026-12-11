@@ -1,6 +1,7 @@
+import { directoriesForProjectionFiles } from './projection-directories';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type {
   MigrationIssue,
   MigrationRun,
@@ -191,10 +192,9 @@ function matchesClosedWorldZeroSourceProjection(
     if (!collectionFiles.every(isNativeCollectionDocumentPath)) return false;
     if (!folderFiles.every(isNativeFolderKeepPath)) return false;
     const expectedImportFiles = [...collectionFiles, ...folderFiles].sort();
-    const expectedImportDirectories = projectionDirectoriesForFiles(
-      'Benchling Imports',
-      expectedImportFiles
-    );
+    const expectedImportDirectories = [
+      ...directoriesForProjectionFiles('Benchling Imports', expectedImportFiles),
+    ].sort();
     const actualImports = listRegularTree(workspacePath, 'Benchling Imports');
     if (
       !sameStringArray(actualImports.files, expectedImportFiles) ||
@@ -242,19 +242,6 @@ function isNativeFolderKeepPath(path: string): boolean {
     path.endsWith('/.gitkeep') &&
     !path.split('/').some((segment) => segment === '..' || segment === '')
   );
-}
-
-function projectionDirectoriesForFiles(root: string, files: readonly string[]): string[] {
-  const directories = new Set([root]);
-  for (const file of files) {
-    let directory = dirname(file).replaceAll('\\', '/');
-    while (directory === root || directory.startsWith(`${root}/`)) {
-      directories.add(directory);
-      if (directory === root) break;
-      directory = dirname(directory).replaceAll('\\', '/');
-    }
-  }
-  return [...directories].sort();
 }
 
 function listRegularTreeIfPresent(

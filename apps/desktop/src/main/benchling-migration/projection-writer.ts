@@ -1,8 +1,9 @@
+import { addProjectionDirectory, directoriesForProjectionFiles } from './projection-directories';
 import { mapAtFixedConcurrency } from '../../shared/bounded-concurrency';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import type {
   ExternalZipEntryEvidence,
@@ -658,6 +659,15 @@ export async function verifyProjectionReceiptIntegrity(input: {
   const artifacts: ValidationDestinationArtifactEvidence[] = [];
   const expectedImportFiles = new Set<string>();
   const expectedImportDirectories = new Set<string>();
+  function addExpectedImport(path: string, kind: 'file' | 'directory'): void {
+    if (!isSafeWorkspaceRelativePath(path) || !path.startsWith('Benchling Imports/')) {
+      throw new Error(`Destination ${kind} is outside Benchling Imports: ${path}`);
+    }
+    if (kind === 'file') expectedImportFiles.add(path);
+    const directory = kind === 'file' ? dirname(path).replaceAll('\\', '/') : path;
+    addProjectionDirectory(expectedImportDirectories, 'Benchling Imports', directory);
+  }
+
   const check = async (
     context: Omit<ProjectionIntegrityFailure, 'message'>,
     operation: () => Promise<void> | void
@@ -733,7 +743,7 @@ export async function verifyProjectionReceiptIntegrity(input: {
     }
     for (const path of result.projectionFiles) {
       if (isLegacyBenchlingImportPath(path)) {
-        addExpectedImportFile(path, expectedImportFiles, expectedImportDirectories);
+        addExpectedImport(path, 'file');
       }
     }
     artifacts.push(result.artifact);
@@ -768,12 +778,12 @@ export async function verifyProjectionReceiptIntegrity(input: {
     await check(emptyContext(), () => {
       for (const path of destinationArtifacts.collectionDocumentPaths) {
         if (isLegacyBenchlingImportPath(path)) {
-          addExpectedImportFile(path, expectedImportFiles, expectedImportDirectories);
+          addExpectedImport(path, 'file');
         }
       }
       for (const path of destinationArtifacts.nativeFolderPaths ?? []) {
         if (isLegacyBenchlingImportPath(path)) {
-          addExpectedImportFile(`${path}/.gitkeep`, expectedImportFiles, expectedImportDirectories);
+          addExpectedImport(`${path}/.gitkeep`, 'file');
         }
       }
     });
@@ -807,17 +817,15 @@ export async function verifyProjectionReceiptIntegrity(input: {
         if (preserved.kind === 'file') {
           await assertNoSymlinkSegmentsExisting(workspacePath, preserved.path, 'file');
           if (isLegacyBenchlingImportPath(preserved.path))
-            addExpectedImportFile(preserved.path, expectedImportFiles, expectedImportDirectories);
+            addExpectedImport(preserved.path, 'file');
           continue;
         }
         const tree = await listRegularDestinationTree(workspacePath, preserved.path);
         for (const directory of tree.directories) {
-          if (isLegacyBenchlingImportPath(directory))
-            addExpectedImportDirectory(directory, expectedImportDirectories);
+          if (isLegacyBenchlingImportPath(directory)) addExpectedImport(directory, 'directory');
         }
         for (const file of tree.files) {
-          if (isLegacyBenchlingImportPath(file))
-            addExpectedImportFile(file, expectedImportFiles, expectedImportDirectories);
+          if (isLegacyBenchlingImportPath(file)) addExpectedImport(file, 'file');
         }
       }
     });
@@ -1101,59 +1109,26 @@ async function assertClosedWorldBenchlingImports(
     throw new Error('Benchling Imports must be a regular destination directory.');
   }
   const actual = await listRegularDestinationTree(workspacePath, 'Benchling Imports');
-  const expectedFileList = [...expectedFiles].sort();
-  const expectedDirectoryList = [...expectedDirectories].sort();
+  const unexpected = [
+    ...actual.files.filter((file) => !expectedFiles.has(file)),
+    ...actual.directories.filter((directory) => !expectedDirectories.has(directory)),
+  ].slice(0, 5);
   if (
-    canonicalJson(actual.files) !== canonicalJson(expectedFileList) ||
-    canonicalJson(actual.directories) !== canonicalJson(expectedDirectoryList)
-  ) {
-    const unexpected = [
-      ...actual.files.filter((path) => !expectedFiles.has(path)),
-      ...actual.directories.filter((path) => !expectedDirectories.has(path)),
-    ].slice(0, 5);
-    const missing = [
-      ...expectedFileList.filter((path) => !actual.files.includes(path)),
-      ...expectedDirectoryList.filter((path) => !actual.directories.includes(path)),
-    ].slice(0, 5);
-    throw new Error(
-      `Benchling Imports contains destination files or directories without validated receipts. Unexpected: ${unexpected.join(', ') || 'none'}. Missing: ${missing.join(', ') || 'none'}.`
-    );
-  }
-}
+    unexpected.length === 0 &&
+    actual.files.length === expectedFiles.size &&
+    actual.directories.length === expectedDirectories.size
+  )
+    return;
 
-function addExpectedImportFile(
-  relativePath: string,
-  files: Set<string>,
-  directories: Set<string>
-): void {
-  if (
-    !isSafeWorkspaceRelativePath(relativePath) ||
-    !relativePath.startsWith('Benchling Imports/')
-  ) {
-    throw new Error(`Destination file is outside Benchling Imports: ${relativePath}`);
-  }
-  files.add(relativePath);
-  let directory = dirname(relativePath).replaceAll('\\', '/');
-  while (directory === 'Benchling Imports' || directory.startsWith('Benchling Imports/')) {
-    directories.add(directory);
-    if (directory === 'Benchling Imports') break;
-    directory = dirname(directory).replaceAll('\\', '/');
-  }
-}
-
-function addExpectedImportDirectory(relativePath: string, directories: Set<string>): void {
-  if (
-    !isSafeWorkspaceRelativePath(relativePath) ||
-    !relativePath.startsWith('Benchling Imports/')
-  ) {
-    throw new Error(`Destination directory is outside Benchling Imports: ${relativePath}`);
-  }
-  let directory = relativePath;
-  while (directory === 'Benchling Imports' || directory.startsWith('Benchling Imports/')) {
-    directories.add(directory);
-    if (directory === 'Benchling Imports') break;
-    directory = dirname(directory).replaceAll('\\', '/');
-  }
+  const actualFiles = new Set(actual.files);
+  const actualDirectories = new Set(actual.directories);
+  const missing = [
+    ...[...expectedFiles].filter((file) => !actualFiles.has(file)).sort(),
+    ...[...expectedDirectories].filter((directory) => !actualDirectories.has(directory)).sort(),
+  ].slice(0, 5);
+  throw new Error(
+    `Benchling Imports contains destination files or directories without validated receipts. Unexpected: ${unexpected.join(', ') || 'none'}. Missing: ${missing.join(', ') || 'none'}.`
+  );
 }
 
 function sortDestinationArtifacts(
@@ -1393,10 +1368,9 @@ async function assertDirectoryMatchesPlan(
       `Projection directory file set does not match its plan. Expected ${canonicalJson(expectedPaths)}; received ${canonicalJson(tree.files.map((file) => file.relativePath))}.`
     );
   }
-  const expectedDirectories = projectionDirectoriesForFiles(
-    destinationDirectoryRelative,
-    expectedPaths
-  );
+  const expectedDirectories = [
+    ...directoriesForProjectionFiles(destinationDirectoryRelative, expectedPaths),
+  ].sort();
   if (canonicalJson(tree.directories) !== canonicalJson(expectedDirectories)) {
     throw new Error('Projection directory structure does not match its plan.');
   }
@@ -1447,26 +1421,13 @@ async function readProjectionDirectoryTree(
   };
 }
 
-function projectionDirectoriesForFiles(root: string, files: readonly string[]): string[] {
-  const directories = new Set([root]);
-  for (const file of files) {
-    let directory = dirname(file).replaceAll('\\', '/');
-    while (directory === root || directory.startsWith(`${root}/`)) {
-      directories.add(directory);
-      if (directory === root) break;
-      directory = dirname(directory).replaceAll('\\', '/');
-    }
-  }
-  return [...directories].sort();
-}
-
 function assertNoEmptyProjectionDirectories(
   tree: { files: readonly string[]; directories: readonly string[] },
   root: string
 ): void {
+  const populated = directoriesForProjectionFiles(root, tree.files, posix.dirname);
   for (const directory of tree.directories) {
-    if (directory === root) continue;
-    if (!tree.files.some((file) => file.startsWith(`${directory}/`))) {
+    if (!populated.has(directory)) {
       throw new Error(`Projection directory is unexpectedly empty: ${directory}`);
     }
   }
