@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { HOSTED_REFERENCE_CATALOG_V1 } from '../../apps/desktop/src/main/reference-assets/hosted-reference-catalog';
@@ -102,11 +103,7 @@ test.describe('indexed BigWig URL over real MCP', () => {
         type CanvasStore = {
           openTab(panelId: string, tab: Record<string, unknown>): string;
         };
-        const bridge = (
-          window as unknown as {
-            __test?: { getCanvasStore?: () => CanvasStore };
-          }
-        ).__test;
+        const bridge = (window as unknown as RendererTestWindow).__test;
         const store = bridge?.getCanvasStore?.();
         if (!store) throw new Error('Canvas scenario bridge is unavailable.');
         const anchor = assemblyFixture.chromosomes[0];
@@ -386,13 +383,7 @@ async function waitForElectronMcpBridge(page: Page, apiUrl: string): Promise<voi
       () =>
         page.evaluate(async () => {
           try {
-            const getLaunch = (
-              window as unknown as {
-                electronAPI?: {
-                  agentSdk?: { getMcpBridgeLaunchForTest?: () => Promise<unknown> };
-                };
-              }
-            ).electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
+            const getLaunch = window.electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
             return getLaunch ? Boolean(await getLaunch()) : false;
           } catch {
             return false;

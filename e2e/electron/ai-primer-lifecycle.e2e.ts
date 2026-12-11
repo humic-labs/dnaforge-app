@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-presentation';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -94,12 +95,7 @@ test.describe('hosted primer lifecycle', () => {
     await waitForPackagedSequence(workspace);
     const fileName = basename(workspace.gbFile);
     await page.evaluate(() => {
-      const app = window as unknown as {
-        __test?: {
-          setPrimerTmModel(model: { kind: 'local'; algorithm: 'santalucia-owczarzy' }): void;
-          getPrimerTmModel(): { model: unknown; explicit: boolean };
-        };
-      };
+      const app = window as unknown as Partial<InstalledRendererTestWindow>;
       app.__test?.setPrimerTmModel({ kind: 'local', algorithm: 'santalucia-owczarzy' });
       const saved = app.__test?.getPrimerTmModel();
       if (!saved?.explicit) throw new Error('The test Tm preference was not persisted explicitly.');
@@ -627,9 +623,7 @@ async function installPrimerLifecycleModel(
 async function setupHostedChat(page: Page): Promise<void> {
   await applyProviderConfig(page);
   await page.evaluate(() => {
-    const app = window as unknown as {
-      __test?: { openChatTab(): void };
-    };
+    const app = window as unknown as Partial<InstalledRendererTestWindow>;
     app.__test?.openChatTab();
   });
   await applyProviderConfig(page);

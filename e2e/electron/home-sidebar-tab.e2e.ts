@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { writeFileSync } from 'fs';
@@ -218,11 +219,7 @@ test('Recently Edited surfaces a raw (never catalog-registered) file from git hi
     await window.__test!.setCompatibilityWorkspacePathForTest(path);
   }, compatibilityRoot);
   await page.evaluate((workspaceRoot) => {
-    const workspaceStore = (
-      window as unknown as {
-        __workspaceStore: { getState: () => { removeFolder: (path: string) => void } };
-      }
-    ).__workspaceStore;
+    const workspaceStore = (window as unknown as AppDevStores).__workspaceStore;
     workspaceStore.getState().removeFolder(workspaceRoot);
   }, workspace.dir);
   await expect
@@ -230,11 +227,7 @@ test('Recently Edited surfaces a raw (never catalog-registered) file from git hi
       () =>
         page.evaluate(
           (workspaceRoot) =>
-            !(
-              window as unknown as {
-                __workspaceStore: { getState: () => { folders: Array<{ path: string }> } };
-              }
-            ).__workspaceStore
+            !(window as unknown as AppDevStores).__workspaceStore
               .getState()
               .folders.some((folder) => folder.path === workspaceRoot),
           workspace.dir

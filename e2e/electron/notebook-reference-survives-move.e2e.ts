@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { resolveSequenceDocumentId } from './electron-fixtures';
 import {
   nativeWorkflowPrivacy,
@@ -7,7 +8,7 @@ import {
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
 import { expect, errors } from '@playwright/test';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { workspaceFixture } from './fixtures/git-workspace';
 import {
   cpSync,
   existsSync,
@@ -30,17 +31,13 @@ const PACKAGE_REL = 'sequences/E1010m_CD';
 const PRODUCT_NAME = basename(SEQ_REL);
 
 const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'reference-survives-move' });
+  workspace: workspaceFixture({ name: 'reference-survives-move' }, (ws) => {
     const dest = join(ws.dir, SEQ_REL);
     mkdirSync(dirname(dest), { recursive: true });
     cpSync(FIXTURE, dest);
     ws.git('add .');
     ws.git('commit -m "a sequence a scientist will reference"');
-    await use(ws);
-    ws.cleanup();
-  },
+  }),
 });
 
 async function createNotebook(page: import('@playwright/test').Page, root: string, name: string) {
@@ -76,15 +73,7 @@ async function waitForCatalogIndexed(
       async () => {
         const rows = await page.evaluate(
           (pattern) =>
-            (
-              window as unknown as {
-                __test: {
-                  queryCatalogFiles: (
-                    p: string
-                  ) => Promise<Array<{ path: string; status: string; object_uuid: string | null }>>;
-                };
-              }
-            ).__test.queryCatalogFiles(pattern),
+            (window as unknown as InstalledRendererTestWindow).__test.queryCatalogFiles(pattern),
           `%/${PACKAGE_REL}`
         );
         const packageRoot = join(workspaceDir, PACKAGE_REL);

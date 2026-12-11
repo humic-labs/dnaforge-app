@@ -21,6 +21,10 @@
   `run-from-source`. Nightly `schedule` and manual `workflow_dispatch` runs
   always require both `run-from-source` and every native journey, even when the
   tip commit changed only documentation.
+- Nightly and manual runs also run the sidecar's slow tests (`pytest -m slow`)
+  in `Python sidecar slow tests`. They use the prepared annotation databases
+  pinned in `.ci/release-assets.lock.json` and checksum-pinned native tools.
+  That job is outside `Promotion qualification`; read its own result.
 
 ## How to get to it (user POV)
 

@@ -3,8 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { expect, test as electronTest } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 
 const repoRoot = resolve(__dirname, '../..');
 const originalIndexerPath = process.env.DNA_INDEXER_PATH;
@@ -41,7 +40,24 @@ const realIndexer = inheritedRealIndexer
       : existsSync(targetIndexer)
         ? targetIndexer
         : null;
-const test = electronTest.extend<{ indexerProbe: string }>({
+const test = testWithWorkspace({ name: 'managed-genome-index' }, (workspace) => {
+  const sourcePath = join(workspace.dir, 'slow.gff3');
+  const fastaPath = join(workspace.dir, 'slow.fa');
+  writeFileSync(fastaPath, `>chr1\n${'A'.repeat(2_000)}\n`, 'utf8');
+  writeFileSync(
+    sourcePath,
+    [
+      '##gff-version 3',
+      '##sequence-region chr1 1 2000',
+      'chr1\tDNAForge\tgene\t10\t100\t.\t+\t.\tID=gene-1;Name=Example',
+      '',
+    ].join('\n'),
+    'utf8'
+  );
+  workspace.files.push(sourcePath, fastaPath);
+  workspace.git('add .');
+  workspace.git('commit -m "Add controlled genome source"');
+}).extend<{ indexerProbe: string }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires explicit fixture dependencies.
   indexerProbe: async ({}, use) => {
     if (!realIndexer) throw new Error('A built dna-indexer helper is required.');
@@ -71,31 +87,6 @@ exec "$root/real-indexer" "$@"
   },
   electronLaunchConfig: async ({ indexerProbe }, use) => {
     await use({ dnaIndexerPath: join(indexerProbe, 'dna-indexer') });
-  },
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'managed-genome-index' });
-    const sourcePath = join(workspace.dir, 'slow.gff3');
-    const fastaPath = join(workspace.dir, 'slow.fa');
-    writeFileSync(fastaPath, `>chr1\n${'A'.repeat(2_000)}\n`, 'utf8');
-    writeFileSync(
-      sourcePath,
-      [
-        '##gff-version 3',
-        '##sequence-region chr1 1 2000',
-        'chr1\tDNAForge\tgene\t10\t100\t.\t+\t.\tID=gene-1;Name=Example',
-        '',
-      ].join('\n'),
-      'utf8'
-    );
-    workspace.files.push(sourcePath, fastaPath);
-    workspace.git('add .');
-    workspace.git('commit -m "Add controlled genome source"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
   },
 });
 

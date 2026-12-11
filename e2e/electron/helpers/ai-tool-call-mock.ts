@@ -1,3 +1,4 @@
+import type { RendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import type { Locator, Page } from '@playwright/test';
 import { userToolLabel } from '../../../packages/core/user-messages/src/index';
 import { expect } from '../electron-fixtures';
@@ -180,11 +181,8 @@ export async function approveExpectedToolMutations(page: Page, toolNames: string
 
   for (const toolName of toolNames) {
     const required = await page.evaluate(async (name) => {
-      const readPolicy = (
-        window as unknown as {
-          __test?: { hostedToolRequiresUserApproval?: (toolName: string) => Promise<unknown> };
-        }
-      ).__test?.hostedToolRequiresUserApproval;
+      const readPolicy = (window as unknown as RendererTestWindow).__test
+        ?.hostedToolRequiresUserApproval;
       if (typeof readPolicy !== 'function')
         throw new Error('The renderer tool approval policy accessor is unavailable.');
       return readPolicy(name);

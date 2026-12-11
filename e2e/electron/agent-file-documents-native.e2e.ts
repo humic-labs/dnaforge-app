@@ -3,8 +3,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as base, expect, finishElectronBrowserTrace } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, finishElectronBrowserTrace, testWithWorkspace } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import {
   interceptDialog,
@@ -16,18 +15,12 @@ import {
 const codeName = 'Closed native owner.py';
 const tableName = 'Closed native owner.csv';
 const exactCodeName = 'Exact native edit.py';
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'agent-file-documents-native' });
-    writeFileSync(join(workspace.dir, codeName), '\uFEFFalpha\r\nbeta');
-    writeFileSync(join(workspace.dir, tableName), '\uFEFFsample,value\r\nA1,"two\nlines"\r\n');
-    writeFileSync(join(workspace.dir, exactCodeName), '\uFEFFprint("agent draft")\r\n');
-    workspace.git('add .');
-    workspace.git('commit -m "Closed native document fixtures"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'agent-file-documents-native' }, (workspace) => {
+  writeFileSync(join(workspace.dir, codeName), '\uFEFFalpha\r\nbeta');
+  writeFileSync(join(workspace.dir, tableName), '\uFEFFsample,value\r\nA1,"two\nlines"\r\n');
+  writeFileSync(join(workspace.dir, exactCodeName), '\uFEFFprint("agent draft")\r\n');
+  workspace.git('add .');
+  workspace.git('commit -m "Closed native document fixtures"');
 });
 
 test('Save and Close includes a closed agent draft without opening a hidden editor', async ({

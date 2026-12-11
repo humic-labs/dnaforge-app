@@ -1,7 +1,5 @@
 // @electron-lane macos-gpu
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { createJobTelemetry, enableJobTelemetry } from './helpers/job-telemetry';
 import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
 
 import { expect, test as electronTest } from './electron-fixtures';
@@ -33,96 +31,9 @@ const test = electronTest.extend<ContractProbeFixture>({
 
 test.use({ sidecarOwnership: 'electron' });
 
-type J1Event = { event: string; properties?: Record<string, unknown> };
-interface J1Collector {
-  url: string;
-  cursor(): number;
-  trafficCursor(): number;
-  eventsSince(after?: number): J1Event[];
-  waitForAcceptedEvent(
-    predicate: (row: J1Event) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<J1Event>;
-  findLeaks(values: string[], options?: { after?: number; trafficAfter?: number }): unknown[];
-  close(): Promise<void>;
-}
-let j1Collector: J1Collector;
-let j1PreviousEnv: Record<string, string | undefined>;
-// eslint-disable-next-line no-empty-pattern -- Playwright requires fixture destructuring.
-test.beforeAll(async ({}, info) => {
-  const ingestionLedger = info.outputPath('posthog-ingestion.jsonl');
-  writeFileSync(ingestionLedger, '', { mode: 0o600 });
-  const load = new Function('url', 'return import(url)') as (url: string) => Promise<{
-    startPostHogTestCollector(options: {
-      apiKey: string;
-      allowedOrigin: string;
-      ledgerPath: string;
-    }): Promise<J1Collector>;
-  }>;
-  const module = await load(
-    pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs')).href
-  );
-  const apiKey = ['phc', 'e2e3377', 'jobs', 'management'].join('_');
-  j1Collector = await module.startPostHogTestCollector({
-    apiKey,
-    allowedOrigin: 'file://',
-    ledgerPath: ingestionLedger,
-  });
-  const env = {
-    POSTHOG_API_KEY: apiKey,
-    POSTHOG_HOST: j1Collector.url,
-    DNAFORGE_TELEMETRY_CANARY_ID: '33770000-0000-4000-8000-000000000059',
-  };
-  j1PreviousEnv = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
-  Object.assign(process.env, env);
-});
-test.afterAll(async () => {
-  for (const [key, value] of Object.entries(j1PreviousEnv ?? {})) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-  await j1Collector?.close();
-});
-async function j1Enable(page: Page) {
-  expect(
-    await page.evaluate(() =>
-      (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(true)
-    )
-  ).toBe(true);
-}
-async function j1Event(
-  action: string,
-  stage: string,
-  result: string,
-  after: number,
-  operationId?: unknown
-) {
-  return j1Collector.waitForAcceptedEvent(
-    (row) =>
-      row.event === 'job_management_observed' &&
-      row.properties?.jobs_action === action &&
-      row.properties?.jobs_stage === stage &&
-      row.properties?.jobs_result === result &&
-      (operationId === undefined || row.properties?.operation_id === operationId),
-    { after, timeoutMs: 15_000 }
-  );
-}
-function j1Once(after: number, operationId: unknown) {
-  const rows = j1Collector
-    .eventsSince(after)
-    .filter(
-      (row) =>
-        row.event === 'job_management_observed' && row.properties?.operation_id === operationId
-    );
-  for (const stage of ['intent', 'confirmation', 'request', 'record'])
-    expect(rows.filter((row) => row.properties?.jobs_stage === stage).length).toBeLessThanOrEqual(
-      1
-    );
-  for (const row of rows)
-    expect(row.properties?.jobs_operation_relation).toBe('action_only_native_not_exported');
-}
+const jobsTelemetry = createJobTelemetry();
+test.beforeAll(jobsTelemetry.start);
+test.afterAll(jobsTelemetry.stop);
 
 interface JourneyErrors {
   readonly page: string[];
@@ -342,9 +253,9 @@ test.describe('in-app agent long-running Jobs journey', () => {
       acknowledgedEmptyStops: [],
     };
     const stopObservingInitialPage = observe(page, errors);
-    await j1Enable(page);
-    const j1After = j1Collector.cursor();
-    const j1TrafficAfter = j1Collector.trafficCursor();
+    await enableJobTelemetry(page);
+    const j1After = jobsTelemetry.collector.cursor();
+    const j1TrafficAfter = jobsTelemetry.collector.trafficCursor();
 
     await openChat(page);
     await selectCodex(page);
@@ -451,13 +362,13 @@ test.describe('in-app agent long-running Jobs journey', () => {
       );
     }
 
-    const stopAck = await j1Event('stop', 'request', 'stop_accepted', j1After);
+    const stopAck = await jobsTelemetry.waitForEvent('stop', 'request', 'stop_accepted', j1After);
     expect(stopAck.properties).toMatchObject({
       jobs_authority: 'owner_ack',
       jobs_owner: 'agent-action',
       jobs_context_basis: 'intent_snapshot',
     });
-    const stopRecord = await j1Event(
+    const stopRecord = await jobsTelemetry.waitForEvent(
       'stop',
       'record',
       'terminal_cancelled',
@@ -470,14 +381,17 @@ test.describe('in-app agent long-running Jobs journey', () => {
       jobs_execution_state: 'cancelled',
     });
     expect(stopRecord.properties?.operation_id).not.toBe(jobId);
-    j1Once(j1After, stopAck.properties?.operation_id);
+    jobsTelemetry.expectOnce(j1After, stopAck.properties?.operation_id);
     expect(
-      j1Collector.findLeaks([jobId, PROMPT], { after: j1After, trafficAfter: j1TrafficAfter })
+      jobsTelemetry.collector.findLeaks([jobId, PROMPT], {
+        after: j1After,
+        trafficAfter: j1TrafficAfter,
+      })
     ).toEqual([]);
 
     stopObservingInitialPage();
     page = await relaunchElectron();
-    await j1Enable(page);
+    await enableJobTelemetry(page);
     observe(page, errors);
     const restartedJobs = await openJobs(page);
     const restartedRow = restartedJobs.getByTestId(`job-row-agent-action:${jobId}`);
@@ -501,7 +415,10 @@ test.describe('in-app agent long-running Jobs journey', () => {
     expect(errors.console).toEqual([]);
 
     expect(
-      j1Collector.findLeaks([jobId, PROMPT], { after: j1After, trafficAfter: j1TrafficAfter })
+      jobsTelemetry.collector.findLeaks([jobId, PROMPT], {
+        after: j1After,
+        trafficAfter: j1TrafficAfter,
+      })
     ).toEqual([]);
   });
 });

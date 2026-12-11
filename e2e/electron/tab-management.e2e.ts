@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
@@ -32,9 +33,7 @@ type CanvasProbe = {
 
 async function readFocusedPanel(page: import('@playwright/test').Page): Promise<CanvasProbe> {
   return page.evaluate(() => {
-    const store = (
-      window as unknown as { __canvasStore: { getState: () => unknown } }
-    ).__canvasStore.getState() as {
+    const store = (window as unknown as AppDevStores).__canvasStore.getState() as {
       panels: Record<
         string,
         { tabs: { id: string; entityId: string }[]; activeTabId: string | null }
@@ -94,16 +93,10 @@ test.describe('Tab management menu accelerators', () => {
     electronApp,
   }) => {
     test.setTimeout(120_000);
-    await page.waitForFunction(
-      () => !!(window as unknown as { __canvasStore?: unknown }).__canvasStore
-    );
+    await page.waitForFunction(() => !!(window as unknown as AppDevTestWindow).__canvasStore);
 
     await page.evaluate(() => {
-      (
-        window as unknown as { __canvasStore: { getState: () => { reset: () => void } } }
-      ).__canvasStore
-        .getState()
-        .reset();
+      (window as unknown as AppDevStores).__canvasStore.getState().reset();
     });
 
     await clickMenuItemByLabel(electronApp, 'New Chat');
@@ -143,9 +136,7 @@ test.describe('Tab management menu accelerators', () => {
   }) => {
     test.setTimeout(120_000);
 
-    await page.waitForFunction(
-      () => !!(window as unknown as { __canvasStore?: unknown }).__canvasStore
-    );
+    await page.waitForFunction(() => !!(window as unknown as AppDevTestWindow).__canvasStore);
 
     await page.evaluate(() => {
       const store = (
@@ -183,16 +174,10 @@ test.describe('Tab management menu accelerators', () => {
   }) => {
     test.setTimeout(120_000);
 
-    await page.waitForFunction(
-      () => !!(window as unknown as { __canvasStore?: unknown }).__canvasStore
-    );
+    await page.waitForFunction(() => !!(window as unknown as AppDevTestWindow).__canvasStore);
 
     await page.evaluate(() => {
-      (
-        window as unknown as { __canvasStore: { getState: () => { reset: () => void } } }
-      ).__canvasStore
-        .getState()
-        .reset();
+      (window as unknown as AppDevStores).__canvasStore.getState().reset();
     });
 
     await expect(page.locator(tabLocator)).toHaveCount(0);
@@ -209,9 +194,7 @@ test.describe('Tab management menu accelerators', () => {
     electronApp,
   }) => {
     test.setTimeout(120_000);
-    await page.waitForFunction(
-      () => !!(window as unknown as { __canvasStore?: unknown }).__canvasStore
-    );
+    await page.waitForFunction(() => !!(window as unknown as AppDevTestWindow).__canvasStore);
 
     const rightPanelId = await page.evaluate(() => {
       const s = (
@@ -240,15 +223,7 @@ test.describe('Tab management menu accelerators', () => {
 
     await expect(page.locator(tabLocator)).toHaveCount(2);
     const after = await page.evaluate((rightId) => {
-      const s = (
-        window as unknown as {
-          __canvasStore: {
-            getState: () => {
-              panels: Record<string, { tabs: { entityId: string }[] }>;
-            };
-          };
-        }
-      ).__canvasStore.getState();
+      const s = (window as unknown as AppDevStores).__canvasStore.getState();
       return {
         leftTabs: (s.panels['main']?.tabs ?? []).map((t) => t.entityId),
         rightTabs: (s.panels[rightId]?.tabs ?? []).map((t) => t.entityId),
@@ -263,9 +238,7 @@ test.describe('Tab management menu accelerators', () => {
     workspace,
   }) => {
     test.setTimeout(120_000);
-    await page.waitForFunction(
-      () => !!(window as unknown as { __canvasStore?: unknown }).__canvasStore
-    );
+    await page.waitForFunction(() => !!(window as unknown as AppDevTestWindow).__canvasStore);
     const dirtyPath = join(workspace.dir, 'dirty.txt');
     writeFileSync(dirtyPath, 'saved text\n');
 
@@ -306,9 +279,7 @@ test.describe('Tab management menu accelerators', () => {
     workspace,
   }) => {
     test.setTimeout(120_000);
-    await page.waitForFunction(
-      () => !!(window as unknown as { __canvasStore?: unknown }).__canvasStore
-    );
+    await page.waitForFunction(() => !!(window as unknown as AppDevTestWindow).__canvasStore);
     const unsavedPath = join(workspace.dir, 'unsaved.txt');
     writeFileSync(unsavedPath, 'saved text\n');
 

@@ -3,8 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 
 async function mockNextOpenDialog(
   electronApp: ElectronApplication,
@@ -31,17 +30,11 @@ async function intersectsViewport(item: Locator, container: Locator): Promise<bo
   return ib.y < cb.y + cb.height && ib.y + ib.height > cb.y;
 }
 
-const moveToTest = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'file-move-picker' });
-    writeFileSync(join(ws.dir, 'move-me.txt'), 'move me\n');
-    mkdirSync(join(ws.dir, 'target-box'));
-    ws.git('add .');
-    ws.git('commit -m "move picker fixtures"');
-    await use(ws);
-    ws.cleanup();
-  },
+const moveToTest = testWithWorkspace({ name: 'file-move-picker' }, (ws) => {
+  writeFileSync(join(ws.dir, 'move-me.txt'), 'move me\n');
+  mkdirSync(join(ws.dir, 'target-box'));
+  ws.git('add .');
+  ws.git('commit -m "move picker fixtures"');
 });
 
 moveToTest.describe('File move — "Move to…" picker', () => {
@@ -98,21 +91,15 @@ moveToTest.describe('File move — "Move to…" picker', () => {
   );
 });
 
-const dragTest = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'file-move-drag' });
-    mkdirSync(join(ws.dir, 'aaa-drag-me'));
-    writeFileSync(join(ws.dir, 'aaa-drag-me', 'payload.txt'), 'payload\n');
-    for (let i = 0; i < 80; i += 1) {
-      mkdirSync(join(ws.dir, `filler-${String(i).padStart(2, '0')}`));
-    }
-    mkdirSync(join(ws.dir, 'zzzz-dest'));
-    ws.git('add .');
-    ws.git('commit -m "move drag fixtures"');
-    await use(ws);
-    ws.cleanup();
-  },
+const dragTest = testWithWorkspace({ name: 'file-move-drag' }, (ws) => {
+  mkdirSync(join(ws.dir, 'aaa-drag-me'));
+  writeFileSync(join(ws.dir, 'aaa-drag-me', 'payload.txt'), 'payload\n');
+  for (let i = 0; i < 80; i += 1) {
+    mkdirSync(join(ws.dir, `filler-${String(i).padStart(2, '0')}`));
+  }
+  mkdirSync(join(ws.dir, 'zzzz-dest'));
+  ws.git('add .');
+  ws.git('commit -m "move drag fixtures"');
 });
 
 async function centerOf(loc: Locator): Promise<{ x: number; y: number }> {
@@ -141,29 +128,23 @@ async function expandFolder(page: Page, path: string): Promise<void> {
   await expect(row).toHaveAttribute('aria-expanded', 'true');
 }
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'file-move-resolve' });
-    mkdirSync(join(ws.dir, 'from'));
-    writeFileSync(join(ws.dir, 'from', 'item.txt'), 'item\n');
-    writeFileSync(join(ws.dir, 'from', 'sibling.txt'), 'sibling\n');
-    mkdirSync(join(ws.dir, 'from', 'dragfolder'));
-    writeFileSync(join(ws.dir, 'from', 'dragfolder', 'inside.txt'), 'inside\n');
-    mkdirSync(join(ws.dir, 'to'));
-    writeFileSync(join(ws.dir, 'to', 'marker.txt'), 'marker\n');
-    writeFileSync(join(ws.dir, 'to', 'also.txt'), 'also\n');
-    mkdirSync(join(ws.dir, 'dup-src'));
-    writeFileSync(join(ws.dir, 'dup-src', 'report.txt'), 'src\n');
-    mkdirSync(join(ws.dir, 'dup-dst'));
-    writeFileSync(join(ws.dir, 'dup-dst', 'report.txt'), 'dst\n');
-    mkdirSync(join(ws.dir, 'selfparent', 'child'), { recursive: true });
-    writeFileSync(join(ws.dir, 'selfparent', 'child', 'keep.txt'), 'keep\n');
-    ws.git('add .');
-    ws.git('commit -m "resolve fixtures"');
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({ name: 'file-move-resolve' }, (ws) => {
+  mkdirSync(join(ws.dir, 'from'));
+  writeFileSync(join(ws.dir, 'from', 'item.txt'), 'item\n');
+  writeFileSync(join(ws.dir, 'from', 'sibling.txt'), 'sibling\n');
+  mkdirSync(join(ws.dir, 'from', 'dragfolder'));
+  writeFileSync(join(ws.dir, 'from', 'dragfolder', 'inside.txt'), 'inside\n');
+  mkdirSync(join(ws.dir, 'to'));
+  writeFileSync(join(ws.dir, 'to', 'marker.txt'), 'marker\n');
+  writeFileSync(join(ws.dir, 'to', 'also.txt'), 'also\n');
+  mkdirSync(join(ws.dir, 'dup-src'));
+  writeFileSync(join(ws.dir, 'dup-src', 'report.txt'), 'src\n');
+  mkdirSync(join(ws.dir, 'dup-dst'));
+  writeFileSync(join(ws.dir, 'dup-dst', 'report.txt'), 'dst\n');
+  mkdirSync(join(ws.dir, 'selfparent', 'child'), { recursive: true });
+  writeFileSync(join(ws.dir, 'selfparent', 'child', 'keep.txt'), 'keep\n');
+  ws.git('add .');
+  ws.git('commit -m "resolve fixtures"');
 });
 
 test.describe('File move — destination resolution + group highlight', () => {

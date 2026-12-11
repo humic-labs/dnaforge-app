@@ -1,4 +1,6 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { waitForFilesWindow } from './helpers/standalone-electron';
 import { test, expect } from './electron-fixtures';
 import type { ElectronApplication } from '@playwright/test';
@@ -64,11 +66,7 @@ test.describe('keychain — no first-run prompt', () => {
     await resetCounts(isolatedElectronApp);
 
     await page.evaluate(async () => {
-      await (
-        window as unknown as {
-          __aiSettingsStore: { getState(): { refreshProviderStatuses(): Promise<void> } };
-        }
-      ).__aiSettingsStore
+      await (window as unknown as AppDevStores).__aiSettingsStore
         .getState()
         .refreshProviderStatuses();
     });
@@ -76,14 +74,10 @@ test.describe('keychain — no first-run prompt', () => {
     await page.getByTestId('settings-button').click();
     await page.waitForSelector('[data-testid="settings-panel"]', { timeout: 10000 });
     await page.evaluate(() => {
-      (window as unknown as { __test?: { openChatTab?: () => void } }).__test?.openChatTab?.();
+      (window as unknown as RendererTestWindow).__test?.openChatTab?.();
     });
     await page.evaluate(async () => {
-      await (
-        window as unknown as {
-          __aiSettingsStore: { getState(): { refreshProviderStatuses(): Promise<void> } };
-        }
-      ).__aiSettingsStore
+      await (window as unknown as AppDevStores).__aiSettingsStore
         .getState()
         .refreshProviderStatuses();
     });
@@ -99,13 +93,7 @@ test.describe('keychain — no first-run prompt', () => {
     test.skip(!available, 'safeStorage unavailable on this runner — cannot run the sentinel');
     await page.evaluate(
       async ([service, account]) => {
-        await (
-          window as unknown as {
-            electronAPI: {
-              keyring: { setPassword(s: string, n: string, p: string): Promise<void> };
-            };
-          }
-        ).electronAPI.keyring.setPassword(service, account, 'sk-sentinel');
+        await window.electronAPI.keyring.setPassword(service, account, 'sk-sentinel');
       },
       [SERVICE, ACCOUNT]
     );
@@ -114,11 +102,7 @@ test.describe('keychain — no first-run prompt', () => {
 
     await page.evaluate(
       async ([service, account]) => {
-        await (
-          window as unknown as {
-            electronAPI: { keyring: { deletePassword(s: string, n: string): Promise<void> } };
-          }
-        ).electronAPI.keyring.deletePassword(service, account);
+        await window.electronAPI.keyring.deletePassword(service, account);
       },
       [SERVICE, ACCOUNT]
     );
@@ -139,13 +123,7 @@ test.describe('keychain — no first-run prompt', () => {
 
     await page.evaluate(
       async ([service, account]) => {
-        await (
-          window as unknown as {
-            electronAPI: {
-              keyring: { setPassword(s: string, n: string, p: string): Promise<void> };
-            };
-          }
-        ).electronAPI.keyring.setPassword(service, account, 'sk-legacy-value');
+        await window.electronAPI.keyring.setPassword(service, account, 'sk-legacy-value');
       },
       [SERVICE, ACCOUNT]
     );
@@ -161,36 +139,20 @@ test.describe('keychain — no first-run prompt', () => {
     expect(afterRename).not.toContain(`${SERVICE}-${ACCOUNT}.enc`);
 
     const present = await page.evaluate(
-      ([service, account]) =>
-        (
-          window as unknown as {
-            electronAPI: { keyring: { hasPassword(s: string, n: string): Promise<boolean> } };
-          }
-        ).electronAPI.keyring.hasPassword(service, account),
+      ([service, account]) => window.electronAPI.keyring.hasPassword(service, account),
       [SERVICE, ACCOUNT]
     );
     expect(present).toBe(true);
 
     const value = await page.evaluate(
-      ([service, account]) =>
-        (
-          window as unknown as {
-            electronAPI: { keyring: { getPassword(s: string, n: string): Promise<string | null> } };
-          }
-        ).electronAPI.keyring.getPassword(service, account),
+      ([service, account]) => window.electronAPI.keyring.getPassword(service, account),
       [SERVICE, ACCOUNT]
     );
     expect(value).toBe('sk-legacy-value');
 
     await page.evaluate(
       async ([service, account]) => {
-        await (
-          window as unknown as {
-            electronAPI: {
-              keyring: { setPassword(s: string, n: string, p: string): Promise<void> };
-            };
-          }
-        ).electronAPI.keyring.setPassword(service, account, 'sk-new-value');
+        await window.electronAPI.keyring.setPassword(service, account, 'sk-new-value');
       },
       [SERVICE, ACCOUNT]
     );
@@ -200,23 +162,14 @@ test.describe('keychain — no first-run prompt', () => {
     expect(afterMigrate).not.toContain(`${LEGACY_SERVICE}-${ACCOUNT}.enc`);
 
     const migrated = await page.evaluate(
-      ([service, account]) =>
-        (
-          window as unknown as {
-            electronAPI: { keyring: { getPassword(s: string, n: string): Promise<string | null> } };
-          }
-        ).electronAPI.keyring.getPassword(service, account),
+      ([service, account]) => window.electronAPI.keyring.getPassword(service, account),
       [SERVICE, ACCOUNT]
     );
     expect(migrated).toBe('sk-new-value');
 
     await page.evaluate(
       async ([service, account]) => {
-        await (
-          window as unknown as {
-            electronAPI: { keyring: { deletePassword(s: string, n: string): Promise<void> } };
-          }
-        ).electronAPI.keyring.deletePassword(service, account);
+        await window.electronAPI.keyring.deletePassword(service, account);
       },
       [SERVICE, ACCOUNT]
     );

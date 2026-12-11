@@ -1,3 +1,4 @@
+import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import {
   test,
   expect,
@@ -85,11 +86,7 @@ test.describe('AI Canvas Tools - close_tab', () => {
     await mockLLM.waitForIdle();
 
     await desktopPage.evaluate(() => {
-      const canvasStore = (
-        window as unknown as {
-          __canvasStore?: { setState: (state: { focusedPanelId: null }) => void };
-        }
-      ).__canvasStore;
+      const canvasStore = (window as unknown as AppDevTestWindow).__canvasStore;
       if (canvasStore) {
         canvasStore.setState({ focusedPanelId: null });
       }

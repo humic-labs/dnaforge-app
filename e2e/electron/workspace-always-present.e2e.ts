@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { Page } from '@playwright/test';
 import { join } from 'node:path';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
@@ -18,11 +19,7 @@ type TestBridge = { openWorkspaceFolder?: (path: string) => Promise<unknown> };
 
 async function openWorkspaceFolders(page: Page): Promise<FolderShape[]> {
   return page.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __workspaceStore?: { getState: () => { folders: FolderShape[] } };
-      }
-    ).__workspaceStore;
+    const store = (window as unknown as AppDevTestWindow).__workspaceStore;
     return (store?.getState().folders ?? []).filter((f) => !f.pinned);
   });
 }

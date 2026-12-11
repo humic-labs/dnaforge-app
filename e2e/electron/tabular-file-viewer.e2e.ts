@@ -10,42 +10,35 @@ import { copyFileSync, readFileSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 import type { Page } from '@playwright/test';
 
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import { sweepSpreadsheetHover } from '../helpers/spreadsheet-hover';
 
 const REPO_TABULAR_FIXTURES_DIR = resolve(__dirname, '../../test-fixtures/tabular');
 const REPO_NCBI_GENE_FIXTURES_DIR = join(REPO_TABULAR_FIXTURES_DIR, 'ncbi-gene');
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'tabular-file-viewer' });
-    writeFileSync(
-      join(ws.dir, 'quoted-samples.csv'),
-      'sample,condition,notes\nA1,control,"alpha, beta"\nA2,treated,"line two"\n',
-      'utf-8'
-    );
-    writeFileSync(
-      join(ws.dir, 'reads.tsv'),
-      'read\tsequence\tnote\nr1\tACGT\tcomma, inside\nr2\tTGCA\tok\n',
-      'utf-8'
-    );
-    writeFileSync(
-      join(ws.dir, 'sample-metadata.csv'),
-      readFileSync(join(REPO_TABULAR_FIXTURES_DIR, 'sample-metadata.csv'), 'utf-8'),
-      'utf-8'
-    );
-    copyFileSync(
-      join(REPO_NCBI_GENE_FIXTURES_DIR, 'homo_sapiens.gene_info.tsv'),
-      join(ws.dir, 'homo_sapiens.gene_info.tsv')
-    );
-    writeFileSync(join(ws.dir, 'bad.csv'), 'sample,notes\nA1,"unterminated\nA2,ok\n', 'utf-8');
-    ws.git('add quoted-samples.csv reads.tsv sample-metadata.csv bad.csv');
-    ws.git('commit -m "Add tabular fixtures"');
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({ name: 'tabular-file-viewer' }, (ws) => {
+  writeFileSync(
+    join(ws.dir, 'quoted-samples.csv'),
+    'sample,condition,notes\nA1,control,"alpha, beta"\nA2,treated,"line two"\n',
+    'utf-8'
+  );
+  writeFileSync(
+    join(ws.dir, 'reads.tsv'),
+    'read\tsequence\tnote\nr1\tACGT\tcomma, inside\nr2\tTGCA\tok\n',
+    'utf-8'
+  );
+  writeFileSync(
+    join(ws.dir, 'sample-metadata.csv'),
+    readFileSync(join(REPO_TABULAR_FIXTURES_DIR, 'sample-metadata.csv'), 'utf-8'),
+    'utf-8'
+  );
+  copyFileSync(
+    join(REPO_NCBI_GENE_FIXTURES_DIR, 'homo_sapiens.gene_info.tsv'),
+    join(ws.dir, 'homo_sapiens.gene_info.tsv')
+  );
+  writeFileSync(join(ws.dir, 'bad.csv'), 'sample,notes\nA1,"unterminated\nA2,ok\n', 'utf-8');
+  ws.git('add quoted-samples.csv reads.tsv sample-metadata.csv bad.csv');
+  ws.git('commit -m "Add tabular fixtures"');
 });
 
 async function openFromTree(page: Page, filename: string) {

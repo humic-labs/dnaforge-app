@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import type { HostedReferenceCatalogDefinitionV1 } from './hosted-reference-catalog-types';
 import type { HostedReferencePreparedBundleAssetV1 } from './hosted-reference-prepared-bundle-contract';
@@ -15,12 +14,13 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+// __dirname, not import.meta: the main bundle defines it in every chunk that uses it, and Electron
+// Playwright specs load this module as CommonJS, where import.meta does not parse.
 function resolveDataFile(fileName: string): string {
-  const currentDir = dirname(fileURLToPath(import.meta.url));
   for (const candidate of [
-    join(currentDir, 'reference-catalog', fileName),
-    join(currentDir, '..', 'reference-catalog', fileName),
-    join(currentDir, 'catalog-data', fileName),
+    join(__dirname, 'reference-catalog', fileName),
+    join(__dirname, '..', 'reference-catalog', fileName),
+    join(__dirname, 'catalog-data', fileName),
   ]) {
     if (existsSync(candidate)) return candidate;
   }

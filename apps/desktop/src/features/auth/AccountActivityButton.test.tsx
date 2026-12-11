@@ -1,10 +1,12 @@
+import { createCloudWorkspaceTestPlatform } from '../../main/__tests__/cloud-workspace-platform';
 import { expectToastCall } from '../../test/toast-assertions';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 import type { DesktopAuthState } from '../../shared/auth-types';
 import type { WorkspaceSyncUploadPreviewOk } from '../../shared/workspace-sync-ipc';
 
-const h = vi.hoisted(() => ({
+const h = {
+  ...createCloudWorkspaceTestPlatform(),
   enabled: true,
   cloudSyncEnabled: true,
   state: { status: 'signed-out' } as DesktopAuthState,
@@ -21,61 +23,7 @@ const h = vi.hoisted(() => ({
   revealPath: vi.fn(),
   addToast: vi.fn(),
   confirmDialog: vi.fn(async () => true),
-  db: {
-    select: vi.fn(),
-  },
-  clipboard: {
-    writeText: vi.fn(),
-  },
-  cloudSync: {
-    backupWorkspace: vi.fn(),
-    shareWorkspace: vi.fn(),
-    restoreSnapshot: vi.fn(),
-    getStatus: vi.fn(),
-    subscribeStatus: vi.fn(),
-    setEnabled: vi.fn(),
-    forceSync: vi.fn(),
-    copyShareLink: vi.fn(),
-    listSyncedProjects: vi.fn(),
-    openSyncedProject: vi.fn(),
-    previewUpload: vi.fn().mockResolvedValue({
-      ok: true,
-      workspaceUuid: 'workspace-a',
-      includedFiles: [
-        { relativePath: 'plasmid.gb', name: 'plasmid.gb', kind: 'genbank', sizeBytes: 128 },
-      ],
-      includedFileCount: 1,
-      includedBytes: 128,
-      excludedSummary: { ignoredCount: 0 },
-      limits: { maxFileBytes: 32 * 1024 * 1024, maxBundleBytes: 256 * 1024 * 1024, maxFiles: 2000 },
-    } satisfies WorkspaceSyncUploadPreviewOk),
-    resolveConflict: vi.fn(),
-    deleteCloudCopy: vi.fn(),
-    listOrganizations: vi.fn().mockResolvedValue({ ok: true, organizations: [] }),
-    createOrganization: vi.fn(),
-    updateOrganization: vi.fn(),
-    deleteOrganization: vi.fn(),
-    listOrganizationDirectory: vi.fn().mockResolvedValue({
-      ok: false,
-      code: 'NOT_IMPLEMENTED',
-      message: 'n/a',
-    }),
-    inviteOrganizationMember: vi.fn(),
-    revokeOrganizationInvite: vi.fn(),
-    changeOrganizationMemberRole: vi.fn(),
-    removeOrganizationMember: vi.fn(),
-    transferOrganizationOwnership: vi.fn(),
-    listOrganizationAudit: vi.fn(),
-    listAccess: vi.fn().mockResolvedValue({ ok: false, code: 'NOT_IMPLEMENTED', message: 'n/a' }),
-    setAccess: vi.fn(),
-    inviteCollaborator: vi.fn(),
-    revokeInvite: vi.fn(),
-    resendInvite: vi.fn(),
-    reconcile: vi.fn(),
-    getMergeConflict: vi.fn().mockResolvedValue({ ok: true, conflict: null }),
-    resolveMergeConflict: vi.fn(),
-  },
-}));
+};
 
 vi.mock('./useDesktopSignInEnabled', () => ({ useDesktopSignInEnabled: () => h.enabled }));
 vi.mock('./useWorkspaceCloudSyncEnabled', () => ({
@@ -152,36 +100,18 @@ beforeEach(() => {
   ];
   h.activeWorkspaceFile = '/workspace/project/project.waypoint-workspace';
   h.selectedPath = '/workspace/project';
-  h.cloudSync.backupWorkspace.mockResolvedValue({
-    snapshot: { fileCount: 2, displayName: 'Project' },
-  });
-  h.cloudSync.shareWorkspace.mockResolvedValue({
-    snapshot: { fileCount: 2, displayName: 'Project' },
-    share: { url: 'https://dnaforge.com/d/share?token=tok' },
-  });
-  h.cloudSync.restoreSnapshot.mockResolvedValue({
-    snapshot: { displayName: 'Project' },
-    workspace: { repoPath: '/managed/restored', displayName: 'Project restored' },
-  });
-  h.db.select.mockImplementation(async (sql: string) => {
-    if (sql.includes('SELECT repo_uuid')) return [{ repo_uuid: 'repo-uuid-a' }];
-    if (sql.includes('SELECT path, name')) {
-      return [{ path: '/managed/workspace-a/repo', name: 'Project A' }];
-    }
-    return [];
-  });
-  h.cloudSync.getStatus.mockResolvedValue({
-    workspaceUuid: 'repo-uuid-a',
-    syncAxis: 'idle_synced',
-    bufferAxis: 'clean',
-    canDisplayPlainSynced: true,
-    blockers: [],
-    excludedAuthoritativeState: [],
-    excludedSummary: null,
-    terminalErrorCode: null,
-    terminalErrorMessage: null,
-  });
-  h.cloudSync.subscribeStatus.mockReturnValue(() => {});
+  h.reset();
+  h.cloudSync.previewUpload.mockResolvedValue({
+    ok: true,
+    workspaceUuid: 'workspace-a',
+    includedFiles: [
+      { relativePath: 'plasmid.gb', name: 'plasmid.gb', kind: 'genbank', sizeBytes: 128 },
+    ],
+    includedFileCount: 1,
+    includedBytes: 128,
+    excludedSummary: { ignoredCount: 0 },
+    limits: { maxFileBytes: 32 * 1024 * 1024, maxBundleBytes: 256 * 1024 * 1024, maxFiles: 2000 },
+  } satisfies WorkspaceSyncUploadPreviewOk);
   h.cloudSync.setEnabled.mockResolvedValue({ ok: false, code: 'NOT_IMPLEMENTED' });
   h.cloudSync.forceSync.mockResolvedValue({ ok: false, code: 'NOT_IMPLEMENTED' });
   h.cloudSync.copyShareLink.mockResolvedValue({
@@ -189,23 +119,12 @@ beforeEach(() => {
     url: 'https://dnaforge.com/d/sync-share',
     versionId: 'version-a',
   });
-  h.clipboard.writeText.mockResolvedValue(undefined);
-  h.cloudSync.listSyncedProjects.mockResolvedValue([]);
-  h.cloudSync.listOrganizations.mockResolvedValue({ ok: true, organizations: [] });
-  h.cloudSync.listAccess.mockResolvedValue({ ok: false, code: 'NOT_IMPLEMENTED', message: 'n/a' });
-  h.cloudSync.getMergeConflict.mockResolvedValue({ ok: true, conflict: null });
-  h.cloudSync.openSyncedProject.mockResolvedValue({ ok: true, workspaceUuid: 'workspace-a' });
-  h.cloudSync.resolveConflict.mockResolvedValue({ ok: true, resolution: 'keep_local' });
   h.cloudSync.deleteCloudCopy.mockResolvedValue({
     ok: true,
     remoteWorkspaceId: '8a4d99e9-2347-4d04-a447-d3070f7a7f9a',
     sharesRevoked: 1,
     objectsRemoved: 1,
     readyVersionsDeleted: 1,
-  });
-  Object.defineProperty(navigator, 'clipboard', {
-    value: { writeText: vi.fn().mockResolvedValue(undefined) },
-    configurable: true,
   });
 });
 
@@ -390,6 +309,7 @@ describe('AccountActivityButton (bottom-left auth entry)', () => {
       { path: '/workspace/managed', name: 'Managed', addedAt: 2 },
     ];
     h.selectedPath = '/workspace/managed/pUC19.gb';
+    h.saveWorkspace('repo-uuid-a', '/workspace/managed', 'Managed');
 
     render(<AccountActivityButton />);
     await openCloudBackup();

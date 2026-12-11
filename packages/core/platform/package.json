@@ -11,6 +11,11 @@
       "import": "./src/shortcuts.ts",
       "default": "./src/shortcuts.ts"
     },
+    "./native-wheel-timestamp": {
+      "types": "./src/native-wheel-timestamp.ts",
+      "import": "./src/native-wheel-timestamp.ts",
+      "default": "./src/native-wheel-timestamp.ts"
+    },
     "./wheel-motion": {
       "types": "./src/wheel-motion.ts",
       "import": "./src/wheel-motion.ts",

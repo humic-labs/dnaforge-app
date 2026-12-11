@@ -3,28 +3,21 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as base, expect } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'agent-file-editing' });
-    writeFileSync(join(workspace.dir, 'Shared draft.py'), 'alpha\r\nbeta');
-    writeFileSync(
-      join(workspace.dir, 'Shared values.csv'),
-      '\uFEFFsample,condition,notes\r\nA1,control,"α, β"\r\nA2,treated,"line one\nline two"\r\n'
-    );
-    writeFileSync(
-      join(workspace.dir, 'Shared values.tsv'),
-      'sample\tcondition\tnotes\nA1\tcontrol\tα, β\nA2\ttreated\t"line one\nline two"\n'
-    );
-    workspace.git('add .');
-    workspace.git('commit -m "Native file editing workflow fixtures"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'agent-file-editing' }, (workspace) => {
+  writeFileSync(join(workspace.dir, 'Shared draft.py'), 'alpha\r\nbeta');
+  writeFileSync(
+    join(workspace.dir, 'Shared values.csv'),
+    '\uFEFFsample,condition,notes\r\nA1,control,"α, β"\r\nA2,treated,"line one\nline two"\r\n'
+  );
+  writeFileSync(
+    join(workspace.dir, 'Shared values.tsv'),
+    'sample\tcondition\tnotes\nA1\tcontrol\tα, β\nA2\ttreated\t"line one\nline two"\n'
+  );
+  workspace.git('add .');
+  workspace.git('commit -m "Native file editing workflow fixtures"');
 });
 
 type Draft = {

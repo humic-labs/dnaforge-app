@@ -1,4 +1,6 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
+import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'fs';
 import { execSync } from 'child_process';
@@ -70,13 +72,7 @@ async function archiveWorkspaceRowFixture(
 
 async function mountedManagedProjectPaths(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const win = window as unknown as {
-      __workspaceStore?: {
-        getState: () => {
-          folders: Array<{ path: string; name: string; pinned?: boolean }>;
-        };
-      };
-    };
+    const win = window as unknown as AppDevTestWindow;
     return (win.__workspaceStore?.getState().folders ?? [])
       .filter((folder) => !folder.pinned)
       .map((folder) => folder.path);
@@ -165,15 +161,7 @@ async function openProjectRootAddPicker(page: Page, repoPath: string): Promise<v
 
 async function sequenceTabEntityIds(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const state = (
-      window as unknown as {
-        __test?: {
-          getCanvasState?: () => {
-            panels: Array<{ tabs: Array<{ type: string; entityId: string }> }>;
-          };
-        };
-      }
-    ).__test?.getCanvasState?.();
+    const state = (window as unknown as RendererTestWindow).__test?.getCanvasState?.();
     return (state?.panels ?? [])
       .flatMap((panel) => panel.tabs)
       .filter((tab) => tab.type === 'sequence')
@@ -603,11 +591,7 @@ test.describe('Workspace Archive (replaces casual Remove)', () => {
       await expectManagedProjectsMounted(noWorkspacePage, [first.path, second.path]);
 
       await noWorkspacePage.evaluate((path) => {
-        const store = (
-          window as unknown as {
-            __workspaceStore: { getState: () => { removeFolder: (path: string) => void } };
-          }
-        ).__workspaceStore.getState();
+        const store = (window as unknown as AppDevStores).__workspaceStore.getState();
         store.removeFolder(path);
       }, second.path);
       await expectManagedProjectsMounted(noWorkspacePage, [first.path]);

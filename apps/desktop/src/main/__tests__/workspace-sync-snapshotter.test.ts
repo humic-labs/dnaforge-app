@@ -1,4 +1,5 @@
 import { insertWorkspaceRow } from './test-db';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 import {
   writeNotebookSyncPackage,
   writeNotebookWithLegacyCopy,
@@ -10,16 +11,13 @@ import {
   access,
   cp,
   mkdir,
-  mkdtemp,
   readFile,
-  rm,
   symlink,
   truncate,
   unlink,
   utimes,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -66,6 +64,7 @@ import {
   assertWorkspaceSyncSnapshotMatchesCommit,
   assertWorkspaceSyncUploadCaptureMatchesCommit,
   buildWorkspaceSyncSnapshot,
+  type BuildWorkspaceSyncSnapshotInput,
   buildWorkspaceSyncUploadCapture,
   buildWorkspaceSyncRecoveryCapture,
   previewWorkspaceSyncUpload,
@@ -89,10 +88,14 @@ import { setActiveFilesystemWorkGuard } from '../active-filesystem-work';
 import * as blobIdentity from '../workspace-git/blob-content-identity';
 
 describe('workspace sync snapshotter', () => {
+  const makeTemporaryDirectory = temporaryDirectoryFixture();
   let db: Database.Database;
 
   beforeEach(() => {
     db = createSchemaTestDb();
+  });
+  afterEach(() => {
+    db?.close();
   });
 
   it('freezes allowed present bytes of an invalid package only as incomplete recovery, without weakening accepted capture', async () => {
@@ -121,7 +124,7 @@ describe('workspace sync snapshotter', () => {
       'must not leave this device'
     );
     await writeFile(join(root, 'notes.txt'), 'recover these exact notes');
-    seedWorkspace(db, { id: 1, repoUuid: 'invalid-recovery', name: 'Recovery', path: root });
+    seedWorkspace(root, 'invalid-recovery', 'Recovery');
     await expect(
       buildWorkspaceSyncUploadCapture(db, {
         workspaceUuid: 'invalid-recovery',
@@ -162,11 +165,7 @@ describe('workspace sync snapshotter', () => {
       await frozen.dispose?.();
     }
     await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'invalid-recovery',
-        appVersion: '1.0.0',
-        prepareProjection: false,
-      })
+      captureSnapshot('invalid-recovery', { appVersion: '1.0.0', prepareProjection: false })
     ).rejects.toMatchObject({ code: 'UNSUPPORTED_AUTHORITATIVE_STATE' });
   });
 
@@ -175,35 +174,25 @@ describe('workspace sync snapshotter', () => {
     const staging = await tempRoot();
     await mkdir(join(root, 'sequences/construct/.forge'), { recursive: true });
     await mkdir(join(root, 'sequences/construct/contents'));
-    await writeFile(
-      join(root, 'sequences/construct/.forge/plasmid.json'),
-      serializeSequencePackageDocument(
-        buildSequencePackageDocument({
-          id: 'construct-stable-id',
-          name: 'Construct',
-          product: { file: 'construct.gb' },
-          members: [
-            {
-              id: 'trace-stable-id',
-              path: 'contents/private.ab1',
-              role: 'data',
-              replaceable: false,
-              createdAt: '2026-10-05T00:00:00.000Z',
-            },
-          ],
-          updatedAt: '2026-10-05T00:00:00.000Z',
-        })
-      )
-    );
+    await writePackageMarker(join(root, 'sequences/construct/.forge/plasmid.json'), {
+      id: 'construct-stable-id',
+      name: 'Construct',
+      product: { file: 'construct.gb' },
+      members: [
+        {
+          id: 'trace-stable-id',
+          path: 'contents/private.ab1',
+          role: 'data',
+          replaceable: false,
+          createdAt: '2026-10-05T00:00:00.000Z',
+        },
+      ],
+      updatedAt: '2026-10-05T00:00:00.000Z',
+    });
     await writeFile(join(root, 'sequences/construct/construct.gb'), genbank('construct'));
     await writeFile(join(root, 'sequences/construct/contents/private.ab1'), 'private trace');
     await writeFile(join(root, 'notes.txt'), 'unrelated admissible notes');
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'excluded-required-member',
-      name: 'Required member',
-      path: root,
-    });
+    seedWorkspace(root, 'excluded-required-member', 'Required member');
     await expect(
       buildWorkspaceSyncUploadCapture(db, {
         workspaceUuid: 'excluded-required-member',
@@ -233,38 +222,28 @@ describe('workspace sync snapshotter', () => {
       const staging = await tempRoot();
       await mkdir(join(root, 'sequences/construct/.forge'), { recursive: true });
       await mkdir(join(root, 'sequences/construct/contents'));
-      await writeFile(
-        join(root, 'sequences/construct/.forge/plasmid.json'),
-        serializeSequencePackageDocument(
-          buildSequencePackageDocument({
-            id: 'construct-stable-id',
-            name: 'Construct',
-            product: { file: 'construct.gb' },
-            members: [
-              {
-                id: 'attachment-stable-id',
-                path: 'contents/evidence.bin',
-                role: 'data',
-                replaceable: false,
-                createdAt: '2026-10-05T00:00:00.000Z',
-              },
-            ],
-            updatedAt: '2026-10-05T00:00:00.000Z',
-          })
-        )
-      );
+      await writePackageMarker(join(root, 'sequences/construct/.forge/plasmid.json'), {
+        id: 'construct-stable-id',
+        name: 'Construct',
+        product: { file: 'construct.gb' },
+        members: [
+          {
+            id: 'attachment-stable-id',
+            path: 'contents/evidence.bin',
+            role: 'data',
+            replaceable: false,
+            createdAt: '2026-10-05T00:00:00.000Z',
+          },
+        ],
+        updatedAt: '2026-10-05T00:00:00.000Z',
+      });
       await writeFile(join(root, 'sequences/construct/construct.gb'), genbank('construct'));
       await writeFile(
         join(root, 'sequences/construct/contents/evidence.bin'),
         new Uint8Array(8192)
       );
       await writeFile(join(root, 'notes.txt'), 'unrelated admissible notes');
-      seedWorkspace(db, {
-        id: 1,
-        repoUuid: 'limited-required-package',
-        name: 'Required package',
-        path: root,
-      });
+      seedWorkspace(root, 'limited-required-package', 'Required package');
       const { name: _name, mode, ...allowance } = limits;
       await expect(
         (mode === 'manifest' ? buildWorkspaceSyncUploadCapture : buildWorkspaceSyncSnapshot)(db, {
@@ -294,7 +273,7 @@ describe('workspace sync snapshotter', () => {
       const root = await tempRoot();
       const { app } = await import('electron');
       vi.mocked(app.getPath).mockReturnValue(root);
-      seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Shared', path: root });
+      seedWorkspace(root, 'workspace-a', 'Shared');
       await writeFile(join(root, 'a.gb'), genbank('a') + 'A'.repeat(3000));
       await writeFile(join(root, 'b.gb'), genbank('b') + 'B'.repeat(5000));
       await writeFile(join(root, MANAGED_WORKSPACE_MARKER), '{}');
@@ -339,7 +318,7 @@ describe('workspace sync snapshotter', () => {
     const root = await tempRoot();
     const { app } = await import('electron');
     vi.mocked(app.getPath).mockReturnValue(root);
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Shared', path: root });
+    seedWorkspace(root, 'workspace-a', 'Shared');
     const notes = 'Private experiment notes\n';
     await writeFile(join(root, 'a.gb'), genbank('a'));
     await writeFile(join(root, 'notes.txt'), notes);
@@ -417,11 +396,9 @@ describe('workspace sync snapshotter', () => {
       'utf8'
     );
     await symlink(join(root, 'sequences', 'pUC19.gb'), join(root, 'linked.gb'));
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Project A', path: root });
+    seedWorkspace(root, 'workspace-a', 'Project A');
 
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
+    const snapshot = await captureSnapshot('workspace-a', {
       capturedAt: new Date('2026-07-08T00:00:00.000Z'),
     });
 
@@ -478,12 +455,7 @@ describe('workspace sync snapshotter', () => {
     const root = await tempRoot();
     const sourcePath = join(root, 'large.gb');
     await writeFile(sourcePath, Buffer.alloc(8 * 1024 * 1024, 0x41));
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-upload-capture',
-      name: 'Upload capture',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-upload-capture', 'Upload capture');
 
     const capture = await buildWorkspaceSyncUploadCapture(db, {
       workspaceUuid: 'workspace-upload-capture',
@@ -517,7 +489,7 @@ describe('workspace sync snapshotter', () => {
     await initManagedRepo(repo);
     const originalHead = await commitAllIfDirty(repo, 'Original frozen capture');
     expect(originalHead).toBeTruthy();
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-frozen', name: 'Frozen', path: repo });
+    seedWorkspace(repo, 'workspace-frozen', 'Frozen');
     const original = statSync(source);
     const release = await acquireWorkspaceSyncMutationLease(repo);
     const capture = await buildWorkspaceSyncUploadCapture(db, {
@@ -564,7 +536,7 @@ describe('workspace sync snapshotter', () => {
     const uploads = join(root, 'uploads');
     await mkdir(repo);
     await writeFile(join(repo, 'notes.txt'), Buffer.from([0xff]));
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-invalid-frozen', name: 'Invalid', path: repo });
+    seedWorkspace(repo, 'workspace-invalid-frozen', 'Invalid');
     const release = await acquireWorkspaceSyncMutationLease(repo);
     let frozen = false;
     try {
@@ -597,7 +569,7 @@ describe('workspace sync snapshotter', () => {
     await writeFile(join(root, 'preview.png'), image);
     await writeFile(join(root, '.secrets.txt'), 'must stay excluded');
     await writeFile(join(root, 'reads.fastq'), '@r\nATGC\n+\n!!!!\n');
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-mixed-capture', name: 'Mixed', path: root });
+    seedWorkspace(root, 'workspace-mixed-capture', 'Mixed');
     await initManagedRepo(root);
     const commitOid = await commitAllIfDirty(root, 'Capture real mixed-resource Git bytes');
     if (!commitOid) throw new Error('Mixed resource fixture was not committed.');
@@ -631,8 +603,7 @@ describe('workspace sync snapshotter', () => {
     expect(capture.fileSources.has('reads.fastq')).toBe(false);
     const { app } = await import('electron');
     vi.mocked(app.getPath).mockReturnValue(await tempRoot());
-    const reconciliation = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-mixed-capture',
+    const reconciliation = await captureSnapshot('workspace-mixed-capture', {
       appVersion: '1.0.0',
       prepareProjection: false,
       directStorage: true,
@@ -656,8 +627,7 @@ describe('workspace sync snapshotter', () => {
     expect(preview.includedFileCount).toBe(capture.includedFileCount);
     expect(preview.statusExcludedSummary).toEqual(capture.statusExcludedSummary);
 
-    const legacy = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-mixed-capture',
+    const legacy = await captureSnapshot('workspace-mixed-capture', {
       appVersion: '0.9.3',
       prepareProjection: false,
     });
@@ -672,12 +642,7 @@ describe('workspace sync snapshotter', () => {
     const root = await tempRoot();
     await writeFile(join(root, 'a-notes.txt'), 'UTF-8 notes: α\n');
     await writeFile(join(root, 'b-image.png'), Buffer.from([0x89, 0xff, 0x00]));
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-only-resources',
-      name: 'Resources',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-only-resources', 'Resources');
     const input = {
       workspaceUuid: 'workspace-only-resources',
       appVersion: '0.9.3',
@@ -699,7 +664,7 @@ describe('workspace sync snapshotter', () => {
   it('rejects invalid UTF-8 in an ordinary text resource before publication', async () => {
     const root = await tempRoot();
     await writeFile(join(root, 'notes.txt'), Buffer.from([0xff, 0xfe]));
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-invalid-text', name: 'Invalid', path: root });
+    seedWorkspace(root, 'workspace-invalid-text', 'Invalid');
     await expect(
       buildWorkspaceSyncUploadCapture(db, {
         workspaceUuid: 'workspace-invalid-text',
@@ -719,12 +684,7 @@ describe('workspace sync snapshotter', () => {
     await initManagedRepo(root);
     const commitOid = await commitAllIfDirty(root, 'single large streamed upload');
     if (!commitOid) throw new Error('Expected a managed commit for the large upload.');
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-single-large-upload',
-      name: 'Single large upload',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-single-large-upload', 'Single large upload');
 
     const capture = await buildWorkspaceSyncUploadCapture(db, {
       workspaceUuid: 'workspace-single-large-upload',
@@ -763,10 +723,7 @@ describe('workspace sync snapshotter', () => {
     ]);
     expect(preview.excludedSummary['file-too-large'].count).toBe(0);
     await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-single-large-upload',
-        appVersion: '0.9.3',
-      })
+      captureSnapshot('workspace-single-large-upload', { appVersion: '0.9.3' })
     ).rejects.toMatchObject({ code: 'NO_INCLUDED_FILES' });
   });
 
@@ -777,12 +734,7 @@ describe('workspace sync snapshotter', () => {
     await writeFile(metadata, '');
     await truncate(metadata, DEFAULT_WORKSPACE_SYNC_BUNDLE_LIMITS.maxFileBytes + 1);
     await writeFile(join(root, 'plasmid.gb'), genbank('pUC19'), 'utf8');
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-bounded-metadata',
-      name: 'Bounded metadata',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-bounded-metadata', 'Bounded metadata');
     await expect(
       buildWorkspaceSyncUploadCapture(db, {
         workspaceUuid: 'workspace-bounded-metadata',
@@ -795,18 +747,8 @@ describe('workspace sync snapshotter', () => {
   it('never includes unrelated workspace or global LIMS bytes in a project bundle', async () => {
     const projectRoot = await tempRoot();
     const otherRoot = await tempRoot();
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-private-a',
-      name: 'Private A',
-      path: projectRoot,
-    });
-    seedWorkspace(db, {
-      id: 2,
-      repoUuid: 'workspace-private-b',
-      name: 'Private B',
-      path: otherRoot,
-    });
+    seedWorkspace(projectRoot, 'workspace-private-a', 'Private A');
+    seedWorkspace(otherRoot, 'workspace-private-b', 'Private B', { id: 2 });
     await writeFile(join(projectRoot, 'project-a.gb'), genbank('project-a'), 'utf8');
     registerLimsEntityInDb(db, {
       kind: 'oligo',
@@ -838,9 +780,7 @@ describe('workspace sync snapshotter', () => {
     db.prepare('UPDATE lims_entity SET workspace_id = NULL WHERE id = ?').run(historicalGlobal.id);
     materializeLimsGitReadableExportInDb(db, { workspaceRoot: projectRoot });
 
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-private-a',
-      appVersion: '0.4.0',
+    const snapshot = await captureSnapshot('workspace-private-a', {
       capturedAt: new Date('2026-08-26T00:00:00.000Z'),
     });
     const bundleBytes = JSON.stringify(snapshot.bundle);
@@ -875,16 +815,9 @@ describe('workspace sync snapshotter', () => {
       await mkdir(join(root, directory), { recursive: true });
       await writeFile(join(root, directory, 'only-copy.gb'), genbank('recovery'), 'utf8');
     }
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-package-recovery',
-      name: 'Package recovery',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-package-recovery', 'Package recovery');
 
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-package-recovery',
-      appVersion: '0.4.0',
+    const snapshot = await captureSnapshot('workspace-package-recovery', {
       capturedAt: new Date('2026-08-25T00:00:00.000Z'),
     });
 
@@ -898,23 +831,15 @@ describe('workspace sync snapshotter', () => {
     const packageRoot = join(root, 'Chromosome IV');
     await mkdir(join(packageRoot, '.forge'), { recursive: true });
     await writeFile(join(packageRoot, 'Chromosome IV.gbff'), genbank('chrIV'), 'utf8');
-    await writeFile(
-      join(packageRoot, '.forge', 'plasmid.json'),
-      serializeSequencePackageDocument(
-        buildSequencePackageDocument({
-          id: 'plasmid-chriv',
-          name: 'Chromosome IV',
-          product: { file: 'Chromosome IV.gbff', topology: 'linear' },
-          updatedAt: '2026-07-26T00:00:00.000Z',
-        })
-      ),
-      'utf8'
-    );
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-gbff', name: 'GBFF', path: root });
+    await writePackageMarker(join(packageRoot, '.forge', 'plasmid.json'), {
+      id: 'plasmid-chriv',
+      name: 'Chromosome IV',
+      product: { file: 'Chromosome IV.gbff', topology: 'linear' },
+      updatedAt: '2026-07-26T00:00:00.000Z',
+    });
+    seedWorkspace(root, 'workspace-gbff', 'GBFF');
 
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-gbff',
-      appVersion: '0.4.0',
+    const snapshot = await captureSnapshot('workspace-gbff', {
       capturedAt: new Date('2026-07-26T00:00:00.000Z'),
     });
 
@@ -935,8 +860,7 @@ describe('workspace sync snapshotter', () => {
       db,
       managedRootDir: managedRoot,
     });
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: imported.workspaceUuid,
+    const snapshot = await captureSnapshot(imported.workspaceUuid, {
       appVersion: '0.8.2',
       capturedAt: new Date('2026-08-29T00:00:00.000Z'),
     });
@@ -962,38 +886,25 @@ describe('workspace sync snapshotter', () => {
     await mkdir(join(packageRoot, 'contents'), { recursive: true });
     await writeFile(join(packageRoot, 'pRoundTrip.gb'), genbank('pRoundTrip'), 'utf8');
     await writeFile(join(packageRoot, 'contents', 'calibration.bin'), binaryBytes);
-    await writeFile(
-      join(packageRoot, '.forge', 'plasmid.json'),
-      serializeSequencePackageDocument(
-        buildSequencePackageDocument({
-          id: 'sequence-roundtrip-id',
-          name: 'pRoundTrip',
-          product: { file: 'pRoundTrip.gb', topology: 'circular' },
-          members: [
-            {
-              id: 'member-binary',
-              role: 'user',
-              path: 'contents/calibration.bin',
-              replaceable: false,
-              createdAt: '2026-08-27T00:00:00.000Z',
-              mediaType: 'application/octet-stream',
-            },
-          ],
-          updatedAt: '2026-08-27T00:00:00.000Z',
-        })
-      ),
-      'utf8'
-    );
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-package-members',
-      name: 'Package members',
-      path: root,
+    await writePackageMarker(join(packageRoot, '.forge', 'plasmid.json'), {
+      id: 'sequence-roundtrip-id',
+      name: 'pRoundTrip',
+      product: { file: 'pRoundTrip.gb', topology: 'circular' },
+      members: [
+        {
+          id: 'member-binary',
+          role: 'user',
+          path: 'contents/calibration.bin',
+          replaceable: false,
+          createdAt: '2026-08-27T00:00:00.000Z',
+          mediaType: 'application/octet-stream',
+        },
+      ],
+      updatedAt: '2026-08-27T00:00:00.000Z',
     });
+    seedWorkspace(root, 'workspace-package-members', 'Package members');
 
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-package-members',
-      appVersion: '0.4.0',
+    const snapshot = await captureSnapshot('workspace-package-members', {
       capturedAt: new Date('2026-08-27T00:00:00.000Z'),
     });
 
@@ -1029,16 +940,9 @@ describe('workspace sync snapshotter', () => {
       fixture
     );
     await cp(fixtureRoot, packageRoot, { recursive: true });
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: `workspace-${fixture}`,
-      name: `Historical ${fixture}`,
-      path: root,
-    });
+    seedWorkspace(root, `workspace-${fixture}`, `Historical ${fixture}`);
 
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: `workspace-${fixture}`,
-      appVersion: '0.4.0',
+    const snapshot = await captureSnapshot(`workspace-${fixture}`, {
       capturedAt: new Date('2026-08-28T00:00:00.000Z'),
     });
     const marker = snapshot.bundle.files.find(
@@ -1066,34 +970,23 @@ describe('workspace sync snapshotter', () => {
     const packageRoot = join(root, 'pIncomplete');
     await mkdir(join(packageRoot, '.forge'), { recursive: true });
     await writeFile(join(packageRoot, 'pIncomplete.gb'), genbank('pIncomplete'), 'utf8');
-    await writeFile(
-      join(packageRoot, '.forge', 'plasmid.json'),
-      serializeSequencePackageDocument(
-        buildSequencePackageDocument({
-          id: 'sequence-incomplete-id',
-          name: 'pIncomplete',
-          product: { file: 'pIncomplete.gb' },
-          members: [
-            {
-              id: 'missing-member',
-              role: 'user',
-              path: 'contents/missing.bin',
-              replaceable: false,
-              createdAt: '2026-08-27T00:00:00.000Z',
-            },
-          ],
-        })
-      ),
-      'utf8'
-    );
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-incomplete', name: 'Incomplete', path: root });
+    await writePackageMarker(join(packageRoot, '.forge', 'plasmid.json'), {
+      id: 'sequence-incomplete-id',
+      name: 'pIncomplete',
+      product: { file: 'pIncomplete.gb' },
+      members: [
+        {
+          id: 'missing-member',
+          role: 'user',
+          path: 'contents/missing.bin',
+          replaceable: false,
+          createdAt: '2026-08-27T00:00:00.000Z',
+        },
+      ],
+    });
+    seedWorkspace(root, 'workspace-incomplete', 'Incomplete');
 
-    await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-incomplete',
-        appVersion: '0.4.0',
-      })
-    ).rejects.toMatchObject({
+    await expect(captureSnapshot('workspace-incomplete')).rejects.toMatchObject({
       code: 'UNSUPPORTED_AUTHORITATIVE_STATE',
       message: expect.stringContaining('contents/missing.bin'),
     });
@@ -1108,26 +1001,16 @@ describe('workspace sync snapshotter', () => {
     await mkdir(backingRoot, { recursive: true });
     await writeFile(join(backingRoot, 'linked.source'), productContent, 'utf8');
     await symlink('../backing/linked.source', join(packageRoot, 'Linked construct.gb'));
-    await writeFile(
-      join(packageRoot, '.forge', 'plasmid.json'),
-      serializeSequencePackageDocument(
-        buildSequencePackageDocument({
-          id: 'plasmid-linked',
-          name: 'Linked construct',
-          product: { file: 'Linked construct.gb' },
-          updatedAt: '2026-07-27T00:00:00.000Z',
-        })
-      ),
-      'utf8'
-    );
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-linked', name: 'Linked', path: root });
+    await writePackageMarker(join(packageRoot, '.forge', 'plasmid.json'), {
+      id: 'plasmid-linked',
+      name: 'Linked construct',
+      product: { file: 'Linked construct.gb' },
+      updatedAt: '2026-07-27T00:00:00.000Z',
+    });
+    seedWorkspace(root, 'workspace-linked', 'Linked');
 
     await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-linked',
-        appVersion: '0.4.0',
-        capturedAt: new Date('2026-07-27T00:00:00.000Z'),
-      })
+      captureSnapshot('workspace-linked', { capturedAt: new Date('2026-07-27T00:00:00.000Z') })
     ).rejects.toMatchObject({
       code: 'UNSUPPORTED_AUTHORITATIVE_STATE',
       message: expect.stringContaining('symbolic link'),
@@ -1142,39 +1025,23 @@ describe('workspace sync snapshotter', () => {
     await writeFile(join(packageRoot, 'Linked contents.gb'), genbank('linked-contents'), 'utf8');
     await writeFile(join(outsideRoot, 'member.bin'), Buffer.from([0xff, 0x00, 0x80]));
     await symlink(outsideRoot, join(packageRoot, 'contents'));
-    await writeFile(
-      join(packageRoot, '.forge', 'plasmid.json'),
-      serializeSequencePackageDocument(
-        buildSequencePackageDocument({
-          id: 'plasmid-linked-contents',
-          name: 'Linked contents',
-          product: { file: 'Linked contents.gb' },
-          members: [
-            {
-              id: 'linked-member',
-              role: 'user',
-              path: 'contents/member.bin',
-              replaceable: false,
-              createdAt: '2026-08-28T00:00:00.000Z',
-            },
-          ],
-        })
-      ),
-      'utf8'
-    );
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-linked-contents',
+    await writePackageMarker(join(packageRoot, '.forge', 'plasmid.json'), {
+      id: 'plasmid-linked-contents',
       name: 'Linked contents',
-      path: root,
+      product: { file: 'Linked contents.gb' },
+      members: [
+        {
+          id: 'linked-member',
+          role: 'user',
+          path: 'contents/member.bin',
+          replaceable: false,
+          createdAt: '2026-08-28T00:00:00.000Z',
+        },
+      ],
     });
+    seedWorkspace(root, 'workspace-linked-contents', 'Linked contents');
 
-    await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-linked-contents',
-        appVersion: '0.4.0',
-      })
-    ).rejects.toMatchObject({
+    await expect(captureSnapshot('workspace-linked-contents')).rejects.toMatchObject({
       code: 'UNSUPPORTED_AUTHORITATIVE_STATE',
       message: expect.stringContaining('unsafe directory ancestor'),
     });
@@ -1199,14 +1066,9 @@ describe('workspace sync snapshotter', () => {
       })}\n`,
       'utf8'
     );
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-future', name: 'Future', path: root });
+    seedWorkspace(root, 'workspace-future', 'Future');
 
-    await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-future',
-        appVersion: '0.4.0',
-      })
-    ).rejects.toMatchObject({
+    await expect(captureSnapshot('workspace-future')).rejects.toMatchObject({
       code: 'UNSUPPORTED_AUTHORITATIVE_STATE',
       message: expect.stringContaining('formatVersion 999'),
     });
@@ -1218,32 +1080,16 @@ describe('workspace sync snapshotter', () => {
       const packageRoot = join(root, packageName);
       await mkdir(join(packageRoot, '.forge'), { recursive: true });
       await writeFile(join(packageRoot, `${packageName}.gb`), genbank(packageName), 'utf8');
-      await writeFile(
-        join(packageRoot, '.forge', 'plasmid.json'),
-        serializeSequencePackageDocument(
-          buildSequencePackageDocument({
-            id: 'sequence-duplicate-id',
-            name: packageName,
-            product: { file: `${packageName}.gb` },
-            updatedAt: '2026-08-27T00:00:00.000Z',
-          })
-        ),
-        'utf8'
-      );
+      await writePackageMarker(join(packageRoot, '.forge', 'plasmid.json'), {
+        id: 'sequence-duplicate-id',
+        name: packageName,
+        product: { file: `${packageName}.gb` },
+        updatedAt: '2026-08-27T00:00:00.000Z',
+      });
     }
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-duplicate-sequence-id',
-      name: 'Duplicate sequence id',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-duplicate-sequence-id', 'Duplicate sequence id');
 
-    await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-duplicate-sequence-id',
-        appVersion: '0.4.0',
-      })
-    ).rejects.toMatchObject({
+    await expect(captureSnapshot('workspace-duplicate-sequence-id')).rejects.toMatchObject({
       code: 'UNSUPPORTED_AUTHORITATIVE_STATE',
       message: expect.stringContaining('duplicate stable id sequence-duplicate-id'),
     });
@@ -1254,15 +1100,13 @@ describe('workspace sync snapshotter', () => {
     process.env.DNAFORGE_SYNC_MAX_FILES = '3';
     try {
       const root = await tempRoot();
-      seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Many Files', path: root });
+      seedWorkspace(root, 'workspace-a', 'Many Files');
 
       for (let i = 0; i < 4; i += 1) {
         await writeFile(join(root, `plasmid-${i}.gb`), genbank(`p${i}`), 'utf8');
       }
 
-      const snapshot = await buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-a',
-        appVersion: '0.4.0',
+      const snapshot = await captureSnapshot('workspace-a', {
         capturedAt: new Date('2026-07-08T00:00:00.000Z'),
       });
 
@@ -1280,16 +1124,12 @@ describe('workspace sync snapshotter', () => {
     process.env.DNAFORGE_SYNC_MAX_ENCODED_BUNDLE_BYTES = '40000000';
     try {
       const root = await tempRoot();
-      seedWorkspace(db, { id: 1, repoUuid: 'workspace-escaped', name: 'Escaped', path: root });
+      seedWorkspace(root, 'workspace-escaped', 'Escaped');
       const rawBytes = Math.floor(DEFAULT_WORKSPACE_SYNC_BUNDLE_LIMITS.maxFileBytes * 0.75);
       await writeFile(join(root, 'quoted.gb'), '"'.repeat(rawBytes), 'utf8');
 
       await expect(
-        buildWorkspaceSyncSnapshot(db, {
-          workspaceUuid: 'workspace-escaped',
-          appVersion: '0.4.0',
-          capturedAt: new Date('2026-07-08T00:00:00.000Z'),
-        })
+        captureSnapshot('workspace-escaped', { capturedAt: new Date('2026-07-08T00:00:00.000Z') })
       ).rejects.toMatchObject({
         code: 'INVALID_BUNDLE',
         message: expect.stringContaining('encoded-bundle limit'),
@@ -1302,15 +1142,11 @@ describe('workspace sync snapshotter', () => {
 
   it('rejects invalid UTF-8 scientific bytes instead of replacing them', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-bytes', name: 'Bytes', path: root });
+    seedWorkspace(root, 'workspace-bytes', 'Bytes');
     await writeFile(join(root, 'annotation.gb'), Buffer.from([0x4c, 0x4f, 0x43, 0x55, 0x53, 0xff]));
 
     await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-bytes',
-        appVersion: '0.4.0',
-        capturedAt: new Date('2026-07-08T00:00:00.000Z'),
-      })
+      captureSnapshot('workspace-bytes', { capturedAt: new Date('2026-07-08T00:00:00.000Z') })
     ).rejects.toMatchObject({
       code: 'INVALID_TEXT_ENCODING',
       message: expect.stringContaining('annotation.gb'),
@@ -1319,16 +1155,12 @@ describe('workspace sync snapshotter', () => {
 
   it('keeps filesystem activity acquired while streaming committed snapshot bytes', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-activity', name: 'Activity', path: root });
+    seedWorkspace(root, 'workspace-activity', 'Activity');
     await initManagedRepo(root);
     await writeFile(join(root, 'design.gb'), genbank('committed'), 'utf8');
     const commitOid = await commitAllIfDirty(root, 'initial managed state');
     if (!commitOid) throw new Error('Expected a managed commit for the activity test.');
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-activity',
-      appVersion: '0.4.0',
-      prepareProjection: false,
-    });
+    const snapshot = await captureSnapshot('workspace-activity', { prepareProjection: false });
     let active = 0;
     const activeDuringReads: number[] = [];
     const readLoose = blobIdentity.readLooseBlobContentIdentity;
@@ -1357,16 +1189,14 @@ describe('workspace sync snapshotter', () => {
 
   it('rejects captured bytes that do not belong to the Git commit named by the upload', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-commit', name: 'Commit', path: root });
+    seedWorkspace(root, 'workspace-commit', 'Commit');
     await initManagedRepo(root);
     await writeFile(join(root, 'design.gb'), genbank('committed'), 'utf8');
     await commitAllIfDirty(root, 'initial managed state');
     const commitOid = await resolveHeadCommit(root);
     if (!commitOid) throw new Error('Expected a managed commit for the snapshot test.');
 
-    const committedSnapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-commit',
-      appVersion: '0.4.0',
+    const committedSnapshot = await captureSnapshot('workspace-commit', {
       capturedAt: new Date('2026-07-08T00:00:00.000Z'),
       prepareProjection: false,
     });
@@ -1375,9 +1205,7 @@ describe('workspace sync snapshotter', () => {
     ).resolves.toBeUndefined();
 
     await writeFile(join(root, 'design.gb'), genbank('uncommitted'), 'utf8');
-    const dirtySnapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-commit',
-      appVersion: '0.4.0',
+    const dirtySnapshot = await captureSnapshot('workspace-commit', {
       capturedAt: new Date('2026-07-08T00:00:00.000Z'),
       prepareProjection: false,
     });
@@ -1389,7 +1217,7 @@ describe('workspace sync snapshotter', () => {
   it('checks the captured SHA-256 against actual bytes in the named commit', async () => {
     const root = await tempRoot();
     const source = join(root, 'design.gb');
-    seedWorkspace(db, { id: 1, repoUuid: 'manifest-commit', name: 'Commit', path: root });
+    seedWorkspace(root, 'manifest-commit', 'Commit');
     await initManagedRepo(root);
     await writeFile(source, genbank('committed-A'));
     const original = await commitAllIfDirty(root, 'original');
@@ -1434,7 +1262,7 @@ describe('workspace sync snapshotter', () => {
 
   it('projects notebook packages but excludes installation-global LIMS from sync', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-a', name: 'Projected', path: root });
+    seedWorkspace(root, 'workspace-a', 'Projected');
     await writeFile(join(root, 'plasmid.gb'), genbank('pUC19'), 'utf8');
 
     const pageId = 'page-notebook-1';
@@ -1512,9 +1340,7 @@ describe('workspace sync snapshotter', () => {
 
     await truncate(oversizedAssetPath, DEFAULT_WORKSPACE_SYNC_BUNDLE_LIMITS.maxFileBytes + 1);
 
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-a',
-      appVersion: '0.4.0',
+    const snapshot = await captureSnapshot('workspace-a', {
       capturedAt: new Date('2026-07-08T00:00:00.000Z'),
     });
 
@@ -1558,12 +1384,7 @@ describe('workspace sync snapshotter', () => {
 
   it('excludes a notebook package atomically when its migration archive exceeds limits', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-oversized-notebook-archive',
-      name: 'Oversized notebook archive',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-oversized-notebook-archive', 'Oversized notebook archive');
     const packageRoot = join(root, 'Lab notes');
     const archivePath = join(packageRoot, '.forge', 'migrations', 'legacy.json');
     const canonical = serializeNotebookMarkdown({
@@ -1606,9 +1427,7 @@ describe('workspace sync snapshotter', () => {
     expect(preview.includedFiles.map((file) => file.relativePath)).toEqual(['plasmid.gb']);
     expect(preview.excludedSummary['file-too-large'].count).toBe(1);
 
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-oversized-notebook-archive',
-      appVersion: '0.4.0',
+    const snapshot = await captureSnapshot('workspace-oversized-notebook-archive', {
       directStorage: true,
       storagePolicy: TEST_STORAGE_POLICY,
     });
@@ -1618,7 +1437,7 @@ describe('workspace sync snapshotter', () => {
 
   it('does not grant upload authority to an unrelated assets directory', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, { id: 1, repoUuid: 'workspace-assets', name: 'Assets', path: root });
+    seedWorkspace(root, 'workspace-assets', 'Assets');
     await mkdir(join(root, 'unrelated', 'assets'), { recursive: true });
     await writeFile(join(root, 'plasmid.gb'), genbank('pUC19'), 'utf8');
     await writeFile(
@@ -1626,10 +1445,7 @@ describe('workspace sync snapshotter', () => {
       Buffer.from([0x49, 0x4e, 0x45, 0x52, 0x54])
     );
 
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'workspace-assets',
-      appVersion: '0.4.0',
-    });
+    const snapshot = await captureSnapshot('workspace-assets');
 
     expect(snapshot.bundle.files.map((file) => file.relativePath)).not.toContain(
       'unrelated/assets/private-canary.bin'
@@ -1638,7 +1454,7 @@ describe('workspace sync snapshotter', () => {
 
   it('snapshots the current portable catalog while excluding private migration state and unrelated markers', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, { id: 1, repoUuid: 'native-catalog', name: 'Native', path: root });
+    seedWorkspace(root, 'native-catalog', 'Native');
     await mkdir(join(root, '.forge'), { recursive: true });
     await mkdir(join(root, 'other/.forge'), { recursive: true });
     await mkdir(join(root, '.dnaforge/migration'), { recursive: true });
@@ -1676,10 +1492,7 @@ describe('workspace sync snapshotter', () => {
       );
     }
     await writeFile(join(root, 'YEN1.gb'), genbank('YEN1'));
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'native-catalog',
-      appVersion: 'test',
-    });
+    const snapshot = await captureSnapshot('native-catalog', { appVersion: 'test' });
     expect(snapshot.bundle.files.map((file) => file.relativePath)).toEqual([
       '.forge/catalog.json',
       'YEN1.gb',
@@ -1691,9 +1504,9 @@ describe('workspace sync snapshotter', () => {
     expect(JSON.stringify(snapshot.bundle)).not.toContain('/private/source.zip');
     expect(JSON.stringify(snapshot.bundle)).not.toContain('retained-for-local-recovery');
     await writeFile(join(root, '.forge/catalog.json'), '{"schema":"invalid"}');
-    await expect(
-      buildWorkspaceSyncSnapshot(db, { workspaceUuid: 'native-catalog', appVersion: 'test' })
-    ).rejects.toThrow(/manifest|catalog/i);
+    await expect(captureSnapshot('native-catalog', { appVersion: 'test' })).rejects.toThrow(
+      /manifest|catalog/i
+    );
   });
 
   it.each(['assets', '.forge/blocks', '.forge/migrations'])(
@@ -1701,12 +1514,7 @@ describe('workspace sync snapshotter', () => {
     async (managedDirectory) => {
       const root = await tempRoot();
       const outside = await tempRoot();
-      seedWorkspace(db, {
-        id: 1,
-        repoUuid: `workspace-symlink-${managedDirectory}`,
-        name: 'Symlink notebook',
-        path: root,
-      });
+      seedWorkspace(root, `workspace-symlink-${managedDirectory}`, 'Symlink notebook');
       const packageRoot = join(root, 'Lab notes');
       const canonical = serializeNotebookMarkdown({
         identity: { id: 'page-symlink', title: 'Lab notes', formatVersion: 2 },
@@ -1730,50 +1538,29 @@ describe('workspace sync snapshotter', () => {
         'utf8'
       );
 
-      await expect(
-        buildWorkspaceSyncSnapshot(db, {
-          workspaceUuid: `workspace-symlink-${managedDirectory}`,
-          appVersion: '0.4.0',
-        })
-      ).rejects.toMatchObject({ code: 'INVALID_BUNDLE' });
+      await expect(captureSnapshot(`workspace-symlink-${managedDirectory}`)).rejects.toMatchObject({
+        code: 'INVALID_BUNDLE',
+      });
     }
   );
 
   it('rejects the transitional state where legacy and v2 notebook authorities coexist', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-dual-notebook',
-      name: 'Dual notebook',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-dual-notebook', 'Dual notebook');
     await writeNotebookWithLegacyCopy(root);
 
-    await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-dual-notebook',
-        appVersion: '0.4.0',
-      })
-    ).rejects.toMatchObject({ code: 'INVALID_BUNDLE' });
+    await expect(captureSnapshot('workspace-dual-notebook')).rejects.toMatchObject({
+      code: 'INVALID_BUNDLE',
+    });
   });
 
   it('rejects duplicate portable notebook ids before creating an unrestorable upload', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-duplicate-notebooks',
-      name: 'Duplicate notebooks',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-duplicate-notebooks', 'Duplicate notebooks');
     await writeNotebookSyncPackage(root, 'Notebook A', 'shared-portable-id');
     await writeNotebookSyncPackage(root, 'Notebook B', 'shared-portable-id');
 
-    await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-duplicate-notebooks',
-        appVersion: '0.4.0',
-      })
-    ).rejects.toMatchObject({
+    await expect(captureSnapshot('workspace-duplicate-notebooks')).rejects.toMatchObject({
       code: 'INVALID_BUNDLE',
       message: expect.stringContaining('duplicate notebook id shared-portable-id'),
     });
@@ -1781,20 +1568,10 @@ describe('workspace sync snapshotter', () => {
 
   it('rejects a portable notebook id shared by a v2 package and a loose legacy file', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-mixed-duplicate-notebooks',
-      name: 'Mixed duplicate notebooks',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-mixed-duplicate-notebooks', 'Mixed duplicate notebooks');
     await writeDuplicateNotebookId(root);
 
-    await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-mixed-duplicate-notebooks',
-        appVersion: '0.4.0',
-      })
-    ).rejects.toMatchObject({
+    await expect(captureSnapshot('workspace-mixed-duplicate-notebooks')).rejects.toMatchObject({
       code: 'INVALID_BUNDLE',
       message: expect.stringContaining('duplicate notebook id shared-mixed-id'),
     });
@@ -1802,12 +1579,7 @@ describe('workspace sync snapshotter', () => {
 
   it('rejects marked notebook Markdown when the entire .forge directory is missing', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, {
-      id: 1,
-      repoUuid: 'workspace-orphan-notebook-markdown',
-      name: 'Orphan notebook Markdown',
-      path: root,
-    });
+    seedWorkspace(root, 'workspace-orphan-notebook-markdown', 'Orphan notebook Markdown');
     const packageRoot = join(root, 'Orphan notebook');
     const canonical = serializeNotebookMarkdown({
       identity: { id: 'orphan-page', title: 'Orphan notebook', formatVersion: 2 },
@@ -1824,12 +1596,7 @@ describe('workspace sync snapshotter', () => {
       code: 'INVALID_BUNDLE',
       message: expect.stringContaining('missing its package metadata'),
     });
-    await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-orphan-notebook-markdown',
-        appVersion: '0.4.0',
-      })
-    ).rejects.toMatchObject({
+    await expect(captureSnapshot('workspace-orphan-notebook-markdown')).rejects.toMatchObject({
       code: 'INVALID_BUNDLE',
       message: expect.stringContaining('missing its package metadata'),
     });
@@ -1840,12 +1607,7 @@ describe('workspace sync snapshotter', () => {
       content: { type: 'doc', content: [{ type: 'paragraph' }] },
     });
     await writeFile(join(packageRoot, 'Orphan notebook.md'), lateMarker.markdown, 'utf8');
-    await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'workspace-orphan-notebook-markdown',
-        appVersion: '0.4.0',
-      })
-    ).rejects.toMatchObject({
+    await expect(captureSnapshot('workspace-orphan-notebook-markdown')).rejects.toMatchObject({
       code: 'INVALID_BUNDLE',
       message: expect.stringContaining('missing its package metadata'),
     });
@@ -1855,12 +1617,7 @@ describe('workspace sync snapshotter', () => {
     'refuses to produce a snapshot containing %s notebook authority',
     async (nestedShape) => {
       const root = await tempRoot();
-      seedWorkspace(db, {
-        id: 1,
-        repoUuid: `workspace-${nestedShape}`,
-        name: 'Nested authority',
-        path: root,
-      });
+      seedWorkspace(root, `workspace-${nestedShape}`, 'Nested authority');
       await writeNotebookSyncPackage(root, 'Outer', 'outer-page');
       if (nestedShape === 'nested-v2') {
         await writeNotebookSyncPackage(join(root, 'Outer'), 'Inner', 'inner-page');
@@ -1873,12 +1630,7 @@ describe('workspace sync snapshotter', () => {
         );
       }
 
-      await expect(
-        buildWorkspaceSyncSnapshot(db, {
-          workspaceUuid: `workspace-${nestedShape}`,
-          appVersion: '0.4.0',
-        })
-      ).rejects.toMatchObject({
+      await expect(captureSnapshot(`workspace-${nestedShape}`)).rejects.toMatchObject({
         code: 'INVALID_BUNDLE',
         message: expect.stringMatching(/nested notebook/i),
       });
@@ -1889,12 +1641,7 @@ describe('workspace sync snapshotter', () => {
     'refuses an unrestorable v2 notebook package with %s',
     async (failure) => {
       const root = await tempRoot();
-      seedWorkspace(db, {
-        id: 1,
-        repoUuid: `workspace-invalid-${failure}`,
-        name: 'Invalid notebook',
-        path: root,
-      });
+      seedWorkspace(root, `workspace-invalid-${failure}`, 'Invalid notebook');
       const packageRoot = join(root, 'Lab notes');
       await mkdir(join(packageRoot, '.forge'), { recursive: true });
       await writeFile(
@@ -1934,61 +1681,38 @@ describe('workspace sync snapshotter', () => {
         );
       }
 
-      await expect(
-        buildWorkspaceSyncSnapshot(db, {
-          workspaceUuid: `workspace-invalid-${failure}`,
-          appVersion: '0.4.0',
-        })
-      ).rejects.toMatchObject({ code: 'INVALID_BUNDLE' });
+      await expect(captureSnapshot(`workspace-invalid-${failure}`)).rejects.toMatchObject({
+        code: 'INVALID_BUNDLE',
+      });
     }
   );
 
   it('rejects missing, archived, and trashed workspaces', async () => {
     const archivedRoot = await tempRoot();
     const trashedRoot = await tempRoot();
-    seedWorkspace(db, {
-      id: 2,
-      repoUuid: 'archived-a',
-      name: 'Archived',
-      path: archivedRoot,
-      archivedAt: 10,
-    });
-    seedWorkspace(db, {
-      id: 3,
-      repoUuid: 'trashed-a',
-      name: 'Trashed',
-      path: trashedRoot,
-      trashedAt: 10,
-    });
+    seedWorkspace(archivedRoot, 'archived-a', 'Archived', { id: 2, archived_at: 10 });
+    seedWorkspace(trashedRoot, 'trashed-a', 'Trashed', { id: 3, trashed_at: 10 });
 
     for (const workspaceUuid of ['missing-a', 'archived-a', 'trashed-a']) {
       await expect(
-        buildWorkspaceSyncSnapshot(db, {
-          workspaceUuid,
-          appVersion: '0.4.0',
-          capturedAt: new Date('2026-07-08T00:00:00.000Z'),
-        })
+        captureSnapshot(workspaceUuid, { capturedAt: new Date('2026-07-08T00:00:00.000Z') })
       ).rejects.toBeInstanceOf(WorkspaceSyncSnapshotError);
     }
   });
 
   it('rejects unsupported-only workspaces instead of using global LIMS as filler', async () => {
     const activeRoot = await tempRoot();
-    seedWorkspace(db, { id: 1, repoUuid: 'active-a', name: 'Active', path: activeRoot });
+    seedWorkspace(activeRoot, 'active-a', 'Active');
     await writeFile(join(activeRoot, 'only.txt'), 'unsupported', 'utf8');
 
     await expect(
-      buildWorkspaceSyncSnapshot(db, {
-        workspaceUuid: 'active-a',
-        appVersion: '0.4.0',
-        capturedAt: new Date('2026-07-08T00:00:00.000Z'),
-      })
+      captureSnapshot('active-a', { capturedAt: new Date('2026-07-08T00:00:00.000Z') })
     ).rejects.toMatchObject({ code: 'NO_INCLUDED_FILES' });
   });
 
   it('previewUpload included paths match a full snapshot of the same tree (A5)', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, { id: 1, repoUuid: 'preview-a', name: 'Preview', path: root });
+    seedWorkspace(root, 'preview-a', 'Preview');
     await writeFile(join(root, MANAGED_WORKSPACE_MARKER), '', 'utf8');
     await writeFile(join(root, 'plasmid.gb'), 'LOCUS pUC19\n', 'utf8');
     await writeFile(join(root, 'skip.fastq'), '@read\nATGC\n+\n!!!!\n', 'utf8');
@@ -2010,9 +1734,7 @@ describe('workspace sync snapshotter', () => {
     await writeFile(join(packageRoot, 'Lab notes.md'), '# Lab notes\n', 'utf8');
 
     const preview = await previewWorkspaceSyncUpload(db, { workspaceUuid: 'preview-a' });
-    const snapshot = await buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'preview-a',
-      appVersion: '0.4.0',
+    const snapshot = await captureSnapshot('preview-a', {
       capturedAt: new Date('2026-07-08T00:00:00.000Z'),
     });
 
@@ -2036,7 +1758,7 @@ describe('workspace sync snapshotter', () => {
 
   it('queues preview while an exclusive replica mutation owns the workspace', async () => {
     const root = await tempRoot();
-    seedWorkspace(db, { id: 1, repoUuid: 'preview-busy', name: 'Busy', path: root });
+    seedWorkspace(root, 'preview-busy', 'Busy');
     const releaseReplica = await acquireWorkspaceSyncMutationLease(root);
     let previewSettled = false;
     const previewing = previewWorkspaceSyncUpload(db, {
@@ -2053,43 +1775,45 @@ describe('workspace sync snapshotter', () => {
     await expect(previewing).resolves.toBeDefined();
   });
 
+  function seedWorkspace(
+    path: string,
+    repoUuid: string,
+    name: string,
+    fields: Parameters<typeof insertWorkspaceRow>[4] = {}
+  ) {
+    insertWorkspaceRow(db, name, path, 1, {
+      id: 1,
+      repo_uuid: repoUuid,
+      last_opened_at: 1,
+      archived_at: null,
+      trashed_at: null,
+      ...fields,
+    });
+  }
+
+  function captureSnapshot(
+    workspaceUuid: string,
+    options: Partial<Omit<BuildWorkspaceSyncSnapshotInput, 'workspaceUuid'>> = {}
+  ) {
+    return buildWorkspaceSyncSnapshot(db, { workspaceUuid, appVersion: '0.4.0', ...options });
+  }
+
   async function tempRoot(): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), 'workspace-sync-snapshot-'));
-    rootsForCleanup.push(root);
+    const root = await makeTemporaryDirectory('workspace-sync-snapshot-');
     await initManagedRepo(root);
     return root;
   }
 });
 
-afterEachCleanup();
-
-function afterEachCleanup(): void {
-  afterEach(async () => {
-    const current = rootsForCleanup.splice(0);
-    await Promise.all(current.map((root) => rm(root, { recursive: true, force: true })));
-  });
-}
-
-const rootsForCleanup: string[] = [];
-
-function seedWorkspace(
-  db: Database.Database,
-  input: {
-    id: number;
-    repoUuid: string;
-    name: string;
-    path: string;
-    archivedAt?: number | null;
-    trashedAt?: number | null;
-  }
-): void {
-  insertWorkspaceRow(db, input.name, input.path, 1, {
-    id: input.id,
-    repo_uuid: input.repoUuid,
-    last_opened_at: 1,
-    archived_at: input.archivedAt ?? null,
-    trashed_at: input.trashedAt ?? null,
-  });
+function writePackageMarker(
+  path: string,
+  input: Parameters<typeof buildSequencePackageDocument>[0]
+) {
+  return writeFile(
+    path,
+    serializeSequencePackageDocument(buildSequencePackageDocument(input)),
+    'utf8'
+  );
 }
 
 function genbank(name: string): string {

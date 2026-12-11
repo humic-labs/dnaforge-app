@@ -377,11 +377,7 @@ test.describe('Alignment dev scenarios in Electron', () => {
     ).toBeVisible({ timeout: 10000 });
 
     const appDataDir = await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: { path: { appDataDir: () => Promise<string> } };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       return api.path.appDataDir();
     });
 
@@ -419,15 +415,7 @@ test.describe('Alignment dev scenarios in Electron', () => {
     expect(snapshot.queryPath).not.toContain('/mock/test/workspace');
 
     const readProbe = await page.evaluate(async ({ referencePath, queryPath }) => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            fs: {
-              readTextFile: (path: string) => Promise<string>;
-            };
-          };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       const reference = await api.fs.readTextFile(referencePath!);
       const query = await api.fs.readTextFile(queryPath!);
       return {

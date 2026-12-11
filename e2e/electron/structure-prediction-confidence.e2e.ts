@@ -2,8 +2,7 @@
 import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 import { copyFileSync, readFileSync, readdirSync } from 'node:fs';
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { expectScientificMolstarDraw } from './helpers/expect-scientific-molstar-draw';
 import { openStructureSettings, closeStructureSettings } from './helpers/structure-viewer-controls';
@@ -17,13 +16,12 @@ const cif = readFileSync(
 );
 const sha = (text: string, kind: 'md5' | 'sha256' = 'sha256') =>
   createHash(kind).update(text).digest('hex');
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'prediction-confidence',
-      fixture: 'smallCircular',
-    });
+const test = testWithWorkspace(
+  {
+    name: 'prediction-confidence',
+    fixture: 'smallCircular',
+  },
+  (workspace) => {
     copyFileSync(
       join(
         __dirname,
@@ -33,13 +31,8 @@ const test = base.extend<{ workspace: TestWorkspace }>({
     );
     workspace.git('add .');
     workspace.git('commit -m "Add sequence and unchanged prediction coordinates"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
-});
+  }
+);
 
 for (const entry of ['sequence context menu', 'standalone coordinate file'] as const) {
   test(`${entry} retains prediction confidence through AI conversion and native reopen`, async ({

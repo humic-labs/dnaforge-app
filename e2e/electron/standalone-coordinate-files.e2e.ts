@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   _electron,
   expect,
@@ -167,13 +168,7 @@ async function readStructureTabs(page: Page): Promise<StructureTabSnapshot[]> {
         structureViewIdentity?: { structureViewId: string; bindingId: string | null };
       };
     };
-    const store = (
-      window as unknown as {
-        __test: {
-          getCanvasStore: () => { panels: Record<string, { tabs: Tab[] }> };
-        };
-      }
-    ).__test.getCanvasStore();
+    const store = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
     return Object.values(store.panels)
       .flatMap((panel) => panel.tabs)
       .filter((tab) => tab.type === 'structure')
@@ -198,13 +193,7 @@ async function readStructureTabs(page: Page): Promise<StructureTabSnapshot[]> {
 async function readViewerCacheLifecycle(page: Page): Promise<ViewerCacheLifecycleSnapshot> {
   return page.evaluate(() =>
     (
-      window as unknown as {
-        __test: {
-          getStructureViewerCacheLifecycleDiagnostics: () =>
-            | ViewerCacheLifecycleSnapshot
-            | Promise<ViewerCacheLifecycleSnapshot>;
-        };
-      }
+      window as unknown as InstalledRendererTestWindow
     ).__test.getStructureViewerCacheLifecycleDiagnostics()
   );
 }
@@ -214,13 +203,7 @@ async function readCoordinateSnapshotCache(
 ): Promise<CoordinateSnapshotCacheDiagnostics> {
   return page.evaluate(() =>
     (
-      window as unknown as {
-        __test: {
-          getStructureFileSnapshotCacheDiagnostics: () =>
-            | CoordinateSnapshotCacheDiagnostics
-            | Promise<CoordinateSnapshotCacheDiagnostics>;
-        };
-      }
+      window as unknown as InstalledRendererTestWindow
     ).__test.getStructureFileSnapshotCacheDiagnostics()
   );
 }
@@ -343,21 +326,7 @@ test('opens public 1FS0 PDB, mmCIF, and BinaryCIF as controllable unbound struct
         if (!opened) return null;
         return page.evaluate(
           ({ structureId, selectedResidue, selectedPosition }) => {
-            const bridge = (
-              window as unknown as {
-                __test: {
-                  getStructureInteractionState: (id: string) => Promise<{
-                    selectedCount: number;
-                    selected: Array<{
-                      chain: string;
-                      position: number;
-                      labelCompId?: string;
-                      authAsymId?: string;
-                    }>;
-                  } | null>;
-                };
-              }
-            ).__test;
+            const bridge = (window as unknown as InstalledRendererTestWindow).__test;
             return bridge.getStructureInteractionState(structureId).then((state) => ({
               selectedCount: state?.selectedCount ?? 0,
               exactResidue: state?.selected.some(
@@ -383,18 +352,7 @@ test('opens public 1FS0 PDB, mmCIF, and BinaryCIF as controllable unbound struct
         return page.evaluate(
           (structureId) =>
             (
-              window as unknown as {
-                __test: {
-                  getActiveMolstarSelectedResiduesForTest: (id: string) => Promise<{
-                    ok: boolean;
-                    residues?: Array<{
-                      authAsymId?: string;
-                      position: number;
-                      compId: string;
-                    }>;
-                  }>;
-                };
-              }
+              window as unknown as InstalledRendererTestWindow
             ).__test.getActiveMolstarSelectedResiduesForTest(structureId),
           opened.structureId
         );

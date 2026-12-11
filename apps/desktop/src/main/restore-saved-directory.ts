@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync } from 'node:fs';
-import { lstat, mkdir, mkdtemp, open, readFile, readdir, rmdir, unlink } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, readdir, rmdir, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
 import { SAVED_FILE_RESTORE_STAGE_PREFIX } from '../shared/catalog-binding';
 import { promotePathExclusively } from './exclusive-path-promotion';
-import { syncDirectory } from './fs-durability';
+import { syncDirectory, writeSyncedPrivateFile } from './fs-durability';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { assertWorkspaceProjectionPathSafe } from './workspace-projection-boundary';
 import {
@@ -91,13 +91,7 @@ export async function restoreSavedDirectory(input: {
       await syncDirectory(stage);
       await syncDirectory(stageParent);
       const temporary = join(journals, key + '.' + randomUUID() + '.pending');
-      const receipt = await open(temporary, 'wx', 0o600);
-      try {
-        await receipt.writeFile(JSON.stringify(created), 'utf8');
-        await receipt.sync();
-      } finally {
-        await receipt.close();
-      }
+      await writeSyncedPrivateFile(temporary, 'wx', () => JSON.stringify(created));
       try {
         promotePathExclusively(temporary, journalPath);
         await syncDirectory(journals);

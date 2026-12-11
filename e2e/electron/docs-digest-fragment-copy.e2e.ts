@@ -1,38 +1,28 @@
 // @electron-lane linux
 import { renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 
 const bases = 'ACGTACGTACGAATTCTGCACTGCACTGCA';
 const firstFragment = bases.slice(0, 11);
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'docs-digest-copy' });
-    const file = join(ws.dir, 'Docs_digest_copy.gb');
-    renameSync(ws.gbFile, file);
-    ws.gbFile = file;
-    writeFileSync(
-      file,
-      [
-        'LOCUS       Docs_digest_copy       30 bp    DNA     linear   SYN 01-JAN-2026',
-        'FEATURES             Location/Qualifiers',
-        'ORIGIN',
-        '        1 ACGTACGTAC GAATTCTGCA CTGCACTGCA',
-        '//',
-        '',
-      ].join('\n')
-    );
-    ws.git('add -A');
-    ws.git('commit -m "Add synthetic digest copy input"');
-    try {
-      await use(ws);
-    } finally {
-      ws.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'docs-digest-copy' }, (ws) => {
+  const file = join(ws.dir, 'Docs_digest_copy.gb');
+  renameSync(ws.gbFile, file);
+  ws.gbFile = file;
+  writeFileSync(
+    file,
+    [
+      'LOCUS       Docs_digest_copy       30 bp    DNA     linear   SYN 01-JAN-2026',
+      'FEATURES             Location/Qualifiers',
+      'ORIGIN',
+      '        1 ACGTACGTAC GAATTCTGCA CTGCACTGCA',
+      '//',
+      '',
+    ].join('\n')
+  );
+  ws.git('add -A');
+  ws.git('commit -m "Add synthetic digest copy input"');
 });
 
 test('copy one EcoRI virtual fragment through visible controls', async ({ page, electronApp }) => {

@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { test as base } from './electron-fixtures';
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
+import { testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
-import { createTestWorkspace } from './fixtures/git-workspace';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
 import { cpSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
@@ -17,18 +17,12 @@ const ORIGINAL_REL = 'sequences/E1010m_CD.gb';
 const DISPLAY_LABEL = 'E1010m (mRFP)';
 const NOTEBOOK_TITLE = 'Legacy cloning log';
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'legacy-reference-repair' });
-    const dest = join(ws.dir, ORIGINAL_REL);
-    mkdirSync(dirname(dest), { recursive: true });
-    cpSync(FIXTURE, dest);
-    ws.git('add .');
-    ws.git('commit -m "a sequence referenced by an old notebook"');
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({ name: 'legacy-reference-repair' }, (ws) => {
+  const dest = join(ws.dir, ORIGINAL_REL);
+  mkdirSync(dirname(dest), { recursive: true });
+  cpSync(FIXTURE, dest);
+  ws.git('add .');
+  ws.git('commit -m "a sequence referenced by an old notebook"');
 });
 
 function mentionAttrsOf(content: unknown): Record<string, unknown>[] {
@@ -65,23 +59,7 @@ test('a pre-record reference is repaired on open and opens its file again', asyn
 
   const pageId = await page.evaluate(
     async ({ label, legacyPath, title }) => {
-      const bridge = (
-        window as unknown as {
-          __test: {
-            seedNotebookReferencePage: (input: {
-              title?: string;
-              open?: boolean;
-              refs: Array<{
-                label: string;
-                entityType?: string;
-                entityId?: string | null;
-                path?: string | null;
-                contentHash?: string | null;
-              }>;
-            }) => Promise<string>;
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       return await bridge.seedNotebookReferencePage({
         title,
         open: false,
@@ -118,13 +96,7 @@ test('a pre-record reference is repaired on open and opens its file again', asyn
   const currentCatalogPaths = () =>
     page.evaluate(async (path) => {
       const rows = await (
-        window as unknown as {
-          __test: {
-            queryCatalogFiles: (
-              pattern: string
-            ) => Promise<Array<{ path: string; status: string }>>;
-          };
-        }
+        window as unknown as InstalledRendererTestWindow
       ).__test.queryCatalogFiles(`${path}%`);
       return rows.filter((row) => row.status === 'current').map((row) => row.path);
     }, dirname(from));

@@ -99,6 +99,25 @@ function renderMap(themeMode: 'light' | 'dark' = 'light') {
   );
 }
 
+function prependMapCanvas(): HTMLCanvasElement {
+  const map = screen.getByTestId('indexed-genome-webgl-map');
+  const canvas = document.createElement('canvas');
+  canvas.getBoundingClientRect = () =>
+    ({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 400,
+      width: 800,
+      height: 400,
+      toJSON: () => undefined,
+    }) as DOMRect;
+  map.prepend(canvas);
+  return canvas;
+}
+
 describe('IndexedGenomeTileNativeMap exact-read interaction', () => {
   it('passes residue numbering and shared codon identity through the actual native hook boundary', () => {
     const hoveredCodon = { start: 12, end: 14, strand: 1 as const };
@@ -379,21 +398,7 @@ describe('IndexedGenomeTileNativeMap exact-read interaction', () => {
     act(() => {
       (pixi.options?.onReadHoverChange as (value: ReadHitPayload | null) => void)(hit);
     });
-    const map = screen.getByTestId('indexed-genome-webgl-map');
-    const canvas = document.createElement('canvas');
-    canvas.getBoundingClientRect = () =>
-      ({
-        x: 0,
-        y: 0,
-        left: 0,
-        top: 0,
-        right: 800,
-        bottom: 400,
-        width: 800,
-        height: 400,
-        toJSON: () => undefined,
-      }) as DOMRect;
-    map.prepend(canvas);
+    prependMapCanvas();
 
     fireEvent(
       screen.getByTestId('indexed-read-hover-highlight'),
@@ -418,21 +423,7 @@ describe('IndexedGenomeTileNativeMap exact-read interaction', () => {
       hitTestReadEvent: vi.fn(() => hit),
     };
     renderMap();
-    const map = screen.getByTestId('indexed-genome-webgl-map');
-    const canvas = document.createElement('canvas');
-    canvas.getBoundingClientRect = () =>
-      ({
-        x: 0,
-        y: 0,
-        left: 0,
-        top: 0,
-        right: 800,
-        bottom: 400,
-        width: 800,
-        height: 400,
-        toJSON: () => undefined,
-      }) as DOMRect;
-    map.prepend(canvas);
+    const canvas = prependMapCanvas();
 
     act(() => {
       (pixi.options?.onReadClick as (value: ReadHitPayload | null) => void)(hit);

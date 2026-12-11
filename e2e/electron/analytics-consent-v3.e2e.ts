@@ -1,4 +1,6 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { API_DIR } from './helpers/electron-application-paths';
 import { resolveDevPython } from '../../apps/desktop/src/main/sidecar-binary';
 import { annotationTargetDocumentRevision } from '../../apps/desktop/src/shared/annotation-target-document-revision';
@@ -459,19 +461,7 @@ async function acceptUsageAnalyticsInSettings(page: Page): Promise<void> {
 
 async function readNativeIdentity(page: Page): Promise<{ pid: number; physicalProfile: string }> {
   const provenance = await page.evaluate(async () => {
-    const value = await (
-      window as unknown as {
-        electronAPI: {
-          runtime: {
-            getProvenance(): Promise<{
-              kind: string;
-              pid: number | null;
-              userDataPath: string | null;
-            }>;
-          };
-        };
-      }
-    ).electronAPI.runtime.getProvenance();
+    const value = await window.electronAPI.runtime.getProvenance();
     return { kind: value.kind, pid: value.pid, userDataPath: value.userDataPath };
   });
   if (
@@ -505,15 +495,7 @@ test('real Electron restart recovers original accepted feedback receipts after g
     await expect
       .poll(() =>
         page.evaluate(async () => {
-          const api = (
-            window as unknown as {
-              electronAPI: {
-                db: {
-                  select<T>(sql: string): Promise<T>;
-                };
-              };
-            }
-          ).electronAPI;
+          const api = window.electronAPI;
           return api.db.select<{ value: string }[]>(
             "SELECT value FROM settings WHERE key = 'analytics_optional_context_v1'"
           );
@@ -614,11 +596,7 @@ test('real Electron restart recovers original accepted feedback receipts after g
     }
     await expect.poll(() => JSON.parse(readFileSync(queueFile, 'utf8'))).toEqual([]);
     const sent = await restarted.evaluate(async (id) => {
-      const api = (
-        window as unknown as {
-          electronAPI: { db: { select<T>(sql: string, params: string[]): Promise<T> } };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       return api.db.select<{ created_at_ms: number; sent_at_ms: number | null }[]>(
         'SELECT created_at_ms, sent_at_ms FROM analytics_event_outbox WHERE reference_id = ? ORDER BY created_at_ms',
         [id]
@@ -1004,11 +982,7 @@ test.describe('consent regime boundaries', () => {
           .poll(
             () =>
               page.evaluate(() => {
-                const store = (
-                  window as unknown as {
-                    __workspaceStore: { getState(): { folders: { name: string }[] } };
-                  }
-                ).__workspaceStore;
+                const store = (window as unknown as AppDevStores).__workspaceStore;
                 return store
                   .getState()
                   .folders.some((folder) => folder.name === 'DNAForge Samples');
@@ -1058,15 +1032,7 @@ test.describe('consent regime boundaries', () => {
         });
         expect(JSON.stringify(fileOpened.properties)).not.toContain(forbiddenFileName);
         const nativeHead = await page.evaluate(async (path) => {
-          const api = (
-            window as unknown as {
-              electronAPI: {
-                shell: {
-                  readGitHead(path: string, requestId: string): Promise<string | null>;
-                };
-              };
-            }
-          ).electronAPI;
+          const api = window.electronAPI;
           return api.shell.readGitHead(path, crypto.randomUUID());
         }, forbiddenFilePath);
         expect(nativeHead).toBe(readFileSync(forbiddenFilePath, 'utf8'));
@@ -1110,21 +1076,7 @@ test.describe('consent regime boundaries', () => {
 
         const identityCursor = collector.cursor();
         await page.evaluate((accountId) => {
-          (
-            window as unknown as {
-              __test: {
-                setAuthState(state: {
-                  status: 'signed-in';
-                  session: {
-                    accountId: string;
-                    desktopSessionId: string;
-                    channel: string;
-                    accessTokenExpiresAt: string;
-                  };
-                }): void;
-              };
-            }
-          ).__test.setAuthState({
+          (window as unknown as InstalledRendererTestWindow).__test.setAuthState({
             status: 'signed-in',
             session: {
               accountId,
@@ -1927,21 +1879,7 @@ test.describe('consent regime boundaries', () => {
           });
         const restoredIdentityCursor = collector.cursor();
         await page.evaluate((accountId) => {
-          (
-            window as unknown as {
-              __test: {
-                setAuthState(state: {
-                  status: 'signed-in';
-                  session: {
-                    accountId: string;
-                    desktopSessionId: string;
-                    channel: string;
-                    accessTokenExpiresAt: string;
-                  };
-                }): void;
-              };
-            }
-          ).__test.setAuthState({
+          (window as unknown as InstalledRendererTestWindow).__test.setAuthState({
             status: 'signed-in',
             session: {
               accountId,
@@ -2453,9 +2391,7 @@ test.describe('native Tracks Find target presentation', () => {
       }, workspace.dir);
       const assembly = await injectReadyAssembly(page, 'realAssemblyGibsonPcrPcr', workspace.dir);
       const design = await page.evaluate((id): SequenceDesign => {
-        const bridge = window as unknown as {
-          __test: { getDesignStore(): { designs: Record<string, SequenceDesign> } };
-        };
+        const bridge = window as unknown as InstalledRendererTestWindow;
         const current = bridge.__test.getDesignStore().designs[id];
         if (!current) throw new Error('Owned native Tracks Find assembly is unavailable');
         return current;
@@ -3350,16 +3286,12 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
       { after: startupCursor, timeoutMs: 40_000 }
     );
     await page.evaluate(async () => {
-      await (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(false);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(false);
     });
     await expect.poll(() => readSettings(page)).toMatchObject({ analytics_consent: 'false' });
     await privateRoutes();
     await page.evaluate(async () => {
-      await (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(true);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(true);
     });
     await publicBarrier('AFTER_REENABLE');
     expect(attemptedGrantRequests).toBe(0);
@@ -3624,11 +3556,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
       )
       .toBe(true);
     await page.evaluate(async () => {
-      await (
-        window as unknown as {
-          __test: { setAnalyticsConsent(enabled: boolean): Promise<boolean> };
-        }
-      ).__test.setAnalyticsConsent(false);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(false);
     });
     await expect.poll(() => readSettings(page)).toMatchObject({ analytics_consent: 'false' });
     const stoppedCursor = collector.cursor();
@@ -3648,11 +3576,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
     await expect.poll(() => readSettings(page)).toMatchObject({ analytics_consent: 'false' });
     await collector.expectNoEvent(() => true, { after: stoppedCursor, quietMs: 1_500 });
     await page.evaluate(async () => {
-      await (
-        window as unknown as {
-          __test: { setAnalyticsConsent(enabled: boolean): Promise<boolean> };
-        }
-      ).__test.setAnalyticsConsent(true);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(true);
     });
     await publicBarrier('AFTER_DURABLE_OPT_OUT_RESTART_REENABLE');
     await openSettings(page);
@@ -3679,16 +3603,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
 
     const purgeCursor = collector.cursor();
     const purgedHold = await page.evaluate(async () => {
-      const bridge = (
-        window as unknown as {
-          __test: {
-            getAuthState(): { status: string };
-            setAuthState(state: { status: 'signed-out' }): void;
-            setAnalyticsConsent(enabled: boolean): Promise<boolean>;
-            analyticsPreidentity(): F27PreidentityOwner | null;
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       if (bridge.getAuthState().status !== 'signed-out')
         throw new Error('Restart must retain the original signed-out class');
       const owner = bridge.analyticsPreidentity();
@@ -3744,11 +3659,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
       { after: purgeCursor, quietMs: 1_500 }
     );
     await page.evaluate(async () => {
-      await (
-        window as unknown as {
-          __test: { setAnalyticsConsent(enabled: boolean): Promise<boolean> };
-        }
-      ).__test.setAnalyticsConsent(true);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(true);
     });
     await publicBarrier('AFTER_HELD_PURGE_REENABLE');
     expect(
@@ -3772,13 +3683,7 @@ test('F27 native registration read recovery keeps one mounted polling owner', as
   test.setTimeout(90_000);
   const page = await app.firstWindow();
   await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-  const profile = await page.evaluate(() =>
-    (
-      window as unknown as {
-        electronAPI: { runtime: { getProfile(): { kind: string; isE2e: boolean } } };
-      }
-    ).electronAPI.runtime.getProfile()
-  );
+  const profile = await page.evaluate(() => window.electronAPI.runtime.getProfile());
   expect(profile).toMatchObject({ kind: 'scenario-e2e', isE2e: true });
   await waitForMainTestBridge(app);
   await app.evaluate(({ ipcMain }) => {
@@ -3995,9 +3900,7 @@ test('F27 native access lifecycle separates committed authority execution consen
   const request = async (path: string, method = 'GET', body?: unknown, key?: string) =>
     page.evaluate(
       async ({ path, method, body, key }) => {
-        const api = (
-          window as unknown as { electronAPI: { config: { getApiUrl(): Promise<string> } } }
-        ).electronAPI;
+        const api = window.electronAPI;
         const baseUrl = await api.config.getApiUrl();
         const response = await fetch(`${baseUrl}${path}`, {
           method,
@@ -4013,9 +3916,7 @@ test('F27 native access lifecycle separates committed authority execution consen
     );
   const setConsent = (value: boolean) =>
     page.evaluate(async (value) => {
-      await (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(value);
+      await (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(value);
     }, value);
   const create = async (path: string, body: unknown) => {
     const response = await request(path, 'POST', body);
@@ -4134,17 +4035,7 @@ test('F27 native access lifecycle separates committed authority execution consen
     await receipt(boundReceipt);
     await receipt(workspaceReadReceipt);
 
-    const profileClass = await page.evaluate(() =>
-      (
-        window as unknown as {
-          electronAPI: {
-            runtime: {
-              getProfile(): { kind: string; isE2e: boolean; scenarioMutationAllowed: boolean };
-            };
-          };
-        }
-      ).electronAPI.runtime.getProfile()
-    );
+    const profileClass = await page.evaluate(() => window.electronAPI.runtime.getProfile());
     expect(profileClass).toMatchObject({
       kind: 'scenario-e2e',
       isE2e: true,
@@ -5313,9 +5204,7 @@ test.describe('native ORF display observation', () => {
           );
           assemblyTitle = assembly.name;
           const design = await page.evaluate((id): SequenceDesign => {
-            const bridge = window as unknown as {
-              __test: { getDesignStore(): { designs: Record<string, SequenceDesign> } };
-            };
+            const bridge = window as unknown as InstalledRendererTestWindow;
             const current = bridge.__test.getDesignStore().designs[id];
             if (!current) throw new Error('Owned native assembly fixture is unavailable');
             return current;
@@ -5356,9 +5245,7 @@ test.describe('native ORF display observation', () => {
           await expect
             .poll(() =>
               page.evaluate((id) => {
-                const bridge = window as unknown as {
-                  __test: { hasPendingDesignArtifactMirror(id: string): boolean };
-                };
+                const bridge = window as unknown as InstalledRendererTestWindow;
                 return bridge.__test.hasPendingDesignArtifactMirror(id);
               }, assembly.id)
             )

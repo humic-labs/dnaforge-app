@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { createHash } from 'node:crypto';
 import {
@@ -503,13 +504,7 @@ test.describe('LIMS slice workflows (part 2)', () => {
     }
 
     const workspaceRoots = await page.evaluate(() =>
-      (
-        window as unknown as {
-          __workspaceStore: { getState: () => { folders: { path: string }[] } };
-        }
-      ).__workspaceStore
-        .getState()
-        .folders.map((f) => f.path)
+      (window as unknown as AppDevStores).__workspaceStore.getState().folders.map((f) => f.path)
     );
     for (const row of rows) {
       const artifact = (row.fields as { artifact?: { relativePath?: string } }).artifact;
@@ -955,13 +950,7 @@ test.describe('LIMS slice workflows (part 2)', () => {
     expect(artifactRelativePath).toMatch(/^[^/]+\.primer\.json$/);
 
     const workspaceRoots = await page.evaluate(() =>
-      (
-        window as unknown as {
-          __workspaceStore: { getState: () => { folders: { path: string }[] } };
-        }
-      ).__workspaceStore
-        .getState()
-        .folders.map((f) => f.path)
+      (window as unknown as AppDevStores).__workspaceStore.getState().folders.map((f) => f.path)
     );
     expect(
       workspaceRoots.some(

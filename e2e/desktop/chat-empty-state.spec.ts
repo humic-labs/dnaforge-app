@@ -1,3 +1,4 @@
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { userMessage, type UserMessage } from '../../packages/core/user-messages/src/index';
 import {
   test,
@@ -62,15 +63,7 @@ test.describe('Chat Empty State — Layout', () => {
     const message = userMessage('assistant.failed');
     await desktopPage.evaluate(
       ({ message, conversationId }: { message: UserMessage; conversationId: string | null }) => {
-        (
-          window as unknown as {
-            __chatStore: {
-              getState: () => {
-                setError: (e: UserMessage | null, conversationId?: string | null) => void;
-              };
-            };
-          }
-        ).__chatStore
+        (window as unknown as AppDevStores).__chatStore
           .getState()
           .setError(message, conversationId);
       },

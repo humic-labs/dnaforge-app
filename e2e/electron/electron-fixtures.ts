@@ -1,3 +1,4 @@
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   test as base,
   expect,
@@ -13,6 +14,7 @@ import { createDisposableScenarioTestProfile } from '../helpers/disposable-scena
 import { readToolFailureRecords, resetToolFailureRecords } from '../helpers/tool-failure-records';
 import {
   createTestWorkspace,
+  workspaceFixture,
   createStagedWorkspace,
   type TestWorkspace,
   type TestWorkspaceOptions,
@@ -723,15 +725,7 @@ async function captureElectronRendererState(windows: Page[]): Promise<unknown> {
           label?: string;
           loadStatus?: string;
         };
-        const bridge = (
-          window as unknown as {
-            __test?: {
-              getCanvasStore?: () => {
-                panels?: Record<string, { tabs?: DiagnosticTab[]; activeTabId?: string | null }>;
-              };
-            };
-          }
-        ).__test;
+        const bridge = (window as unknown as RendererTestWindow).__test;
         const state = bridge?.getCanvasStore?.();
         const text = (value: string | null) =>
           (value ?? '')
@@ -2102,15 +2096,11 @@ export const test = base.extend<ElectronTestFixtures>({
   },
 });
 
-export function testWithWorkspace(options: TestWorkspaceOptions) {
-  return test.extend({
-    // eslint-disable-next-line no-empty-pattern
-    workspace: async ({}, use) => {
-      const workspace = createTestWorkspace(options);
-      await use(workspace);
-      workspace.cleanup();
-    },
-  });
+export function testWithWorkspace(
+  options: TestWorkspaceOptions,
+  prepare?: (workspace: TestWorkspace) => void | Promise<void>
+) {
+  return test.extend({ workspace: workspaceFixture(options, prepare) });
 }
 
 export { expect };

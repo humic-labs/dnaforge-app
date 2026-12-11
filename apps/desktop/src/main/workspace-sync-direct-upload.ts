@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { open, mkdir, readFile, rename, rm } from 'node:fs/promises';
+import { open, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   Upload,
@@ -9,7 +9,7 @@ import {
   type UrlStorage,
 } from 'tus-js-client';
 import { decodeBundleFileContent, type WorkspaceSyncFile } from '@waypoint/share-bundle';
-import { syncDirectory } from './fs-durability';
+import { syncDirectory, replacePrivateJournal } from './fs-durability';
 import {
   verifyWorkspaceSyncBlob,
   workspaceSyncBlobCacheRoot,
@@ -112,17 +112,9 @@ function urlStorage(path: string, endpoint: string): UrlStorage {
     addUpload: async (fingerprint, upload) => {
       if (!upload.uploadUrl || !validUploadUrl(endpoint, upload.uploadUrl))
         throw new Error('Storage returned an unsafe resumable URL.');
-      await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-      const temp = `${path}.tmp`;
-      const handle = await open(temp, 'w', 0o600);
-      try {
-        await handle.writeFile(JSON.stringify({ ...upload, urlStorageKey: fingerprint }));
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      await rename(temp, path);
-      await syncDirectory(dirname(path));
+      await replacePrivateJournal(path, () =>
+        JSON.stringify({ ...upload, urlStorageKey: fingerprint })
+      );
       return fingerprint;
     },
   };

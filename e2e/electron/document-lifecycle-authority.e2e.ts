@@ -1,24 +1,17 @@
 // @electron-lane linux
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 
 import { openProtocol, protocolPath, seedProtocolEditor } from './helpers/protocol-editor-fixture';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'document-lifecycle-authority' });
-    for (const name of ['First protocol', 'Second protocol']) {
-      seedProtocolEditor(workspace.dir, name);
-    }
-    workspace.git('add .');
-    workspace.git('commit -m "document lifecycle acceptance fixture"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'document-lifecycle-authority' }, (workspace) => {
+  for (const name of ['First protocol', 'Second protocol']) {
+    seedProtocolEditor(workspace.dir, name);
+  }
+  workspace.git('add .');
+  workspace.git('commit -m "document lifecycle acceptance fixture"');
 });
 
 test('protein edit participates in cancel and save before closing', async ({

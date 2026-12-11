@@ -218,3 +218,49 @@ it('matches pending wheel events across message tasks without extending their ti
     vi.useRealTimers();
   }
 });
+
+it('recovers overdue device precision on demand without applying a zoom twice', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const wallClock = 1_800_000_000_000;
+  vi.spyOn(Date, 'now').mockReturnValue(wallClock);
+  vi.spyOn(performance, 'now').mockReturnValue(100);
+  let finishLookup!: (precise: boolean | null) => void;
+  const lookup = vi.fn(
+    () =>
+      new Promise<boolean | null>((resolve) => {
+        finishLookup = resolve;
+      })
+  );
+  let emit!: (packet: NativeWheelMetadata) => void;
+  const dispose = installNativeWheelMetadataSource(
+    document,
+    (listener) => {
+      emit = listener;
+      return () => {};
+    },
+    lookup
+  );
+  try {
+    for (const [index, precise] of [false, true, null].entries()) {
+      const event = new WheelEvent('wheel', { bubbles: true, deltaY: 40 });
+      const time = 80 + index * 10;
+      Object.defineProperty(event, 'timeStamp', { value: time });
+      document.body.dispatchEvent(event);
+      expect(lookup).toHaveBeenCalledTimes(index);
+      const settled = vi.fn(() => shouldAnimateWheel(event, document));
+      const timestamp = wallClock + time - 100;
+      expect(whenWheelPrecisionKnown(event, settled)).toBe(true);
+      expect(lookup).toHaveBeenLastCalledWith(timestamp);
+      vi.advanceTimersByTime(1400);
+      expect(settled).not.toHaveBeenCalled();
+      if (precise === true) emit({ precise, phase: 1, momentumPhase: 0, ordinal: 2, timestamp });
+      finishLookup(precise);
+      await Promise.resolve();
+      expect(settled).toHaveBeenCalledTimes(1);
+      expect(settled).toHaveReturnedWith(precise === false);
+    }
+  } finally {
+    dispose();
+    vi.useRealTimers();
+  }
+});

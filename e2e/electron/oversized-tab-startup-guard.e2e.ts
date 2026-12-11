@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { launchStandaloneElectron } from './helpers/standalone-electron';
 import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { test, expect, type ElectronApplication } from '@playwright/test';
@@ -98,26 +99,14 @@ test('persisted oversized tab is deferred on startup', async () => {
 
     await phase2Page.waitForFunction(
       () => {
-        const ts = (
-          window as unknown as {
-            __test?: { getCanvasStore?: () => { oversizeScanComplete: boolean } };
-          }
-        ).__test;
+        const ts = (window as unknown as RendererTestWindow).__test;
         return ts?.getCanvasStore?.()?.oversizeScanComplete === true;
       },
       { timeout: 10_000 }
     );
 
     const targetTabLoadStatus = await phase2Page.evaluate((target) => {
-      const ts = (
-        window as unknown as {
-          __test?: {
-            getCanvasStore?: () => {
-              panels: Record<string, { tabs: Array<{ entityId: string; loadStatus?: string }> }>;
-            };
-          };
-        }
-      ).__test;
+      const ts = (window as unknown as RendererTestWindow).__test;
       const store = ts?.getCanvasStore?.();
       if (!store) return null;
       for (const panel of Object.values(store.panels)) {

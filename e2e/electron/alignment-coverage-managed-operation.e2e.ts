@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 import {
@@ -23,6 +24,7 @@ import {
 } from './custom-reference-import/native-open-dialog';
 import { readImportedBamLane } from './custom-reference-import/pileup-payload';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import {
   cleanupWebGLElectron,
   createWebGLElectronEnv,
@@ -219,10 +221,9 @@ test.describe('managed aligned-read coverage lifecycle', () => {
       await expect(addData).toBeVisible();
       await addData.getByTestId('add-data-files-tab').click();
       await addData.getByTestId('add-data-files-choose').click();
-      await expect.poll(() => existsSync(startedPath), { timeout: 120_000 }).toBe(true);
-      expect(heldCoverageIsAlive()).toBe(true);
       await expect(addData.getByTestId('add-bam-track-notice')).toContainText(
-        'Coverage preparation started for managed-reads.bam. Follow it in Jobs.'
+        'Indexed 1 BAM file. Added 1 aligned-read track.',
+        { timeout: 120_000 }
       );
 
       await expect
@@ -234,6 +235,22 @@ test.describe('managed aligned-read coverage lifecycle', () => {
       const originalLane = await readImportedBamLane(page, bam.bamPath);
       if (!originalLane) throw new Error('The admitted aligned-read lane disappeared.');
       await addData.getByRole('button', { name: 'Close data picker' }).click();
+
+      // Adding a BAM no longer prepares coverage, and jobs the viewer starts belong to one view.
+      // Start the durable job the way an agent or the CLI does, so it must outlive the tab.
+      const mcp = new Client({ name: 'alignment-coverage-operation-e2e', version: '0.0.0' });
+      await mcp.connect(await createElectronMcpStdioTransport(page));
+      try {
+        const started = await mcp.callTool({
+          name: 'operations_alignment_coverage_preparation_start',
+          arguments: { assemblyId: originalLane.assemblyId, trackId: originalLane.trackId },
+        });
+        expect((started as { isError?: boolean }).isError, JSON.stringify(started)).not.toBe(true);
+      } finally {
+        await mcp.close();
+      }
+      await expect.poll(() => existsSync(startedPath), { timeout: 120_000 }).toBe(true);
+      expect(heldCoverageIsAlive()).toBe(true);
 
       await page.getByTestId('jobs-button').click();
       const jobs = page.getByTestId('jobs-sidebar');

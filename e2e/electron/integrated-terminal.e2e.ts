@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test as base, expect } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { randomUUID } from 'node:crypto';
@@ -212,6 +213,21 @@ async function terminalControl(
     await page.getByLabel('Terminal actions', { exact: true }).click();
   }
   return control;
+}
+
+async function returnTerminalToMainWindow(floating: Page) {
+  const returnControl = await terminalControl(floating, 'button', 'Return terminal to main window');
+  await Promise.all([
+    floating.waitForEvent('close'),
+    returnControl.click().catch((error: unknown) => {
+      if (
+        !floating.isClosed() ||
+        !(error instanceof Error) ||
+        !error.message.includes('Target page, context or browser has been closed')
+      )
+        throw error;
+    }),
+  ]);
 }
 
 async function resizeAppWindowHeight(app: ElectronApplication, page: Page, delta: number) {
@@ -886,18 +902,7 @@ test('live split terminals transfer to a native window with isolated input and r
   await expect
     .poll(() => logicalTerminalText(floating.getByTestId('terminal-pane').nth(1)))
     .toContain('FLOATING_INPUT');
-  const returnControl = await terminalControl(floating, 'button', 'Return terminal to main window');
-  await Promise.all([
-    floating.waitForEvent('close'),
-    returnControl.click().catch((error: unknown) => {
-      if (
-        !floating.isClosed() ||
-        !(error instanceof Error) ||
-        !error.message.includes('Target page, context or browser has been closed')
-      )
-        throw error;
-    }),
-  ]);
+  await returnTerminalToMainWindow(floating);
   await expect(page.getByTestId('terminal-pane')).toHaveCount(2);
   expect((await nativeSessions(page)).map((session) => session.pid)).toEqual(
     before.map((session) => session.pid)
@@ -1665,7 +1670,7 @@ test('fixed native dimensions survive resize, reload, app restart and window mov
   await assertSize(floating, 'FLOATING_SIZE');
   await expect.poll(() => scrolls(floating)).toEqual({ horizontal: true, vertical: true });
   expect((await nativeSessions(floating))[0]?.pid).toBe(restored.pid);
-  await (await terminalControl(floating, 'button', 'Return terminal to main window')).click();
+  await returnTerminalToMainWindow(floating);
   await expect(next.getByTestId('terminal-pane')).toBeVisible();
   await (await terminalControl(next, 'button', 'Relaunch terminal')).click();
   await expect.poll(async () => (await nativeSessions(next))[0]?.pid).not.toBe(restored.pid);
@@ -2916,15 +2921,9 @@ test('home-relative detected links open by keyboard at the actual editor cursor 
   }, workspace.dir);
   await page.reload();
 
-  await page.waitForFunction(() =>
-    Boolean((window as unknown as { __canvasStore?: unknown }).__canvasStore)
-  );
+  await page.waitForFunction(() => Boolean((window as unknown as AppDevTestWindow).__canvasStore));
   const target = await page.evaluate((path) => {
-    const store = (
-      window as unknown as {
-        __canvasStore: typeof import('../../apps/desktop/src/features/canvas/public/store').useCanvasStore;
-      }
-    ).__canvasStore.getState();
+    const store = (window as unknown as AppDevStores).__canvasStore.getState();
     const left = store.openTab('main', {
       type: 'text',
       entityId: path,
@@ -2989,11 +2988,7 @@ test('home-relative detected links open by keyboard at the actual editor cursor 
     )
     .toBe(3);
   const cursors = await page.evaluate(({ panelId, tabId, left }) => {
-    const store = (
-      window as unknown as {
-        __canvasStore: typeof import('../../apps/desktop/src/features/canvas/public/store').useCanvasStore;
-      }
-    ).__canvasStore.getState();
+    const store = (window as unknown as AppDevStores).__canvasStore.getState();
     return {
       left: store.panels.main.tabs.find((tab) => tab.id === left)?.viewState?.textCursor,
       right: store.panels[panelId].tabs.find((tab) => tab.id === tabId)?.viewState?.textCursor,

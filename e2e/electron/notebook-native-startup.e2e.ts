@@ -2,8 +2,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 
 const title = 'Structure Drop Regression';
 const baseline = 'Notebook save overlap baseline';
@@ -28,17 +27,8 @@ const legacyNotebook = JSON.stringify({
   storage: { type: 'database', table: 'pages', id },
 });
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'notebook-native-startup' });
-    try {
-      writeFileSync(join(workspace.dir, `${title}.wpnote.json`), legacyNotebook);
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'notebook-native-startup' }, (workspace) => {
+  writeFileSync(join(workspace.dir, `${title}.wpnote.json`), legacyNotebook);
 });
 
 test('a legacy notebook with an empty structure block opens writable and saves the first edit', async ({

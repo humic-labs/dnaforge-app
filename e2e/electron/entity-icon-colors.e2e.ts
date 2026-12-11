@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -7,13 +8,13 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Locator, Page } from '@playwright/test';
 import { buildSequencePackageDocument } from '../../apps/desktop/src/db/sequence-package';
 import {
-  test as base,
   expect,
   fileTreeItemByName,
   resolveSequenceDocumentId,
   selectSettingsSection,
+  testWithWorkspace,
 } from './electron-fixtures';
-import { createTestWorkspace, materializeFixtureFile } from './fixtures/git-workspace';
+import { materializeFixtureFile } from './fixtures/git-workspace';
 import { sequenceFixtureCatalogPath } from './helpers/workspace-file-tree-readiness';
 import { waitForAgentCallerReady } from './helpers/agent-caller-ready';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
@@ -46,38 +47,29 @@ type NativeToolOutput = {
   output: Record<string, unknown>;
 };
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'e2e5320-icon-colors' });
-    const root = join(workspace.dir, 'Managed DNA');
-    mkdirSync(join(root, '.forge'), { recursive: true });
-    writeFileSync(join(root, 'Managed DNA.gb'), readFileSync(workspace.gbFile));
-    writeFileSync(
-      join(root, '.forge', 'plasmid.json'),
-      JSON.stringify(
-        buildSequencePackageDocument({
-          id: randomUUID(),
-          name: 'Managed DNA',
-          product: { file: 'Managed DNA.gb', topology: 'circular' },
-        })
-      )
-    );
-    writeFileSync(join(workspace.dir, 'Guide.frn'), '>Guide RNA\nACGUACGUACGUACGUACGU\n');
-    writeFileSync(join(workspace.dir, 'Protein.faa'), '>Protein\nMPEPTIDE\n');
-    writeFileSync(join(workspace.dir, 'Samples.csv'), 'sample,value\nA,1\nB,2\n');
-    writeFileSync(join(workspace.dir, 'Analysis.py'), 'print("analysis")\n');
-    writeFileSync(join(workspace.dir, 'Settings.json'), '{"analysis":true}\n');
-    writeFileSync(join(workspace.dir, 'Notes.txt'), 'Observations\n');
-    materializeFixtureFile('sampleImagePng', join(workspace.dir, 'Figure.png'));
-    workspace.git('add .');
-    workspace.git('commit -m "Add icon color fixtures"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'e2e5320-icon-colors' }, (workspace) => {
+  const root = join(workspace.dir, 'Managed DNA');
+  mkdirSync(join(root, '.forge'), { recursive: true });
+  writeFileSync(join(root, 'Managed DNA.gb'), readFileSync(workspace.gbFile));
+  writeFileSync(
+    join(root, '.forge', 'plasmid.json'),
+    JSON.stringify(
+      buildSequencePackageDocument({
+        id: randomUUID(),
+        name: 'Managed DNA',
+        product: { file: 'Managed DNA.gb', topology: 'circular' },
+      })
+    )
+  );
+  writeFileSync(join(workspace.dir, 'Guide.frn'), '>Guide RNA\nACGUACGUACGUACGUACGU\n');
+  writeFileSync(join(workspace.dir, 'Protein.faa'), '>Protein\nMPEPTIDE\n');
+  writeFileSync(join(workspace.dir, 'Samples.csv'), 'sample,value\nA,1\nB,2\n');
+  writeFileSync(join(workspace.dir, 'Analysis.py'), 'print("analysis")\n');
+  writeFileSync(join(workspace.dir, 'Settings.json'), '{"analysis":true}\n');
+  writeFileSync(join(workspace.dir, 'Notes.txt'), 'Observations\n');
+  materializeFixtureFile('sampleImagePng', join(workspace.dir, 'Figure.png'));
+  workspace.git('add .');
+  workspace.git('commit -m "Add icon color fixtures"');
 });
 test.use({ sidecarOwnership: 'electron' });
 
@@ -556,9 +548,7 @@ test('file and entity icons keep one type palette across workspace surfaces and 
             "INSERT INTO messages(id,conversation_id,turn_id,role,content,tool_name,tool_call_id,created_at) VALUES(?,?,NULL,'assistant',?,NULL,NULL,?)",
             [crypto.randomUUID(), id, 'Native results retained.', now + 3]
           );
-          const app = window as unknown as {
-            __chatStore: { getState(): { loadConversations(): Promise<void> } };
-          };
+          const app = window as unknown as AppDevStores;
           await app.__chatStore.getState().loadConversations();
         },
         { id: toolConversationId, title: toolConversationTitle, root: workspace.dir, outputs }
