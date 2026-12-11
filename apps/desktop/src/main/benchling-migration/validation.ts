@@ -130,7 +130,9 @@ const PROVIDER_REQUEST_CLASSES: ProviderRequestClass[] = [
 ];
 
 export function generateValidationReport(input: GenerateValidationReportInput): ValidationReportV2 {
-  const localBundle = isLocalBundleRun(input.run);
+  if (input.run.scope.acquisition !== 'local_bundle') {
+    throw new Error('Only local Benchling export runs are supported.');
+  }
   const sourceObjects = [...input.sourceObjects].sort(compareSourceObjects);
   const stableIdentityById = new Map(
     sourceObjects.map((sourceObject) => [sourceObject.id, sourceObject.stableId])
@@ -152,11 +154,9 @@ export function generateValidationReport(input: GenerateValidationReportInput): 
   const benchlingOrigin =
     linkedItemRecoveryEvidence?.organizationBaseUrl ??
     immutableRelationshipBenchlingOrigin(input.run) ??
-    (localBundle
-      ? inferredSelectedSnapshotOrganizationBaseUrl(
-          sourceObjects.flatMap((source) => source.relationships)
-        )
-      : undefined);
+    inferredSelectedSnapshotOrganizationBaseUrl(
+      sourceObjects.flatMap((source) => source.relationships)
+    );
   const renderChecks = [...input.renderChecks].sort((left, right) =>
     compareBySourceIdentity(left, right, stableIdentityById, 'message')
   );
@@ -173,8 +173,15 @@ export function generateValidationReport(input: GenerateValidationReportInput): 
   }
 
   const sourceObjectIssues = validateUniqueSourceObjects(sourceObjects);
-  const projectionIssues = validateProjections(input.run, sourceObjects, sourceObjectIds, receipts);
-  const htmlOnlyNotebooks = validateHtmlOnlyNotebookSources(sourceObjects, receipts);
+  const receiptsBySource = groupBy(receipts, (receipt) => receipt.sourceObjectId);
+  const projectionIssues = validateProjections(
+    input.run,
+    sourceObjects,
+    sourceObjectIds,
+    receipts,
+    receiptsBySource
+  );
+  const htmlOnlyNotebooks = validateHtmlOnlyNotebookSources(sourceObjects, receiptsBySource);
   sourceObjectIssues.push(...htmlOnlyNotebooks.captureIssues);
   projectionIssues.push(...htmlOnlyNotebooks.projectionIssues);
 
@@ -194,20 +201,18 @@ export function generateValidationReport(input: GenerateValidationReportInput): 
   const initialSourceObjectIds = new Set(input.snapshot.initialSourceObjectIds);
   const uninstalledSupplementalIds = input.uninstalledSupplementalSourceIds ?? new Set<string>();
   if (
-    uninstalledSupplementalIds.size > 0 &&
-    (!localBundle ||
-      [...uninstalledSupplementalIds].some(
-        (id) =>
-          initialSourceObjectIds.has(id) ||
-          !supplementalLocalObjectIds.has(id) ||
-          sourceObjectIds.has(id) ||
-          receipts.some((receipt) => receipt.sourceObjectId === id)
-      ))
+    [...uninstalledSupplementalIds].some(
+      (id) =>
+        initialSourceObjectIds.has(id) ||
+        !supplementalLocalObjectIds.has(id) ||
+        sourceObjectIds.has(id) ||
+        receiptsBySource.has(id)
+    )
   )
     throw new Error('Uninstalled supplemental source identity is invalid.');
   if (
     (input.materializedSourceIds?.size || input.nativeMembershipAuthority !== undefined) &&
-    (!localBundle || input.run.state !== 'unlocked' || !input.nativeImportAction)
+    (input.run.state !== 'unlocked' || !input.nativeImportAction)
   )
     throw new Error('Current memberships require a completed local import action.');
   const currentInitialCount = input.snapshot.expectedSourceObjectCount;
@@ -300,26 +305,12 @@ export function generateValidationReport(input: GenerateValidationReportInput): 
       .filter((part) => part.kind === 'targeted_read' && part.sourceObjectId !== null)
       .map((part) => part.sourceObjectId)
   );
-  const additiveOneHopObjectIds = new Set([...targetedReadObjectIds, ...supplementalNewObjectIds]);
-  const selectedFileSourceId = input.run.scope.kind === 'file' ? input.run.scope.source.id : null;
-  const selectedFileSourceObjectIds = new Set(
-    localBundle
-      ? sourceObjects.map((sourceObject) => sourceObject.id)
-      : selectedFileSourceId
-        ? sourceObjects
-            .filter(
-              (sourceObject) =>
-                sourceObject.id === selectedFileSourceId ||
-                sourceObject.stableId === selectedFileSourceId
-            )
-            .map((sourceObject) => sourceObject.id)
-        : []
-  );
-  const relationshipValidatedSourceObjects = sourceObjects.filter((sourceObject) =>
+  const excludedSources =
     input.run.scope.kind === 'file'
-      ? selectedFileSourceObjectIds.has(sourceObject.id) &&
-        !supplementalNewObjectIds.has(sourceObject.id)
-      : !additiveOneHopObjectIds.has(sourceObject.id)
+      ? supplementalNewObjectIds
+      : new Set([...targetedReadObjectIds, ...supplementalNewObjectIds]);
+  const relationshipValidatedSourceObjects = sourceObjects.filter(
+    (source) => !excludedSources.has(source.id)
   );
   const relationshipValidatedSourceObjectIds = new Set(
     relationshipValidatedSourceObjects.map((sourceObject) => sourceObject.id)
@@ -329,12 +320,8 @@ export function generateValidationReport(input: GenerateValidationReportInput): 
     resolutions.filter((resolution) =>
       relationshipValidatedSourceObjectIds.has(resolution.sourceObjectId)
     ),
-    {
-      targetSourceObjects: sourceObjects,
-      allowUnresolvedPlaceholders: localBundle,
-      benchlingOrigin,
-      selectedSnapshotStableIdsAreAuthoritative: localBundle,
-    }
+    sourceObjects,
+    benchlingOrigin
   );
   const hashValidation = validateHashes(
     input.snapshot,
@@ -349,36 +336,21 @@ export function generateValidationReport(input: GenerateValidationReportInput): 
     input.expectedRenderObjectIds
   );
 
-  const targetedReadSourceObjectIds = new Set(
-    input.snapshot.parts
-      .filter((part) => part.kind === 'targeted_read' && part.sourceObjectId !== null)
-      .map((part) => part.sourceObjectId as string)
-  );
-  const capturedScopeSourceObjectIds = localBundle
-    ? new Set(
-        sourceObjects
-          .filter((sourceObject) => initialSourceObjectIds.has(sourceObject.id))
-          .map((sourceObject) => sourceObject.id)
-      )
-    : new Set(
-        [...targetedReadSourceObjectIds].filter((sourceObjectId) =>
-          selectedFileSourceObjectIds.has(sourceObjectId)
-        )
-      );
-  if (currentInitialCount !== capturedScopeSourceObjectIds.size) {
+  const capturedScopeCount = [...initialSourceObjectIds].filter((id) =>
+    sourceObjectIds.has(id)
+  ).length;
+  if (currentInitialCount !== capturedScopeCount) {
     sourceObjectIssues.push({
       code: 'validation_failed',
-      message: `Snapshot expected ${currentInitialCount} current scoped source objects, but durable captures enumerate ${capturedScopeSourceObjectIds.size}.`,
+      message: `Snapshot expected ${currentInitialCount} current scoped source objects, but durable captures enumerate ${capturedScopeCount}.`,
       blocking: true,
       details: {
         snapshotExpected: currentInitialCount,
-        capturedExpected: capturedScopeSourceObjectIds.size,
+        capturedExpected: capturedScopeCount,
       },
     });
   }
-  const expectedSourceObjectCount = localBundle
-    ? currentInitialCount + supplementalNewObjectIds.size
-    : targetedReadSourceObjectIds.size;
+  const expectedSourceObjectCount = currentInitialCount + supplementalNewObjectIds.size;
   sourceObjectIssues.push(
     ...countIssues('source objects', expectedSourceObjectCount, sourceObjects.length)
   );
@@ -673,17 +645,8 @@ function validateRunAndSnapshot(
     });
   }
 
-  const localBundle = isLocalBundleRun(run);
   const sourceIdentityHash = migrationRunSourceIdentityHash(run);
-  if (run.binding === null && !localBundle) {
-    issues.push({
-      code: 'identity_unverified',
-      message: 'The migration run has no confirmed Benchling source binding.',
-      blocking: true,
-    });
-    return;
-  }
-  if (localBundle && run.binding !== null) {
+  if (run.binding !== null) {
     issues.push({
       code: 'identity_mismatch',
       message: 'A provider-free local export cannot carry a Benchling account binding.',
@@ -694,7 +657,6 @@ function validateRunAndSnapshot(
     if (
       run.baseline?.kind === 'adopted_workspace' &&
       run.workspaceOrigin?.kind === 'adopted_existing' &&
-      localBundle &&
       run.binding === null &&
       snapshot.initialSourceObjectIds.length === 0 &&
       snapshot.parts.length > 0 &&
@@ -705,9 +667,7 @@ function validateRunAndSnapshot(
     }
     issues.push({
       code: 'identity_unverified',
-      message: localBundle
-        ? 'The local export run has no verified immutable artifact identity.'
-        : 'The migration run has no immutable source identity.',
+      message: 'The local export run has no verified immutable artifact identity.',
       blocking: true,
     });
     return;
@@ -723,10 +683,6 @@ function validateRunAndSnapshot(
       },
     });
   }
-}
-
-function isLocalBundleRun(run: MigrationRun): boolean {
-  return run.scope.acquisition === 'local_bundle';
 }
 
 function immutableRelationshipBenchlingOrigin(run: MigrationRun): string | undefined {
@@ -784,7 +740,7 @@ function validateUniqueSourceObjects(sourceObjects: SourceObject[]): MigrationIs
 
 function validateHtmlOnlyNotebookSources(
   sourceObjects: SourceObject[],
-  receipts: ProjectionReceipt[]
+  receiptsBySource: Map<string, ProjectionReceipt[]>
 ): { captureIssues: MigrationIssue[]; projectionIssues: MigrationIssue[] } {
   const captureIssues: MigrationIssue[] = [];
   const projectionIssues: MigrationIssue[] = [];
@@ -819,8 +775,7 @@ function validateHtmlOnlyNotebookSources(
       },
     });
 
-    const sourceReceipts = receipts.filter((receipt) => receipt.sourceObjectId === sourceObject.id);
-    for (const receipt of sourceReceipts) {
+    for (const receipt of receiptsBySource.get(sourceObject.id) ?? []) {
       projectionIssues.push({
         code: 'projection_failed',
         message: `PDF-backed notebook ${sourceObject.id} must not have a destination projection.`,
@@ -848,15 +803,11 @@ function validateProjections(
   run: MigrationRun,
   sourceObjects: SourceObject[],
   sourceObjectIds: Set<string>,
-  receipts: ProjectionReceipt[]
+  receipts: ProjectionReceipt[],
+  receiptsBySource: Map<string, ProjectionReceipt[]>
 ): MigrationIssue[] {
   const issues: MigrationIssue[] = [];
-  const receiptsBySource = new Map<string, ProjectionReceipt[]>();
   for (const receipt of receipts) {
-    const sourceReceipts = receiptsBySource.get(receipt.sourceObjectId) ?? [];
-    sourceReceipts.push(receipt);
-    receiptsBySource.set(receipt.sourceObjectId, sourceReceipts);
-
     if (receipt.runId !== run.id) {
       issues.push({
         code: 'internal_invariant',
@@ -974,7 +925,6 @@ function validateSnapshotParts(
       const artifact = localExportValidationArtifact(input.run);
       const artifactHash = artifact ? canonicalSha256Hex(artifact.sha256) : null;
       if (
-        !isLocalBundleRun(input.run) ||
         !artifact ||
         part.sourceJobId !== null ||
         part.sourceObjectId !== null ||
@@ -997,7 +947,6 @@ function validateSnapshotParts(
       );
     } else if (part.kind === 'supplemental_local_export') {
       if (
-        !isLocalBundleRun(input.run) ||
         part.sourceJobId !== null ||
         !part.sourceObjectId ||
         (!sourceObjectIds.has(part.sourceObjectId) &&
@@ -1065,7 +1014,6 @@ function validateSnapshotParts(
 function validateLocalExport(
   input: GenerateValidationReportInput
 ): NonNullable<ValidationReportV2['localExport']> | null {
-  if (!isLocalBundleRun(input.run)) return null;
   const artifact = localExportValidationArtifact(input.run);
   if (!artifact) return null;
 
@@ -1254,13 +1202,13 @@ function validateFormulas(
       ...entry,
     }))
   );
-  const evidenceCounts = countValues(evidence.map(formulaEvidenceKey));
+  const evidenceByKey = groupBy(evidence, formulaEvidenceKey);
   const issues: MigrationIssue[] = [];
   let validCount = 0;
 
   for (const expectedEntry of expected) {
     const key = formulaEvidenceKey(expectedEntry);
-    const matching = evidence.filter((entry) => formulaEvidenceKey(entry) === key);
+    const matching = evidenceByKey.get(key) ?? [];
     if (matching.length !== 1) {
       issues.push({
         code: 'validation_failed',
@@ -1296,7 +1244,7 @@ function validateFormulas(
         blocking: true,
         sourceObjectId: projected.sourceObjectId,
       });
-    } else if ((evidenceCounts.get(key) ?? 0) > 1) {
+    } else if ((evidenceByKey.get(key)?.length ?? 0) > 1) {
       issues.push({
         code: 'internal_invariant',
         message: `Formula evidence ${projected.locator} is duplicated.`,
@@ -1390,34 +1338,28 @@ function validateScopedBoundary(
     return { ...section(0, 0, []), evidence: null };
   }
 
-  if (isLocalBundleRun(input.run)) {
-    try {
-      const sourceIdentityHash = migrationRunSourceIdentityHash(input.run);
-      if (!sourceIdentityHash) {
-        throw new Error('Local Folder import has no immutable artifact source identity.');
-      }
-      assertScopedFolderBoundary({
-        scope: input.run.scope,
-        sourceAccountHash: sourceIdentityHash,
-        capturedAt: input.snapshot.createdAt,
-        folders: input.scopedFolders,
-      });
-      return { ...section(1, 1, []), evidence: null };
-    } catch (error) {
-      return {
-        ...section(1, 0, [
-          blockingValidation('Local Folder hierarchy failed final validation.', {
-            evidenceError: error instanceof Error ? error.message : 'Unknown hierarchy error.',
-          }),
-        ]),
-        evidence: null,
-      };
+  try {
+    const sourceIdentityHash = migrationRunSourceIdentityHash(input.run);
+    if (!sourceIdentityHash) {
+      throw new Error('Local Folder import has no immutable artifact source identity.');
     }
+    assertScopedFolderBoundary({
+      scope: input.run.scope,
+      sourceAccountHash: sourceIdentityHash,
+      capturedAt: input.snapshot.createdAt,
+      folders: input.scopedFolders,
+    });
+    return { ...section(1, 1, []), evidence: null };
+  } catch (error) {
+    return {
+      ...section(1, 0, [
+        blockingValidation('Local Folder hierarchy failed final validation.', {
+          evidenceError: error instanceof Error ? error.message : 'Unknown hierarchy error.',
+        }),
+      ]),
+      evidence: null,
+    };
   }
-  return {
-    ...section(1, 0, [blockingValidation('Only local Benchling export runs are supported.')]),
-    evidence: null,
-  };
 }
 
 function groupBy<T>(values: readonly T[], key: (value: T) => string): Map<string, T[]> {
@@ -1499,7 +1441,7 @@ function validateDirectFolderImportScope(input: {
         resolution,
         sourceObjects: input.sourceObjects,
         benchlingOrigin: input.benchlingOrigin,
-        selectedSnapshotStableIdsAreAuthoritative: isLocalBundleRun(input.run),
+        selectedSnapshotStableIdsAreAuthoritative: true,
       }) !== null
     ) {
       continue;
@@ -1765,87 +1707,84 @@ function validateCollections(
     projection.objectMemberships,
     (membership) => membership.sourceObjectId
   );
-  if (isLocalBundleRun(run)) {
-    const selectedLocalObjects = sourceObjects.filter(
-      (sourceObject) =>
-        materializedSourceIds.has(sourceObject.id) ||
-        sourceObject.memberships.some((membership) => expectedFolderIds.has(membership))
-    );
-    const selectedRelationships = new Map<string, SourceObject['relationships'][number]>();
-    for (const sourceObject of selectedLocalObjects) {
-      for (const relationship of sourceObject.relationships) {
-        selectedRelationships.set(relationship.id, relationship);
-      }
+  const selectedLocalObjects = sourceObjects.filter(
+    (sourceObject) =>
+      materializedSourceIds.has(sourceObject.id) ||
+      sourceObject.memberships.some((membership) => expectedFolderIds.has(membership))
+  );
+  const selectedRelationships = new Map<string, SourceObject['relationships'][number]>();
+  for (const sourceObject of selectedLocalObjects) {
+    for (const relationship of sourceObject.relationships) {
+      selectedRelationships.set(relationship.id, relationship);
     }
-    const exactDirectTargetIdentities = new Set(
-      resolutions.flatMap((resolution) => {
-        const selectedRelationship = selectedRelationships.get(resolution.relationshipId);
-        return selectedRelationship?.sourceObjectId === resolution.sourceObjectId &&
-          resolution.classification === 'exact' &&
-          !resolution.requiresTargetedRead &&
-          resolution.targetSourceId?.trim() &&
-          exactRelationshipResolutionCaptureConflict({
-            relationship: selectedRelationship,
-            resolution,
-            sourceObjects,
-            benchlingOrigin,
-            selectedSnapshotStableIdsAreAuthoritative: true,
-          }) === null
-          ? [resolution.targetSourceId.trim()]
-          : [];
-      })
+  }
+  const exactDirectTargetIdentities = new Set(
+    resolutions.flatMap((resolution) => {
+      const selectedRelationship = selectedRelationships.get(resolution.relationshipId);
+      return selectedRelationship?.sourceObjectId === resolution.sourceObjectId &&
+        resolution.classification === 'exact' &&
+        !resolution.requiresTargetedRead &&
+        resolution.targetSourceId?.trim() &&
+        exactRelationshipResolutionCaptureConflict({
+          relationship: selectedRelationship,
+          resolution,
+          sourceObjects,
+          benchlingOrigin,
+          selectedSnapshotStableIdsAreAuthoritative: true,
+        }) === null
+        ? [resolution.targetSourceId.trim()]
+        : [];
+    })
+  );
+  const dependencyLocalObjects = sourceObjects.filter(
+    (sourceObject) =>
+      !selectedLocalObjects.includes(sourceObject) &&
+      (exactDirectTargetIdentities.has(sourceObject.id) ||
+        exactDirectTargetIdentities.has(sourceObject.stableId))
+  );
+  const expectedSelectedSourceObjectIds = selectedLocalObjects.map(
+    (sourceObject) => sourceObject.id
+  );
+  const expectedDependencySourceObjectIds = dependencyLocalObjects.map(
+    (sourceObject) => sourceObject.id
+  );
+  if (
+    canonicalStrings(projection.selectedSourceObjectIds) !==
+      canonicalStrings(expectedSelectedSourceObjectIds) ||
+    canonicalStrings(projection.oneHopDependencySourceObjectIds) !==
+      canonicalStrings(expectedDependencySourceObjectIds) ||
+    membershipBySourceId.size !== sourceObjects.length ||
+    selectedLocalObjects.length + dependencyLocalObjects.length !== sourceObjects.length
+  ) {
+    issues.push(
+      blockingValidation(
+        'Local Folder collection projection does not exactly cover its decoded source objects.'
+      )
     );
-    const dependencyLocalObjects = sourceObjects.filter(
-      (sourceObject) =>
-        !selectedLocalObjects.includes(sourceObject) &&
-        (exactDirectTargetIdentities.has(sourceObject.id) ||
-          exactDirectTargetIdentities.has(sourceObject.stableId))
-    );
-    const expectedSelectedSourceObjectIds = selectedLocalObjects.map(
-      (sourceObject) => sourceObject.id
-    );
-    const expectedDependencySourceObjectIds = dependencyLocalObjects.map(
-      (sourceObject) => sourceObject.id
-    );
+  }
+  for (const sourceObject of sourceObjects) {
+    const sourceMembershipIds = [...new Set(sourceObject.memberships)].sort();
+    const membership = membershipBySourceId.get(sourceObject.id);
+    const dependency = dependencyLocalObjects.includes(sourceObject);
+    const validMembershipCardinality = dependency
+      ? sourceMembershipIds.length === 0 && sourceObject.relationships.length === 0
+      : materializedSourceIds.has(sourceObject.id) || sourceMembershipIds.length > 0;
     if (
-      canonicalStrings(projection.selectedSourceObjectIds) !==
-        canonicalStrings(expectedSelectedSourceObjectIds) ||
-      canonicalStrings(projection.oneHopDependencySourceObjectIds) !==
-        canonicalStrings(expectedDependencySourceObjectIds) ||
-      membershipBySourceId.size !== sourceObjects.length ||
-      selectedLocalObjects.length + dependencyLocalObjects.length !== sourceObjects.length
+      sourceMembershipIds.length !== sourceObject.memberships.length ||
+      !validMembershipCardinality ||
+      !sourceMembershipIds.every((sourceFolderId) => expectedFolderIds.has(sourceFolderId)) ||
+      !membership ||
+      canonicalStrings(membership.sourceMembershipIds) !== canonicalStrings(sourceMembershipIds) ||
+      membership.omittedSourceMembershipIds.length !== 0 ||
+      membership.destinationCollectionIds.length !== sourceMembershipIds.length ||
+      membership.scopeRole !== (dependency ? 'one_hop_dependency' : 'selected')
     ) {
-      issues.push(
-        blockingValidation(
-          'Local Folder collection projection does not exactly cover its decoded source objects.'
-        )
-      );
-    }
-    for (const sourceObject of sourceObjects) {
-      const sourceMembershipIds = [...new Set(sourceObject.memberships)].sort();
-      const membership = membershipBySourceId.get(sourceObject.id);
-      const dependency = dependencyLocalObjects.includes(sourceObject);
-      const validMembershipCardinality = dependency
-        ? sourceMembershipIds.length === 0 && sourceObject.relationships.length === 0
-        : materializedSourceIds.has(sourceObject.id) || sourceMembershipIds.length > 0;
-      if (
-        sourceMembershipIds.length !== sourceObject.memberships.length ||
-        !validMembershipCardinality ||
-        !sourceMembershipIds.every((sourceFolderId) => expectedFolderIds.has(sourceFolderId)) ||
-        !membership ||
-        canonicalStrings(membership.sourceMembershipIds) !==
-          canonicalStrings(sourceMembershipIds) ||
-        membership.omittedSourceMembershipIds.length !== 0 ||
-        membership.destinationCollectionIds.length !== sourceMembershipIds.length ||
-        membership.scopeRole !== (dependency ? 'one_hop_dependency' : 'selected')
-      ) {
-        issues.push({
-          code: 'validation_failed',
-          message: `Local source object ${sourceObject.id} does not have the exact selected-scope memberships.`,
-          blocking: true,
-          sourceObjectId: sourceObject.id,
-        });
-      }
+      issues.push({
+        code: 'validation_failed',
+        message: `Local source object ${sourceObject.id} does not have the exact selected-scope memberships.`,
+        blocking: true,
+        sourceObjectId: sourceObject.id,
+      });
     }
   }
   const actualMemberships = projection.objectMemberships.reduce(
@@ -1929,12 +1868,8 @@ function validateCollections(
 function validateRelationships(
   sourceObjects: SourceObject[],
   resolutions: RelationshipResolution[],
-  options: Readonly<{
-    targetSourceObjects: readonly SourceObject[];
-    allowUnresolvedPlaceholders?: boolean;
-    benchlingOrigin: string | undefined;
-    selectedSnapshotStableIdsAreAuthoritative?: boolean;
-  }>
+  targetSourceObjects: readonly SourceObject[],
+  benchlingOrigin: string | undefined
 ): {
   expected: number;
   actual: number;
@@ -1970,10 +1905,9 @@ function validateRelationships(
       const captureConflict = exactRelationshipResolutionCaptureConflict({
         relationship: capturedRelationship,
         resolution,
-        sourceObjects: options.targetSourceObjects,
-        benchlingOrigin: options.benchlingOrigin,
-        selectedSnapshotStableIdsAreAuthoritative:
-          options.selectedSnapshotStableIdsAreAuthoritative,
+        sourceObjects: targetSourceObjects,
+        benchlingOrigin,
+        selectedSnapshotStableIdsAreAuthoritative: true,
       });
       if (captureConflict) {
         issues.push({
@@ -2014,17 +1948,13 @@ function validateRelationships(
     if (resolution.classification === 'unresolved') {
       issues.push({
         code: 'required_target_missing',
-        message: options.allowUnresolvedPlaceholders
-          ? `Relationship ${resolution.relationshipId} is retained as an offline placeholder; the selected local export did not include its target.`
-          : resolution.requiresTargetedRead
-            ? `Readable Benchling target for relationship ${resolution.relationshipId} was not acquired.`
-            : `Internal relationship ${resolution.relationshipId} remains unresolved.`,
-        blocking: !options.allowUnresolvedPlaceholders,
+        message: `Relationship ${resolution.relationshipId} is retained as an offline placeholder; the selected local export did not include its target.`,
+        blocking: false,
         sourceObjectId: resolution.sourceObjectId,
         relationshipId: resolution.relationshipId,
         details: {
           reason: resolution.reason,
-          ...(options.allowUnresolvedPlaceholders ? { preservedAsPlaceholder: true } : {}),
+          preservedAsPlaceholder: true,
         },
       });
     }
