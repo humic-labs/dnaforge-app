@@ -7,14 +7,9 @@ import {
 
 import { useCallback, useState, useRef, useEffect, useMemo, type DragEvent } from 'react';
 import { useVerificationStore } from '../store';
-import {
-  useAlignmentManagerState,
-  useAlignmentManagerActions,
-} from '../hooks/useAlignmentManagerState';
+import { useAlignmentManagerState } from '../hooks/useAlignmentManagerState';
 import type {
-  MinimapViewMode,
   SessionMode,
-  SessionViewPreferences,
   Mutation,
   VerificationTrack,
 } from '../types';
@@ -65,12 +60,10 @@ export function AlignmentDrawerContent({
   const {
     verificationState,
     activeSession,
-    sessionViewPreferences,
+    preferences,
     isStale,
     staleSessionIds,
     pendingTrackIds,
-  } = useAlignmentManagerState(documentId);
-  const {
     registerReferenceSource,
     setActiveSession,
     removeSession,
@@ -91,7 +84,7 @@ export function AlignmentDrawerContent({
     removeTrack,
     checkStaleness,
     applyCheckedMutations,
-  } = useAlignmentManagerActions();
+  } = useAlignmentManagerState(documentId);
 
   useEffect(() => {
     registerReferenceSource(documentId, sourcePath);
@@ -165,11 +158,9 @@ export function AlignmentDrawerContent({
 
   const selectedTrackIndex = useMemo(() => {
     if (!activeSession) return 0;
-    const key = `${documentId}::${activeSession.id}`;
-    const prefs = sessionViewPreferences[key];
-    const idx = activeSession.tracks.findIndex((t) => t.id === prefs?.selectedTrackId);
+    const idx = activeSession.tracks.findIndex((t) => t.id === preferences?.selectedTrackId);
     return idx >= 0 ? idx : 0;
-  }, [activeSession, documentId, sessionViewPreferences]);
+  }, [activeSession, preferences?.selectedTrackId]);
 
   const [selectedMutationIndex, setSelectedMutationIndex] = useState<number | null>(null);
 
@@ -252,21 +243,7 @@ export function AlignmentDrawerContent({
     [activeSession, documentId, setSessionViewPreferences, clearFocusedPosition]
   );
 
-  const activeSessionPrefs = useMemo((): SessionViewPreferences | undefined => {
-    if (!activeSession) return undefined;
-    const key = `${documentId}::${activeSession.id}`;
-    const explicit = sessionViewPreferences[key];
-
-    const defaultViewMode: MinimapViewMode =
-      activeSession.mode === 'multi-per-clone' ? 'single' : 'stacked';
-
-    if (explicit && explicit.viewMode) return explicit;
-
-    return {
-      viewMode: explicit?.viewMode ?? defaultViewMode,
-      selectedTrackId: explicit?.selectedTrackId ?? null,
-    };
-  }, [activeSession, documentId, sessionViewPreferences]);
+  const activeSessionPrefs = preferences?.viewMode ? preferences : undefined;
 
   const handleSetActive = useCallback(
     (sessionId: string) => {
@@ -591,9 +568,7 @@ export function AlignmentDrawerContent({
                       className="max-h-40 shrink-0 overflow-y-auto"
                     >
                       {activeSession.tracks.map((track, index) => {
-                        const prefsKey = `${documentId}::${activeSession.id}`;
-                        const hiddenIds = sessionViewPreferences[prefsKey]?.hiddenTrackIds ?? [];
-                        const isTrackHidden = hiddenIds.includes(track.id);
+                        const isTrackHidden = preferences?.hiddenTrackIds?.includes(track.id) ?? false;
 
                         return (
                           <CloneListItem
