@@ -102,90 +102,39 @@ export function findStructureRenderPlanViolation(input: {
   molstarPlan?: Pick<MolstarRenderPlan, 'defaults' | 'rolePlan'>;
   expectsDetailChainComponents?: boolean;
 }): StructureRenderPlanViolation | null {
-  const expectedVisiblePolymerRoles = input.transaction.molstar.representations
-    .filter((representation) => representation.visible && isPolymerRole(representation.role))
-    .map((representation) => representation.role);
-  const expectedVisibleNonSurfacePolymerRoles = input.transaction.molstar.representations
-    .filter(
-      (representation) =>
-        representation.visible &&
-        representation.kind !== 'surface' &&
-        isPolymerRole(representation.role)
-    )
-    .map((representation) => representation.role);
-  const expectedVisibleSurfacePolymerRoles = input.transaction.molstar.representations
-    .filter(
-      (representation) =>
-        representation.visible &&
-        representation.kind === 'surface' &&
-        isPolymerRole(representation.role)
-    )
-    .map((representation) => representation.role);
-
-  if (expectedVisiblePolymerRoles.length === 0) return null;
   if (input.diagnostic.isLoading || input.diagnostic.error) return null;
   if (input.diagnostic.structureCount === 0 || input.diagnostic.representationCount === 0) {
     return null;
   }
-
-  const visiblePolymerCount = visibleRepresentationCount(input.diagnostic, 'polymer');
-  const visibleUnscopedPolymerCount = visiblePolymerRoleRepresentationCount(
+  const expected = input.transaction.molstar.representations.filter(
+    (representation) => representation.visible && isPolymerRole(representation.role)
+  );
+  if (!expected.length) return null;
+  const expectedVisiblePolymerRoles = expected.map((item) => item.role);
+  const expectedVisibleNonSurfacePolymerRoles = expected
+    .filter((item) => item.kind !== 'surface')
+    .map((item) => item.role);
+  const expectedVisibleSurfacePolymerRoles = expected
+    .filter((item) => item.kind === 'surface')
+    .map((item) => item.role);
+  const contextRows = input.transaction.table.rows.filter((row) => !row.detailVisible);
+  const counts = countVisibleRepresentations(
     input.diagnostic,
-    'unscoped'
+    new Set(contextRows.map((row) => row.chainInstanceId as string))
   );
-  const visibleUnscopedNonSurfacePolymerCount = visiblePolymerRoleRepresentationCount(
-    input.diagnostic,
-    'unscoped',
-    undefined,
-    { surface: false }
-  );
-  const contextChainInstanceIds = new Set(
-    input.transaction.table.rows
-      .filter((row) => !row.detailVisible)
-      .map((row) => row.chainInstanceId as string)
-  );
-  const visibleContextPolymerCount = visiblePolymerRoleRepresentationCount(
-    input.diagnostic,
-    'context',
-    contextChainInstanceIds
-  );
-  const visibleContextNonSurfacePolymerCount = visiblePolymerRoleRepresentationCount(
-    input.diagnostic,
-    'context',
-    contextChainInstanceIds,
-    { surface: false }
-  );
-  const visibleContextSurfacePolymerCount = visiblePolymerRoleRepresentationCount(
-    input.diagnostic,
-    'context',
-    contextChainInstanceIds,
-    { surface: true }
-  );
-  const visibleSurfacePolymerCount = visibleRepresentationCount(input.diagnostic, 'polymer', {
-    surface: true,
-  });
-  const visibleNonPolymerCount = visibleRepresentationCount(input.diagnostic, 'non-polymer');
-  const resolvedTableRows =
-    input.transaction.chainCatalogStatus === 'resolved' ? input.transaction.table.rows : [];
-  const contextRowCount = resolvedTableRows.filter((row) => !row.detailVisible).length;
+  const contextRowCount =
+    input.transaction.chainCatalogStatus === 'resolved' ? contextRows.length : 0;
   const expectsScopedPolymerComponents =
     input.expectsDetailChainComponents === true || contextRowCount > 0;
-  const baseViolationFields = {
+  const baseViolationFields = () => ({
     expectedVisiblePolymerRoles,
     expectedVisibleNonSurfacePolymerRoles,
     expectedVisibleSurfacePolymerRoles,
-    visiblePolymerCount,
-    visibleUnscopedPolymerCount,
-    visibleUnscopedNonSurfacePolymerCount,
-    visibleContextPolymerCount,
-    visibleContextNonSurfacePolymerCount,
-    visibleContextSurfacePolymerCount,
-    visibleSurfacePolymerCount,
-    visibleNonPolymerCount,
+    ...counts,
     contextRowCount,
     componentLabels: input.diagnostic.componentLabels,
     contextComponentSummaries: polymerRoleComponentSummaries(input.diagnostic, 'context'),
-  };
+  });
 
   const mismatchedDetailChains = input.expectsDetailChainComponents
     ? detailChainMismatches(input.transaction, input.diagnostic, input.molstarPlan)
@@ -194,7 +143,7 @@ export function findStructureRenderPlanViolation(input: {
     return {
       code: 'visible-detail-chain-mismatch',
       message: `Structure render plan expected ${mismatchedDetailChains.length} visible detail chain representation(s) to match the transaction color mode, but MolStar differed.`,
-      ...baseViolationFields,
+      ...baseViolationFields(),
       mismatchedDetailChains,
     };
   }
@@ -205,7 +154,7 @@ export function findStructureRenderPlanViolation(input: {
     return {
       code: 'selected-chain-leaked-into-context',
       message: `Structure render plan expected selected detail chain(s) to be absent from gray context, but ${contextChainLeaks.length} selected chain(s) were still present in visible context components.`,
-      ...baseViolationFields,
+      ...baseViolationFields(),
       contextChainLeaks,
     };
   }
@@ -222,51 +171,51 @@ export function findStructureRenderPlanViolation(input: {
     return {
       code: 'visible-context-chain-color-mismatch',
       message: `Structure render plan expected context polymer representations to stay gray, but ${mismatchedContextComponents.length} visible context representation(s) had non-gray colors.`,
-      ...baseViolationFields,
+      ...baseViolationFields(),
       mismatchedContextComponents,
     };
   }
 
-  if (expectedContextSurface && visibleContextSurfacePolymerCount === 0) {
+  if (expectedContextSurface && counts.visibleContextSurfacePolymerCount === 0) {
     return {
       code: 'missing-visible-surface-layer',
       message: `Structure render plan expected a visible context surface layer for ${contextRowCount} context chain row(s), but MolStar has zero visible context surface representations.`,
-      ...baseViolationFields,
+      ...baseViolationFields(),
     };
   }
 
   if (
     expectsScopedPolymerComponents &&
     expectedVisibleNonSurfacePolymerRoles.includes('context') &&
-    visibleUnscopedNonSurfacePolymerCount > 0
+    counts.visibleUnscopedNonSurfacePolymerCount > 0
   ) {
     return {
       code: 'unexpected-visible-unscoped-polymer',
-      message: `Structure render plan expected scoped context/query polymers, but MolStar has ${visibleUnscopedPolymerCount} visible broad unscoped polymer representation(s).`,
-      ...baseViolationFields,
+      message: `Structure render plan expected scoped context/query polymers, but MolStar has ${counts.visibleUnscopedPolymerCount} visible broad unscoped polymer representation(s).`,
+      ...baseViolationFields(),
     };
   }
 
   if (
     contextRowCount > 0 &&
     expectedVisibleNonSurfacePolymerRoles.includes('context') &&
-    visibleContextNonSurfacePolymerCount === 0
+    counts.visibleContextNonSurfacePolymerCount === 0
   ) {
     return {
       code: 'missing-visible-context-polymer',
       message: `Structure render plan expected ${contextRowCount} context chain row(s), but MolStar has zero visible context polymer representations.`,
-      ...baseViolationFields,
+      ...baseViolationFields(),
     };
   }
 
-  if (visiblePolymerCount > 0) return null;
+  if (counts.visiblePolymerCount > 0) return null;
 
   return {
     code: 'missing-visible-polymer',
     message: `Structure render plan expected visible polymer roles (${[
       ...new Set(expectedVisiblePolymerRoles),
     ].join(', ')}) but MolStar has zero visible polymer representations.`,
-    ...baseViolationFields,
+    ...baseViolationFields(),
   };
 }
 
@@ -685,59 +634,47 @@ function singlePaletteColor(params: Record<string, unknown> | undefined): number
   return null;
 }
 
-function visibleRepresentationCount(
+function countVisibleRepresentations(
   diagnostic: StructureRepresentationDiagnostic,
-  kind: 'polymer' | 'non-polymer',
-  options: { surface?: boolean } = {}
-): number {
-  let count = 0;
+  contextChainInstanceIds: ReadonlySet<string>
+) {
+  const counts = {
+    visiblePolymerCount: 0,
+    visibleUnscopedPolymerCount: 0,
+    visibleUnscopedNonSurfacePolymerCount: 0,
+    visibleContextPolymerCount: 0,
+    visibleContextNonSurfacePolymerCount: 0,
+    visibleContextSurfacePolymerCount: 0,
+    visibleSurfacePolymerCount: 0,
+    visibleNonPolymerCount: 0,
+  };
   for (const component of diagnostic.components) {
-    const isPolymer = !!component.label && !!polymerRenderRoleForComponentLabel(component.label);
-    if ((kind === 'polymer') !== isPolymer) continue;
+    const role = component.label && polymerRenderRoleForComponentLabel(component.label);
+    const detailId = component.label ? detailChainIdFromComponentLabel(component.label) : null;
+    const context =
+      role === 'context' || (detailId !== null && contextChainInstanceIds.has(detailId));
+    let visible = 0;
+    let surfaces = 0;
     for (const representation of component.representations) {
-      if (representation.alpha === 0) continue;
-      if (!representation.typeName) continue;
-      if (
-        options.surface !== undefined &&
-        isSurfaceRepresentation(representation) !== options.surface
-      ) {
-        continue;
-      }
-      count += 1;
+      if (!isVisibleRepresentation(representation)) continue;
+      visible++;
+      if ((role || context) && isSurfaceRepresentation(representation)) surfaces++;
+    }
+    if (role) {
+      counts.visiblePolymerCount += visible;
+      counts.visibleSurfacePolymerCount += surfaces;
+    } else counts.visibleNonPolymerCount += visible;
+    if (role === 'unscoped') {
+      counts.visibleUnscopedPolymerCount += visible;
+      counts.visibleUnscopedNonSurfacePolymerCount += visible - surfaces;
+    }
+    if (context) {
+      counts.visibleContextPolymerCount += visible;
+      counts.visibleContextSurfacePolymerCount += surfaces;
+      counts.visibleContextNonSurfacePolymerCount += visible - surfaces;
     }
   }
-  return count;
-}
-
-function visiblePolymerRoleRepresentationCount(
-  diagnostic: StructureRepresentationDiagnostic,
-  role: PolymerRenderRole,
-  contextChainInstanceIds?: ReadonlySet<string>,
-  options: { surface?: boolean } = {}
-): number {
-  let count = 0;
-  for (const component of diagnostic.components) {
-    if (!component.label) continue;
-    const labelRole = polymerRenderRoleForComponentLabel(component.label);
-    const detailChainId = detailChainIdFromComponentLabel(component.label);
-    const matchesSingleChainContext =
-      role === 'context' &&
-      detailChainId !== null &&
-      contextChainInstanceIds?.has(detailChainId) === true;
-    if (labelRole !== role && !matchesSingleChainContext) continue;
-    for (const representation of component.representations) {
-      if (representation.alpha === 0) continue;
-      if (!representation.typeName) continue;
-      if (
-        options.surface !== undefined &&
-        isSurfaceRepresentation(representation) !== options.surface
-      ) {
-        continue;
-      }
-      count += 1;
-    }
-  }
-  return count;
+  return counts;
 }
 
 function isSurfaceRepresentation(
