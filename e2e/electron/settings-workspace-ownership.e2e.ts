@@ -8,6 +8,7 @@ import { readActiveStructureCameraSnapshot } from './cross-surface-residue/bridg
 import { buildDefaultMolecularDocument } from '../../apps/desktop/src/shared/default-molecular-view';
 import { getCurrentMolecularSnapshot } from '../../apps/desktop/src/shared/molecular-document';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('Settings and Reference Genomes hide a saved chat protein and restore the same camera', async ({
   page,
@@ -108,10 +109,7 @@ test('Settings and Reference Genomes hide a saved chat protein and restore the s
   await expectScientificMolstarDraw(page, key);
   const camera = await readActiveStructureCameraSnapshot(page, key);
   expect(camera).not.toBeNull();
-  await info.attach('chat-protein-before-settings', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('chat-protein-before-settings', pngAttachment(await page.screenshot()));
   const observations = [];
   for (const takeover of ['settings-button', 'reference-picker-open']) {
     await page.getByTestId(takeover).click();
@@ -131,10 +129,7 @@ test('Settings and Reference Genomes hide a saved chat protein and restore the s
           })
           .map((node) => ({ tag: node.tagName, testId: node.getAttribute('data-testid') }))
       );
-    await info.attach(`chat-protein-under-${takeover}`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(`chat-protein-under-${takeover}`, pngAttachment(await page.screenshot()));
     await expect.poll(visibleDescendants).toEqual([]);
     await expect(inset).toHaveCount(0);
     observations.push({ takeover, visible: await visibleDescendants() });
@@ -155,13 +150,10 @@ test('Settings and Reference Genomes hide a saved chat protein and restore the s
   expect(createHash('sha256').update(snapshot.coordinates.text).digest('hex')).toBe(
     snapshot.coordinates.sha256
   );
-  await info.attach('chat-protein-restored', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await info.attach('chat-protein-visibility-readback', {
-    body: JSON.stringify({ observations, camera, errors }),
-    contentType: 'application/json',
-  });
+  await info.attach('chat-protein-restored', pngAttachment(await page.screenshot()));
+  await info.attach(
+    'chat-protein-visibility-readback',
+    jsonAttachment({ observations, camera, errors })
+  );
   expect(errors).toEqual([]);
 });

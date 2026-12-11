@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 interface HostedObservation {
   method: string;
@@ -291,10 +292,7 @@ test('hosted feedback uses HTTP receipts and preserves its draft until accepted'
       'Receipt could not be confirmed'
     );
     await expect(input).toHaveValue(draft);
-    await testInfo.attach('mismatched-receipt-draft', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('mismatched-receipt-draft', pngAttachment(await page.screenshot()));
     await page.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(input).toBeHidden();
     await page.getByRole('button', { name: 'Send feedback', exact: true }).click();
@@ -314,24 +312,20 @@ test('hosted feedback uses HTTP receipts and preserves its draft until accepted'
     expect(unexpectedRequests).toEqual([]);
     expect(failedResponses).toEqual([]);
     expect(pageErrors).toEqual([]);
-    await testInfo.attach('actual-http-receipts', {
-      body: JSON.stringify(fixture.requests, null, 2),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('actual-http-receipts', jsonAttachment(fixture.requests, 2));
   } finally {
-    await testInfo.attach('hosted-fixture-diagnostics', {
-      body: JSON.stringify(
+    await testInfo.attach(
+      'hosted-fixture-diagnostics',
+      jsonAttachment(
         {
           ...fixture.diagnostics(),
           navigation,
           pendingRequests: [...pendingRequests],
           responseCounts,
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
     if (windowId !== undefined) {
       await electronApp.evaluate(
         ({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.destroy(),

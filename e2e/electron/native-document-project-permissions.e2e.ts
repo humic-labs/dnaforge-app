@@ -12,6 +12,7 @@ import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt
 import { setWorkspaceIdentityFixture } from './helpers/workspace-identity-fixture';
 import { setWorkspaceSyncRoleFixture } from './helpers/native-fixture-sql';
 import { waitForWorkspaceReconcileIdle } from './helpers/openable-workspace-sequence';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const inspectionSchema = z.object({
   applicable: z.boolean(),
@@ -289,8 +290,9 @@ test('native annotation owner keeps viewer inspection readable and honors curren
         expect.objectContaining({ id: saved.actionId, outcome: 'document_saved' }),
       ])
     );
-    await info.attach('native-project-annotation-authority', {
-      body: JSON.stringify({
+    await info.attach(
+      'native-project-annotation-authority',
+      jsonAttachment({
         documentId: document.id,
         workspaceId: document.workspaceId,
         viewerInspection,
@@ -303,9 +305,8 @@ test('native annotation owner keeps viewer inspection readable and honors curren
         after: bytes,
         headBefore,
         headAfter: git('rev-parse', 'HEAD').trim(),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     await client.close();
   }

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import { decodeSequenceDocument } from '@waypoint/sequence-utils';
 import { test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
@@ -13,7 +14,6 @@ import {
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
 import { parseSequencePackageDocument } from '../../apps/desktop/src/db/sequence-package';
-import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 const row = (page: Page, path: string) => fileTreeItemByPath(page, path).first();
 async function prepare(page: Page) {

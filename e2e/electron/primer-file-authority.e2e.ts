@@ -6,6 +6,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
+import { applyScenarioPreset, isScenarioPresetReady } from '../helpers/desktop-test-window';
 import { deleteLimsEntityProjection } from './helpers/lims-audit-oracle';
 import {
   deletePrimerProjectionRows,
@@ -19,7 +20,6 @@ import {
   wrapNucleotidePoints,
 } from '../helpers/wrap-viewer';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
-import { applyScenarioPreset, isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 type RangeSelection = { kind: 'range'; start: number; end: number; wraps?: boolean };
 

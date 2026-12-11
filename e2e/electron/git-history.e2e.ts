@@ -9,6 +9,7 @@ import { basename } from 'path';
 import { sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { declareStandaloneGenBank } from './fixtures/standalone-genbank';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 function replaceFirstOriginBlock(genbank: string, bases: string): string {
   const edited = genbank.replace(/^(ORIGIN[^\n]*\n\s*1 )[a-z]{10}/im, `$1${bases}`);
@@ -135,10 +136,7 @@ test.describe('Git History Drawer', () => {
       await page.evaluate(() => {
         (window as unknown as { __webglExposeForTests?: boolean }).__webglExposeForTests = true;
       });
-      await testInfo.attach('before-history-diff', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach('before-history-diff', pngAttachment(await page.screenshot()));
       await diffButtons.last().click();
 
       await expect(page.getByRole('button', { name: 'Hide diff', exact: true })).toBeVisible();
@@ -261,17 +259,11 @@ test.describe('Git History Drawer', () => {
             { timeout: 15000 }
           )
           .toBeGreaterThan(10);
-        await testInfo.attach('after-history-diff', {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
+        await testInfo.attach('after-history-diff', pngAttachment(await page.screenshot()));
       } catch (error) {
         await diagnostics()
           .then((state) =>
-            testInfo.attach('history-diff-owned-render-state.json', {
-              body: JSON.stringify(state),
-              contentType: 'application/json',
-            })
+            testInfo.attach('history-diff-owned-render-state.json', jsonAttachment(state))
           )
           .catch(() => {
             testInfo.annotations.push({

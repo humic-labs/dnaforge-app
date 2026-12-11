@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import { userMessage } from '../../packages/core/user-messages/src/index';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const faults = [
   {
@@ -20,10 +21,7 @@ for (const fault of faults) {
     electronApp,
   }, testInfo) => {
     const pageErrors = collectPageErrors(page);
-    await testInfo.attach('before-opening-references', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('before-opening-references', pngAttachment(await page.screenshot()));
     await electronApp.evaluate(({ ipcMain }, message) => {
       ipcMain.removeHandler('trackViews:list');
       ipcMain.handle('trackViews:list', () => {
@@ -37,23 +35,20 @@ for (const fault of faults) {
     await expect(page.locator('body')).not.toContainText(
       /platform\.trackViews|VITE_API_URL|vi\.stubEnv|hosted browser runtime|Error invoking remote method/u
     );
-    await testInfo.attach('approved-reference-error', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('approved-reference-error', pngAttachment(await page.screenshot()));
     const visibleText = await page.locator('body').innerText();
     await page.getByTestId('files-button').click();
     await expect(page.getByTestId('files-sidebar')).toBeVisible();
     expect(pageErrors).toEqual([]);
-    await testInfo.attach('native-message-boundary', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'native-message-boundary',
+      jsonAttachment({
         boundary: 'native track-view IPC → reference tool',
         fault: fault.message,
         expected: userMessage('tracks.loadFailed'),
         visibleText,
         pageErrors,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   });
 }

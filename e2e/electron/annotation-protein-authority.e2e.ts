@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, fileTreeItemByName, test as base } from './electron-fixtures';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const cases = [
   {
@@ -78,10 +79,10 @@ for (const fixture of cases) {
     await expect(rows.first()).toContainText(`${fixture.start} → ${fixture.end}`);
     await rows.first().click();
     await expect(rows.first()).toHaveAttribute('aria-current', 'true');
-    await info.attach(`annotation-${fixture.id}-visible-result`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(
+      `annotation-${fixture.id}-visible-result`,
+      pngAttachment(await page.screenshot())
+    );
     await info.attach(`annotation-${fixture.id}-expected-and-observed`, {
       body: Buffer.from(JSON.stringify({ fixture, visible: await rows.allTextContents() })),
       contentType: 'application/json',

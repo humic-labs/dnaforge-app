@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { basename } from 'node:path';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type NativeApp = {
   __workspaceStore: { getState(): { folders: Array<{ path: string; pinned?: boolean }> } };
@@ -36,16 +37,10 @@ test.afterEach(async ({ page }, info) => {
       };
     })
     .catch((error) => ({ unavailable: String(error) }));
-  await info.attach('ai-navigation-failure-state', {
-    body: JSON.stringify(state),
-    contentType: 'application/json',
-  });
+  await info.attach('ai-navigation-failure-state', jsonAttachment(state));
   const screenshot = await page.screenshot().catch(() => null);
   if (screenshot) {
-    await info.attach('ai-navigation-failure-screen', {
-      body: screenshot,
-      contentType: 'image/png',
-    });
+    await info.attach('ai-navigation-failure-screen', pngAttachment(screenshot));
   }
 });
 
@@ -142,14 +137,15 @@ test('AI rail resumes recent saved conversations in a regular tab and preserves 
     created!.entityId
   );
   expect(stored).toEqual([{ id: created!.entityId }]);
-  await test.info().attach('ai-rail-saved-conversation-and-draft', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await test.info().attach('ai-rail-conversation-identities', {
-    body: JSON.stringify({ ids, retained, created, selected: await currentTab(), stored }),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach('ai-rail-saved-conversation-and-draft', pngAttachment(await page.screenshot()));
+  await test
+    .info()
+    .attach(
+      'ai-rail-conversation-identities',
+      jsonAttachment({ ids, retained, created, selected: await currentTab(), stored })
+    );
   await page.getByTestId('files-button').click();
   await fileTreeItemByName(page, basename(workspace.gbFile)).dblclick();
   await expect(page.getByTestId('sequence-loaded')).toBeVisible();

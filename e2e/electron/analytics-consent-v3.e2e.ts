@@ -59,6 +59,7 @@ import {
   sequencePackagePaths,
   serializeSequencePackageDocument,
 } from '../../apps/desktop/src/db/sequence-package';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type F27PreidentityOwner = NonNullable<
   ReturnType<
@@ -668,10 +669,7 @@ test.describe('consent regime boundaries', () => {
         documentId
       );
       expect(editedBases).toBeTruthy();
-      await testInfo.attach('before-native-save', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach('before-native-save', pngAttachment(await page.screenshot()));
       await page.getByTestId('edit-mode-save-btn').click();
       await expect(page.getByTestId('edit-mode-bar')).toHaveCount(0);
       const savedSnapshot = await page.evaluate(
@@ -762,20 +760,17 @@ test.describe('consent regime boundaries', () => {
           editedBases!,
         ])
           expect(JSON.stringify(receipt.properties)).not.toContain(privateValue);
-      await testInfo.attach('after-native-save-and-reopen', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
-      await testInfo.attach('native-save-history-reopen-oracle.json', {
-        body: JSON.stringify({
+      await testInfo.attach('after-native-save-and-reopen', pngAttachment(await page.screenshot()));
+      await testInfo.attach(
+        'native-save-history-reopen-oracle.json',
+        jsonAttachment({
           saved: savedSnapshot,
           reopened: reopenedSnapshot,
           committedBytesMatch: committedBytes === readFileSync(productPath, 'utf8'),
           saveReceipt,
           reopenReceipt,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     } catch (error) {
       privacyRuntime.primary ??= { error };
       throw error;
@@ -1641,16 +1636,16 @@ test.describe('consent regime boundaries', () => {
         const toolboxTiming = toolboxPollResult.value.timing;
         const toolboxPollStartedAt = toolboxTiming.startedAt;
         const toolboxPollFinishedAt = toolboxTiming.finishedAt;
-        await testInfo.attach('F27-native-rate-limit-poll-clock.json', {
-          body: JSON.stringify({
+        await testInfo.attach(
+          'F27-native-rate-limit-poll-clock.json',
+          jsonAttachment({
             source: 'renderer_resource_timing',
             ...toolboxTiming,
             protocolStartedAt: toolboxPoll.request().timing().startTime,
             method: toolboxPoll.request().method(),
             status: toolboxPoll.status(),
-          }),
-          contentType: 'application/json',
-        });
+          })
+        );
         const containsToolboxNetworkRecord = (value: unknown): boolean => {
           if (Array.isArray(value)) return value.some(containsToolboxNetworkRecord);
           if (!value || typeof value !== 'object') return false;
@@ -1711,16 +1706,16 @@ test.describe('consent regime boundaries', () => {
             { timeout: 15_000 }
           )
           .toBe(true);
-        await testInfo.attach('F27-native-rate-limit-background-poll-barrier.json', {
-          body: JSON.stringify({
+        await testInfo.attach(
+          'F27-native-rate-limit-background-poll-barrier.json',
+          jsonAttachment({
             producer: 'toolbox_status',
             responseStatus: toolboxPoll.status(),
             startedAt: toolboxPollStartedAt,
             finishedAt: toolboxPollFinishedAt,
             acceptedReplayObserved: true,
-          }),
-          contentType: 'application/json',
-        });
+          })
+        );
         await collector.waitForTrafficQuiet({ quietMs: 1_000, timeoutMs: 10_000 });
         const rateLimitCursor = collector.cursor();
         const failureCursor = collectorFailures.length;
@@ -1821,17 +1816,17 @@ test.describe('consent regime boundaries', () => {
         await expect(consentToast).toHaveCount(0);
         await page.getByTestId('ai-tools-button').click();
         await collector.waitForTrafficQuiet({ quietMs: 1_000, timeoutMs: 10_000 });
-        await testInfo.attach('revocation-request-timing.json', {
-          body: JSON.stringify({
+        await testInfo.attach(
+          'revocation-request-timing.json',
+          jsonAttachment({
             revokeRequestedAt,
             revokeAcknowledgedAt,
             requests: collectorRequestStarts.filter(
               (request) => request.observedAt >= revokeRequestedAt
             ),
             lateTrafficCount: collector.trafficSince(revokedTrafficCursor).length,
-          }),
-          contentType: 'application/json',
-        });
+          })
+        );
         expect(collector.trafficSince(revokedTrafficCursor)).toEqual([]);
 
         await app.evaluate(() => {
@@ -2353,10 +2348,10 @@ test.describe('native Find target presentation', () => {
         ),
         contentType: 'application/json',
       });
-      await testInfo.attach('native-find-target-visible-canvas', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach(
+        'native-find-target-visible-canvas',
+        pngAttachment(await page.screenshot())
+      );
     } catch (error) {
       privacyRuntime.primary ??= { error };
       throw error;
@@ -2523,10 +2518,10 @@ test.describe('native Tracks Find target presentation', () => {
         ),
         contentType: 'application/json',
       });
-      await testInfo.attach('native-tracks-find-target-visible-canvas', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach(
+        'native-tracks-find-target-visible-canvas',
+        pngAttachment(await page.screenshot())
+      );
     } catch (error) {
       privacyRuntime.primary ??= { error };
       throw error;
@@ -3033,10 +3028,10 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
         authClass: owner.__test.getAuthState().status,
       };
     });
-    await testInfo.attach('F27-native-privacy-diagnostic-capability.json', {
-      body: JSON.stringify(diagnosticCapability, null, 2),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'F27-native-privacy-diagnostic-capability.json',
+      jsonAttachment(diagnosticCapability, 2)
+    );
     await acceptUsageAnalyticsInSettings(page);
     await page.evaluate(async () => {
       const fixture = { writes: [] as string[] };
@@ -3151,8 +3146,9 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
                   : null,
               };
             });
-          await testInfo.attach('F27-public-sdk-control-shape.json', {
-            body: JSON.stringify(
+          await testInfo.attach(
+            'F27-public-sdk-control-shape.json',
+            jsonAttachment(
               {
                 requestCount: collector.requestsSince(cursor).length,
                 authoredControls: events.filter(
@@ -3162,11 +3158,9 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
                 ).length,
                 publicShapes,
               },
-              null,
               2
-            ),
-            contentType: 'application/json',
-          });
+            )
+          );
           throw error;
         });
       await expect
@@ -3453,10 +3447,10 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
           elapsedMs: performance.now() - state.armedAt,
         };
       });
-      await testInfo.attach('F27-preidentity-native-publication-and-clock.json', {
-        body: JSON.stringify({ held, released }, null, 2),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'F27-preidentity-native-publication-and-clock.json',
+        jsonAttachment({ held, released }, 2)
+      );
       expect(released.sameNativeResult).toBe(true);
       expect(released.elapsedMs).toBeLessThan(2_000);
       const accepted = await collector.waitForAcceptedEvent(
@@ -3465,8 +3459,9 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
           event.properties?.target_test_id === 'f17-preidentity-public-control',
         { after: heldCursor, timeoutMs: 15_000 }
       );
-      await testInfo.attach('F27-held-wire-closed-shapes.json', {
-        body: JSON.stringify(
+      await testInfo.attach(
+        'F27-held-wire-closed-shapes.json',
+        jsonAttachment(
           collector
             .eventsSince(heldCursor)
             .filter((event) => event.event === 'interaction_observed')
@@ -3502,9 +3497,8 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
                   ? event.properties.occurred_at_ms
                   : null,
             }))
-        ),
-        contentType: 'application/json',
-      });
+        )
+      );
       expect(released.afterPrivate).toEqual(held.retained);
       expect(Date.parse(accepted.timestamp ?? '')).toBe(held.retained.occurrenceClockRange!.first);
       expect(held.retained.occurrenceClockRange!.last).toBe(
@@ -3583,8 +3577,9 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
     await reopenedGrants.getByTestId('agent-grant-script-options').click();
     await expect(reopenedGrants.getByTestId('agent-grant-created-key')).toHaveCount(0);
     expect(attemptedGrantRequests).toBe(0);
-    await testInfo.attach('F27-real-restart-and-one-time-reveal.json', {
-      body: JSON.stringify(
+    await testInfo.attach(
+      'F27-real-restart-and-one-time-reveal.json',
+      jsonAttachment(
         {
           originalPID,
           restartedPID: restarted.process().pid,
@@ -3593,11 +3588,9 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
             (await reopenedGrants.getByTestId('agent-grant-created-key').count()) === 0,
           managementRequests: attemptedGrantRequests,
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
 
     const purgeCursor = collector.cursor();
     const purgedHold = await page.evaluate(async () => {
@@ -3636,10 +3629,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
         control.remove();
       }
     });
-    await testInfo.attach('F27-preidentity-real-opt-out-purge.json', {
-      body: JSON.stringify(purgedHold, null, 2),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('F27-preidentity-real-opt-out-purge.json', jsonAttachment(purgedHold, 2));
     expect(purgedHold.native.accepted).toBe(true);
     expect(purgedHold.native.authority.executionMode).toBe('synthetic');
     expect(purgedHold.retained.ready).toBe(false);
@@ -3809,8 +3799,9 @@ test('F27 native registration read recovery keeps one mounted polling owner', as
       )
       .toBeGreaterThanOrEqual(15_250);
     expect(await read()).toEqual(beforeUnmountWait);
-    await testInfo.attach('F27-native-registration-recovery.json', {
-      body: JSON.stringify(
+    await testInfo.attach(
+      'F27-native-registration-recovery.json',
+      jsonAttachment(
         {
           failed,
           recovered,
@@ -3819,11 +3810,9 @@ test('F27 native registration read recovery keeps one mounted polling owner', as
           afterUnmount: await read(),
           nativeReplyClass: 'development-build',
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
   } catch (error) {
     primary = { error };
     privacyRuntime.primary ??= primary;
@@ -4302,8 +4291,9 @@ test('F27 native access lifecycle separates committed authority execution consen
     expect(
       collector.findLeaks(privateValues, { after: start, trafficAfter: trafficStart })
     ).toEqual([]);
-    await testInfo.attach('F27-native-E1-authority-boundaries.json', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'F27-native-E1-authority-boundaries.json',
+      jsonAttachment({
         actualGrantCreate: true,
         actualBindingCommit: true,
         actualReadAllowed: true,
@@ -4323,9 +4313,8 @@ test('F27 native access lifecycle separates committed authority execution consen
         bindingTargetExecutionAttested: true,
         nativeFocusEffectsContained: true,
         usefulWorkAttested: false,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } catch (error) {
     primary = { error };
     privacyRuntime.primary ??= primary;
@@ -4516,8 +4505,9 @@ tableReceiptTest(
         )
         .catch(async (error) => {
           try {
-            await testInfo.attach('F28-table-analytics-failure-state', {
-              body: JSON.stringify({
+            await testInfo.attach(
+              'F28-table-analytics-failure-state',
+              jsonAttachment({
                 surface,
                 stateBeforeEdit,
                 stateAfterEdit: await sdkState(),
@@ -4526,9 +4516,8 @@ tableReceiptTest(
                   outcome: event.properties?.outcome_kind,
                   surface: event.properties?.table_surface,
                 })),
-              }),
-              contentType: 'application/json',
-            });
+              })
+            );
           } catch (diagnosticError) {
             console.error('F28 analytics diagnostic failed', diagnosticError);
           }
@@ -4601,8 +4590,9 @@ tableReceiptTest(
               },
               { actionId, revision }
             );
-            await testInfo.attach('F28-independent-reopen-failure-state', {
-              body: JSON.stringify({
+            await testInfo.attach(
+              'F28-independent-reopen-failure-state',
+              jsonAttachment({
                 surface,
                 reopenTraceTimes,
                 receipts,
@@ -4614,9 +4604,8 @@ tableReceiptTest(
                   actionMatches: event.properties?.action_id === actionId,
                   revisionMatches: event.properties?.artifact_correlation_id === revision,
                 })),
-              }),
-              contentType: 'application/json',
-            });
+              })
+            );
           } catch (diagnosticError) {
             console.error('F28 independent reopen diagnostic failed', diagnosticError);
           }
@@ -4652,15 +4641,15 @@ tableReceiptTest(
         markdownPath,
       ])
     ).toEqual([]);
-    await testInfo.attach('F28-native-table-sdk-readback.json', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'F28-native-table-sdk-readback.json',
+      jsonAttachment({
         joined,
         rawFormulaPreserved: true,
         metadataPreserved: true,
         realRestartReadback: true,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   }
 );
 
@@ -4790,10 +4779,9 @@ async function selectNativeOrfSurface(page: Page, surface: NativeOrfDisplaySurfa
       })
       .toMatchObject({ qualified: true });
   } catch (error) {
-    await test.info().attach('native-orf-surface-last-observation', {
-      body: JSON.stringify({ surface, observed }),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach('native-orf-surface-last-observation', jsonAttachment({ surface, observed }));
     throw error;
   }
 }
@@ -4953,10 +4941,12 @@ async function waitForNativeOrfPaint(
       })
       .toMatchObject({ qualified: true });
   } catch (error) {
-    await test.info().attach('native-orf-paint-last-observation', {
-      body: JSON.stringify({ surface, expectedOrfCount: count, observed }),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach(
+        'native-orf-paint-last-observation',
+        jsonAttachment({ surface, expectedOrfCount: count, observed })
+      );
     throw error;
   }
   return observed;
@@ -5278,10 +5268,10 @@ test.describe('native ORF display observation', () => {
             expectedCount
           ))
         );
-        await testInfo.attach(`native-${surface}-current-canvas`, {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
+        await testInfo.attach(
+          `native-${surface}-current-canvas`,
+          pngAttachment(await page.screenshot())
+        );
         await setNativeOrfVisibility(page, false);
         const cacheCursor = collector.cursor();
         await setNativeOrfVisibility(page, true);
@@ -5769,8 +5759,9 @@ test.describe('native ORF display observation', () => {
         expect(
           readFileSync((await waitForPackagedSequence(workspace.dir, fixture.path)).product)
         ).toEqual(fixture.bytes);
-      await testInfo.attach('native-orf-delayed-real-reply', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'native-orf-delayed-real-reply',
+        jsonAttachment({
           gate,
           before,
           after,
@@ -5785,9 +5776,8 @@ test.describe('native ORF display observation', () => {
           noLateTelemetry: true,
           delayedRendererFrameOrGenomeQualified: false,
           softwareWebGLLimit: true,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     } catch (error) {
       privacyRuntime.primary ??= { error };
       throw error;

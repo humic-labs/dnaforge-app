@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TerminalSession } from '../../apps/desktop/src/shared/terminal-ipc';
 import { expect, test } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test('prompt arrays preserve native command status and visible decorations', async ({
   page,
@@ -82,8 +83,5 @@ test('prompt arrays preserve native command status and visible decorations', asy
   await page.reload();
   await expect(marker(successId!)).toHaveAttribute('data-status', 'success');
   await expect(marker(failedId)).toHaveAttribute('data-status', 'error');
-  await test.info().attach('native-command-status', {
-    body: JSON.stringify(await sessions(), null, 2),
-    contentType: 'application/json',
-  });
+  await test.info().attach('native-command-status', jsonAttachment(await sessions(), 2));
 });

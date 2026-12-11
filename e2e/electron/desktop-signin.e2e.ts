@@ -4,6 +4,7 @@ import type { Locator } from '@playwright/test';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import { setWorkspaceIdentityFixture } from './helpers/workspace-identity-fixture';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 let server: Server;
 let emailStartHits = 0;
@@ -431,10 +432,7 @@ test('shared settings styles and compact navigation work in the native desktop i
     const name = page.getByTestId('organization-admin-title');
     await expect(name).toHaveValue('Fixture Lab');
     expect(await sharedFieldStyle(name)).toEqual(baseline);
-    await testInfo.attach(`organization-general-${theme}`, {
-      body: await captureSettings(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(`organization-general-${theme}`, pngAttachment(await captureSettings()));
     await page.getByTestId('settings-nav-registry').click();
     await expect(page.getByTestId('settings-nav-organization-registry')).toHaveCount(0);
     await page
@@ -444,10 +442,7 @@ test('shared settings styles and compact navigation work in the native desktop i
     const schemaName = page.getByRole('textbox', { name: 'Schema name', exact: true });
     await expect(schemaName).toBeVisible();
     expect(await sharedFieldStyle(schemaName)).toEqual(baseline);
-    await testInfo.attach(`organization-registry-${theme}`, {
-      body: await captureSettings(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(`organization-registry-${theme}`, pngAttachment(await captureSettings()));
     await page
       .getByRole('region', { name: 'Registry schemas', exact: true })
       .getByRole('button', { name: 'Cancel', exact: true })
@@ -459,10 +454,7 @@ test('shared settings styles and compact navigation work in the native desktop i
     styles.push({ theme, baseline });
   }
   expect(styles[0].baseline.background).not.toBe(styles[1].baseline.background);
-  await testInfo.attach('shared-field-styles', {
-    body: JSON.stringify(styles, null, 2),
-    contentType: 'application/json',
-  });
+  await testInfo.attach('shared-field-styles', jsonAttachment(styles, 2));
 
   await page.getByTestId('settings-nav-appearance').click();
   await page.getByTestId('display-scale-select').click();
@@ -498,8 +490,9 @@ test('shared settings styles and compact navigation work in the native desktop i
   await expect(page.getByTestId('organization-admin-title')).toHaveValue('Fixture Lab');
   const panel = page.getByTestId('settings-panel');
   expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-  await testInfo.attach('compact-layout', {
-    body: JSON.stringify(
+  await testInfo.attach(
+    'compact-layout',
+    jsonAttachment(
       await page.evaluate(() => {
         const content = document.querySelector('[data-testid="settings-content"]')!;
         const picker = document.querySelector('[data-testid="settings-section-picker"]')!;
@@ -509,15 +502,10 @@ test('shared settings styles and compact navigation work in the native desktop i
           picker: picker.getBoundingClientRect().toJSON(),
         };
       }),
-      null,
       2
-    ),
-    contentType: 'application/json',
-  });
-  await testInfo.attach('compact-organization-general', {
-    body: await captureSettings(),
-    contentType: 'image/png',
-  });
+    )
+  );
+  await testInfo.attach('compact-organization-general', pngAttachment(await captureSettings()));
   await compact.click();
   await page.getByRole('option', { name: 'App · Appearance', exact: true }).click();
   await page.getByTestId('display-scale-select').click();

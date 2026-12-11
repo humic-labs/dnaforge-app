@@ -10,6 +10,7 @@ import { MANAGED_SEQUENCE_CONTENT_FIELD } from '../../apps/desktop/src/shared/ma
 import { WORKSPACE_SYNC_DATABASE_BUSY_MESSAGE } from '../../apps/desktop/src/shared/workspace-sync-errors';
 import { homedir } from 'os';
 import { join } from 'path';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from './electron-fixtures';
@@ -29,7 +30,6 @@ import {
   registryRow,
   registryDeclaredFieldCell,
 } from './lims-shared';
-import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 async function pasteImportData(
   page: Page,

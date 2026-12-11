@@ -9,6 +9,7 @@ import {
   createRendererDefines,
   testRendererDefineValues,
 } from '../../apps/desktop/src/shared/renderer-build-defines';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const managementActions: AccessAction[] = ['grant', 'invite', 'resend', 'revoke'];
 
@@ -278,10 +279,7 @@ test('native pending admission stays queued without claiming sync acceptance', a
         next_attempt_at: 2100,
       });
       expect(result.acceptedVersions).toEqual({ count: 0 });
-      await info.attach(`admission-${code}`, {
-        body: JSON.stringify(result, null, 2),
-        contentType: 'application/json',
-      });
+      await info.attach(`admission-${code}`, jsonAttachment(result, 2));
     }
     expect(requests).toEqual(
       Array.from({ length: 2 }, () => ({

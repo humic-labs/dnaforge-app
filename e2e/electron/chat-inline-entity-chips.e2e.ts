@@ -32,6 +32,7 @@ import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinat
 import { sequencePackageFixtureDocument } from '../../apps/desktop/src/test/scenarios/sequence-package-fixture';
 import { showStructureSequence } from './helpers/structure-viewer-controls';
 import { prepareEntityReferenceRow } from '../../apps/desktop/src/shared/entity-reference-ipc';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type ElectronPage = ElectronTestFixtures['page'];
 
@@ -176,8 +177,7 @@ async function switchConversation(
   await expect
     .poll(() =>
       page.evaluate(
-        () =>
-          (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
+        () => (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
       )
     )
     .toBe(conversationId);
@@ -284,9 +284,7 @@ async function waitForElectronMcpBridge(page: ElectronPage): Promise<void> {
       () =>
         page.evaluate(async () => {
           try {
-            const getLaunch = (
-              window
-            ).electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
+            const getLaunch = window.electronAPI?.agentSdk?.getMcpBridgeLaunchForTest;
             return getLaunch ? Boolean(await getLaunch()) : false;
           } catch {
             return false;
@@ -401,18 +399,17 @@ test.describe('inline entity chips (Electron)', () => {
       await expect.poll(() => presentation(folder)).toEqual(expected);
       await expect(assistant).not.toContainText('dnaforge-chat://');
       expect(await persisted()).toEqual(stored);
-      await test.info().attach(`folder-and-attachment-${pass}`, {
-        body: await assistant.screenshot(),
-        contentType: 'image/png',
-      });
-      await test.info().attach(`card-presentation-${pass}`, {
-        body: JSON.stringify({
+      await test
+        .info()
+        .attach(`folder-and-attachment-${pass}`, pngAttachment(await assistant.screenshot()));
+      await test.info().attach(
+        `card-presentation-${pass}`,
+        jsonAttachment({
           folder: await presentation(folder),
           attachment: expected,
           persisted: stored,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     }
     await folder.click();
     const files = page.getByTestId('files-sidebar');
@@ -540,8 +537,7 @@ test.describe('inline entity chips (Electron)', () => {
     await expect
       .poll(() =>
         page.evaluate(
-          () =>
-            (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
+          () => (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
         )
       )
       .not.toBe(conversationId);
@@ -559,8 +555,7 @@ test.describe('inline entity chips (Electron)', () => {
     await expect
       .poll(() =>
         page.evaluate(
-          () =>
-            (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
+          () => (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
         )
       )
       .toBe(conversationId);
@@ -785,8 +780,7 @@ test.describe('inline entity chips (Electron)', () => {
     await openHistory(page);
     await page.getByTestId('ai-new-conversation-button').click();
     const conversationB = await page.evaluate(
-      () =>
-        (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
+      () => (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
     );
     expect(conversationB).toBeTruthy();
     expect(conversationB).not.toBe(conversationA);
@@ -823,8 +817,7 @@ test.describe('inline entity chips (Electron)', () => {
     await expect
       .poll(() =>
         page.evaluate(
-          () =>
-            (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
+          () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
         )
       )
       .toBe(sequencePackage.root);
@@ -1417,9 +1410,7 @@ test.describe('inline entity chips (Electron)', () => {
 
     const explorerSentinel = workspace.gbFile;
     await page.evaluate((path) => {
-      (window as unknown as AppDevStores).__workspaceStore
-        .getState()
-        .setSelectedPath(path);
+      (window as unknown as AppDevStores).__workspaceStore.getState().setSelectedPath(path);
     }, explorerSentinel);
     const paneFixture = await page.evaluate((id) => {
       const canvas = (
@@ -1519,8 +1510,7 @@ test.describe('inline entity chips (Electron)', () => {
     await expect
       .poll(() =>
         page.evaluate(
-          () =>
-            (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
+          () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
         )
       )
       .toBe(explorerSentinel);
@@ -1555,18 +1545,14 @@ test.describe('inline entity chips (Electron)', () => {
     await expect
       .poll(() =>
         page.evaluate(
-          () =>
-            (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
+          () => (window as unknown as AppDevStores).__workspaceStore.getState().selectedPath
         )
       )
       .toBe(packageRoot);
     await expect(page.locator('[data-tab-type="sequence"]')).toHaveCount(sequenceTabsBeforeReveal);
   });
 
-  test('@tripwire: chip opens a painted pUC19 sequence viewer', async ({
-    page,
-    workspace,
-  }) => {
+  test('@tripwire: chip opens a painted pUC19 sequence viewer', async ({ page, workspace }) => {
     test.setTimeout(90_000);
     const conversationId = await openPersistedChat(page);
     const rootName = await readWorkspaceRootName(page, workspace.dir);

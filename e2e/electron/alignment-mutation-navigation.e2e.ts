@@ -3,6 +3,7 @@
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import { isScenarioPresetReady } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('mutation rows and position controls highlight exact gapped columns in the native viewer', async ({
   page,
@@ -86,10 +87,9 @@ test('mutation rows and position controls highlight exact gapped columns in the 
   const position = page.locator(`button[title="Go to position ${fixture.position}"]`);
   const row = page.getByRole('option').filter({ has: position });
   const expectedColumn = fixture.position - 1 + 4;
-  await test.info().attach('before-gapped-mutation-navigation', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('before-gapped-mutation-navigation', pngAttachment(await page.screenshot()));
   await row.click();
   await expect
     .poll(async () => (await snapshot())?.highlight)
@@ -127,14 +127,15 @@ test('mutation rows and position controls highlight exact gapped columns in the 
     fixture.documentId
   );
   expect(loaded.dirty).toBe(false);
-  await test.info().attach('after-gapped-mutation-navigation', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await test.info().attach('gapped-mutation-navigation-state', {
-    body: JSON.stringify({ fixture, expectedColumn, final: await snapshot(), loaded }),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach('after-gapped-mutation-navigation', pngAttachment(await page.screenshot()));
+  await test
+    .info()
+    .attach(
+      'gapped-mutation-navigation-state',
+      jsonAttachment({ fixture, expectedColumn, final: await snapshot(), loaded })
+    );
 });
 
 test('CDS chevrons translate inserted query bases and update when the query changes', async ({
@@ -184,10 +185,9 @@ test('CDS chevrons translate inserted query bases and update when the query chan
       featureId: feature.id as number,
     };
   });
-  await test.info().attach('before-query-cds-recomputation', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('before-query-cds-recomputation', pngAttachment(await page.screenshot()));
   const variants: unknown[] = [];
   for (const variant of [
     { inserted: 'CCC', replacement: 'GAA', expected: 'MPE' },
@@ -355,12 +355,13 @@ test('CDS chevrons translate inserted query bases and update when the query chan
     fixture.documentId
   );
   expect(loaded.dirty).toBe(false);
-  await test.info().attach('after-query-cds-recomputation-and-zoom', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await test.info().attach('query-cds-recomputation-state', {
-    body: JSON.stringify({ variants, camera: await camera(), loaded }),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach('after-query-cds-recomputation-and-zoom', pngAttachment(await page.screenshot()));
+  await test
+    .info()
+    .attach(
+      'query-cds-recomputation-state',
+      jsonAttachment({ variants, camera: await camera(), loaded })
+    );
 });

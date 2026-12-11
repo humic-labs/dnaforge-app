@@ -17,6 +17,7 @@ import {
   notebookPackagePaths,
   serializeNotebookPackageMetadata,
 } from '../../apps/desktop/src/db/notebook-package';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const projectName = 'Pownall Figure 4N — Evo2 regulatory pilot';
 const legacyTitle = 'Evo2 legacy workspace references';
@@ -124,7 +125,7 @@ async function project(client: Client, projectId?: string) {
   )!;
 }
 async function capture(page: Page, name: string, state: unknown) {
-  await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach(name, pngAttachment(await page.screenshot()));
   await test.info().attach(`${name}-state`, {
     body: Buffer.from(JSON.stringify(state, null, 2)),
     contentType: 'application/json',

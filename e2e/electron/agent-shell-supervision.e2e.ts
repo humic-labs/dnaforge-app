@@ -12,6 +12,7 @@ import {
 } from './agent-shell-supervision-fixtures';
 import { canonicalToolCalls } from './helpers/agent-trace-oracle';
 import { createAgentUnixBrokerProbe } from './helpers/agent-unix-broker-probe';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const UNCONFIRMED_STOP_NOTICE = 'Stop was requested. The assistant did not confirm it.';
 const LOCAL_STOP_NOTICE = '[Stopped. Send a follow-up to resume.]';
@@ -57,10 +58,7 @@ test.describe('default shell supervision', () => {
     rmSync(fakeCli.rootDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
-  test('denies host filesystem brokers in app-launched agents', async ({
-    page,
-    workspace,
-  }) => {
+  test('denies host filesystem brokers in app-launched agents', async ({ page, workspace }) => {
     await waitForSidecar();
     const probe = await createAgentUnixBrokerProbe(workspace.dir, fakeCli.rootDir);
     try {
@@ -97,14 +95,14 @@ test.describe('default shell supervision', () => {
       expect(readFileSync(probe.content, 'utf8')).toBe('permitted-content');
       expect(result.scratchContent).toBe('permitted-scratch');
       await expect(page.getByTestId('ai-error')).toHaveCount(0);
-      await test.info().attach('native-agent-broker-authority', {
-        body: JSON.stringify({
+      await test.info().attach(
+        'native-agent-broker-authority',
+        jsonAttachment({
           ...result,
           brokerRequests: probe.requests(),
           identity: probe.readIdentity(),
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     } finally {
       await probe.close();
     }

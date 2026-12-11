@@ -3,19 +3,18 @@ import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/re
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import {
+  launchWebGLElectron,
+  prepareWorkspaceJourneyWindow,
   cleanupWebGLElectron,
   closeAndVerifyExited,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
   printWebGLElectronDiagnostics,
-  prepareWebGLElectron,
 } from './fixtures/webgl-electron';
 
 interface SearchStartReceipt {
@@ -46,26 +45,11 @@ async function launchJourneyApp(
 ): Promise<JourneyApp> {
   let app: ElectronApplication | null = null;
   try {
-    app = await _electron.launch({
-      args: [
-        ELECTRON_MAIN,
-        `--workspace=${workspace.dir}`,
-        `--user-data-dir=${userData}`,
-        '--e2e',
-        ...(process.env.CI ? ['--no-sandbox'] : []),
-      ],
-      env: {
-        ...createWebGLElectronEnv(),
-        WAYPOINT_PRIMER_SEARCH_E2E_BARRIER: barrierRoot,
-      },
-      timeout: 30_000,
+    app = await launchWebGLElectron(userData, workspace.dir, {
+      ...createWebGLElectronEnv(),
+      WAYPOINT_PRIMER_SEARCH_E2E_BARRIER: barrierRoot,
     });
-    await prepareWebGLElectron(app, userData);
-    const page = await app.firstWindow();
-    await prepareWebGLPage(page);
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(1680, 1200);
-    });
+    const page = await prepareWorkspaceJourneyWindow(app, userData);
     await page.waitForFunction(
       () =>
         typeof (

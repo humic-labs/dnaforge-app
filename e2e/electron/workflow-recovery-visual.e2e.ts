@@ -3,10 +3,10 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
-import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 const visualInputs = (() => {
   const packet = process.env.DNAFORGE_VISUAL_PACKET;

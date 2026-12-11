@@ -3,10 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GENBANK_LOCUS_ENCODING_COMMENT, parseGenBankFull } from '@waypoint/sequence-utils';
+import { applyScenarioPreset, isScenarioPresetReady } from '../helpers/desktop-test-window';
 import { test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { collectLimsRuntimeFailures } from './lims-shared';
-import { applyScenarioPreset, isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 interface ScenarioBridge {
   applyDevScenarioPreset(id: string): Promise<void>;

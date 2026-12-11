@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const CDS_NAME = 'origin runner';
 
@@ -82,10 +83,7 @@ test.beforeEach(() => {
 test.afterEach(async ({ page }, info) => {
   if (info.status === info.expectedStatus) return;
   await captureArrowScene(page, 'failure');
-  await info.attach('cds-extension-presented-geometry', {
-    body: JSON.stringify(arrowSceneSamples),
-    contentType: 'application/json',
-  });
+  await info.attach('cds-extension-presented-geometry', jsonAttachment(arrowSceneSamples));
 });
 
 async function captureArrowScene(page: Page, reason: string, box?: CanvasBox) {

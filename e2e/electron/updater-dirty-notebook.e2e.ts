@@ -22,6 +22,7 @@ import {
 } from './helpers/dialog-intercept';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
 import { updateIPC } from './helpers/update-ipc';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 interface WorkspaceLeaseBridge {
   holdWorkspaceMutationLeaseForTest(workspaceRoot: string): Promise<void>;
@@ -183,10 +184,7 @@ test('updater cancellation keeps a dirty notebook editable and Save and Restart 
   await editor.fill(saved);
   await expect(editor).toHaveText(saved);
   expect(await readFile(markdownPath, 'utf8')).toBe(initialMarkdown);
-  await test.info().attach('editable-after-cancel', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('editable-after-cancel', pngAttachment(await page.screenshot()));
 
   await restoreDialog(electronApp);
   await interceptDialog(electronApp, 2);
@@ -202,10 +200,9 @@ test('updater cancellation keeps a dirty notebook editable and Save and Restart 
     .locator('[contenteditable="true"]');
   await expect(reopenedEditor).toHaveText(saved);
   await expect(reopened.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
-  await test.info().attach('saved-notebook-after-restart', {
-    body: await reopened.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('saved-notebook-after-restart', pngAttachment(await reopened.screenshot()));
 });
 
 test('updater Restart Without Saving discards only the dirty notebook draft', async ({
@@ -231,10 +228,7 @@ test('updater Restart Without Saving discards only the dirty notebook draft', as
   expect(await readFile(markdownPath, 'utf8')).toBe(savedMarkdown);
   const { handoffPath, restart } = await stageUpdate(electronApp, page);
   await expect(restart).toBeVisible();
-  await test.info().attach('dirty-notebook-before-discard', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('dirty-notebook-before-discard', pngAttachment(await page.screenshot()));
 
   await interceptDialog(electronApp, 1);
   await expectCleanUpdateExit(electronApp, handoffPath, () => restart.click());
@@ -248,10 +242,9 @@ test('updater Restart Without Saving discards only the dirty notebook draft', as
   await expect(reopenedEditor).toHaveText(saved);
   await expect(reopened.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
   expect(await readFile(markdownPath, 'utf8')).toBe(savedMarkdown);
-  await test.info().attach('saved-notebook-after-discard', {
-    body: await reopened.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('saved-notebook-after-discard', pngAttachment(await reopened.screenshot()));
 });
 
 test('updater Save and Restart waits for the notebook workspace write lease', async ({
@@ -297,14 +290,12 @@ test('updater Save and Restart waits for the notebook workspace write lease', as
       await expect(readFile(handoffPath)).rejects.toMatchObject({ code: 'ENOENT' });
       expect(await readFile(markdownPath, 'utf8')).toBe(initialMarkdown);
       await expect(editor).toHaveText(draft);
-      await test.info().attach('workspace-write-lease', {
-        body: JSON.stringify({ baselineWaiters, queuedWaiters }),
-        contentType: 'application/json',
-      });
-      await test.info().attach('notebook-save-waiting-for-lease', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test
+        .info()
+        .attach('workspace-write-lease', jsonAttachment({ baselineWaiters, queuedWaiters }));
+      await test
+        .info()
+        .attach('notebook-save-waiting-for-lease', pngAttachment(await page.screenshot()));
     } finally {
       if (child.exitCode === null && child.signalCode === null) {
         await electronApp.evaluate(() => {
@@ -323,10 +314,9 @@ test('updater Save and Restart waits for the notebook workspace write lease', as
     .locator('[contenteditable="true"]');
   await expect(reopenedEditor).toHaveText(draft);
   await expect(reopened.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
-  await test.info().attach('notebook-saved-after-lease-release', {
-    body: await reopened.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('notebook-saved-after-lease-release', pngAttachment(await reopened.screenshot()));
 });
 
 test('updater Save and Restart keeps the notebook draft when saving fails', async ({
@@ -404,10 +394,9 @@ test('updater Save and Restart keeps the notebook draft when saving fails', asyn
     await expect(editor).toBeEditable();
     await expect(editor).toHaveText(draft);
     await expect(dirtyNotice).toBeVisible();
-    await test.info().attach('notebook-draft-after-failed-restart-save', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test
+      .info()
+      .attach('notebook-draft-after-failed-restart-save', pngAttachment(await page.screenshot()));
   } finally {
     await permission.restore();
   }
@@ -422,10 +411,9 @@ test('updater Save and Restart keeps the notebook draft when saving fails', asyn
     .locator('[contenteditable="true"]');
   await expect(reopenedEditor).toHaveText(draft);
   await expect(reopened.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
-  await test.info().attach('notebook-reopened-after-retry', {
-    body: await reopened.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('notebook-reopened-after-retry', pngAttachment(await reopened.screenshot()));
 });
 
 test('updater Cancel preserves an unsaved sequence edit and Save and Restart reopens it', async ({

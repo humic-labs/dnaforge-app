@@ -4,6 +4,7 @@ import { expect, type Page } from '@playwright/test';
 import { collectPageErrors, fileTreeItemByName, test as base } from './electron-fixtures';
 import { createTestWorkspace, FIXTURE_FILES } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend({
   workspace: async ({ browserName: _browserName }, use) => {
@@ -88,9 +89,7 @@ test('DNAForge keeps compute priority and memory-cache protection', async ({
     body: Buffer.from(JSON.stringify({ scheduling, workerObservations: status.scheduling })),
     contentType: 'application/json',
   });
-  await test
-    .info()
-    .attach('before-pressure', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('before-pressure', pngAttachment(await page.screenshot()));
   await pressure(page, 'critical');
   try {
     await expect
@@ -120,10 +119,7 @@ test('DNAForge keeps compute priority and memory-cache protection', async ({
       body: Buffer.from(JSON.stringify(await resources(page))),
       contentType: 'application/json',
     });
-    await test.info().attach('navigation-under-pressure', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('navigation-under-pressure', pngAttachment(await page.screenshot()));
   } finally {
     await pressure(page, null);
   }

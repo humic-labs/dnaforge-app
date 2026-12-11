@@ -2,9 +2,9 @@
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import { setMetadataProjectAccess } from './helpers/metadata-project-access';
 import { seedLegacyStartupProjects } from './helpers/search-native-fixture-oracles';
-import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 test('Registry selection never writes and Details shares Metadata’s durable package owner', async ({
   page,

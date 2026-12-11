@@ -7,6 +7,7 @@ import {
 } from './custom-reference-import/native-open-dialog';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { waitForViewerAlive } from './indexed-view/harness';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ referenceZipPath: string }>({
   referenceZipPath: async ({ workspace }, use) => {
@@ -56,10 +57,7 @@ test('the Mutations drawer keeps the genome drawing area at a 1024 px window', a
         drawer: box('mutation-navigator'),
       };
     });
-    await testInfo.attach('narrow-window-layout', {
-      body: JSON.stringify(layout),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('narrow-window-layout', jsonAttachment(layout));
     await page.screenshot({ path: testInfo.outputPath('narrow-window-mutation-drawer.png') });
     expect(layout.windowWidth).toBe(1024);
     expect(

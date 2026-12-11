@@ -17,6 +17,7 @@ import { expect, openSequenceDocument, test } from './electron-fixtures';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { wrapNucleotidePoints } from '../helpers/wrap-viewer';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const featureSchema = z
   .object({
@@ -231,10 +232,10 @@ test('native retained circular candidates refuse rebase after a managed sequence
       expect(before.candidates[0].sourceFeature).toEqual(feature);
       operations.push({ imported, target, feature, before });
     }
-    await info.attach('circular-rebase-before-save', {
-      body: JSON.stringify({ initial, originalPhysical, operations }),
-      contentType: 'application/json',
-    });
+    await info.attach(
+      'circular-rebase-before-save',
+      jsonAttachment({ initial, originalPhysical, operations })
+    );
     await page.getByTestId('sequence-edit-button').click();
     await expect(page.getByTestId('edit-mode-bar')).toBeVisible();
     const [point] = await wrapNucleotidePoints(page, [7]);
@@ -346,10 +347,10 @@ test('native retained circular candidates refuse rebase after a managed sequence
       expect(git()).toEqual(savedGit);
       refusals.push({ strand: operation.feature.strand, after, applied, actions });
     }
-    await info.attach('circular-rebase-refusals', {
-      body: JSON.stringify({ saved, savedPhysical, savedGit, refusals }),
-      contentType: 'application/json',
-    });
+    await info.attach(
+      'circular-rebase-refusals',
+      jsonAttachment({ saved, savedPhysical, savedGit, refusals })
+    );
     await electronApp.evaluate(({ Menu }) => {
       const find = (items: Electron.MenuItem[]): Electron.MenuItem | undefined => {
         for (const item of items) {
@@ -373,14 +374,14 @@ test('native retained circular candidates refuse rebase after a managed sequence
     await expect.poll(() => ownerSnapshot(page)).toEqual(saved);
     expect(physical()).toEqual(savedPhysical);
     expect(git()).toEqual(savedGit);
-    await info.attach('circular-rebase-reopen', {
-      body: JSON.stringify({
+    await info.attach(
+      'circular-rebase-reopen',
+      jsonAttachment({
         reopened: await ownerSnapshot(page),
         physical: physical(),
         git: git(),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     await client.close();
   }

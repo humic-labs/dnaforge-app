@@ -14,6 +14,7 @@ import {
 } from './helpers/native-workflow-telemetry';
 import { isQualifyingMeaningfulActivity } from '../../apps/desktop/src/shared/meaningful-activity.generated';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 type WireEvent = WorkflowEvent & Record<string, unknown>;
 type WireRequest = { responseStatus: number; events: Array<{ value: WireEvent }> };
@@ -429,9 +430,6 @@ test('a saved annotation completion survives unavailable ingestion and a native 
   receipt.pageErrors = pageErrors;
   receipt.proxyRequests = ingestionOutage.requests;
   receipt.proxyProtocolErrors = ingestionOutage.protocolErrors;
-  await testInfo.attach('scientific-offline-native-receipt', {
-    body: JSON.stringify(receipt),
-    contentType: 'application/json',
-  });
+  await testInfo.attach('scientific-offline-native-receipt', jsonAttachment(receipt));
   if (primaryFailure) throw primaryFailure;
 });

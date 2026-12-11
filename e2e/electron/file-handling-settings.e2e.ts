@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('File Handling stays usable through compact navigation and a canceled picker', async ({
   page,
@@ -125,10 +126,10 @@ for (const fixture of [
       if (capture.isEmpty()) throw new Error('Settings capture was empty');
       return capture.toPNG().toString('base64');
     });
-    await testInfo.attach('file-handling-settings', {
-      body: Buffer.from(screenshot, 'base64'),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(
+      'file-handling-settings',
+      pngAttachment(Buffer.from(screenshot, 'base64'))
+    );
 
     await electronApp.evaluate(({ dialog }, selected) => {
       const original = dialog.showOpenDialog;
@@ -178,13 +179,9 @@ for (const fixture of [
     expect(readFileSync(sourcePath)).toEqual(sourceBytes);
     await expect(page.getByTestId('toast-error')).toHaveCount(0);
     expect(failures).toEqual([]);
-    await testInfo.attach('native-file-handling-receipt', {
-      body: JSON.stringify(
-        { statuses, opened, sourceHash, pickerSelectionSubstituted: true },
-        null,
-        2
-      ),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'native-file-handling-receipt',
+      jsonAttachment({ statuses, opened, sourceHash, pickerSelectionSubstituted: true }, 2)
+    );
   });
 }

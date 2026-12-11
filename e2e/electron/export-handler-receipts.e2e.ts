@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import type { ClipboardPreservation } from './helpers/terminal-clipboard-snapshot';
 import {
   expect,
@@ -12,7 +13,6 @@ import {
   workflowConsent,
   workflowRows,
 } from './helpers/native-workflow-telemetry';
-import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 type SavePlan =
   | { kind: 'cancel' }

@@ -4,13 +4,13 @@ import fs, { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import git from 'isomorphic-git';
 import Database from 'better-sqlite3';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import {
   parseSequencePackageDocument,
   serializeSequencePackageDocument,
 } from '../../apps/desktop/src/db/sequence-package';
 import { closeAndVerifyExited, expect, test } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
-import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 interface ScenarioBridge {
   applyDevScenarioPreset(id: string): Promise<void>;

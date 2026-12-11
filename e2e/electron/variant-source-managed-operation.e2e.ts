@@ -3,7 +3,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 import { resolveDevPython } from '../../apps/desktop/src/main/sidecar-binary';
 import {
@@ -16,14 +16,13 @@ import {
 } from './custom-reference-import/native-open-dialog';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
+  launchWebGLElectron,
+  prepareWorkspaceJourneyWindow,
   closeAndVerifyExited,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
   printWebGLElectronDiagnostics,
-  prepareWebGLElectron,
 } from './fixtures/webgl-electron';
 import { API_DIR } from './helpers/electron-application-paths';
 import { waitForViewerAlive } from './indexed-view/harness';
@@ -215,29 +214,14 @@ async function launchJourneyApp(
 ): Promise<JourneyApp> {
   let app: ElectronApplication | null = null;
   try {
-    app = await _electron.launch({
-      args: [
-        ELECTRON_MAIN,
-        `--workspace=${workspace.dir}`,
-        `--user-data-dir=${userData}`,
-        '--e2e',
-        ...(process.env.CI ? ['--no-sandbox'] : []),
-      ],
-      env: {
-        ...createWebGLElectronEnv(),
-        DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2797-variant',
-        DNAFORGE_OPERATION_RUNTIME_DIR: runtimeDirectory,
-        DNAFORGE_VARIANT_INDEX_CACHE_DIR: cacheRoot,
-        DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
-      },
-      timeout: 30_000,
+    app = await launchWebGLElectron(userData, workspace.dir, {
+      ...createWebGLElectronEnv(),
+      DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2797-variant',
+      DNAFORGE_OPERATION_RUNTIME_DIR: runtimeDirectory,
+      DNAFORGE_VARIANT_INDEX_CACHE_DIR: cacheRoot,
+      DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
     });
-    await prepareWebGLElectron(app, userData);
-    const page = await app.firstWindow();
-    await prepareWebGLPage(page);
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(1680, 1200);
-    });
+    const page = await prepareWorkspaceJourneyWindow(app, userData);
     await page.waitForFunction(
       () =>
         typeof (

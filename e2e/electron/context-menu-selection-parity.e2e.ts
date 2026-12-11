@@ -5,6 +5,7 @@ import { openEditableSequenceFixture } from './fixtures/editable-sequence';
 import { computeFrameTranslation } from '../../apps/desktop/src/features/sequence/six-frame-translation';
 import { webglElectronFixture, webglPageFixture } from './fixtures/webgl-electron';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ electronApp: ElectronApplication; page: Page }>({
   electronApp: webglElectronFixture('e2e-587-context-menu'),
@@ -89,8 +90,9 @@ async function seed2DSelection(
     .poll(() => currentSelection(page, documentId), { timeout: 5_000 })
     .toMatchObject(selection)
     .catch(async (error: unknown) => {
-      await test.info().attach('seeded-selection-owners', {
-        body: JSON.stringify(
+      await test.info().attach(
+        'seeded-selection-owners',
+        jsonAttachment(
           await page.evaluate((id) => {
             const owner = (window as unknown as DesktopTestWindow).__test;
             return {
@@ -99,9 +101,8 @@ async function seed2DSelection(
               focused: document.activeElement?.getAttribute('data-testid') ?? null,
             };
           }, documentId)
-        ),
-        contentType: 'application/json',
-      });
+        )
+      );
       throw error;
     });
   return (await currentSelection(page, documentId)) as RangeSelection;
@@ -384,9 +385,7 @@ function expectReducedCdsMenu(snapshot: MenuSnapshot, original: RangeSelection):
 }
 
 test.describe('sequence context menu selection parity', () => {
-  test('blank canvas and WebGL targets omit Structure while a CDS retains it', async ({
-    page,
-  }) => {
+  test('blank canvas and WebGL targets omit Structure while a CDS retains it', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const documentId = await openFixture(page);
@@ -509,10 +508,12 @@ test.describe('sequence context menu selection parity', () => {
       .toMatchObject({
         labels: expect.not.arrayContaining(['Copy Sequence']),
       });
-    await test.info().attach('outside-selection-hit', {
-      body: JSON.stringify({ ...outsideHit, menu: await menuSnapshot(page, documentId) }),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach(
+        'outside-selection-hit',
+        jsonAttachment({ ...outsideHit, menu: await menuSnapshot(page, documentId) })
+      );
     expectReducedCdsMenu(await menuSnapshot(page, documentId), outside2DSelection);
   });
 });

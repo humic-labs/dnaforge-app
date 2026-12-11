@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { setWorkspaceSyncRoleFixture } from './helpers/native-fixture-sql';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const DNA = '>blocked-native\nACGTACGTACGTACGT\n';
 
@@ -113,8 +114,9 @@ test('native content imports enforce a mirrored viewer role with sync disabled',
         encoding: 'utf8',
       }).trim()
     ).not.toBe(beforeHead);
-    await info.attach('viewer-import-admission', {
-      body: JSON.stringify(
+    await info.attach(
+      'viewer-import-admission',
+      jsonAttachment(
         {
           result,
           afterRefusal,
@@ -122,11 +124,9 @@ test('native content imports enforce a mirrored viewer role with sync disabled',
           authority:
             'synthetic persisted role fixture; actual native IPC and import owner; no server authorization or release claim',
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
   } finally {
     rmSync(fixtures, { recursive: true, force: true });
   }

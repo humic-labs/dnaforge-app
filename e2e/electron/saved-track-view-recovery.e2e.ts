@@ -34,6 +34,7 @@ import {
   trackQuitCases,
 } from './helpers/quit-track-view';
 import { expectCleanRelaunch, saveOnQuit } from './helpers/quit-and-relaunch';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 type Runtime = Window & {
   electronAPI: { trackViews: TrackViewsBridge };
@@ -287,10 +288,7 @@ async function recoverSavedTrackView({
     ).toContain('/Track assets/');
     expect(track.source.provenance.devScenarioFixture).toBeUndefined();
   }
-  await test.info().attach('recovered-native-track-view', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('recovered-native-track-view', pngAttachment(await page.screenshot()));
   const missingId = 'track-view-local-relink-0001';
   const missingPath = `${workspace.dir}/missing-signal.bw`;
   await page.evaluate(
@@ -382,9 +380,7 @@ async function recoverSavedTrackView({
     const { source: _expectedSource, ...expected } = recovered.document.dataTracks[index];
     expect(presentation).toEqual(expected);
   }
-  await test
-    .info()
-    .attach('local-source-relinked', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('local-source-relinked', pngAttachment(await page.screenshot()));
   const restarted = await relaunchElectron();
   restarted.on('pageerror', (error) => pageErrors.push(error.message));
   await restarted.getByRole('tab', { name: 'Relocate local signal' }).click();
@@ -392,10 +388,9 @@ async function recoverSavedTrackView({
   expect(
     await restarted.evaluate((id) => (window as Runtime).electronAPI.trackViews.read(id), legacyId)
   ).toEqual(recovered);
-  await test.info().attach('recovered-after-native-restart', {
-    body: await restarted.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('recovered-after-native-restart', pngAttachment(await restarted.screenshot()));
   expect(
     await restarted.evaluate((id) => (window as Runtime).electronAPI.trackViews.read(id), missingId)
   ).toEqual(savedRelink);
@@ -452,14 +447,14 @@ async function recoverSavedTrackView({
       .attach(`closed-profile-canvas-${stage}`, { body: raw, contentType: 'application/json' });
   }
   const fingerprint = (raw: string) => createHash('sha256').update(raw).digest('hex');
-  await test.info().attach('legacy-session-input-digests', {
-    body: JSON.stringify({
+  await test.info().attach(
+    'legacy-session-input-digests',
+    jsonAttachment({
       expected: fingerprint(legacyCanvas),
       before: fingerprint(stored.before),
       after: fingerprint(stored.after),
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
   expect(fingerprint(stored.after)).toBe(fingerprint(legacyCanvas));
   const legacyTab = Object.values(
     JSON.parse(stored.after).state.panels as Record<
@@ -492,10 +487,12 @@ async function recoverSavedTrackView({
       missingId
     )
   ).toEqual(savedRelink);
-  await test.info().attach('restored-obsolete-sources-with-unsaved-presentation', {
-    body: await restoredLegacy.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach(
+      'restored-obsolete-sources-with-unsaved-presentation',
+      pngAttachment(await restoredLegacy.screenshot())
+    );
   expect(pageErrors).toEqual([]);
 }
 
@@ -603,10 +600,12 @@ test('native Track View files retain saved chromosome scope and reopen clean', a
           saved.document.id
         )
       ).toEqual(saved);
-      await test.info().attach(`scope-${saved.document.scope.kind}-${attempt}`, {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test
+        .info()
+        .attach(
+          `scope-${saved.document.scope.kind}-${attempt}`,
+          pngAttachment(await page.screenshot())
+        );
       const savedTab = page
         .getByRole('tab')
         .filter({ has: page.getByText(saved.document.name, { exact: true }) });

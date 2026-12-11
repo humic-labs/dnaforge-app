@@ -16,6 +16,7 @@ import { collectPageErrors, test, expect } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { sequenceFixtureTreeItem } from './helpers/workspace-file-tree-readiness';
 import { listAllTools } from './helpers/mcp-tool-list';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 if (
   process.platform === 'linux' &&
@@ -105,10 +106,7 @@ test('an agent creates, renames, closes, archives, restores and reopens a native
   let created = (await projects()).find((project) => project.name === 'Agent project proof')!;
   expect(created).toMatchObject({ state: 'active', mounted: true });
   expect(existsSync(join(created.path, '.git'))).toBe(true);
-  await test.info().attach('project-created-by-agent', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('project-created-by-agent', pngAttachment(await page.screenshot()));
   const originalIdentity = created.projectId;
   const originalPath = created.path;
   const markerPath = join(created.path, '.dnaforge-workspace.json');
@@ -221,8 +219,9 @@ test('an agent creates, renames, closes, archives, restores and reopens a native
       message: expect.stringContaining('PROJECT_ROOT_INVALID'),
     });
   expect(await projects()).toEqual(beforeInvalidAdmission);
-  await test.info().attach('project-filesystem-authority', {
-    body: JSON.stringify({
+  await test.info().attach(
+    'project-filesystem-authority',
+    jsonAttachment({
       projectId: originalIdentity,
       rootPath: originalPath,
       forgedUuid,
@@ -230,9 +229,8 @@ test('an agent creates, renames, closes, archives, restores and reopens a native
       invalidAdmission,
       markerPreserved: readFileSync(markerPath, 'utf8') === markerBefore,
       gitConfigPreserved: readFileSync(gitConfigPath, 'utf8') === gitConfigBefore,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
   created = (await projects()).find((project) => project.projectId === originalIdentity)!;
   const initialRevision = created.revision;
   await call({
@@ -277,10 +275,9 @@ test('an agent creates, renames, closes, archives, restores and reopens a native
     state: 'active',
   });
   expect(rendererErrors).toEqual([]);
-  await test.info().attach('project-restored-with-authoritative-name', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('project-restored-with-authoritative-name', pngAttachment(await page.screenshot()));
 });
 
 test('an agent edits the human draft and saves a reopenable sequence with native history', async ({
@@ -468,24 +465,21 @@ test('an agent edits the human draft and saves a reopenable sequence with native
         })),
       };
     }, documentId);
-    await test.info().attach('sequence-reopen-immediate-state', {
-      body: JSON.stringify(reopenObservation),
-      contentType: 'application/json',
-    });
+    await test.info().attach('sequence-reopen-immediate-state', jsonAttachment(reopenObservation));
     await expect(page.getByTestId('sequence-viewer-container'))
       .toBeVisible()
       .catch(async (error: unknown) => {
-        await test.info().attach('sequence-reopen-failure-state', {
-          body: JSON.stringify({
+        await test.info().attach(
+          'sequence-reopen-failure-state',
+          jsonAttachment({
             canvas: await client.callTool({
               name: 'app_views',
               arguments: { operation: { kind: 'inspect' } },
             }),
             loaded: await page.evaluate(() => window.__test!.getLoadedSequences()),
             errors,
-          }),
-          contentType: 'application/json',
-        });
+          })
+        );
         throw error;
       });
     expect(await page.evaluate(() => window.__test!.getLoadedSequences().activeDocumentId)).toBe(

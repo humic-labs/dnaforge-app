@@ -3,13 +3,13 @@ import { test as base, expect, type ElectronApplication, type Page } from '@play
 import { webglElectronFixture, webglPageFixture } from './fixtures/webgl-electron';
 import { expectSettled } from '../helpers/wait-for-settled';
 import { fixturePath, type TestWorkspace } from './fixtures/git-workspace';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import {
   createFixtureSequenceProject,
   fixtureSequenceProjectPath,
   mountFixtureSequenceProject,
 } from './helpers/fixture-sequence-project';
-import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 const test = base.extend<{
   sequenceProject: TestWorkspace;

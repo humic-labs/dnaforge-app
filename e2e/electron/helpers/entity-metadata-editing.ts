@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { openRootAddPicker } from './explorer-add-picker';
 import { isScenarioPresetReady } from '../../helpers/desktop-test-window';
+import { openRootAddPicker } from './explorer-add-picker';
 
 export async function assertMetadataTextEditorLayout(
   panel: Locator,

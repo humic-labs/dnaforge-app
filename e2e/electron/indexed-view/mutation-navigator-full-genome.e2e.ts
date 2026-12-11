@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { statSync } from 'node:fs';
 
 import { closeIndexedApp, launchIndexedApp, waitForViewerAlive, type IndexedApp } from './harness';
+import { isScenarioPresetReady } from '../../helpers/desktop-test-window';
 import {
   GENOME_ASSETS_ROOT,
   GENOME_ASSETS_SKIP_REASON,
@@ -13,7 +14,6 @@ import {
   requireFixturesFor,
   requireHg002VariantFixtures,
 } from './fixture-preconditions';
-import { isScenarioPresetReady } from '../../helpers/desktop-test-window';
 
 const ENABLED = process.env.WAYPOINT_FULLGENOME_PILEUP_E2E === '1';
 const PRESET = 'assembly-grch38-local-hg002-80x';

@@ -2,8 +2,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
-import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { applyScenarioPreset } from '../helpers/desktop-test-window';
+import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 
 test('sequence presentation uses its package name throughout menus, rename and reopen', async ({
   page,

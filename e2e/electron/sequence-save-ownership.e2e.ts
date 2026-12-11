@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-presentation';
 import { parseSequencePackageDocument } from '../../apps/desktop/src/db/sequence-package';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
@@ -14,7 +15,7 @@ import {
   enterFixtureSequenceEditMode,
 } from './helpers/sequence-save-fixture';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
-import { applyScenarioPreset } from '../helpers/desktop-test-window';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend({
   workspace: async ({ browserName }, use) => {
@@ -202,18 +203,12 @@ test('a stale native source binding refuses both destinations and retains the ca
     )
       throw new Error('Native ownership fixture did not preserve the swapped binding identities.');
   }, bindingPaths);
-  await testInfo.attach('before-stale-binding-save', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('before-stale-binding-save', pngAttachment(await page.screenshot()));
   await page.getByTestId('edit-mode-save-btn').click();
   await expect(page.getByTestId('toast-error').filter({ hasText: "Couldn't save" })).toContainText(
     'The document location changed.'
   );
-  await testInfo.attach('after-stale-binding-refusal', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('after-stale-binding-refusal', pngAttachment(await page.screenshot()));
   expect(readFileSync(workspace.gbFile, 'utf8')).toBe(before);
   expect(readFileSync(other, 'utf8')).toBe(otherBefore);
   expect(

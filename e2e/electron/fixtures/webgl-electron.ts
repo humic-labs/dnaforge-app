@@ -87,7 +87,8 @@ export function createWebGLElectronEnv(): NodeJS.ProcessEnv {
 
 export function launchWebGLElectron(
   userData: string,
-  workspace?: string
+  workspace?: string,
+  env: NodeJS.ProcessEnv = createWebGLElectronEnv()
 ): Promise<ElectronApplication> {
   return _electron.launch({
     args: [
@@ -97,7 +98,7 @@ export function launchWebGLElectron(
       `--user-data-dir=${userData}`,
       ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
-    env: createWebGLElectronEnv(),
+    env,
     timeout: 30_000,
   });
 }
@@ -357,6 +358,19 @@ export async function prepareWebGLPage(page: Page): Promise<void> {
       await sleep(100);
     }
   });
+}
+
+export async function prepareWorkspaceJourneyWindow(
+  app: ElectronApplication,
+  userData: string
+): Promise<Page> {
+  await prepareWebGLElectron(app, userData);
+  const page = await app.firstWindow();
+  await prepareWebGLPage(page);
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setContentSize(1680, 1200);
+  });
+  return page;
 }
 
 export async function cleanupWebGLElectron(

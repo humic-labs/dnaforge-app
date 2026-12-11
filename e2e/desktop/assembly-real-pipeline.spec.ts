@@ -1,8 +1,8 @@
 import { test, expect } from './scenario-fixtures';
 import type { Page } from './base-fixtures';
 import { ensureAssemblyDrawerOpen } from './helpers/assembly-drawer';
-import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import { isScenarioPresetReady } from '../helpers/desktop-test-window';
+import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 type ExpectedRealAssembly = {
   factory: string;

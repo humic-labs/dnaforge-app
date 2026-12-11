@@ -8,6 +8,7 @@ import { startPluginResponseFixture } from './helpers/plugin-response-fixture.mj
 import { expect, test as electronTest } from './electron-fixtures';
 import { readE2eProcessCensus } from './helpers/e2e-owned-processes';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 type PluginFixture = Awaited<ReturnType<typeof startPluginResponseFixture>>;
 const pluginName = 'e2e3839-response-bound';
@@ -54,16 +55,16 @@ const test = electronTest.extend<{ pluginFixture: PluginFixture }>({
           await fixture.close();
         } finally {
           try {
-            await info.attach('plugin-fixture-observations', {
-              body: JSON.stringify({
+            await info.attach(
+              'plugin-fixture-observations',
+              jsonAttachment({
                 configPath,
                 config: existsSync(configPath)
                   ? JSON.parse(readFileSync(configPath, 'utf8'))
                   : null,
                 records: fixture.records,
-              }),
-              contentType: 'application/json',
-            });
+              })
+            );
           } finally {
             rmSync(directory, { recursive: true, force: true });
           }
@@ -228,8 +229,9 @@ test('plugin excess closes while the owned native sidecar remains healthy', asyn
     'encoded',
     'healthy',
   ]);
-  await info.attach('plugin-native-result', {
-    body: JSON.stringify({
+  await info.attach(
+    'plugin-native-result',
+    jsonAttachment({
       before,
       after: await identity(page),
       excess,
@@ -237,7 +239,6 @@ test('plugin excess closes while the owned native sidecar remains healthy', asyn
       health,
       scope:
         'Linux native containment; wire writes are separate from retained application bytes. No RSS, rate or performance qualification.',
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 let server: Server;
 let pendingVerification: ServerResponse | undefined;
@@ -114,10 +115,7 @@ test('Cancel owns a pending email verification and a fresh sign-in still succeed
   await submit();
   await expect.poll(() => verificationCount).toBe(1);
   await expect.poll(state).toMatchObject({ status: 'exchanging' });
-  await testInfo.attach('pending-verification', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('pending-verification', pngAttachment(await page.screenshot()));
   await page.getByTestId('auth-cancel').click();
   await expect.poll(state).toMatchObject({ status: 'signed-out' });
   expect(pendingVerification).toBeDefined();
@@ -126,10 +124,7 @@ test('Cancel owns a pending email verification and a fresh sign-in still succeed
   expect(await session()).toBeNull();
   expect(await state()).toMatchObject({ status: 'signed-out' });
   await expect(page.getByTestId('auth-flow-host')).toHaveCount(0);
-  await testInfo.attach('cancelled-result', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('cancelled-result', pngAttachment(await page.screenshot()));
 
   await submit();
   await expect.poll(completed).toBe(2);
@@ -138,18 +133,15 @@ test('Cancel owns a pending email verification and a fresh sign-in still succeed
     .toMatchObject({ accountId: 'ownership-account', desktopSessionId: 'fresh-session' });
   await expect.poll(state).toMatchObject({ status: 'signed-in' });
   expect(errors).toEqual([]);
-  await testInfo.attach('auth-ownership-result', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'auth-ownership-result',
+    jsonAttachment({
       verificationCount,
       completed: await completed(),
       session: await session(),
       state: await state(),
       errors,
-    }),
-    contentType: 'application/json',
-  });
-  await testInfo.attach('fresh-sign-in', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+    })
+  );
+  await testInfo.attach('fresh-sign-in', pngAttachment(await page.screenshot()));
 });

@@ -21,6 +21,7 @@ import {
 } from '../../apps/desktop/src/db/sequence-package';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { createDisposableScenarioTestProfile } from '../helpers/disposable-scenario-profile';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import {
   readLimsAuditEvents,
   readLimsStartupRepairSnapshot,
@@ -54,7 +55,6 @@ import {
   registryDeclaredFieldCell,
 } from './lims-shared';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
-import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 test.describe('LIMS slice workflows', () => {
   test('startup clears a deleted-project safety candidate and repairs an exact package-backed Registry row', async ({

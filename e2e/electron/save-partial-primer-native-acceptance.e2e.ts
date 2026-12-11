@@ -29,6 +29,7 @@ import {
   test,
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const content = readFileSync('test-fixtures/sequences/linear/sfgfp-cds.gb', 'utf8');
 const baseline = parseGenBankFull(content);
@@ -476,8 +477,9 @@ test('native partial primer Save retains owned bindings and acknowledges only th
         { after }
       );
       await retain(testInfo, document, primers, 'after-partial-failure');
-      await testInfo.attach('partial-primer-failed-capture', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'partial-primer-failed-capture',
+        jsonAttachment({
           first,
           failed,
           ordered,
@@ -486,9 +488,8 @@ test('native partial primer Save retains owned bindings and acknowledges only th
           partialArtifactRevision: partialArtifact.artifactRevision,
           blockedArtifactUnchanged: true,
           blockedParentMode: statSync(blocked.folder).mode & 0o777,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
       chmodSync(blocked.folder, mode);
       faultActive = false;
       await page.keyboard.press('Home');
@@ -621,8 +622,9 @@ test('native partial primer Save retains owned bindings and acknowledges only th
           readFileSync(path, 'utf8')
         );
       await retain(testInfo, document, primers, 'after-retry');
-      await testInfo.attach('partial-primer-retry-result', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'partial-primer-retry-result',
+        jsonAttachment({
           documentId: document.documentId,
           firstRevision: capture.revision,
           newerRevision: next.revision,
@@ -637,9 +639,8 @@ test('native partial primer Save retains owned bindings and acknowledges only th
           initialParentMode: mode,
           packageCommits,
           rawWorkspaceCommits: git(document, 'log', '--format=%H %s', `${before.git.head}..HEAD`),
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     })(),
   ]);
   const failures: unknown[] = observed

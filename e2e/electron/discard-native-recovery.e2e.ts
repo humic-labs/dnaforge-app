@@ -9,6 +9,7 @@ import type { SequenceDocumentRequest } from '../../apps/desktop/src/shared/sequ
 import { test, expect, openSequenceDocument } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { retainAndRestoreSaveRoot } from './helpers/retired-save-root';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const inputBytes = readFileSync('test-fixtures/sequences/circular/pUC19.gb', 'utf8');
 const inputSequence = parseGenBankFull(inputBytes);
@@ -208,14 +209,14 @@ test('Discard recovers a failed native edit without replaying it into the next s
         root: document.root,
         retiredRoot,
         retainEvidence: async () => {
-          await info.attach('failed-edit-root-custody', {
-            body: JSON.stringify({
+          await info.attach(
+            'failed-edit-root-custody',
+            jsonAttachment({
               rootAbsent: !existsSync(document.root),
               originalBytesPreserved: readFileSync(retiredPath, 'utf8') === document.bytes,
               commits: commits(retiredRoot),
-            }),
-            contentType: 'application/json',
-          });
+            })
+          );
         },
       });
       if (failures.length)
@@ -278,8 +279,5 @@ test('Discard recovers a failed native edit without replaying it into the next s
       )
     )
     .toBe(expected);
-  await info.attach('discard-recovered-and-saved', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('discard-recovered-and-saved', pngAttachment(await page.screenshot()));
 });

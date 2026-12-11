@@ -6,11 +6,12 @@ import { parseGenBankFull, type Annotation } from '@waypoint/sequence-utils';
 import { derivePublicPuc19ScenarioFrame } from '../../apps/desktop/src/test/scenarios/public-puc19-scenario-frame';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
 import { test, expect, openSequenceDocument } from './electron-fixtures';
+import { isScenarioPresetAndTestBridgeReady } from '../helpers/desktop-test-window';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { preserveTerminalClipboard } from './helpers/terminal-clipboard-snapshot';
 import { seedLegacySequencePrimerBinding } from './helpers/search-native-fixture-oracles';
 import { wrapNucleotidePoint } from '../helpers/wrap-viewer';
-import { isScenarioPresetAndTestBridgeReady } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test.use({ electronLaunchConfig: { backgroundWindow: true } });
 
@@ -241,10 +242,7 @@ for (const kind of ['legacy', 'artifact']) {
           activeTag: document.activeElement?.tagName,
         };
       });
-      await testInfo.attach('synthetic-selection-before-copy', {
-        body: JSON.stringify(selectionState),
-        contentType: 'application/json',
-      });
+      await testInfo.attach('synthetic-selection-before-copy', jsonAttachment(selectionState));
       expect(selectionState.hasNativeText).toBe(false);
       await page.keyboard.press('ControlOrMeta+c');
       await page.waitForFunction(
@@ -253,13 +251,13 @@ for (const kind of ['legacy', 'artifact']) {
         { timeout: 15_000 }
       );
       await restoreClipboard.claimSyntheticText(sourceSequence.sequence);
-      await testInfo.attach('known-synthetic-copied-features', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'known-synthetic-copied-features',
+        jsonAttachment({
           source: parseGenBankFull(sourceBytes).annotations,
           copied: await page.evaluate(() => window.__test?.getRichSequenceClipboard()?.annotations),
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
       await expect
         .poll(() =>
           page.evaluate((primerId) => {
@@ -287,10 +285,10 @@ for (const kind of ['legacy', 'artifact']) {
         selection: null,
         length: targetSequence.sequence.length,
       });
-      await testInfo.attach('native-keyboard-paste-start', {
-        body: JSON.stringify({ documentId: targetDocument.documentId, ...targetCursor }),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'native-keyboard-paste-start',
+        jsonAttachment({ documentId: targetDocument.documentId, ...targetCursor })
+      );
       await page.keyboard.press('Home');
       await page.keyboard.press('ControlOrMeta+v');
       await page.getByTestId('edit-mode-save-btn').click();
@@ -310,14 +308,14 @@ for (const kind of ['legacy', 'artifact']) {
           })),
         })),
       ];
-      await testInfo.attach('saved-feature-projection', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'saved-feature-projection',
+        jsonAttachment({
           expected: featureMultiset(expectedFeatures),
           saved: featureMultiset(saved.annotations),
           savedWithIdentityAndLocationCache: saved.annotations,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
       expect(featureMultiset(saved.annotations)).toEqual(featureMultiset(expectedFeatures));
       const savedFeatureIds = saved.annotations.map(
         (annotation) => annotation.qualifiers?.dnaforge_ann_id?.[0]
@@ -331,8 +329,9 @@ for (const kind of ['legacy', 'artifact']) {
       for (const id of existingTargetIds) {
         expect(savedFeatureIds).toContain(id);
       }
-      await testInfo.attach('managed-feature-identity-assignment', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'managed-feature-identity-assignment',
+        jsonAttachment({
           sourcePreExistingIds: sourceFeatureIds.filter((id) => typeof id === 'string'),
           targetPreExistingIds: existingTargetIds,
           savedUniqueIds: savedFeatureIds,
@@ -340,9 +339,8 @@ for (const kind of ['legacy', 'artifact']) {
           nativePreservationOfAssignedSourceIdsQualified: sourceFeatureIds.some(
             (id) => typeof id === 'string'
           ),
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
       expect(readFileSync(sourcePath, 'utf8')).toBe(sourceBytes);
       const readTargetBindings = () =>
         page.evaluate(
@@ -402,8 +400,9 @@ for (const kind of ['legacy', 'artifact']) {
       });
       expect(windowState).toEqual({ visible: true, focused: false });
       await page.screenshot({ path: testInfo.outputPath('saved-reopened.png') });
-      await testInfo.attach('native-result', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'native-result',
+        jsonAttachment({
           kind,
           root,
           sourcePath,
@@ -412,9 +411,8 @@ for (const kind of ['legacy', 'artifact']) {
           targetBindings,
           sourceBindings,
           windowState,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     } catch (error) {
       primary = error;
       primaryPresent = true;
@@ -429,10 +427,10 @@ for (const kind of ['legacy', 'artifact']) {
         );
       throw error;
     } finally {
-      await testInfo.attach('clipboard-custody', {
-        body: JSON.stringify(restoreClipboard.result ?? { state: 'NO_TERMINAL_RECEIPT' }),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'clipboard-custody',
+        jsonAttachment(restoreClipboard.result ?? { state: 'NO_TERMINAL_RECEIPT' })
+      );
     }
     if (primaryPresent) throw primary;
   });
@@ -525,14 +523,14 @@ test('select-all follows the reopened active document without clipboard mutation
       ),
     };
   }, current.documentId);
-  await testInfo.attach('keyboard-owner-snapshot', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'keyboard-owner-snapshot',
+    jsonAttachment({
       activeDocumentId: current.documentId,
       earlierMountedDocumentId: otherDocumentId,
       ...snapshot,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
   expect(snapshot.sequenceLength).toBe(sourceSequence.sequence.length);
   expect(snapshot.selection).toEqual({ start: 0, end: sourceSequence.sequence.length - 1 });
 });
@@ -624,15 +622,15 @@ test('select-all follows an assembly and sequence tab handoff without clipboard 
     initial.designId
   );
   expect(after).toEqual(initial.design);
-  await testInfo.attach('assembly-sequence-keyboard-handoff', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'assembly-sequence-keyboard-handoff',
+    jsonAttachment({
       designId: initial.designId,
       assemblyLength: initial.length,
       sourceDocumentId: document.documentId,
       finalAssemblySelection: await readSelection(initial.designId),
       inactiveSequenceSelection: await readSelection(document.documentId),
       designUnchanged: true,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

@@ -31,6 +31,7 @@ import {
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{
   workspace: TestWorkspace;
@@ -344,8 +345,9 @@ test.describe('Sequence view state persists across close→reopen', () => {
       await expect
         .poll(readMemory)
         .toMatchObject({ originOffset, centerBp: 1, webglCenterBp: 1, zoom: pendingZoom });
-      await testInfo.attach('reindex-after-pending-scroll', {
-        body: JSON.stringify(
+      await testInfo.attach(
+        'reindex-after-pending-scroll',
+        jsonAttachment(
           {
             initial,
             scrolledCenter,
@@ -354,11 +356,9 @@ test.describe('Sequence view state persists across close→reopen', () => {
             tab: await readTabViewState(page, path),
             memory: await readMemory(),
           },
-          null,
           2
-        ),
-        contentType: 'application/json',
-      });
+        )
+      );
     } finally {
       await page.clock.resume();
     }
@@ -378,10 +378,7 @@ test.describe('Sequence view state persists across close→reopen', () => {
     await expect
       .poll(readMemory)
       .toMatchObject({ originOffset, centerBp: 1, webglCenterBp: 1, zoom: pendingZoom });
-    await testInfo.attach('reopened-reindexed-sequence', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('reopened-reindexed-sequence', pngAttachment(await page.screenshot()));
   });
 
   test('a real zoom gesture survives tab switch and close→reopen', async ({ page, workspace }) => {

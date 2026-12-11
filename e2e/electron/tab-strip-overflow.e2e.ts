@@ -2,6 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('tab strip stays one row without scrollbars while crowded tabs remain reachable', async ({
   page,
@@ -50,10 +51,7 @@ test('tab strip stays one row without scrollbars while crowded tabs remain reach
     });
 
   await expect(page.locator('[role="tab"][data-tab-id]')).toHaveCount(30);
-  await test.info().attach('crowded-tabs', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('crowded-tabs', pngAttachment(await page.screenshot()));
   for (const theme of ['light', 'dark']) {
     await page.evaluate(
       (value) => document.documentElement.classList.toggle('dark', value === 'dark'),
@@ -87,12 +85,6 @@ test('tab strip stays one row without scrollbars while crowded tabs remain reach
   expect(layout.height).toBe(36);
   expect(layout.verticalOverflow).toBe(0);
   expect(errors).toEqual([]);
-  await test.info().attach('tab-strip-layout', {
-    body: JSON.stringify(layout),
-    contentType: 'application/json',
-  });
-  await test.info().attach('tabs-after-close', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('tab-strip-layout', jsonAttachment(layout));
+  await test.info().attach('tabs-after-close', pngAttachment(await page.screenshot()));
 });

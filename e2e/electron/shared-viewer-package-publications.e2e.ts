@@ -7,6 +7,7 @@ import {
   parseSequencePackageDocument,
   sequencePackagePaths,
 } from '../../apps/desktop/src/db/sequence-package';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const sha = (content: string) => `sha256:${createHash('sha256').update(content).digest('hex')}`;
 
@@ -189,8 +190,9 @@ test('native package metadata attachments and restore refuse viewers while previ
   expect(restoreAccepted.revisionId).toBeTruthy();
   expect(parseSequencePackageDocument(read()).name).toBe(initial.name);
   expect(readFileSync(productPath, 'utf8')).toBe(product);
-  await info.attach('viewer-package-publications', {
-    body: JSON.stringify(
+  await info.attach(
+    'viewer-package-publications',
+    jsonAttachment(
       {
         metadataDenial,
         metadataAccepted,
@@ -201,9 +203,7 @@ test('native package metadata attachments and restore refuse viewers while previ
         scope:
           'synthetic persisted roles; actual native metadata, attachment, preview and restore publishers; accepted-assembly gate has separate real-IPC unit coverage; no Cloud authorization or release claim',
       },
-      null,
       2
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
 });

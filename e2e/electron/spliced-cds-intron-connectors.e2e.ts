@@ -7,6 +7,7 @@ import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspac
 import { scrollWrapToPosition, wrapNucleotidePoints } from '../helpers/wrap-viewer';
 import type { CanvasTestBridge } from '../../packages/core/workspace-editor/src/canvas-test-bridge';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ strand: 1 | -1; workspace: TestWorkspace }>({
   strand: [1, { option: true }],
@@ -151,10 +152,7 @@ async function assertOneLowerConnection(
       }
     )
     .toBe(true);
-  await info.attach(`intron-full-stack-${gap.name}-${receipt.zoom}`, {
-    body: JSON.stringify(receipt, null, 2),
-    contentType: 'application/json',
-  });
+  await info.attach(`intron-full-stack-${gap.name}-${receipt.zoom}`, jsonAttachment(receipt, 2));
   await expect(page.getByTestId('sequence-render-error')).toHaveCount(0);
 }
 

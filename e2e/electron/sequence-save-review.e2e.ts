@@ -6,12 +6,19 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseGenBankFull, serializeGenBank } from '@waypoint/sequence-utils';
 import { getRuntimeSourceFingerprint } from '../../apps/desktop/src/main/build-source-fingerprint';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
-import { collectPageErrors, test, expect, openSequenceDocument, type Page } from './electron-fixtures';
+import {
+  collectPageErrors,
+  test,
+  expect,
+  openSequenceDocument,
+  type Page,
+} from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { preserveTerminalClipboard } from './helpers/terminal-clipboard-snapshot';
 import { withSequenceSaveReviewFault } from './helpers/sequence-save-review-fault';
 import { gitDiffSha256 } from './helpers/git-diff-sha256';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const reviewId = '259fd2dc-6e58-4894-a502-485e053c2362';
 const repo = resolve('.');
@@ -434,10 +441,7 @@ for (const theme of ['light', 'dark'] as const) {
               })(),
             ]);
             const restored = await Promise.allSettled([custody()]);
-            await info.attach('clipboard-custody', {
-              body: JSON.stringify(custody.result),
-              contentType: 'application/json',
-            });
+            await info.attach('clipboard-custody', jsonAttachment(custody.result));
             const failures = [...captured, ...restored]
               .filter((result) => result.status === 'rejected')
               .map((result) => result.reason);
@@ -464,7 +468,7 @@ for (const theme of ['light', 'dark'] as const) {
         animations: 'disabled',
         scale: 'device',
       });
-      await info.attach(`${phase}-image`, { body: image, contentType: 'image/png' });
+      await info.attach(`${phase}-image`, pngAttachment(image));
       expect(await captureSource()).toEqual(source);
       expect(errors).toEqual([]);
       const receipt = {

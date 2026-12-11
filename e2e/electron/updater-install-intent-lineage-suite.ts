@@ -7,6 +7,7 @@ import { waitForMainTestBridge } from './electron-fixtures';
 import { startMockUpdateServer, type MockUpdateServer } from './helpers/mock-update-server';
 import { expect, test, workflowConsent } from './helpers/native-workflow-telemetry';
 import { updateIPC } from './helpers/update-ipc';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 export function registerUpdaterInstallIntentLineageTests(): void {
   const targetVersion = '999.0.0';
@@ -208,17 +209,17 @@ export function registerUpdaterInstallIntentLineageTests(): void {
     const receipt = await startReceipt(next.measurement.operationId, restartCursor);
     expect(receipt.properties).not.toHaveProperty('retry_parent_attempt_id');
     expect(next.measurement).not.toHaveProperty('parentAttemptId');
-    await info.attach('updater-install-intent-lineage', {
-      body: JSON.stringify({
+    await info.attach(
+      'updater-install-intent-lineage',
+      jsonAttachment({
         priorVersion: '0.0.1',
         currentVersion,
         targetVersion,
         distinctOperation: true,
         retainedConsentEpoch: true,
         retryParent: false,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   });
 
   const corruptIntentCase =
@@ -252,17 +253,17 @@ export function registerUpdaterInstallIntentLineageTests(): void {
     });
     expect(fresh.measurement).not.toHaveProperty('parentAttemptId');
     expect(restarted.process().exitCode).toBeNull();
-    await info.attach('updater-corrupt-intent-recovery', {
-      body: JSON.stringify({
+    await info.attach(
+      'updater-corrupt-intent-recovery',
+      jsonAttachment({
         currentVersion,
         targetVersion,
         corruptIntentCleared: true,
         refusedBeforeDownload: true,
         preparedAfterDownload: true,
         retryParent: false,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   });
 
   test('an expired install intent cannot resume after restart', async ({
@@ -304,10 +305,10 @@ export function registerUpdaterInstallIntentLineageTests(): void {
     });
     expect(fresh.measurement?.operationId).not.toBe(expired.measurement?.operationId);
     expect(fresh.measurement).not.toHaveProperty('parentAttemptId');
-    await info.attach('updater-expired-intent-recovery', {
-      body: JSON.stringify({ currentVersion, targetVersion, expiredIntentCleared: true }),
-      contentType: 'application/json',
-    });
+    await info.attach(
+      'updater-expired-intent-recovery',
+      jsonAttachment({ currentVersion, targetVersion, expiredIntentCleared: true })
+    );
   });
 
   test('a newer download supersedes a retained install intent after restart', async ({
@@ -354,15 +355,15 @@ export function registerUpdaterInstallIntentLineageTests(): void {
       });
       expect(fresh.measurement?.operationId).not.toBe(retained.measurement?.operationId);
       expect(fresh.measurement).not.toHaveProperty('parentAttemptId');
-      await info.attach('updater-superseded-intent-recovery', {
-        body: JSON.stringify({
+      await info.attach(
+        'updater-superseded-intent-recovery',
+        jsonAttachment({
           currentVersion,
           targetVersion,
           replacementVersion,
           retryParent: false,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     } finally {
       await updateIPC.clearDownloaded(restarted);
     }

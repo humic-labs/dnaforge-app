@@ -2,9 +2,9 @@
 import { cpSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseSequencePackageDocument } from '../../apps/desktop/src/db/sequence-package';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
-import { applyScenarioPreset } from '../helpers/desktop-test-window';
 
 test('a stale managed tab rebinds to the current package before metadata writes', async ({
   page,

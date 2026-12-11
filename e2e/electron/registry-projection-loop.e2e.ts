@@ -6,6 +6,7 @@ import { test, expect } from './electron-fixtures';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { readLimsEntityAndHistorySnapshot } from './helpers/lims-audit-oracle';
 import { collectLimsRuntimeFailures } from './lims-shared';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('a saved Registry strain survives 100 actual projection ticks with unchanged identity, home and history', async ({
   page,
@@ -24,9 +25,7 @@ test('a saved Registry strain survives 100 actual projection ticks with unchange
   await dialog.getByRole('button', { name: basename(workspace.dir) }).click();
   await dialog.getByTestId('strain-name-input').fill('Projection replay strain');
   await dialog.getByTestId('strain-field-genotypeCanonical').fill('recA1 endA1');
-  await test
-    .info()
-    .attach('create-action', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('create-action', pngAttachment(await page.screenshot()));
   await dialog.getByRole('button', { name: 'Create strain' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('lims-registry-preview')).toContainText('Projection replay strain');
@@ -50,11 +49,8 @@ test('a saved Registry strain survives 100 actual projection ticks with unchange
   expect(readdirSync(workspace.dir).filter((name) => name.endsWith('.entity.json'))).toEqual(files);
   await expect(page.getByTestId('lims-registry-preview')).toContainText('Projection replay strain');
   expect(failures).toEqual([]);
-  await test.info().attach('projection-replay', {
-    body: JSON.stringify({ replay, before, after, failures }),
-    contentType: 'application/json',
-  });
   await test
     .info()
-    .attach('registry-result', { body: await page.screenshot(), contentType: 'image/png' });
+    .attach('projection-replay', jsonAttachment({ replay, before, after, failures }));
+  await test.info().attach('registry-result', pngAttachment(await page.screenshot()));
 });

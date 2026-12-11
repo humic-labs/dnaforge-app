@@ -1,10 +1,9 @@
 // @electron-lane manual: needs prepared assembly data and WAYPOINT_ASSEMBLY_E2E=1
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { join } from 'path';
 import {
-  ELECTRON_MAIN,
+  launchWebGLElectron,
   cleanupWebGLElectron,
-  createWebGLElectronEnv,
   createWebGLUserData,
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
@@ -46,17 +45,7 @@ test.describe('assembly overview texture precompute', () => {
 
   test('builds, writes, reads, and presents the GRCh38 prebuilt annotation texture', async () => {
     userData = createWebGLUserData('assembly-overview-texture-precompute');
-    app = await _electron.launch({
-      args: [
-        ELECTRON_MAIN,
-        `--workspace=${TEST_FIXTURES_ROOT}`,
-        `--user-data-dir=${userData}`,
-        '--e2e',
-        ...(process.env.CI ? ['--no-sandbox'] : []),
-      ],
-      env: createWebGLElectronEnv(),
-      timeout: 30_000,
-    });
+    app = await launchWebGLElectron(userData, TEST_FIXTURES_ROOT);
     const page: Page = await app.firstWindow();
     page.on('console', (msg) => {
       const text = msg.text();

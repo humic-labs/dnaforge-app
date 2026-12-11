@@ -9,6 +9,7 @@ import {
   type TestWorkspace,
   workspaceFixture,
 } from './fixtures/git-workspace';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = base.extend<{ workspace: TestWorkspace; otherProject: TestWorkspace }>({
   workspace: workspaceFixture({ name: 'collapse-others' }, (workspace) => {
@@ -79,9 +80,7 @@ test('context menus collapse other projects and folders without changing the sel
   await expect(
     page.getByRole('menuitem', { name: 'Collapse Other Projects', exact: true })
   ).toBeVisible();
-  await test
-    .info()
-    .attach('project-collapse-action', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('project-collapse-action', pngAttachment(await page.screenshot()));
   await page.getByRole('menuitem', { name: 'Collapse Other Projects', exact: true }).click();
   await expect(root(otherProject.dir)).toHaveAttribute('aria-expanded', 'false');
   await expect(row(join(otherProject.dir, 'other'))).toHaveCount(0);
@@ -96,9 +95,7 @@ test('context menus collapse other projects and folders without changing the sel
     page.getByRole('menuitem', { name: 'Collapse Other Folders', exact: true })
   ).toBeVisible();
   const beforeFolder = await selected();
-  await test
-    .info()
-    .attach('folder-collapse-action', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('folder-collapse-action', pngAttachment(await page.screenshot()));
   await page.getByRole('menuitem', { name: 'Collapse Other Folders', exact: true }).click();
   await expect(root(otherProject.dir)).toHaveAttribute('aria-expanded', 'false');
   for (const folder of ['alpha', 'alpha/nested', 'alpha/nested/deep'])
@@ -118,9 +115,7 @@ test('context menus collapse other projects and folders without changing the sel
   await row(join(workspace.dir, 'alpha/nested/deep/notes.txt')).click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: /Collapse Other/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await test
-    .info()
-    .attach('collapsed-result', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('collapsed-result', pngAttachment(await page.screenshot()));
   await page.reload();
   await expect(page.getByTestId('files-button')).toBeVisible();
   await showProjectFiles(page);
@@ -132,14 +127,14 @@ test('context menus collapse other projects and folders without changing the sel
     expect(readFileSync(join(workspace.dir, folder, 'notes.txt'), 'utf8')).toBe(`${folder}\n`);
   expect(readFileSync(join(otherProject.dir, 'other/retained.txt'), 'utf8')).toBe('retained\n');
   expect(errors).toEqual([]);
-  await test.info().attach('collapse-others-result', {
-    body: JSON.stringify({
+  await test.info().attach(
+    'collapse-others-result',
+    jsonAttachment({
       project: basename(workspace.dir),
       other: basename(otherProject.dir),
       beforeProject,
       beforeFolder,
       errors,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

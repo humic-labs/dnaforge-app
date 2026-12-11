@@ -12,12 +12,12 @@ import {
   API_TIMEOUT,
 } from './fixtures';
 import type { Page } from './base-fixtures';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import type {
   ChatActions,
   ChatState,
 } from '../../apps/desktop/src/features/ai/orchestration/chat-store-types';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
-import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 interface WorkspaceStateForTest {
   folders: Array<{ name: string; path: string }>;

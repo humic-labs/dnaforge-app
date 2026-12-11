@@ -4,14 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 
-import {
-  _electron,
-  expect,
-  test,
-  type ElectronApplication,
-  type Locator,
-  type Page,
-} from '@playwright/test';
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 
 import {
   cacheHasPreparedBgzfGzipIndex,
@@ -36,10 +29,10 @@ import {
 } from './custom-reference-import/pileup-payload';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
   printWebGLElectronDiagnostics,
   prepareWebGLElectron,
@@ -51,6 +44,7 @@ import type {
   ActivePixiLinearRendererOperationSnapshot,
   WebGLSnapshot,
 } from '../../packages/core/genome-renderer/src/webgl-registry';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const ENABLED = process.env.WAYPOINT_NCBI_REFERENCE_JOURNEY_E2E === '1';
 const READ_COUNT = 36;
@@ -506,10 +500,10 @@ test.describe('NCBI package reference journeys', () => {
             exactPileupOnCurrentRenderer: true,
           });
       } finally {
-        await testInfo.attach('camera-before-full-restart.json', {
-          body: JSON.stringify(cameraBeforeRestart, null, 2),
-          contentType: 'application/json',
-        });
+        await testInfo.attach(
+          'camera-before-full-restart.json',
+          jsonAttachment(cameraBeforeRestart, 2)
+        );
       }
       const unavailableSourceDirectory = join(workspace.dir, 'downloaded-ncbi-source-unavailable');
       renameSync(reference.directory, unavailableSourceDirectory);
@@ -592,10 +586,10 @@ test.describe('NCBI package reference journeys', () => {
           cameraBeforeRestart.renderer?.instanceId
         );
       } finally {
-        await testInfo.attach('camera-after-full-restart-before-reframe.json', {
-          body: JSON.stringify(cameraAfterRestart, null, 2),
-          contentType: 'application/json',
-        });
+        await testInfo.attach(
+          'camera-after-full-restart-before-reframe.json',
+          jsonAttachment(cameraAfterRestart, 2)
+        );
       }
 
       await journey.page.getByTestId('reference-picker-open').click();
@@ -869,22 +863,12 @@ async function launchJourneyApp(
   let app: ElectronApplication | null = null;
   let shellReadyAt = 0;
   try {
-    app = await _electron.launch({
-      args: [
-        ELECTRON_MAIN,
-        `--workspace=${workspace.dir}`,
-        `--user-data-dir=${userData}`,
-        '--e2e',
-        ...(process.env.CI ? ['--no-sandbox'] : []),
-      ],
-      env: {
-        ...createWebGLElectronEnv(),
-        DNAFORGE_REFERENCE_ASSET_ROOT: referenceCacheRoot,
-        WAYPOINT_ALIGNMENT_INDEX_DIR: join(userData, 'alignment-index-cache'),
-        WAYPOINT_COVERAGE_CACHE_DIR: join(userData, 'coverage-cache'),
-        WAYPOINT_COVERAGE_PYRAMID_CACHE_DIR: join(userData, 'coverage-pyramid-cache'),
-      },
-      timeout: 30_000,
+    app = await launchWebGLElectron(userData, workspace.dir, {
+      ...createWebGLElectronEnv(),
+      DNAFORGE_REFERENCE_ASSET_ROOT: referenceCacheRoot,
+      WAYPOINT_ALIGNMENT_INDEX_DIR: join(userData, 'alignment-index-cache'),
+      WAYPOINT_COVERAGE_CACHE_DIR: join(userData, 'coverage-cache'),
+      WAYPOINT_COVERAGE_PYRAMID_CACHE_DIR: join(userData, 'coverage-pyramid-cache'),
     });
     await prepareWebGLElectron(app, userData);
     const page = await app.firstWindow();

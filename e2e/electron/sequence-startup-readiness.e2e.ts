@@ -4,6 +4,7 @@ import { basename } from 'node:path';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import type { SequenceDocumentRequest } from '../../apps/desktop/src/shared/sequence-document';
 import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
+import { pngAttachment } from '../helpers/test-attachments';
 
 type HeldRead = { held: number; insertions: number; release: () => void };
 
@@ -99,10 +100,9 @@ test('cached sequence stays visible while native readiness prevents early edits,
     expect(readFileSync(workspace.gbFile, 'utf8')).toBe(originalFile);
     expect(errors).toEqual([]);
     await expect(page.getByTestId('toast-error')).toHaveCount(0);
-    await test.info().attach('cached-view-waiting-for-native', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test
+      .info()
+      .attach('cached-view-waiting-for-native', pngAttachment(await page.screenshot()));
   } finally {
     await electronApp.evaluate(() =>
       (globalThis as unknown as { __E2E4536: HeldRead }).__E2E4536.release()
@@ -144,8 +144,5 @@ test('cached sequence stays visible while native readiness prevents early edits,
   expect(readFileSync(workspace.gbFile, 'utf8')).toBe(saved);
   await expect(page.getByTestId('toast-error')).toHaveCount(0);
   expect(errors).toEqual([]);
-  await test.info().attach('saved-edit-after-cold-reopen', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('saved-edit-after-cold-reopen', pngAttachment(await page.screenshot()));
 });

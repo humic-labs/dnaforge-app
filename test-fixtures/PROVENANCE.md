@@ -39,6 +39,33 @@ Sources, licenses and digests below describe fixtures included in this public so
   `test-fixtures/sequences/snapgene/LICENSE-biopython.txt`.
 - **SHA-256:** `54b2ee70f4b14b2d57461ab0ce880fe0ec2688fd9d08d3f717c6a474ed884502`
 
+## Standalone Sanger motion fixture
+
+The native read-viewer test fetches an ABI 3100 instrument trace contributed to
+Biopython by Wibowo Arindrarto. The test checks the source SHA-256
+`78588d824dd967a1e58a9667a8f7ca1687ba38266420bbc5a6562c1893888efd`
+and copies the four fluorescence channels, channel order, base calls, peak
+positions and quality scores to its temporary workspace as
+`public-chromatogram.ab1`. [Pinned Biopython source](https://github.com/biopython/biopython/blob/883c739a057434fff4909a28e2ceb58a72eeb874/Tests/Abi/3100.ab1)
+
+The Biopython License Agreement covers this fixture. Copyright the Biopython
+Contributors. [Complete license notice](sequences/snapgene/LICENSE-biopython.txt)
+
+## Saved pairwise read-viewer alignment
+
+UCSC Genome Browser aligned the public human GRCh38 and mouse GRCm39
+references. The read-viewer test copies the two aligned rows of net AXT block
+9 (human chr1:15889–19053, mouse chr6:28088504–28091393 on the reverse
+strand) into a saved alignment document. These 3,354 alignment columns
+are published observations. The two GenBank source records contain the
+corresponding ungapped sequences in their alignment orientation.
+[UCSC data, methods, and public-use terms](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/vsMm39/)
+
+The fixture reads the first 8,192 compressed bytes from
+`hg38.mm39.net.axt.gz` and checks their SHA-256
+`a6c2aebb747f4cc3b757b42efa7c123c73531e445aa2d81b6e0f6b534eeb3b6a`.
+The download contains the complete block.
+
 ## test-fixtures/import-formats/native-journey-report.json
 
 - **Source:** Deterministic synthetic import-report parser fixture. It does not report an executed native journey.

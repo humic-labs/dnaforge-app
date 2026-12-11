@@ -29,6 +29,7 @@ import {
   readOpenDialogCalls,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
 const EVIDENCE_ROOT = join(__dirname, '../../.evidence/benchling-whole-folder-tree');
@@ -619,8 +620,9 @@ test('imports and reopens complete nested folder trees in one workspace', async 
             const { createRequire } = process.getBuiltinModule('module');
             return createRequire(observer)(observer).finish();
           }, observerPath));
-        await test.info().attach('benchling-picker-observation', {
-          body: JSON.stringify(
+        await test.info().attach(
+          'benchling-picker-observation',
+          jsonAttachment(
             {
               application: process.env.DNAFORGE_E2E_PUBLIC_SOURCE_SHA,
               controller: process.env.GITHUB_SHA,
@@ -629,11 +631,9 @@ test('imports and reopens complete nested folder trees in one workspace', async 
               leaseObservation,
               destination: await secondDestination.ariaSnapshot(),
             },
-            null,
             2
-          ),
-          contentType: 'application/json',
-        });
+          )
+        );
       } catch (error) {
         await test.info().attach('benchling-picker-observation-error', {
           body: String(error),

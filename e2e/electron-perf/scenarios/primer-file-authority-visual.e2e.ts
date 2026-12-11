@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../electron-perf-fixtures';
+import { pngAttachment } from '../../helpers/test-attachments';
 
 async function contextMenuLabels(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -96,9 +97,11 @@ test.describe('packaged visual evidence', () => {
     await expect(page.getByTestId('primer-registry-required')).toBeDisabled();
     await page.getByTestId('primer-name-input').fill('pUC19_packaged_F1');
 
-    await test.info().attach('packaged-save-primer-form', {
-      body: await page.screenshot({ fullPage: true }),
-      contentType: 'image/png',
-    });
+    await test
+      .info()
+      .attach(
+        'packaged-save-primer-form',
+        pngAttachment(await page.screenshot({ fullPage: true }))
+      );
   });
 });

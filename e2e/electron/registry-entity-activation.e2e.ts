@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { ElectronApplication } from '@playwright/test';
 import { computeChecksum } from '@waypoint/sequence-utils';
 import { test, expect } from './electron-fixtures';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import {
   collectLimsRuntimeFailures,
@@ -17,7 +18,6 @@ import {
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { seedHistoricalUnassignedRegistryPrimer } from './helpers/lims-audit-oracle';
 import { nativeWorkspaceSchemaVersionFixture } from './helpers/workspace-identity-fixture';
-import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 type NativeStatement = { sql: string; params: Array<string | number | null> };
 

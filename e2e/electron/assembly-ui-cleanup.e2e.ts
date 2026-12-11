@@ -4,6 +4,11 @@ import { collectPageErrors, test, expect, testWithWorkspace } from './electron-f
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
 import { reverseComplement } from '@waypoint/sequence-utils';
 import {
+  applyScenarioPreset,
+  isScenarioPresetAndTestBridgeReady,
+  isScenarioPresetReady,
+} from '../helpers/desktop-test-window';
+import {
   seedMocloNotebookWorkspace,
   seedYtkMocloFactoryWorkspace,
 } from './fixtures/moclo-notebook';
@@ -12,11 +17,6 @@ import {
   type TestWorkspace,
   workspaceFixture,
 } from './fixtures/git-workspace';
-import {
-  applyScenarioPreset,
-  isScenarioPresetAndTestBridgeReady,
-  isScenarioPresetReady,
-} from '../helpers/desktop-test-window';
 
 const mocloCatalogTest = testWithWorkspace({ name: 'moclo-schema' }, (workspace) => {
   seedMocloNotebookWorkspace(workspace);
