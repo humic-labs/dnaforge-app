@@ -1,3 +1,4 @@
+import { desktopSourceAliases } from './scripts/lib/desktop-source-aliases.mjs';
 import { dirname, resolve } from 'path';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ import {
   macTeamIdCutoverRendererMarker,
   testRendererDefineValues,
 } from './src/shared/renderer-build-defines';
-import { INDEXED_TRACK_DEV_OPTIMIZE_DEPS } from './src/shared/indexed-track-dev-optimization';
+import { RENDERER_DEV_OPTIMIZE_DEPS } from './src/shared/indexed-track-dev-optimization';
 
 function isTruthyEnv(value: string | undefined): boolean {
   return ['1', 'true', 'yes'].includes((value ?? '').trim().toLowerCase());
@@ -57,23 +58,6 @@ export function hostedElectronSessionAlias(mode: string) {
     },
   };
 }
-
-const MOLSTAR_OPTIMIZE_DEPS = [
-  'molstar/lib/mol-data/int',
-  'molstar/lib/mol-math/linear-algebra/3d',
-  'molstar/lib/mol-model/loci',
-  'molstar/lib/mol-model/structure',
-  'molstar/lib/mol-model/structure/structure/element/bundle',
-  'molstar/lib/mol-plugin-state/helpers/structure-representation-params',
-  'molstar/lib/mol-plugin-state/transforms',
-  'molstar/lib/mol-plugin/context',
-  'molstar/lib/mol-plugin/spec',
-  'molstar/lib/mol-script/language/builder',
-  'molstar/lib/mol-script/language/expression',
-  'molstar/lib/mol-script/script',
-  'molstar/lib/mol-script/transpilers/pymol/parser',
-  'molstar/lib/mol-util/color',
-];
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
@@ -192,26 +176,7 @@ export default defineConfig(({ mode, command }) => {
     },
     resolve: {
       alias: {
-        '@': resolve(__dirname, 'src'),
-        '@waypoint/sequence-utils': resolve(__dirname, '../../packages/core/sequence-utils/src'),
-        '@waypoint/genome-renderer/react': resolve(
-          __dirname,
-          '../../packages/core/genome-renderer/src/react/index.ts'
-        ),
-        '@waypoint/genome-renderer': resolve(__dirname, '../../packages/core/genome-renderer/src'),
-        '@waypoint/workspace-editor/shift-click-range': resolve(
-          __dirname,
-          '../../packages/core/workspace-editor/src/selection-model.ts'
-        ),
-        '@waypoint/workspace-editor/find-bar': resolve(
-          __dirname,
-          '../../packages/core/workspace-editor/src/FindBar.tsx'
-        ),
-        '@waypoint/plasmid-viewer': resolve(
-          __dirname,
-          '../../packages/features/plasmid-viewer/src'
-        ),
-        '@waypoint/ui-components': resolve(__dirname, '../../packages/ui/components/src'),
+        ...desktopSourceAliases(__dirname, 'standalone'),
         ...(mode === 'hosted'
           ? {
               [resolve(__dirname, 'src/features/workspace-session/electron-session.ts')]: resolve(
@@ -228,8 +193,7 @@ export default defineConfig(({ mode, command }) => {
       dedupe: ['react', 'react-dom'],
     },
     optimizeDeps: {
-      include:
-        mode === 'hosted' ? [] : [...MOLSTAR_OPTIMIZE_DEPS, ...INDEXED_TRACK_DEV_OPTIMIZE_DEPS],
+      include: mode === 'hosted' ? [] : [...RENDERER_DEV_OPTIMIZE_DEPS],
     },
     build:
       mode === 'hosted'

@@ -1,3 +1,4 @@
+import { desktopSourceAliases } from './scripts/lib/desktop-source-aliases.mjs';
 import { basename, dirname, resolve } from 'path';
 import { createHash } from 'node:crypto';
 import {
@@ -37,7 +38,7 @@ import {
 } from './src/shared/build-distribution';
 import { resolveElectronViteBuildEnvironment } from './src/shared/vite-build-environment';
 import { sealTelemetryActorAssertionPublicKey } from '@waypoint/analytics-policy/telemetry-actor-assertion';
-import { INDEXED_TRACK_DEV_OPTIMIZE_DEPS } from './src/shared/indexed-track-dev-optimization';
+import { RENDERER_DEV_OPTIMIZE_DEPS } from './src/shared/indexed-track-dev-optimization';
 import { createElectronModuleGraph } from './scripts/lib/electron-module-graph';
 import { createReleaseBundleBoundary } from './scripts/lib/release-bundle-boundary.mjs';
 
@@ -123,23 +124,6 @@ const { assertBackgroundElectronLaunchProtected } = requireForBuild(
 ) as {
   assertBackgroundElectronLaunchProtected(env: NodeJS.ProcessEnv): void;
 };
-
-const MOLSTAR_OPTIMIZE_DEPS = [
-  'molstar/lib/mol-data/int',
-  'molstar/lib/mol-math/linear-algebra/3d',
-  'molstar/lib/mol-model/loci',
-  'molstar/lib/mol-model/structure',
-  'molstar/lib/mol-model/structure/structure/element/bundle',
-  'molstar/lib/mol-plugin-state/helpers/structure-representation-params',
-  'molstar/lib/mol-plugin-state/transforms',
-  'molstar/lib/mol-plugin/context',
-  'molstar/lib/mol-plugin/spec',
-  'molstar/lib/mol-script/language/builder',
-  'molstar/lib/mol-script/language/expression',
-  'molstar/lib/mol-script/script',
-  'molstar/lib/mol-script/transpilers/pymol/parser',
-  'molstar/lib/mol-util/color',
-];
 
 const MAIN_EXTERNALS: (string | RegExp)[] = [
   '@xterm/headless',
@@ -611,27 +595,11 @@ export default defineConfig(({ mode, command }) => {
         hostedAiMarker: hostedAiBuildPolicy.rendererMarker,
       }),
       resolve: {
-        alias: {
-          '@': resolve('src'),
-          '@waypoint/platform': resolve('../../packages/core/platform/src'),
-          '@waypoint/sequence-utils': resolve('../../packages/core/sequence-utils/src'),
-          '@waypoint/genome-renderer/react': resolve(
-            '../../packages/core/genome-renderer/src/react/index.ts'
-          ),
-          '@waypoint/genome-renderer': resolve('../../packages/core/genome-renderer/src'),
-          '@waypoint/workspace-editor/shift-click-range': resolve(
-            '../../packages/core/workspace-editor/src/selection-model.ts'
-          ),
-          '@waypoint/workspace-editor/find-bar': resolve(
-            '../../packages/core/workspace-editor/src/FindBar.tsx'
-          ),
-          '@waypoint/plasmid-viewer': resolve('../../packages/features/plasmid-viewer/src'),
-          '@waypoint/ui-components': resolve('../../packages/ui/components/src'),
-        },
+        alias: desktopSourceAliases(process.cwd(), 'electron'),
         dedupe: ['react', 'react-dom'],
       },
       optimizeDeps: {
-        include: [...MOLSTAR_OPTIMIZE_DEPS, ...INDEXED_TRACK_DEV_OPTIMIZE_DEPS],
+        include: [...RENDERER_DEV_OPTIMIZE_DEPS],
       },
       plugins: [
         ...(command === 'serve'

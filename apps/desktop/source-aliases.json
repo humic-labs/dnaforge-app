@@ -1,0 +1,19 @@
+{
+  "paths": {
+    "@": "./src",
+    "@waypoint/platform": "../../packages/core/platform/src",
+    "@waypoint/sequence-utils": "../../packages/core/sequence-utils/src",
+    "@waypoint/genome-renderer/pure": "../../packages/core/genome-renderer/src/pure.ts",
+    "@waypoint/genome-renderer/react": "../../packages/core/genome-renderer/src/react/index.ts",
+    "@waypoint/genome-renderer": "../../packages/core/genome-renderer/src",
+    "@waypoint/workspace-editor/shift-click-range": "../../packages/core/workspace-editor/src/selection-model.ts",
+    "@waypoint/workspace-editor/find-bar": "../../packages/core/workspace-editor/src/FindBar.tsx",
+    "@waypoint/plasmid-viewer": "../../packages/features/plasmid-viewer/src",
+    "@waypoint/ui-components": "../../packages/ui/components/src"
+  },
+  "exclude": {
+    "electron": ["@waypoint/genome-renderer/pure"],
+    "standalone": ["@waypoint/platform", "@waypoint/genome-renderer/pure"],
+    "unit": ["@waypoint/genome-renderer"]
+  }
+}

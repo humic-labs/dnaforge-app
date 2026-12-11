@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { desktopSourceAliases } from '../../apps/desktop/scripts/lib/desktop-source-aliases.mjs';
 
 const SOURCE_EXT_RE = /\.(?:[cm]?[jt]sx?)$/u;
 const DESKTOP_TEST_RE = /\.test\.tsx?$/u;
@@ -110,17 +111,26 @@ function discoverWorkspacePackages(root) {
 }
 
 function loadDesktopAliases(root) {
+  const desktop = path.join(root, 'apps/desktop');
+  const manifest = path.join(desktop, 'source-aliases.json');
+  const vitestConfig = path.join(desktop, 'vitest.config.ts');
   const aliases = new Map([['@', 'apps/desktop/src']]);
-  const vitestConfig = path.join(root, 'apps/desktop/vitest.config.ts');
-  if (existsSync(vitestConfig)) {
-    const text = readFileSync(vitestConfig, 'utf8');
+  function add(key, file) {
+    const target = toPosix(path.relative(root, file));
+    if (!target.startsWith('..')) aliases.set(key, target);
+  }
+  if (existsSync(manifest)) {
+    const sources = desktopSourceAliases(
+      desktop,
+      'unit',
+      JSON.parse(readFileSync(manifest, 'utf8'))
+    );
+    for (const [key, target] of Object.entries(sources)) add(key, target);
+  } else if (existsSync(vitestConfig)) {
     const re =
       /['"]([^'"]+)['"]\s*:\s*path\.resolve\s*\(\s*__dirname\s*,\s*['"]([^'"]+)['"]\s*,?\s*\)/gu;
-    let match;
-    while ((match = re.exec(text)) !== null) {
-      const [, key, relTarget] = match;
-      const resolved = toPosix(path.relative(root, path.resolve(root, 'apps/desktop', relTarget)));
-      if (!resolved.startsWith('..')) aliases.set(key, resolved);
+    for (const [, key, target] of readFileSync(vitestConfig, 'utf8').matchAll(re)) {
+      add(key, path.resolve(desktop, target));
     }
   }
   return [...aliases.entries()]

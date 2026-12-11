@@ -96,6 +96,25 @@ test('traces relative, ESM .js, index, alias, dynamic, require, vi.mock, URL, an
   assert.deepEqual(rawResult.files, ['src/features/raw.test.ts']);
 });
 
+test('follows the unit-test aliases declared by the desktop workspace', (t) => {
+  const root = createFixture(t, {
+    'apps/desktop/source-aliases.json': JSON.stringify({
+      paths: { '@module': './src/unit.ts', '@renderer': './src/renderer.ts' },
+      exclude: { unit: ['@renderer'] },
+    }),
+    'apps/desktop/src/unit.ts': 'export const value = 1;',
+    'apps/desktop/src/renderer.ts': 'export const value = 2;',
+    'apps/desktop/src/uses-module.test.ts': "import '@module';",
+    'apps/desktop/src/uses-renderer.test.ts': "import '@renderer';",
+  });
+
+  const result = selectAffectedDesktopTests({
+    root,
+    changedPaths: ['apps/desktop/src/unit.ts', 'apps/desktop/src/renderer.ts'],
+  });
+  assert.deepEqual(result.files, ['src/uses-module.test.ts']);
+});
+
 test('resolves workspace package exact subpaths, wildcards, root fallbacks, and package-test-only isolation', (t) => {
   const root = createFixture(t, {
     'packages/core/bio/package.json': JSON.stringify({

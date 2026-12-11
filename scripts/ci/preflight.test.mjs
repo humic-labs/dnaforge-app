@@ -12,13 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { assessPreflight, classifyPath, selectPreflightWork } from './preflight.mjs';
-
-const preflightScript = fileURLToPath(new URL('./preflight.mjs', import.meta.url));
-const affectedScript = fileURLToPath(new URL('./affected-desktop-tests.mjs', import.meta.url));
-const qualificationScript = fileURLToPath(new URL('./qualification.mjs', import.meta.url));
-const mergePolicyPath = fileURLToPath(new URL('../../.ci/merge-policy.json', import.meta.url));
 
 const projects = [
   {
@@ -509,10 +503,16 @@ test('preflight plan emits extended GitHub outputs for affected desktop changes'
     "import { leaf } from './leaf';\nexport { leaf };\n"
   );
   write(repoRoot, 'apps/desktop/src/other.test.ts', 'export const other = 1;\n');
-  write(repoRoot, '.ci/merge-policy.json', readFileSync(mergePolicyPath, 'utf8'));
-  write(repoRoot, 'scripts/ci/preflight.mjs', readFileSync(preflightScript, 'utf8'));
-  write(repoRoot, 'scripts/ci/affected-desktop-tests.mjs', readFileSync(affectedScript, 'utf8'));
-  write(repoRoot, 'scripts/ci/qualification.mjs', readFileSync(qualificationScript, 'utf8'));
+  for (const file of [
+    '.ci/merge-policy.json',
+    'scripts/ci/preflight.mjs',
+    'scripts/ci/affected-desktop-tests.mjs',
+    'scripts/ci/qualification.mjs',
+    'apps/desktop/scripts/lib/desktop-source-aliases.mjs',
+    'apps/desktop/source-aliases.json',
+  ]) {
+    write(repoRoot, file, readFileSync(new URL('../../' + file, import.meta.url), 'utf8'));
+  }
 
   git(repoRoot, 'init', '--quiet');
   git(repoRoot, 'add', '.');
