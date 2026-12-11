@@ -1,0 +1,1489 @@
+{
+  "id": "seq_rdy3oEBGkP",
+  "displayLabel": "30ELP pet28a",
+  "bases": "TAACTCGAGctagcataaccccttggggcctctaaacgggtcttgaggggttttttgctgaaaggaggaactatatccggatgcgttatggcgaatgggacgcgccctgtagcggcgcattaagcgcggcgggtgtggtggttacgcgcagcgtgaccgctacacttgccagcgccctagcgcccgctcctttcgctttcttcccttcctttctcgccacgttcgccggctttccccgtcaagctctaaatcgggggctccctttagggttccgatttagtgctttacggcacctcgaccccaaaaaacttgattagggtgatggttcacgtagtgggccatcgccctgatagacggtttttcgccctttgacgttggagtccacgttctttaatagtggactcttgttccaaactggaacaacactcaaccctatctcggtctattcttttgatttataagggattttgccgatttcggcctattggttaaaaaatgagctgatttaacaaaaatttaacgcgaattttaacaaaatattaacgtttacaatttgattatcaaaaaggatcttcacctagatccttttaaattaaaaatgaagttttaaatcaatctaaagtatatatgagtaaacttggtctgacagttaccaatgcttaatcagtgaggcacctatctcagcgatctgtctatttcgttcatccatagttgcctgactccccgtcgtgtagataactacgatacgggagggcttaccatctggccccagtgctgcaatgataccgcgggacccacgctcaccggctccagatttatcagcaataaaccagccagccggaagggccgagcgcagaagtggtcctgcaactttatccgcctccatccagtctattaattgttgccgggaagctagagtaagtagttcgccagttaatagtttgcgcaacgttgttgccattgctacaggcatcgtggtgtcacgctcgtcgtttggtatggcttcattcagctccggttcccaacgatcaaggcgagttacatgatcccccatgttgtgcaaaaaagcggttagctccttcggtcctccgatcgttgtcagaagtaagttggccgcagtgttatcactcatggttatggcagcactgcataattctcttactgtcatgccatccgtaagatgcttttctgtgactggtgagtactcaaccaagtcattctgagaatagtgtatgcggcgaccgagttgctcttgcccggcgtcaatacgggataataccgcgccacatagcagaactttaaaagtgctcatcattggaaaacgttcttcggggcgaaaactctcaaggatcttaccgctgttgagatccagttcgatgtaacccactcgtgcacccaactgatcttcagcatcttttactttcaccagcgtttctgggtgagcaaaaacaggaaggcaaaatgccgcaaaaaagggaataagggcgacacggaaatgttgaatactcatactcttcctttttcaatattattgaagcatttatcagggttattgtctcatgagcggatacatatttgaatgtatttagaaaaataaacaaataggggttccgcgcacatttccccgaaaagtgccacctgaacaccccttgtattactgtttatgtaagcagacagttttattgttcatgaccaaaatcccttaacgtgagttttcgttccactgagcgtcagaccccgtagaaaagatcaaaggatcttcttgagatcctttttttctgcgcgtaatctgctgcttgcaaacaaaaaaaccaccgctaccagcggtggtttgtttgccggatcaagagctaccaactctttttccgaaggtaactggcttcagcagagcgcagataccaaatactgtccttctagtgtagccgtagttaggccaccacttcaagaactctgtagcaccgcctacatacctcgctctgctaatcctgttaccagtggctgctgccagtggcgataagtcgtgtcttaccgggttggactcaagacgatagttaccggataaggcgcagcggtcgggctgaacggggggttcgtgcacacagcccagcttggagcgaacgacctacaccgaactgagatacctacagcgtgagctatgagaaagcgccacgcttcccgaagggagaaaggcggacaggtatccggtaagcggcagggtcggaacaggagagcgcacgagggagcttccagggggaaacgcctggtatctttatagtcctgtcgggtttcgccacctctgacttgagcgtcgatttttgtgatgctcgtcaggggggcggagcctatggaaaaacgccagcaacgcggcctttttacggttcctggccttttgctggccttttgctcacatgttctttcctgcgttatcccctgattctgtggataaccgtattaccgcctttgagtgagctgataccgctcgccgcagccgaacgaccgagcgcagcgagtcagtgagcgaggaagcggaagagcgcctgatgcggtattttctccttacgcatctgtgcggtatttcacaccgcatatatggtgcactctcagtacaatctgctctgatgccgcatagttaagccagtatacactccgctatcgctacgtgactgggtcatggctgcgccccgacacccgccaacacccgctgacgcgccctgacgggcttgtctgctcccggcatccgcttacagacaagctgtgaccgactccgggagctgcatgtgtaagaggttttcaccgtcatcaccgaaacgcgcgaggcagctgcggtaaagctcatcagcgtggtcgtgaagcgattcacagatgtctgcctgttcatccgcgtccagctcgttgagtttctccagaagcgttaatgtctggcttctgataaagcgggccatgttaagggcggttttttcctgtttggtcactgatgcctccgtgtaagggggatttctgttcatgggggtaatgataccgatgaaacgagagaggatgctcacgatacgggttactgatgatgaacatgcccggttactggaacgttgtgagggtaaacaactggcggtatggatgcggcgggaccagagaaaaatcactcagggtcaatgccagcgcttcgttaatacagatgtaggtgttccacagggtagccagcagcatcctgcgatgcagatccggaacataatggtgcagggcgctgacttccgcgtttccagactttacgaaacacggaaaccgaaaaccattcatgttgttgctcaggtcgcagacgttttgcagcagcagtcgcttcacgttcgctcgcgtatcggtgattcattctgctaaccagtaaggcaaccccgccagcctagccgggtcctcaacgacaggagcacgatcatgcgcacccgtggggccgccatgccggcgataatggcctgcttctcgccgaaacgtttggtggcgggaccagtgacgaaggcttgagcgagggcgtgcaagattccgaataccgcaagcgacaggccgatcatcgtcgcgctccagcgaaagcggtcctcgccgaaaatgacccagagcgctgccggcacctgtcctacgagttgcatgataaagaaggcagtcataagtgcggcgacgatagtcatgccccgcgcccaccggaaggagctgactgggttgaaggctctcaagggcatcggtcgagatcccggtgcctaatgagtgagctaacttacattaattgcgttgcgcttactgcccgctttccagtcgggaaacctgtcgtgccagctgcattaatgaatcggccaacgcgcggggagaggcggtttgcgtattgggcgccagggtggtttttcttttcaccagtgacacgggcaacagctgattgcccttcaccgcctggccctgagagagttgcagcaagcggtccacgctggtttgccccagcaggcgaaaatcctgtttgatggtggttaacggcgggatataacatgagctatcttcggtatcgtcgtatcccactaccgagatatccgcaccaacgcgcagcccggactcggtaatggcgcgcattgcgcccagcgccatctgatcgttggcaaccagcatcgcagtgggaacgatgccctcattcagcatttgcatggtttgttgaaaaccggacatggcactccagtcgccttcccgttccgctatcggctgaatttgattgcgagtgagatatttatgccagccagccagacgcagacgcgccgagacagaacttaatgggcccgctaacagcgcgatttgctggtgacccaatgcgaccagatgctccacgcccagtcgcgtaccatcttcatgggagaaaataatactgttgatgggtgtctggtcagagacatcaagaaataacgccggaacattagtgcaggcagcttccacagcaatggcatcctggtcatccagcggatagttaatgatcagcccactgacgcgttgcgcgagaagattgtgcaccgccgctttacaggcttcgacgccgcttcgttctaccatcgacaccaccacgctggcacccagttgatcggcgcgagatttaatcgccgcgacaatttgcgacggcgcgtgcagggccagactggaggtggcaacgccaatcagcaacgactgtttgcccgccagttgttgtgccacgcggttgggaatgtaattcagctccgccatcgccgcttccactttttcccgcgttttcgcagaaacgtggctggcctggttcaccacgcgggaaacggtctgataagagacaccggcatactctgcgacatcgtataacgttactggtttcacattcaccaccctgaattgactctcttccgggcgctatcatgccataccgcgaaaggttttgcgccattcgatggtgtccgggatctcgacgctctcccttatgcgactcctgcattaggaagcagcccagtagtaggttgaggccgttgagcaccgccgccgcaaggaatggtgcatgcaaggagatggcgcccaacagtcccccggccacggggcctgccaccatacccacgccgaaacaagcgctcatgagcccgaagtggcgagcccgatcttccccatcggtgatgtcggcgatataggcgccagcaaccgcacctgtggcgccggtgatgccggccacgatgcgtccggcgtagaggatcgagatctcgatcccgcgaaattaatacgactcactataggggaattgtgagcggataacaattccTTGAtttaactttaagaaggagatataAGATCTATGagcaaaggtcccggggttccgggtggcggcgttccgggcgcaggtgttccgggtTAGggtgtcccgggcggcggtgtcccgggtgctggtgttccgggcTAGggtgtcccgggtggcggtgttccgggcgctggtgtcccgggtTAGggtgtcccgggtggcggtgttccgggtgcaggcgttccgggtTAGggcgtcccgggcggcggtgttccgggtgctggtgttccgggcTAGggtgtcccgggtggcggtgtcccgggcgcaggtgtcccgggtTAGggtgttccgggcggcggtgtcccgggtgcaggtgttccgggcTAGggtgtcccgggtggcggtgtcccgggcgctggtgttccgggtTAGggtgttccgggcggcggtgtcccgggtgcaggtgtcccgggcTAGgtcccgggtggcggtgtcccgggcgcaggtgtcccgggtTAGggtggcgggGGTTCTagcaagggcgaagaactgtttacgggcgtggtgccgattctggtggaactggatggtgatgtcaatggtcacaaattcagcgtgcgcggcgaaggtgaaggcgatgcaaccaatggtaaactgacgctgaagtttatttgcaccacgggtaaactgccggttccgtggccgaccctggtcaccacgctgacgtatggtgttcagtgtttcagtcgttacccggatcacatgaaacgccacgactttttcaagtccgcgatgccggaaggttatgtccaagaacgtaccatctcatttaaagatgacggcacctacaaaacgcgcgccgaagtgaaattcgaaggtgatacgctggttaaccgtattgaactgaaaggcatcgattttaaggaagacggtaatattctgggccataaactggaatataacttcaattcgcacaacgtgtacatcaccgcagataagcagaagaacggtatcaaggctaacttcaagatccgccataatgtggaagatggcagcgttcaactggccgaccactatcagcaaaacaccccgattggtgatggcccggtcctgctgccggacaatcattacctgagcacgcagtctgtgctgagtaaagatccgaacgaaaagcgtgaccacatggtcctgctggaattcgtgaccgcggccggcatcacgcacggtatggacgaactgtataaaggctcacatcatcatcatcatcatGGATCC",
+  "length": 6544,
+  "circular": true,
+  "annotations": [
+    {
+      "name": "T7 terminator",
+      "color": "#C6C9D1",
+      "annotation_type": "terminator",
+      "length": 48,
+      "notes": "pLannotate",
+      "custom_fields": [
+        {
+          "name": "database",
+          "value": "snapgene"
+        },
+        {
+          "name": "identity",
+          "value": "100.0"
+        },
+        {
+          "name": "match_length",
+          "value": "100.0"
+        },
+        {
+          "name": "fragment",
+          "value": "False"
+        },
+        {
+          "name": "other",
+          "value": "terminator"
+        }
+      ],
+      "start": 9,
+      "end": 57,
+      "strand": 1,
+      "id": 1142019300
+    },
+    {
+      "name": "BsaI",
+      "color": "#B1FF67",
+      "annotation_type": "protein_bind",
+      "length": 4,
+      "notes": "",
+      "custom_fields": [],
+      "start": 57,
+      "end": 61,
+      "strand": 1,
+      "id": 1142019301
+    },
+    {
+      "name": "f1 ori",
+      "color": "#C6C9D1",
+      "annotation_type": "rep_origin",
+      "length": 456,
+      "notes": "pLannotate",
+      "custom_fields": [
+        {
+          "name": "database",
+          "value": "snapgene"
+        },
+        {
+          "name": "identity",
+          "value": "100.0"
+        },
+        {
+          "name": "match_length",
+          "value": "100.0"
+        },
+        {
+          "name": "fragment",
+          "value": "False"
+        },
+        {
+          "name": "other",
+          "value": "rep_origin"
+        }
+      ],
+      "start": 99,
+      "end": 555,
+      "strand": 1,
+      "id": 1142019302
+    },
+    {
+      "name": "AmpR Terminator",
+      "color": "#F58A5E",
+      "annotation_type": "terminator",
+      "length": 97,
+      "notes": "",
+      "custom_fields": [],
+      "start": 555,
+      "end": 652,
+      "strand": -1,
+      "id": 1142019303
+    },
+    {
+      "name": "AmpR",
+      "color": "#9f4240",
+      "annotation_type": "CDS",
+      "length": 858,
+      "notes": "",
+      "custom_fields": [],
+      "start": 652,
+      "end": 1510,
+      "strand": -1,
+      "id": 1142019304
+    },
+    {
+      "name": "AmpR Promoter",
+      "color": "#F58A5E",
+      "annotation_type": "promoter",
+      "length": 131,
+      "notes": "",
+      "custom_fields": [],
+      "start": 1510,
+      "end": 1641,
+      "strand": -1,
+      "id": 1142019305
+    },
+    {
+      "name": "ColE1",
+      "color": "#9EAFD2",
+      "annotation_type": "rep_origin",
+      "length": 683,
+      "notes": "",
+      "custom_fields": [],
+      "start": 1686,
+      "end": 2369,
+      "strand": -1,
+      "id": 1142019306
+    },
+    {
+      "name": "ori",
+      "color": "#B7E6D7",
+      "annotation_type": "rep_origin",
+      "length": 81,
+      "notes": "pLannotate",
+      "custom_fields": [
+        {
+          "name": "database",
+          "value": "snapgene"
+        },
+        {
+          "name": "identity",
+          "value": "100.0"
+        },
+        {
+          "name": "match_length",
+          "value": "100.0"
+        },
+        {
+          "name": "fragment",
+          "value": "False"
+        },
+        {
+          "name": "other",
+          "value": "rep_origin"
+        }
+      ],
+      "start": 2270,
+      "end": 2351,
+      "strand": 1,
+      "id": 1142019307
+    },
+    {
+      "name": "bom",
+      "color": "#FFEF86",
+      "annotation_type": "misc_feature",
+      "length": 143,
+      "notes": "pLannotate",
+      "custom_fields": [
+        {
+          "name": "database",
+          "value": "snapgene"
+        },
+        {
+          "name": "identity",
+          "value": "98.6"
+        },
+        {
+          "name": "match_length",
+          "value": "101.4"
+        },
+        {
+          "name": "fragment",
+          "value": "False"
+        },
+        {
+          "name": "other",
+          "value": "misc_feature"
+        }
+      ],
+      "start": 2536,
+      "end": 2679,
+      "strand": -1,
+      "id": 1142019308
+    },
+    {
+      "name": "BsmbI site removed",
+      "color": "#D6B295",
+      "annotation_type": null,
+      "length": 1,
+      "notes": "",
+      "custom_fields": [],
+      "start": 2761,
+      "end": 2762,
+      "strand": 1,
+      "id": 1142019309
+    },
+    {
+      "name": "CAP binding site",
+      "color": "#C7B0E3",
+      "annotation_type": "protein_bind",
+      "length": 22,
+      "notes": "pLannotate",
+      "custom_fields": [
+        {
+          "name": "database",
+          "value": "snapgene"
+        },
+        {
+          "name": "identity",
+          "value": "95.5"
+        },
+        {
+          "name": "match_length",
+          "value": "100.0"
+        },
+        {
+          "name": "fragment",
+          "value": "False"
+        },
+        {
+          "name": "other",
+          "value": "protein_bind"
+        }
+      ],
+      "start": 3746,
+      "end": 3768,
+      "strand": -1,
+      "id": 1142019310
+    },
+    {
+      "name": "TGA to TAA",
+      "color": "#FAAC61",
+      "annotation_type": null,
+      "length": 1,
+      "notes": "",
+      "custom_fields": [],
+      "start": 3781,
+      "end": 3782,
+      "strand": 1,
+      "id": 1142019311
+    },
+    {
+      "name": "lacI promoter (fragment)",
+      "color": "#9EAFD2",
+      "annotation_type": "promoter",
+      "length": 74,
+      "notes": "",
+      "custom_fields": [],
+      "start": 4863,
+      "end": 4937,
+      "strand": -1,
+      "id": 1142019312
+    },
+    {
+      "name": "lacI promoter",
+      "color": "#B1FF67",
+      "annotation_type": "promoter",
+      "length": 78,
+      "notes": "pLannotate",
+      "custom_fields": [
+        {
+          "name": "database",
+          "value": "snapgene"
+        },
+        {
+          "name": "identity",
+          "value": "100.0"
+        },
+        {
+          "name": "match_length",
+          "value": "100.0"
+        },
+        {
+          "name": "fragment",
+          "value": "False"
+        },
+        {
+          "name": "other",
+          "value": "promoter"
+        }
+      ],
+      "start": 4863,
+      "end": 4941,
+      "strand": -1,
+      "id": 1142019313
+    },
+    {
+      "name": "T7 promoter",
+      "color": "#84B0DC",
+      "annotation_type": "promoter",
+      "length": 19,
+      "notes": "pLannotate",
+      "custom_fields": [
+        {
+          "name": "database",
+          "value": "snapgene"
+        },
+        {
+          "name": "identity",
+          "value": "100.0"
+        },
+        {
+          "name": "match_length",
+          "value": "100.0"
+        },
+        {
+          "name": "fragment",
+          "value": "False"
+        },
+        {
+          "name": "other",
+          "value": "promoter"
+        }
+      ],
+      "start": 5249,
+      "end": 5268,
+      "strand": 1,
+      "id": 1142019314
+    },
+    {
+      "name": "lac operator",
+      "color": "#B7E6D7",
+      "annotation_type": "protein_bind",
+      "length": 25,
+      "notes": "pLannotate",
+      "custom_fields": [
+        {
+          "name": "database",
+          "value": "snapgene"
+        },
+        {
+          "name": "identity",
+          "value": "100.0"
+        },
+        {
+          "name": "match_length",
+          "value": "100.0"
+        },
+        {
+          "name": "fragment",
+          "value": "False"
+        },
+        {
+          "name": "other",
+          "value": "protein_bind"
+        }
+      ],
+      "start": 5268,
+      "end": 5293,
+      "strand": 1,
+      "id": 1142019315
+    },
+    {
+      "name": "T2a suffix",
+      "color": "#B4ABAC",
+      "annotation_type": null,
+      "length": 4,
+      "notes": "",
+      "custom_fields": [],
+      "start": 5293,
+      "end": 5297,
+      "strand": 1,
+      "id": 1142019316
+    },
+    {
+      "name": "RBS (fragment)",
+      "color": "#C7B0E3",
+      "annotation_type": "RBS",
+      "length": 19,
+      "notes": "",
+      "custom_fields": [],
+      "start": 5297,
+      "end": 5316,
+      "strand": 1,
+      "id": 1142019317
+    },
+    {
+      "name": "pET3a RBS",
+      "color": "#FAAC61",
+      "annotation_type": "misc_feature",
+      "length": 23,
+      "notes": "",
+      "custom_fields": [],
+      "start": 5297,
+      "end": 5320,
+      "strand": 1,
+      "id": 1142019318
+    }
+  ],
+  "assembly": {
+    "id": "asm_1wBANmXGNa",
+    "method": "GOLDEN_GATE",
+    "parameters": {
+      "preRecognitionSiteLength": 6,
+      "preRecognitionSiteBases": null,
+      "bindingRegionMinTM": 50,
+      "bindingRegionMinLength": 18,
+      "primerPairMaxTMDiff": 5,
+      "enzymeID": 137
+    },
+    "slots": [
+      {
+        "id": 4321191,
+        "fragments": [
+          {
+            "id": 4139686,
+            "end": 5334,
+            "end_enzyme_id": 137,
+            "reverse": false,
+            "sequence_id": "seq_dkmALsIz6D",
+            "sequence_metadata": {
+              "id": "seq_dkmALsIz6D",
+              "name": "pet28a carb T3",
+              "folder": {
+                "id": 4793001,
+                "api_identifier": "lib_taTuyM7z",
+                "dbId": 4793001,
+                "name": "Plasmid sketches",
+                "created_at": "2023-07-14T14:21:01.672592+00:00",
+                "url": "/kebron/f_/taTuyM7z-plasmid-sketches/",
+                "owner": {
+                  "avatar_url": "/static/img/no_avatar.jpg",
+                  "handle": "kebron",
+                  "id": "ent_3hyoOlvi",
+                  "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                  "name": "Kebron Gurara",
+                  "type": "user",
+                  "url_identifier": "kebron",
+                  "institution": {
+                    "id": "inst_PJQWgisK",
+                    "urlIdentifier": "yale",
+                    "fullName": "Yale University",
+                    "shortName": "Yale",
+                    "name": "Yale",
+                    "names": ["Yale University", "Yale University", "Yale"],
+                    "subdomains": ["yale.edu"],
+                    "verified": true,
+                    "licensed": false,
+                    "hasUnlimitedSpace": false,
+                    "grantsElnDesktopSync": false,
+                    "adminEmail": null,
+                    "enableExportNotifications": false,
+                    "enableEmailChangeNotifications": false
+                  }
+                },
+                "owner_handle": "kebron",
+                "owner_url": "/kebron/",
+                "description": "",
+                "owner_url_identifier": "kebron",
+                "parent": {
+                  "id": 4793000,
+                  "api_identifier": "lib_zqszRLAS",
+                  "dbId": 4793000,
+                  "name": "KKG_Workshop",
+                  "created_at": "2023-07-14T14:20:52.741055+00:00",
+                  "url": "/kebron/f_/zqszRLAS-kkg_workshop/",
+                  "owner": {
+                    "avatar_url": "/static/img/no_avatar.jpg",
+                    "handle": "kebron",
+                    "id": "ent_3hyoOlvi",
+                    "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                    "name": "Kebron Gurara",
+                    "type": "user",
+                    "url_identifier": "kebron",
+                    "institution": {
+                      "id": "inst_PJQWgisK",
+                      "urlIdentifier": "yale",
+                      "fullName": "Yale University",
+                      "shortName": "Yale",
+                      "name": "Yale",
+                      "names": ["Yale University", "Yale University", "Yale"],
+                      "subdomains": ["yale.edu"],
+                      "verified": true,
+                      "licensed": false,
+                      "hasUnlimitedSpace": false,
+                      "grantsElnDesktopSync": false,
+                      "adminEmail": null,
+                      "enableExportNotifications": false,
+                      "enableEmailChangeNotifications": false
+                    }
+                  },
+                  "owner_handle": "kebron",
+                  "owner_url": "/kebron/",
+                  "description": "",
+                  "owner_url_identifier": "kebron",
+                  "parent": {
+                    "id": 4361172,
+                    "api_identifier": "lib_EZJvbdNp",
+                    "dbId": 4361172,
+                    "name": "KKG_Database",
+                    "created_at": "2023-01-31T22:51:06.280774+00:00",
+                    "url": "/kebron/f_/EZJvbdNp-kkg_database/",
+                    "owner": {
+                      "avatar_url": "/static/img/no_avatar.jpg",
+                      "handle": "kebron",
+                      "id": "ent_3hyoOlvi",
+                      "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                      "name": "Kebron Gurara",
+                      "type": "user",
+                      "url_identifier": "kebron",
+                      "institution": {
+                        "id": "inst_PJQWgisK",
+                        "urlIdentifier": "yale",
+                        "fullName": "Yale University",
+                        "shortName": "Yale",
+                        "name": "Yale",
+                        "names": ["Yale University", "Yale University", "Yale"],
+                        "subdomains": ["yale.edu"],
+                        "verified": true,
+                        "licensed": false,
+                        "hasUnlimitedSpace": false,
+                        "grantsElnDesktopSync": false,
+                        "adminEmail": null,
+                        "enableExportNotifications": false,
+                        "enableEmailChangeNotifications": false
+                      }
+                    },
+                    "owner_handle": "kebron",
+                    "owner_url": "/kebron/",
+                    "description": "Common database for all my shenanigans",
+                    "owner_url_identifier": "kebron",
+                    "parent": null,
+                    "type": "ALL",
+                    "archiveRecord": null,
+                    "source": {
+                      "name": "KKG_Database",
+                      "id": "src_J5qJhHyg",
+                      "archived": false,
+                      "createdAt": "2023-01-31T22:51:06.280774+00:00",
+                      "creator": {
+                        "avatar_url": "/static/img/no_avatar.jpg",
+                        "handle": "kebron",
+                        "id": "ent_3hyoOlvi",
+                        "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                        "name": "Kebron Gurara",
+                        "type": "user",
+                        "url_identifier": "kebron"
+                      },
+                      "hidden": false,
+                      "starred": false,
+                      "locked": false,
+                      "modifiedAt": "2023-01-31T22:51:42.940091+00:00",
+                      "ownerInfo": {
+                        "memberDataPolicyId": null,
+                        "type": "user"
+                      },
+                      "public": false,
+                      "alwaysShowAncestorFolderNames": true,
+                      "rootFolder": {
+                        "id": 4361172,
+                        "api_identifier": "lib_EZJvbdNp",
+                        "dbId": 4361172,
+                        "name": "KKG_Database",
+                        "created_at": "2023-01-31T22:51:06.280774+00:00",
+                        "url": "/kebron/f_/EZJvbdNp-kkg_database/",
+                        "owner": {
+                          "avatar_url": "/static/img/no_avatar.jpg",
+                          "handle": "kebron",
+                          "id": "ent_3hyoOlvi",
+                          "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                          "name": "Kebron Gurara",
+                          "type": "user",
+                          "url_identifier": "kebron",
+                          "institution": {
+                            "id": "inst_PJQWgisK",
+                            "urlIdentifier": "yale",
+                            "fullName": "Yale University",
+                            "shortName": "Yale",
+                            "name": "Yale",
+                            "names": ["Yale University", "Yale University", "Yale"],
+                            "subdomains": ["yale.edu"],
+                            "verified": true,
+                            "licensed": false,
+                            "hasUnlimitedSpace": false,
+                            "grantsElnDesktopSync": false,
+                            "adminEmail": null,
+                            "enableExportNotifications": false,
+                            "enableEmailChangeNotifications": false
+                          }
+                        },
+                        "owner_handle": "kebron",
+                        "owner_url": "/kebron/",
+                        "description": "Common database for all my shenanigans",
+                        "owner_url_identifier": "kebron",
+                        "parent": null,
+                        "type": "ALL",
+                        "archiveRecord": null
+                      },
+                      "s_owner": {
+                        "avatar_url": "/static/img/no_avatar.jpg",
+                        "handle": "kebron",
+                        "id": "ent_3hyoOlvi",
+                        "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                        "name": "Kebron Gurara",
+                        "type": "user",
+                        "url_identifier": "kebron",
+                        "institution": {
+                          "id": "inst_PJQWgisK",
+                          "urlIdentifier": "yale",
+                          "fullName": "Yale University",
+                          "shortName": "Yale",
+                          "name": "Yale",
+                          "names": ["Yale University", "Yale University", "Yale"],
+                          "subdomains": ["yale.edu"],
+                          "verified": true,
+                          "licensed": false,
+                          "hasUnlimitedSpace": false,
+                          "grantsElnDesktopSync": false,
+                          "adminEmail": null,
+                          "enableExportNotifications": false,
+                          "enableEmailChangeNotifications": false
+                        }
+                      },
+                      "sourceType": "project",
+                      "url": "/kebron/f_/EZJvbdNp-kkg_database/",
+                      "archiveRecord": null,
+                      "reviewLifecyclesIds": []
+                    }
+                  },
+                  "type": "NOTEBOOK",
+                  "archiveRecord": null,
+                  "source": {
+                    "name": "KKG_Database",
+                    "id": "src_J5qJhHyg",
+                    "archived": false,
+                    "createdAt": "2023-01-31T22:51:06.280774+00:00",
+                    "creator": {
+                      "avatar_url": "/static/img/no_avatar.jpg",
+                      "handle": "kebron",
+                      "id": "ent_3hyoOlvi",
+                      "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                      "name": "Kebron Gurara",
+                      "type": "user",
+                      "url_identifier": "kebron"
+                    },
+                    "hidden": false,
+                    "starred": false,
+                    "locked": false,
+                    "modifiedAt": "2023-01-31T22:51:42.940091+00:00",
+                    "ownerInfo": {
+                      "memberDataPolicyId": null,
+                      "type": "user"
+                    },
+                    "public": false,
+                    "alwaysShowAncestorFolderNames": true,
+                    "rootFolder": {
+                      "id": 4361172,
+                      "api_identifier": "lib_EZJvbdNp",
+                      "dbId": 4361172,
+                      "name": "KKG_Database",
+                      "created_at": "2023-01-31T22:51:06.280774+00:00",
+                      "url": "/kebron/f_/EZJvbdNp-kkg_database/",
+                      "owner": {
+                        "avatar_url": "/static/img/no_avatar.jpg",
+                        "handle": "kebron",
+                        "id": "ent_3hyoOlvi",
+                        "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                        "name": "Kebron Gurara",
+                        "type": "user",
+                        "url_identifier": "kebron",
+                        "institution": {
+                          "id": "inst_PJQWgisK",
+                          "urlIdentifier": "yale",
+                          "fullName": "Yale University",
+                          "shortName": "Yale",
+                          "name": "Yale",
+                          "names": ["Yale University", "Yale University", "Yale"],
+                          "subdomains": ["yale.edu"],
+                          "verified": true,
+                          "licensed": false,
+                          "hasUnlimitedSpace": false,
+                          "grantsElnDesktopSync": false,
+                          "adminEmail": null,
+                          "enableExportNotifications": false,
+                          "enableEmailChangeNotifications": false
+                        }
+                      },
+                      "owner_handle": "kebron",
+                      "owner_url": "/kebron/",
+                      "description": "Common database for all my shenanigans",
+                      "owner_url_identifier": "kebron",
+                      "parent": null,
+                      "type": "ALL",
+                      "archiveRecord": null
+                    },
+                    "s_owner": {
+                      "avatar_url": "/static/img/no_avatar.jpg",
+                      "handle": "kebron",
+                      "id": "ent_3hyoOlvi",
+                      "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                      "name": "Kebron Gurara",
+                      "type": "user",
+                      "url_identifier": "kebron",
+                      "institution": {
+                        "id": "inst_PJQWgisK",
+                        "urlIdentifier": "yale",
+                        "fullName": "Yale University",
+                        "shortName": "Yale",
+                        "name": "Yale",
+                        "names": ["Yale University", "Yale University", "Yale"],
+                        "subdomains": ["yale.edu"],
+                        "verified": true,
+                        "licensed": false,
+                        "hasUnlimitedSpace": false,
+                        "grantsElnDesktopSync": false,
+                        "adminEmail": null,
+                        "enableExportNotifications": false,
+                        "enableEmailChangeNotifications": false
+                      }
+                    },
+                    "sourceType": "project",
+                    "url": "/kebron/f_/EZJvbdNp-kkg_database/",
+                    "archiveRecord": null,
+                    "reviewLifecyclesIds": []
+                  }
+                },
+                "type": "NOTEBOOK",
+                "archiveRecord": null,
+                "source": {
+                  "name": "KKG_Database",
+                  "id": "src_J5qJhHyg",
+                  "archived": false,
+                  "createdAt": "2023-01-31T22:51:06.280774+00:00",
+                  "creator": {
+                    "avatar_url": "/static/img/no_avatar.jpg",
+                    "handle": "kebron",
+                    "id": "ent_3hyoOlvi",
+                    "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                    "name": "Kebron Gurara",
+                    "type": "user",
+                    "url_identifier": "kebron"
+                  },
+                  "hidden": false,
+                  "starred": false,
+                  "locked": false,
+                  "modifiedAt": "2023-01-31T22:51:42.940091+00:00",
+                  "ownerInfo": {
+                    "memberDataPolicyId": null,
+                    "type": "user"
+                  },
+                  "public": false,
+                  "alwaysShowAncestorFolderNames": true,
+                  "rootFolder": {
+                    "id": 4361172,
+                    "api_identifier": "lib_EZJvbdNp",
+                    "dbId": 4361172,
+                    "name": "KKG_Database",
+                    "created_at": "2023-01-31T22:51:06.280774+00:00",
+                    "url": "/kebron/f_/EZJvbdNp-kkg_database/",
+                    "owner": {
+                      "avatar_url": "/static/img/no_avatar.jpg",
+                      "handle": "kebron",
+                      "id": "ent_3hyoOlvi",
+                      "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                      "name": "Kebron Gurara",
+                      "type": "user",
+                      "url_identifier": "kebron",
+                      "institution": {
+                        "id": "inst_PJQWgisK",
+                        "urlIdentifier": "yale",
+                        "fullName": "Yale University",
+                        "shortName": "Yale",
+                        "name": "Yale",
+                        "names": ["Yale University", "Yale University", "Yale"],
+                        "subdomains": ["yale.edu"],
+                        "verified": true,
+                        "licensed": false,
+                        "hasUnlimitedSpace": false,
+                        "grantsElnDesktopSync": false,
+                        "adminEmail": null,
+                        "enableExportNotifications": false,
+                        "enableEmailChangeNotifications": false
+                      }
+                    },
+                    "owner_handle": "kebron",
+                    "owner_url": "/kebron/",
+                    "description": "Common database for all my shenanigans",
+                    "owner_url_identifier": "kebron",
+                    "parent": null,
+                    "type": "ALL",
+                    "archiveRecord": null
+                  },
+                  "s_owner": {
+                    "avatar_url": "/static/img/no_avatar.jpg",
+                    "handle": "kebron",
+                    "id": "ent_3hyoOlvi",
+                    "joinedOn": "2021-11-06T21:15:47.753994+00:00",
+                    "name": "Kebron Gurara",
+                    "type": "user",
+                    "url_identifier": "kebron",
+                    "institution": {
+                      "id": "inst_PJQWgisK",
+                      "urlIdentifier": "yale",
+                      "fullName": "Yale University",
+                      "shortName": "Yale",
+                      "name": "Yale",
+                      "names": ["Yale University", "Yale University", "Yale"],
+                      "subdomains": ["yale.edu"],
+                      "verified": true,
+                      "licensed": false,
+                      "hasUnlimitedSpace": false,
+                      "grantsElnDesktopSync": false,
+                      "adminEmail": null,
+                      "enableExportNotifications": false,
+                      "enableEmailChangeNotifications": false
+                    }
+                  },
+                  "sourceType": "project",
+                  "url": "/kebron/f_/EZJvbdNp-kkg_database/",
+                  "archiveRecord": null,
+                  "reviewLifecyclesIds": []
+                }
+              }
+            },
+            "start": 5,
+            "start_enzyme_id": 137
+          }
+        ],
+        "type": null,
+        "index": 0,
+        "name": null,
+        "spacer": null
+      },
+      {
+        "id": 4321192,
+        "fragments": [
+          {
+            "id": 4139684,
+            "end": 485,
+            "end_enzyme_id": 137,
+            "reverse": false,
+            "sequence_id": "seq_U8OdLb8xLY",
+            "sequence_metadata": {
+              "id": "seq_U8OdLb8xLY",
+              "name": "30xELP-10TAG",
+              "folder": {
+                "id": 4515940,
+                "api_identifier": "lib_piGJHFx4",
+                "dbId": 4515940,
+                "name": "Parts to make",
+                "created_at": "2023-03-20T15:52:24.751572+00:00",
+                "url": "/kiksmahn/f_/piGJHFx4-parts-to-make/",
+                "owner": {
+                  "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                  "handle": "Kiksmahn",
+                  "id": "ent_KlDuAkWM",
+                  "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                  "name": "Michael Nguyen",
+                  "type": "user",
+                  "url_identifier": "kiksmahn",
+                  "institution": {
+                    "id": "inst_rWdQyc6e",
+                    "urlIdentifier": null,
+                    "fullName": "Aarhus University",
+                    "shortName": null,
+                    "name": "Aarhus University",
+                    "names": ["Aarhus University", "Aarhus University"],
+                    "subdomains": ["au.dk"],
+                    "verified": true,
+                    "licensed": false,
+                    "hasUnlimitedSpace": false,
+                    "grantsElnDesktopSync": false,
+                    "adminEmail": null,
+                    "enableExportNotifications": false,
+                    "enableEmailChangeNotifications": false
+                  }
+                },
+                "owner_handle": "Kiksmahn",
+                "owner_url": "/kiksmahn/",
+                "description": "",
+                "owner_url_identifier": "kiksmahn",
+                "parent": {
+                  "id": 4516967,
+                  "api_identifier": "lib_frBlE3Ab",
+                  "dbId": 4516967,
+                  "name": "MoClo (MOC)",
+                  "created_at": "2023-03-20T20:19:19.940263+00:00",
+                  "url": "/kiksmahn/f_/frBlE3Ab-moclo-moc/",
+                  "owner": {
+                    "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                    "handle": "Kiksmahn",
+                    "id": "ent_KlDuAkWM",
+                    "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                    "name": "Michael Nguyen",
+                    "type": "user",
+                    "url_identifier": "kiksmahn",
+                    "institution": {
+                      "id": "inst_rWdQyc6e",
+                      "urlIdentifier": null,
+                      "fullName": "Aarhus University",
+                      "shortName": null,
+                      "name": "Aarhus University",
+                      "names": ["Aarhus University", "Aarhus University"],
+                      "subdomains": ["au.dk"],
+                      "verified": true,
+                      "licensed": false,
+                      "hasUnlimitedSpace": false,
+                      "grantsElnDesktopSync": false,
+                      "adminEmail": null,
+                      "enableExportNotifications": false,
+                      "enableEmailChangeNotifications": false
+                    }
+                  },
+                  "owner_handle": "Kiksmahn",
+                  "owner_url": "/kiksmahn/",
+                  "description": "",
+                  "owner_url_identifier": "kiksmahn",
+                  "parent": null,
+                  "type": "ALL",
+                  "archiveRecord": null,
+                  "source": {
+                    "name": "MoClo (MOC)",
+                    "id": "src_btlTGUnK",
+                    "archived": false,
+                    "createdAt": "2023-03-20T20:19:19.940263+00:00",
+                    "creator": {
+                      "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                      "handle": "Kiksmahn",
+                      "id": "ent_KlDuAkWM",
+                      "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                      "name": "Michael Nguyen",
+                      "type": "user",
+                      "url_identifier": "kiksmahn"
+                    },
+                    "hidden": false,
+                    "starred": false,
+                    "locked": false,
+                    "modifiedAt": "2024-06-05T15:52:34.704875+00:00",
+                    "ownerInfo": {
+                      "memberDataPolicyId": null,
+                      "type": "user"
+                    },
+                    "public": false,
+                    "alwaysShowAncestorFolderNames": true,
+                    "rootFolder": {
+                      "id": 4516967,
+                      "api_identifier": "lib_frBlE3Ab",
+                      "dbId": 4516967,
+                      "name": "MoClo (MOC)",
+                      "created_at": "2023-03-20T20:19:19.940263+00:00",
+                      "url": "/kiksmahn/f_/frBlE3Ab-moclo-moc/",
+                      "owner": {
+                        "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                        "handle": "Kiksmahn",
+                        "id": "ent_KlDuAkWM",
+                        "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                        "name": "Michael Nguyen",
+                        "type": "user",
+                        "url_identifier": "kiksmahn",
+                        "institution": {
+                          "id": "inst_rWdQyc6e",
+                          "urlIdentifier": null,
+                          "fullName": "Aarhus University",
+                          "shortName": null,
+                          "name": "Aarhus University",
+                          "names": ["Aarhus University", "Aarhus University"],
+                          "subdomains": ["au.dk"],
+                          "verified": true,
+                          "licensed": false,
+                          "hasUnlimitedSpace": false,
+                          "grantsElnDesktopSync": false,
+                          "adminEmail": null,
+                          "enableExportNotifications": false,
+                          "enableEmailChangeNotifications": false
+                        }
+                      },
+                      "owner_handle": "Kiksmahn",
+                      "owner_url": "/kiksmahn/",
+                      "description": "",
+                      "owner_url_identifier": "kiksmahn",
+                      "parent": null,
+                      "type": "ALL",
+                      "archiveRecord": null
+                    },
+                    "s_owner": {
+                      "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                      "handle": "Kiksmahn",
+                      "id": "ent_KlDuAkWM",
+                      "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                      "name": "Michael Nguyen",
+                      "type": "user",
+                      "url_identifier": "kiksmahn",
+                      "institution": {
+                        "id": "inst_rWdQyc6e",
+                        "urlIdentifier": null,
+                        "fullName": "Aarhus University",
+                        "shortName": null,
+                        "name": "Aarhus University",
+                        "names": ["Aarhus University", "Aarhus University"],
+                        "subdomains": ["au.dk"],
+                        "verified": true,
+                        "licensed": false,
+                        "hasUnlimitedSpace": false,
+                        "grantsElnDesktopSync": false,
+                        "adminEmail": null,
+                        "enableExportNotifications": false,
+                        "enableEmailChangeNotifications": false
+                      }
+                    },
+                    "sourceType": "project",
+                    "url": "/kiksmahn/f_/frBlE3Ab-moclo-moc/",
+                    "archiveRecord": null,
+                    "reviewLifecyclesIds": []
+                  }
+                },
+                "type": "NOTEBOOK",
+                "archiveRecord": null,
+                "source": {
+                  "name": "MoClo (MOC)",
+                  "id": "src_btlTGUnK",
+                  "archived": false,
+                  "createdAt": "2023-03-20T20:19:19.940263+00:00",
+                  "creator": {
+                    "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                    "handle": "Kiksmahn",
+                    "id": "ent_KlDuAkWM",
+                    "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                    "name": "Michael Nguyen",
+                    "type": "user",
+                    "url_identifier": "kiksmahn"
+                  },
+                  "hidden": false,
+                  "starred": false,
+                  "locked": false,
+                  "modifiedAt": "2024-06-05T15:52:34.704875+00:00",
+                  "ownerInfo": {
+                    "memberDataPolicyId": null,
+                    "type": "user"
+                  },
+                  "public": false,
+                  "alwaysShowAncestorFolderNames": true,
+                  "rootFolder": {
+                    "id": 4516967,
+                    "api_identifier": "lib_frBlE3Ab",
+                    "dbId": 4516967,
+                    "name": "MoClo (MOC)",
+                    "created_at": "2023-03-20T20:19:19.940263+00:00",
+                    "url": "/kiksmahn/f_/frBlE3Ab-moclo-moc/",
+                    "owner": {
+                      "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                      "handle": "Kiksmahn",
+                      "id": "ent_KlDuAkWM",
+                      "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                      "name": "Michael Nguyen",
+                      "type": "user",
+                      "url_identifier": "kiksmahn",
+                      "institution": {
+                        "id": "inst_rWdQyc6e",
+                        "urlIdentifier": null,
+                        "fullName": "Aarhus University",
+                        "shortName": null,
+                        "name": "Aarhus University",
+                        "names": ["Aarhus University", "Aarhus University"],
+                        "subdomains": ["au.dk"],
+                        "verified": true,
+                        "licensed": false,
+                        "hasUnlimitedSpace": false,
+                        "grantsElnDesktopSync": false,
+                        "adminEmail": null,
+                        "enableExportNotifications": false,
+                        "enableEmailChangeNotifications": false
+                      }
+                    },
+                    "owner_handle": "Kiksmahn",
+                    "owner_url": "/kiksmahn/",
+                    "description": "",
+                    "owner_url_identifier": "kiksmahn",
+                    "parent": null,
+                    "type": "ALL",
+                    "archiveRecord": null
+                  },
+                  "s_owner": {
+                    "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                    "handle": "Kiksmahn",
+                    "id": "ent_KlDuAkWM",
+                    "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                    "name": "Michael Nguyen",
+                    "type": "user",
+                    "url_identifier": "kiksmahn",
+                    "institution": {
+                      "id": "inst_rWdQyc6e",
+                      "urlIdentifier": null,
+                      "fullName": "Aarhus University",
+                      "shortName": null,
+                      "name": "Aarhus University",
+                      "names": ["Aarhus University", "Aarhus University"],
+                      "subdomains": ["au.dk"],
+                      "verified": true,
+                      "licensed": false,
+                      "hasUnlimitedSpace": false,
+                      "grantsElnDesktopSync": false,
+                      "adminEmail": null,
+                      "enableExportNotifications": false,
+                      "enableEmailChangeNotifications": false
+                    }
+                  },
+                  "sourceType": "project",
+                  "url": "/kiksmahn/f_/frBlE3Ab-moclo-moc/",
+                  "archiveRecord": null,
+                  "reviewLifecyclesIds": []
+                }
+              }
+            },
+            "start": 11,
+            "start_enzyme_id": 137
+          }
+        ],
+        "type": null,
+        "index": 1,
+        "name": null,
+        "spacer": null
+      },
+      {
+        "id": 4321193,
+        "fragments": [
+          {
+            "id": 4139683,
+            "end": 3346,
+            "end_enzyme_id": 137,
+            "reverse": false,
+            "sequence_id": "seq_NkF4q16T",
+            "sequence_metadata": {
+              "id": "seq_NkF4q16T",
+              "name": "pBP098 / sfGFP_T3b",
+              "folder": {
+                "id": 4602932,
+                "api_identifier": "lib_yFzXeq0Z",
+                "dbId": 4602932,
+                "name": "pBP part plasmids (MOC)",
+                "created_at": "2023-04-24T16:32:26.640369+00:00",
+                "url": "/kiksmahn/f_/yFzXeq0Z-pbp-part-plasmids-moc/",
+                "owner": {
+                  "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                  "handle": "Kiksmahn",
+                  "id": "ent_KlDuAkWM",
+                  "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                  "name": "Michael Nguyen",
+                  "type": "user",
+                  "url_identifier": "kiksmahn",
+                  "institution": {
+                    "id": "inst_rWdQyc6e",
+                    "urlIdentifier": null,
+                    "fullName": "Aarhus University",
+                    "shortName": null,
+                    "name": "Aarhus University",
+                    "names": ["Aarhus University", "Aarhus University"],
+                    "subdomains": ["au.dk"],
+                    "verified": true,
+                    "licensed": false,
+                    "hasUnlimitedSpace": false,
+                    "grantsElnDesktopSync": false,
+                    "adminEmail": null,
+                    "enableExportNotifications": false,
+                    "enableEmailChangeNotifications": false
+                  }
+                },
+                "owner_handle": "Kiksmahn",
+                "owner_url": "/kiksmahn/",
+                "description": "",
+                "owner_url_identifier": "kiksmahn",
+                "parent": {
+                  "id": 4516967,
+                  "api_identifier": "lib_frBlE3Ab",
+                  "dbId": 4516967,
+                  "name": "MoClo (MOC)",
+                  "created_at": "2023-03-20T20:19:19.940263+00:00",
+                  "url": "/kiksmahn/f_/frBlE3Ab-moclo-moc/",
+                  "owner": {
+                    "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                    "handle": "Kiksmahn",
+                    "id": "ent_KlDuAkWM",
+                    "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                    "name": "Michael Nguyen",
+                    "type": "user",
+                    "url_identifier": "kiksmahn",
+                    "institution": {
+                      "id": "inst_rWdQyc6e",
+                      "urlIdentifier": null,
+                      "fullName": "Aarhus University",
+                      "shortName": null,
+                      "name": "Aarhus University",
+                      "names": ["Aarhus University", "Aarhus University"],
+                      "subdomains": ["au.dk"],
+                      "verified": true,
+                      "licensed": false,
+                      "hasUnlimitedSpace": false,
+                      "grantsElnDesktopSync": false,
+                      "adminEmail": null,
+                      "enableExportNotifications": false,
+                      "enableEmailChangeNotifications": false
+                    }
+                  },
+                  "owner_handle": "Kiksmahn",
+                  "owner_url": "/kiksmahn/",
+                  "description": "",
+                  "owner_url_identifier": "kiksmahn",
+                  "parent": null,
+                  "type": "ALL",
+                  "archiveRecord": null,
+                  "source": {
+                    "name": "MoClo (MOC)",
+                    "id": "src_btlTGUnK",
+                    "archived": false,
+                    "createdAt": "2023-03-20T20:19:19.940263+00:00",
+                    "creator": {
+                      "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                      "handle": "Kiksmahn",
+                      "id": "ent_KlDuAkWM",
+                      "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                      "name": "Michael Nguyen",
+                      "type": "user",
+                      "url_identifier": "kiksmahn"
+                    },
+                    "hidden": false,
+                    "starred": false,
+                    "locked": false,
+                    "modifiedAt": "2024-06-05T15:52:34.704875+00:00",
+                    "ownerInfo": {
+                      "memberDataPolicyId": null,
+                      "type": "user"
+                    },
+                    "public": false,
+                    "alwaysShowAncestorFolderNames": true,
+                    "rootFolder": {
+                      "id": 4516967,
+                      "api_identifier": "lib_frBlE3Ab",
+                      "dbId": 4516967,
+                      "name": "MoClo (MOC)",
+                      "created_at": "2023-03-20T20:19:19.940263+00:00",
+                      "url": "/kiksmahn/f_/frBlE3Ab-moclo-moc/",
+                      "owner": {
+                        "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                        "handle": "Kiksmahn",
+                        "id": "ent_KlDuAkWM",
+                        "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                        "name": "Michael Nguyen",
+                        "type": "user",
+                        "url_identifier": "kiksmahn",
+                        "institution": {
+                          "id": "inst_rWdQyc6e",
+                          "urlIdentifier": null,
+                          "fullName": "Aarhus University",
+                          "shortName": null,
+                          "name": "Aarhus University",
+                          "names": ["Aarhus University", "Aarhus University"],
+                          "subdomains": ["au.dk"],
+                          "verified": true,
+                          "licensed": false,
+                          "hasUnlimitedSpace": false,
+                          "grantsElnDesktopSync": false,
+                          "adminEmail": null,
+                          "enableExportNotifications": false,
+                          "enableEmailChangeNotifications": false
+                        }
+                      },
+                      "owner_handle": "Kiksmahn",
+                      "owner_url": "/kiksmahn/",
+                      "description": "",
+                      "owner_url_identifier": "kiksmahn",
+                      "parent": null,
+                      "type": "ALL",
+                      "archiveRecord": null
+                    },
+                    "s_owner": {
+                      "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                      "handle": "Kiksmahn",
+                      "id": "ent_KlDuAkWM",
+                      "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                      "name": "Michael Nguyen",
+                      "type": "user",
+                      "url_identifier": "kiksmahn",
+                      "institution": {
+                        "id": "inst_rWdQyc6e",
+                        "urlIdentifier": null,
+                        "fullName": "Aarhus University",
+                        "shortName": null,
+                        "name": "Aarhus University",
+                        "names": ["Aarhus University", "Aarhus University"],
+                        "subdomains": ["au.dk"],
+                        "verified": true,
+                        "licensed": false,
+                        "hasUnlimitedSpace": false,
+                        "grantsElnDesktopSync": false,
+                        "adminEmail": null,
+                        "enableExportNotifications": false,
+                        "enableEmailChangeNotifications": false
+                      }
+                    },
+                    "sourceType": "project",
+                    "url": "/kiksmahn/f_/frBlE3Ab-moclo-moc/",
+                    "archiveRecord": null,
+                    "reviewLifecyclesIds": []
+                  }
+                },
+                "type": "NOTEBOOK",
+                "archiveRecord": null,
+                "source": {
+                  "name": "MoClo (MOC)",
+                  "id": "src_btlTGUnK",
+                  "archived": false,
+                  "createdAt": "2023-03-20T20:19:19.940263+00:00",
+                  "creator": {
+                    "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                    "handle": "Kiksmahn",
+                    "id": "ent_KlDuAkWM",
+                    "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                    "name": "Michael Nguyen",
+                    "type": "user",
+                    "url_identifier": "kiksmahn"
+                  },
+                  "hidden": false,
+                  "starred": false,
+                  "locked": false,
+                  "modifiedAt": "2024-06-05T15:52:34.704875+00:00",
+                  "ownerInfo": {
+                    "memberDataPolicyId": null,
+                    "type": "user"
+                  },
+                  "public": false,
+                  "alwaysShowAncestorFolderNames": true,
+                  "rootFolder": {
+                    "id": 4516967,
+                    "api_identifier": "lib_frBlE3Ab",
+                    "dbId": 4516967,
+                    "name": "MoClo (MOC)",
+                    "created_at": "2023-03-20T20:19:19.940263+00:00",
+                    "url": "/kiksmahn/f_/frBlE3Ab-moclo-moc/",
+                    "owner": {
+                      "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                      "handle": "Kiksmahn",
+                      "id": "ent_KlDuAkWM",
+                      "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                      "name": "Michael Nguyen",
+                      "type": "user",
+                      "url_identifier": "kiksmahn",
+                      "institution": {
+                        "id": "inst_rWdQyc6e",
+                        "urlIdentifier": null,
+                        "fullName": "Aarhus University",
+                        "shortName": null,
+                        "name": "Aarhus University",
+                        "names": ["Aarhus University", "Aarhus University"],
+                        "subdomains": ["au.dk"],
+                        "verified": true,
+                        "licensed": false,
+                        "hasUnlimitedSpace": false,
+                        "grantsElnDesktopSync": false,
+                        "adminEmail": null,
+                        "enableExportNotifications": false,
+                        "enableEmailChangeNotifications": false
+                      }
+                    },
+                    "owner_handle": "Kiksmahn",
+                    "owner_url": "/kiksmahn/",
+                    "description": "",
+                    "owner_url_identifier": "kiksmahn",
+                    "parent": null,
+                    "type": "ALL",
+                    "archiveRecord": null
+                  },
+                  "s_owner": {
+                    "avatar_url": "https://benchling-free-us-east-1-general.s3.amazonaws.com/deploys/academic/a/HGs3dh6HKlOWdV7vnXhYJDe9a40CeQokTpml2LOr/ent_KlDuAkWM-kiksmahn-128.png",
+                    "handle": "Kiksmahn",
+                    "id": "ent_KlDuAkWM",
+                    "joinedOn": "2016-07-06T06:50:27.033734+00:00",
+                    "name": "Michael Nguyen",
+                    "type": "user",
+                    "url_identifier": "kiksmahn",
+                    "institution": {
+                      "id": "inst_rWdQyc6e",
+                      "urlIdentifier": null,
+                      "fullName": "Aarhus University",
+                      "shortName": null,
+                      "name": "Aarhus University",
+                      "names": ["Aarhus University", "Aarhus University"],
+                      "subdomains": ["au.dk"],
+                      "verified": true,
+                      "licensed": false,
+                      "hasUnlimitedSpace": false,
+                      "grantsElnDesktopSync": false,
+                      "adminEmail": null,
+                      "enableExportNotifications": false,
+                      "enableEmailChangeNotifications": false
+                    }
+                  },
+                  "sourceType": "project",
+                  "url": "/kiksmahn/f_/frBlE3Ab-moclo-moc/",
+                  "archiveRecord": null,
+                  "reviewLifecyclesIds": []
+                }
+              }
+            },
+            "start": 2605,
+            "start_enzyme_id": 137
+          }
+        ],
+        "type": null,
+        "index": 2,
+        "name": null,
+        "spacer": null
+      }
+    ]
+  },
+  "fragment_results": [
+    {
+      "id": 4242311,
+      "end": 5325,
+      "end_enzyme_id": 137,
+      "end_sticky_end": null,
+      "fragment_id": 4139686,
+      "index": 0,
+      "original_bases": "ATCCTAACTCGAGctagcataaccccttggggcctctaaacgggtcttgaggggttttttgctgaaaggaggaactatatccggatgcgttatggcgaatgggacgcgccctgtagcggcgcattaagcgcggcgggtgtggtggttacgcgcagcgtgaccgctacacttgccagcgccctagcgcccgctcctttcgctttcttcccttcctttctcgccacgttcgccggctttccccgtcaagctctaaatcgggggctccctttagggttccgatttagtgctttacggcacctcgaccccaaaaaacttgattagggtgatggttcacgtagtgggccatcgccctgatagacggtttttcgccctttgacgttggagtccacgttctttaatagtggactcttgttccaaactggaacaacactcaaccctatctcggtctattcttttgatttataagggattttgccgatttcggcctattggttaaaaaatgagctgatttaacaaaaatttaacgcgaattttaacaaaatattaacgtttacaatttgattatcaaaaaggatcttcacctagatccttttaaattaaaaatgaagttttaaatcaatctaaagtatatatgagtaaacttggtctgacagttaccaatgcttaatcagtgaggcacctatctcagcgatctgtctatttcgttcatccatagttgcctgactccccgtcgtgtagataactacgatacgggagggcttaccatctggccccagtgctgcaatgataccgcgggacccacgctcaccggctccagatttatcagcaataaaccagccagccggaagggccgagcgcagaagtggtcctgcaactttatccgcctccatccagtctattaattgttgccgggaagctagagtaagtagttcgccagttaatagtttgcgcaacgttgttgccattgctacaggcatcgtggtgtcacgctcgtcgtttggtatggcttcattcagctccggttcccaacgatcaaggcgagttacatgatcccccatgttgtgcaaaaaagcggttagctccttcggtcctccgatcgttgtcagaagtaagttggccgcagtgttatcactcatggttatggcagcactgcataattctcttactgtcatgccatccgtaagatgcttttctgtgactggtgagtactcaaccaagtcattctgagaatagtgtatgcggcgaccgagttgctcttgcccggcgtcaatacgggataataccgcgccacatagcagaactttaaaagtgctcatcattggaaaacgttcttcggggcgaaaactctcaaggatcttaccgctgttgagatccagttcgatgtaacccactcgtgcacccaactgatcttcagcatcttttactttcaccagcgtttctgggtgagcaaaaacaggaaggcaaaatgccgcaaaaaagggaataagggcgacacggaaatgttgaatactcatactcttcctttttcaatattattgaagcatttatcagggttattgtctcatgagcggatacatatttgaatgtatttagaaaaataaacaaataggggttccgcgcacatttccccgaaaagtgccacctgaacaccccttgtattactgtttatgtaagcagacagttttattgttcatgaccaaaatcccttaacgtgagttttcgttccactgagcgtcagaccccgtagaaaagatcaaaggatcttcttgagatcctttttttctgcgcgtaatctgctgcttgcaaacaaaaaaaccaccgctaccagcggtggtttgtttgccggatcaagagctaccaactctttttccgaaggtaactggcttcagcagagcgcagataccaaatactgtccttctagtgtagccgtagttaggccaccacttcaagaactctgtagcaccgcctacatacctcgctctgctaatcctgttaccagtggctgctgccagtggcgataagtcgtgtcttaccgggttggactcaagacgatagttaccggataaggcgcagcggtcgggctgaacggggggttcgtgcacacagcccagcttggagcgaacgacctacaccgaactgagatacctacagcgtgagctatgagaaagcgccacgcttcccgaagggagaaaggcggacaggtatccggtaagcggcagggtcggaacaggagagcgcacgagggagcttccagggggaaacgcctggtatctttatagtcctgtcgggtttcgccacctctgacttgagcgtcgatttttgtgatgctcgtcaggggggcggagcctatggaaaaacgccagcaacgcggcctttttacggttcctggccttttgctggccttttgctcacatgttctttcctgcgttatcccctgattctgtggataaccgtattaccgcctttgagtgagctgataccgctcgccgcagccgaacgaccgagcgcagcgagtcagtgagcgaggaagcggaagagcgcctgatgcggtattttctccttacgcatctgtgcggtatttcacaccgcatatatggtgcactctcagtacaatctgctctgatgccgcatagttaagccagtatacactccgctatcgctacgtgactgggtcatggctgcgccccgacacccgccaacacccgctgacgcgccctgacgggcttgtctgctcccggcatccgcttacagacaagctgtgaccgactccgggagctgcatgtgtaagaggttttcaccgtcatcaccgaaacgcgcgaggcagctgcggtaaagctcatcagcgtggtcgtgaagcgattcacagatgtctgcctgttcatccgcgtccagctcgttgagtttctccagaagcgttaatgtctggcttctgataaagcgggccatgttaagggcggttttttcctgtttggtcactgatgcctccgtgtaagggggatttctgttcatgggggtaatgataccgatgaaacgagagaggatgctcacgatacgggttactgatgatgaacatgcccggttactggaacgttgtgagggtaaacaactggcggtatggatgcggcgggaccagagaaaaatcactcagggtcaatgccagcgcttcgttaatacagatgtaggtgttccacagggtagccagcagcatcctgcgatgcagatccggaacataatggtgcagggcgctgacttccgcgtttccagactttacgaaacacggaaaccgaaaaccattcatgttgttgctcaggtcgcagacgttttgcagcagcagtcgcttcacgttcgctcgcgtatcggtgattcattctgctaaccagtaaggcaaccccgccagcctagccgggtcctcaacgacaggagcacgatcatgcgcacccgtggggccgccatgccggcgataatggcctgcttctcgccgaaacgtttggtggcgggaccagtgacgaaggcttgagcgagggcgtgcaagattccgaataccgcaagcgacaggccgatcatcgtcgcgctccagcgaaagcggtcctcgccgaaaatgacccagagcgctgccggcacctgtcctacgagttgcatgataaagaaggcagtcataagtgcggcgacgatagtcatgccccgcgcccaccggaaggagctgactgggttgaaggctctcaagggcatcggtcgagatcccggtgcctaatgagtgagctaacttacattaattgcgttgcgcttactgcccgctttccagtcgggaaacctgtcgtgccagctgcattaatgaatcggccaacgcgcggggagaggcggtttgcgtattgggcgccagggtggtttttcttttcaccagtgacacgggcaacagctgattgcccttcaccgcctggccctgagagagttgcagcaagcggtccacgctggtttgccccagcaggcgaaaatcctgtttgatggtggttaacggcgggatataacatgagctatcttcggtatcgtcgtatcccactaccgagatatccgcaccaacgcgcagcccggactcggtaatggcgcgcattgcgcccagcgccatctgatcgttggcaaccagcatcgcagtgggaacgatgccctcattcagcatttgcatggtttgttgaaaaccggacatggcactccagtcgccttcccgttccgctatcggctgaatttgattgcgagtgagatatttatgccagccagccagacgcagacgcgccgagacagaacttaatgggcccgctaacagcgcgatttgctggtgacccaatgcgaccagatgctccacgcccagtcgcgtaccatcttcatgggagaaaataatactgttgatgggtgtctggtcagagacatcaagaaataacgccggaacattagtgcaggcagcttccacagcaatggcatcctggtcatccagcggatagttaatgatcagcccactgacgcgttgcgcgagaagattgtgcaccgccgctttacaggcttcgacgccgcttcgttctaccatcgacaccaccacgctggcacccagttgatcggcgcgagatttaatcgccgcgacaatttgcgacggcgcgtgcagggccagactggaggtggcaacgccaatcagcaacgactgtttgcccgccagttgttgtgccacgcggttgggaatgtaattcagctccgccatcgccgcttccactttttcccgcgttttcgcagaaacgtggctggcctggttcaccacgcgggaaacggtctgataagagacaccggcatactctgcgacatcgtataacgttactggtttcacattcaccaccctgaattgactctcttccgggcgctatcatgccataccgcgaaaggttttgcgccattcgatggtgtccgggatctcgacgctctcccttatgcgactcctgcattaggaagcagcccagtagtaggttgaggccgttgagcaccgccgccgcaaggaatggtgcatgcaaggagatggcgcccaacagtcccccggccacggggcctgccaccatacccacgccgaaacaagcgctcatgagcccgaagtggcgagcccgatcttccccatcggtgatgtcggcgatataggcgccagcaaccgcacctgtggcgccggtgatgccggccacgatgcgtccggcgtagaggatcgagatctcgatcccgcgaaattaatacgactcactataggggaattgtgagcggataacaattccTTGAtttaactttaagaaggagatataAGATCTATG",
+      "parent": {
+        "id": "seq_dkmALsIz6D",
+        "name": "pet28a carb T3"
+      },
+      "parent_version": {
+        "id": 322623027,
+        "created_at": "2025-09-11T22:54:59.764345+00:00"
+      },
+      "primer_pair_id": null,
+      "start": 0,
+      "start_enzyme_id": 137,
+      "start_sticky_end": null,
+      "color": "#F58A5E"
+    },
+    {
+      "id": 4242312,
+      "end": 5799,
+      "end_enzyme_id": 137,
+      "end_sticky_end": null,
+      "fragment_id": 4139684,
+      "index": 1,
+      "original_bases": "TATGagcaaaggtcccggggttccgggtggcggcgttccgggcgcaggtgttccgggtTAGggtgtcccgggcggcggtgtcccgggtgctggtgttccgggcTAGggtgtcccgggtggcggtgttccgggcgctggtgtcccgggtTAGggtgtcccgggtggcggtgttccgggtgcaggcgttccgggtTAGggcgtcccgggcggcggtgttccgggtgctggtgttccgggcTAGggtgtcccgggtggcggtgtcccgggcgcaggtgtcccgggtTAGggtgttccgggcggcggtgtcccgggtgcaggtgttccgggcTAGggtgtcccgggtggcggtgtcccgggcgctggtgttccgggtTAGggtgttccgggcggcggtgtcccgggtgcaggtgtcccgggcTAGgtcccgggtggcggtgtcccgggcgcaggtgtcccgggtTAGggtggcgggGGTTCT",
+      "parent": {
+        "id": "seq_U8OdLb8xLY",
+        "name": "30xELP-10TAG"
+      },
+      "parent_version": {
+        "id": 321027479,
+        "created_at": "2025-09-02T15:53:36.523698+00:00"
+      },
+      "primer_pair_id": null,
+      "start": 5329,
+      "start_enzyme_id": 137,
+      "start_sticky_end": null,
+      "color": "#B1FF67"
+    },
+    {
+      "id": 4242313,
+      "end": 6540,
+      "end_enzyme_id": 137,
+      "end_sticky_end": null,
+      "fragment_id": 4139683,
+      "index": 2,
+      "original_bases": "TTCTagcaagggcgaagaactgtttacgggcgtggtgccgattctggtggaactggatggtgatgtcaatggtcacaaattcagcgtgcgcggcgaaggtgaaggcgatgcaaccaatggtaaactgacgctgaagtttatttgcaccacgggtaaactgccggttccgtggccgaccctggtcaccacgctgacgtatggtgttcagtgtttcagtcgttacccggatcacatgaaacgccacgactttttcaagtccgcgatgccggaaggttatgtccaagaacgtaccatctcatttaaagatgacggcacctacaaaacgcgcgccgaagtgaaattcgaaggtgatacgctggttaaccgtattgaactgaaaggcatcgattttaaggaagacggtaatattctgggccataaactggaatataacttcaattcgcacaacgtgtacatcaccgcagataagcagaagaacggtatcaaggctaacttcaagatccgccataatgtggaagatggcagcgttcaactggccgaccactatcagcaaaacaccccgattggtgatggcccggtcctgctgccggacaatcattacctgagcacgcagtctgtgctgagtaaagatccgaacgaaaagcgtgaccacatggtcctgctggaattcgtgaccgcggccggcatcacgcacggtatggacgaactgtataaaggctcacatcatcatcatcatcatGGATCC",
+      "parent": {
+        "id": "seq_NkF4q16T",
+        "name": "pBP098 / sfGFP_T3b"
+      },
+      "parent_version": {
+        "id": 297452037,
+        "created_at": "2025-04-07T03:02:52.038214+00:00"
+      },
+      "primer_pair_id": null,
+      "start": 5803,
+      "start_enzyme_id": 137,
+      "start_sticky_end": null,
+      "color": "#84B0DC"
+    }
+  ],
+  "primer_pairs": [],
+  "sequence_primers": []
+}

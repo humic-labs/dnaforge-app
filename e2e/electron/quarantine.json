@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "meaning": "Specs the CI suite skips. Each entry names an owner, the reason and the date it was added. Fix the cause and delete the entry; do not delete the spec.",
+  "specs": {}
+}
