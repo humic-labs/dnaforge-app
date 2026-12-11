@@ -45,6 +45,11 @@ import type {
   WebGLSnapshot,
 } from '../../packages/core/genome-renderer/src/webgl-registry';
 import { jsonAttachment } from '../helpers/test-attachments';
+import {
+  isWorkspaceMountReady,
+  isWorkspaceRootMounted,
+  mountWorkspaceFolder,
+} from './helpers/renderer-workspace-mount';
 
 const ENABLED = process.env.WAYPOINT_NCBI_REFERENCE_JOURNEY_E2E === '1';
 const READ_COUNT = 36;
@@ -887,35 +892,9 @@ async function launchJourneyApp(
     await app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setContentSize(1680, 1200);
     });
-    await page.waitForFunction(
-      () =>
-        typeof (
-          window as unknown as {
-            __test?: { mountFolderInPlace?: unknown };
-          }
-        ).__test?.mountFolderInPlace === 'function',
-      null,
-      { timeout: 30_000 }
-    );
-    await page.evaluate(async (workspaceRoot) => {
-      await (
-        window as unknown as {
-          __test: { mountFolderInPlace: (path: string) => Promise<void> };
-        }
-      ).__test.mountFolderInPlace(workspaceRoot);
-    }, workspace.dir);
-    await page.waitForFunction(
-      (workspaceRoot) =>
-        (
-          window as unknown as {
-            __test?: { getWorkspaceRootPaths?: () => string[] };
-          }
-        ).__test
-          ?.getWorkspaceRootPaths?.()
-          .includes(workspaceRoot) ?? false,
-      workspace.dir,
-      { timeout: 30_000 }
-    );
+    await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
+    await page.evaluate(mountWorkspaceFolder, workspace.dir);
+    await page.waitForFunction(isWorkspaceRootMounted, workspace.dir, { timeout: 30_000 });
     await page.evaluate(() => {
       const runtime = window as unknown as {
         __webglExposeForTests?: boolean;

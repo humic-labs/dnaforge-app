@@ -1,9 +1,8 @@
 import { copyFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Page } from '@playwright/test';
-import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
 import { createTestWorkspace, type TestWorkspace } from '../fixtures/git-workspace';
-import { mountRendererWorkspace } from './renderer-workspace-mount';
+import { mountRendererWorkspace, waitForWorkspaceReconciliation } from './renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './workspace-file-tree-readiness';
 
 const stagedProjects: TestWorkspace[] = [];
@@ -18,9 +17,7 @@ export async function stageSequenceFixtureInProject(
   copyFileSync(sourcePath, stagedPath);
   project.commit('Add sequence fixture', '-A');
   await mountRendererWorkspace(page, project.dir);
-  await page.evaluate(async (root) => {
-    await (window as unknown as DesktopTestWindow).__test.waitForWorkspaceReconcileIdle(root);
-  }, project.dir);
+  await page.evaluate(waitForWorkspaceReconciliation, project.dir);
   return resolveMigratedFixtureSequence(project.dir, stagedPath);
 }
 

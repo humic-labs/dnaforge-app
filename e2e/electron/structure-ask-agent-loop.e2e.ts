@@ -50,6 +50,7 @@ import {
   molecularDocumentReferenceSchema,
 } from '../../apps/desktop/src/shared/molecular-document-reference';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 const PDB_3OAA = readFileSync(
   join(__dirname, '../../test-fixtures/structure-complexes/rcsb/3OAA.pdb'),
@@ -815,10 +816,7 @@ test.describe('structure Ask-Agent closed loop', () => {
         }),
       });
     });
-    await page.evaluate(
-      (root) => window.__test!.waitForWorkspaceReconcileIdle(root),
-      mountedWorkspace.dir
-    );
+    await page.evaluate(waitForWorkspaceReconciliation, mountedWorkspace.dir);
     const openedFile = await openSequenceDocument(
       page,
       resolveMigratedFixtureSequence(mountedWorkspace.dir, mountedWorkspace.gbFile)
@@ -881,10 +879,7 @@ test.describe('structure Ask-Agent closed loop', () => {
     const workspace = mountedWorkspace;
 
     try {
-      await page.evaluate(
-        (root) => window.__test!.waitForWorkspaceReconcileIdle(root),
-        workspace.dir
-      );
+      await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
       const openedFile = await openSequenceDocument(
         page,
         resolveMigratedFixtureSequence(workspace.dir, workspace.gbFile)

@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test, expect, type Page } from './electron-fixtures';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 function inventory(directory: string, prefix = ''): Record<string, string> {
   const result: Record<string, string> = {};
@@ -139,7 +140,7 @@ test('recovering a legacy job preserves every original member and opens stable c
   await info.attach('after-recovery', pngAttachment(await page.screenshot()));
   const restarted = await relaunchElectron(root);
   restarted.on('pageerror', (error) => errors.push(error.message));
-  await restarted.evaluate(async (root) => window.__test.waitForWorkspaceReconcileIdle(root), root);
+  await restarted.evaluate(waitForWorkspaceReconciliation, root);
   await openResults(restarted);
   expect(inventory(source)).toEqual(before);
   expect(inventory(targetRoot)).toEqual(settled);

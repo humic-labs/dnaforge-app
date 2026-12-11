@@ -29,6 +29,7 @@ import { createTestWorkspace } from './fixtures/git-workspace';
 import { scientificHistoryReuse } from './helpers/scientific-history-reuse';
 import { ScientificRecoveryAttempt } from './helpers/scientific-recovery-lifecycle';
 import { createDisposableScenarioTestProfile } from '../helpers/disposable-scenario-profile';
+import { isWorkspaceMountReady, mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 const capture = process.env.DNAFORGE_SCIENTIFIC_SAVE_CAPTURE;
 const source = scientificHistoryReuse(
@@ -103,8 +104,8 @@ const journey = test.extend<{ historyLifecycle: ScientificRecoveryAttempt }>({
     const p = await electronApp.firstWindow();
     await p.waitForLoadState('domcontentloaded');
     await expect(p.getByTestId('files-button')).toBeVisible();
-    await p.waitForFunction(() => typeof window.__test?.mountFolderInPlace === 'function');
-    await p.evaluate((root) => window.__test!.mountFolderInPlace(root), workspace.dir);
+    await p.waitForFunction(isWorkspaceMountReady);
+    await p.evaluate(mountWorkspaceFolder, workspace.dir);
     await p.waitForFunction(
       (root) => window.__test?.getWorkspaceRootPaths?.().includes(root),
       workspace.dir

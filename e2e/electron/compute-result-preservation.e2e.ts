@@ -5,6 +5,10 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { jsonAttachment } from '../helpers/test-attachments';
+import {
+  mountAndReconcileWorkspace,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 
 const PDB =
   'HEADER    LEGACY COMPUTE RESULT\nATOM      1  CA  MET A   1       0.000   0.000   0.000  1.00 90.00           C\nEND\n';
@@ -81,10 +85,7 @@ test('deferred legacy compute results retain bytes, file visibility and saved id
   };
   for (const [path, bytes] of Object.entries(files)) writeFileSync(join(folder, path), bytes);
   const before = inventory(folder);
-  await page.evaluate(async (path) => {
-    await window.__test.mountFolderInPlace(path);
-    await window.__test.waitForWorkspaceReconcileIdle(path);
-  }, root);
+  await page.evaluate(mountAndReconcileWorkspace, root);
   const sourcePath = join(folder, 'result.gb');
   const binding = await sequenceBinding(page, sourcePath);
   expect(binding).toMatchObject({ status: 'current' });
@@ -108,9 +109,7 @@ test('deferred legacy compute results retain bytes, file visibility and saved id
   await openFiles(page);
   const restarted = await relaunchElectron(root);
   restarted.on('pageerror', (error) => errors.push(error.message));
-  await restarted.evaluate(async (path) => {
-    await window.__test.waitForWorkspaceReconcileIdle(path);
-  }, root);
+  await restarted.evaluate(waitForWorkspaceReconciliation, root);
   await openFiles(restarted);
   expect(await sequenceBinding(restarted, sourcePath)).toEqual(binding);
   expect(inventory(folder)).toEqual(before);

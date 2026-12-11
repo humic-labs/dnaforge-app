@@ -6,7 +6,10 @@ import type {
 import { basename } from 'path';
 import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
-import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
+import {
+  mountRendererWorkspace,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 
 const homingEndoTest = testWithWorkspace({ name: 'e2e-homing-endo', fixture: 'homingEndoTargets' });
@@ -102,15 +105,7 @@ homingEndoTest.describe('Cut sites — homing endonucleases', () => {
       });
       try {
         await mountRendererWorkspace(page, puc19Workspace.dir);
-        await page.evaluate(
-          (root) =>
-            (
-              window as unknown as {
-                __test: { waitForWorkspaceReconcileIdle: (path: string) => Promise<void> };
-              }
-            ).__test.waitForWorkspaceReconcileIdle(root),
-          puc19Workspace.dir
-        );
+        await page.evaluate(waitForWorkspaceReconciliation, puc19Workspace.dir);
         const publishedFile = () =>
           resolveMigratedFixtureSequence(puc19Workspace.dir, puc19Workspace.gbFile);
         await expect.poll(publishedFile).not.toBe(puc19Workspace.gbFile);

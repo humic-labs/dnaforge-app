@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { mountAndReconcileWorkspace } from './helpers/renderer-workspace-mount';
 
 if (process.env.DNAFORGE_FOREGROUND_WINDOW === '1')
   process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW = '1';
@@ -62,11 +63,7 @@ test.describe('rerun adds a version', () => {
 
     mkdirSync(out, { recursive: true });
     writeFileSync(source, GENBANK);
-    await page.evaluate(async (workspaceRoot) => {
-      const w = window as unknown as RerunTestWindow;
-      await w.__test.mountFolderInPlace(workspaceRoot);
-      await w.__test.waitForWorkspaceReconcileIdle(workspaceRoot);
-    }, root);
+    await page.evaluate(mountAndReconcileWorkspace, root);
     await expect.poll(() => existsSync(source), { timeout: 30_000 }).toBe(false);
     const first = marker();
     await test.info().attach('after-first-run', jsonAttachment(state(), 2));

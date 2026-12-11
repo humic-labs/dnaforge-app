@@ -37,6 +37,7 @@ import {
   waitForSidecar,
   type AcceptedAssemblyScenarioWindow,
 } from './helpers/accepted-assembly-mcp';
+import { isWorkspaceRootMounted } from './helpers/renderer-workspace-mount';
 
 const DEFAULT_BRIDGE_TOKEN = 'test';
 process.env.DNAFORGE_RENDERER_BRIDGE_TOKEN ??= DEFAULT_BRIDGE_TOKEN;
@@ -383,14 +384,7 @@ async function launchApp(
     }
   });
   await prepareWebGLPage(page);
-  await page.waitForFunction(
-    (root) =>
-      (window as unknown as { __test?: { getWorkspaceRootPaths?: () => string[] } }).__test
-        ?.getWorkspaceRootPaths?.()
-        .includes(root) ?? false,
-    workspaceDir,
-    { timeout: 30_000 }
-  );
+  await page.waitForFunction(isWorkspaceRootMounted, workspaceDir, { timeout: 30_000 });
   return { app, page };
 }
 

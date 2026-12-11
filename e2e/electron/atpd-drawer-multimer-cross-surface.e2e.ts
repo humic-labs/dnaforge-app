@@ -20,7 +20,10 @@ import {
   resetCrossSurfaceTestPage,
 } from './cross-surface-residue';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
-import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
+import {
+  mountRendererWorkspace,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 
 thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
@@ -49,10 +52,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
           (window as unknown as DesktopTestWindow).__forceMainThreadCanvas = true;
         });
         await mountRendererWorkspace(page, atpDWorkspace.dir);
-        await page.evaluate(
-          (root) => window.__test!.waitForWorkspaceReconcileIdle(root),
-          atpDWorkspace.dir
-        );
+        await page.evaluate(waitForWorkspaceReconciliation, atpDWorkspace.dir);
         const publishedFile = () =>
           resolveMigratedFixtureSequence(atpDWorkspace.dir, atpDWorkspace.gbFile);
         await expect.poll(publishedFile).not.toBe(atpDWorkspace.gbFile);

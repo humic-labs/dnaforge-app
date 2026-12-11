@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
+import { mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 test('sequence presentation uses its package name throughout menus, rename and reopen', async ({
   page,
@@ -20,13 +21,7 @@ test('sequence presentation uses its package name throughout menus, rename and r
   );
   await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
   const root = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
-  await page.evaluate(async (path) => {
-    await (
-      window as unknown as {
-        __test: { mountFolderInPlace(path: string): Promise<void> };
-      }
-    ).__test.mountFolderInPlace(path);
-  }, root);
+  await page.evaluate(mountWorkspaceFolder, root);
   page.on('pageerror', (error) => failures.push(error.message));
   page.on('console', (message) => {
     if (

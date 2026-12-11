@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { mountAndReconcileWorkspace } from './helpers/renderer-workspace-mount';
 
 test('damaged .dnas recovers a preserved copy with explicit unknown bases and reopens', async ({
   page,
@@ -23,10 +24,7 @@ test('damaged .dnas recovers a preserved copy with explicit unknown bases and re
   });
   const source = join(root, 'damaged.dnas');
   writeFileSync(source, original);
-  await page.evaluate(async (path) => {
-    await window.__test.mountFolderInPlace(path);
-    await window.__test.waitForWorkspaceReconcileIdle(path);
-  }, root);
+  await page.evaluate(mountAndReconcileWorkspace, root);
   await page
     .locator(`[data-testid="file-tree-item"][data-entry-path="${source}"]`)
     .first()

@@ -30,6 +30,7 @@ import {
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
 import { jsonAttachment } from '../helpers/test-attachments';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 const content = readFileSync('test-fixtures/sequences/circular/pUC19.gb', 'utf8');
 const sequence = parseGenBankFull(content);
@@ -142,7 +143,7 @@ async function setupDocuments(page: Page, testInfo: TestInfo) {
   await page.evaluate(async (input) => window.__scenarios?.applyScenarioDev(input), scenario);
   const physical = async (name: string, label: string): Promise<PhysicalDocument> => {
     const root = (await mountedScenarioFolder(page, name)).path;
-    await page.evaluate((path) => window.__test.waitForWorkspaceReconcileIdle(path), root);
+    await page.evaluate(waitForWorkspaceReconciliation, root);
     const products = (folder: string): string[] =>
       readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
         if (entry.name.startsWith('.')) return [];
@@ -199,7 +200,7 @@ async function prepareNativeBaseline(
   await expect
     .poll(() => modelState(page, document.documentId))
     .toMatchObject({ sequence: `C${sequence.sequence}`, dirty: false });
-  await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), document.root);
+  await page.evaluate(waitForWorkspaceReconciliation, document.root);
   await enterSequenceEditMode(page);
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowRight');
@@ -213,7 +214,7 @@ async function prepareNativeBaseline(
       savedSequence: sequence.sequence,
       dirty: false,
     });
-  await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), document.root);
+  await page.evaluate(waitForWorkspaceReconciliation, document.root);
   expect(parseGenBankFull(readFileSync(document.path, 'utf8')).sequence).toBe(sequence.sequence);
   await retainMaterial(testInfo, document, 'source-stamped-baseline');
 }
@@ -377,7 +378,7 @@ test('native pending Save preserves its captured root and newer revision after p
           )
         )
         .toEqual([other.root]);
-      await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), other.root);
+      await page.evaluate(waitForWorkspaceReconciliation, other.root);
       const currentPath = await page.evaluate(() =>
         window.electronAPI.db.select<{ value: string }[]>(
           'SELECT value FROM settings WHERE key = ?',

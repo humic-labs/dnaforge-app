@@ -3,6 +3,7 @@ import { test, expect } from './electron-fixtures';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { mountWorkspaceFolder, readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
 function makeHomeTempDir(prefix: string): string {
   const base = join(homedir(), '.waypoint-test');
@@ -10,11 +11,6 @@ function makeHomeTempDir(prefix: string): string {
   return mkdtempSync(join(base, prefix));
 }
 
-type TestBridge = {
-  mountFolderInPlace: (path: string) => Promise<void>;
-  createEmptyWorkspace: () => Promise<void>;
-  getWorkspaceRootPaths: () => string[];
-};
 
 test('mount-in-place opens the REAL folder (no managed copy) and leaves the original file in place', async ({
   page,
@@ -23,16 +19,9 @@ test('mount-in-place opens the REAL folder (no managed copy) and leaves the orig
   const originalFile = join(folder, 'design.gb');
   writeFileSync(originalFile, 'LOCUS original\n');
 
-  await page.evaluate(async (p) => {
-    const bridge = (
-      window as unknown as { __test: { mountFolderInPlace: (x: string) => Promise<void> } }
-    ).__test;
-    await bridge.mountFolderInPlace(p);
-  }, folder);
+  await page.evaluate(mountWorkspaceFolder, folder);
 
-  const roots = await page.evaluate(() =>
-    (window as unknown as { __test: TestBridge }).__test.getWorkspaceRootPaths()
-  );
+  const roots = await page.evaluate(readWorkspaceRoots);
   expect(roots).toContain(folder);
   expect(roots.some((r) => r.includes('managed-workspaces'))).toBe(false);
 
@@ -42,9 +31,7 @@ test('mount-in-place opens the REAL folder (no managed copy) and leaves the orig
 test('create-empty makes a new app-writable, content-empty MANAGED root (unified into)', async ({
   page,
 }) => {
-  const before = await page.evaluate(() =>
-    (window as unknown as { __test: TestBridge }).__test.getWorkspaceRootPaths()
-  );
+  const before = await page.evaluate(readWorkspaceRoots);
 
   await page.evaluate(async () => {
     const bridge = (window as unknown as { __test: { createEmptyWorkspace: () => Promise<void> } })
@@ -52,9 +39,7 @@ test('create-empty makes a new app-writable, content-empty MANAGED root (unified
     await bridge.createEmptyWorkspace();
   });
 
-  const after = await page.evaluate(() =>
-    (window as unknown as { __test: TestBridge }).__test.getWorkspaceRootPaths()
-  );
+  const after = await page.evaluate(readWorkspaceRoots);
   const newRoots = after.filter((r) => !before.includes(r));
   expect(newRoots.length).toBe(1);
   const emptyRoot = newRoots[0];

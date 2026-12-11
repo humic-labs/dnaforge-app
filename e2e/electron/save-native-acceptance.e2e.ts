@@ -45,6 +45,10 @@ import {
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import {
+  isWorkspaceMountReady,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 
 const content = readFileSync('test-fixtures/sequences/circular/pUC19.gb', 'utf8');
 const sequence = parseGenBankFull(content);
@@ -324,10 +328,7 @@ workflowTest(
         expect(firstOutcome.value_delivered).toBe(true);
         await expect(page.getByTestId('edit-mode-bar')).toBeHidden();
         await expect.poll(document.commits).toBe(document.originalCommits + 1);
-        await page.evaluate(
-          (root) => window.__test.waitForWorkspaceReconcileIdle(root),
-          document.root
-        );
+        await page.evaluate(waitForWorkspaceReconciliation, document.root);
         const saved = await retain('saved-baseline');
         expect(saved.state.capture.sequence.sequence).toBe(firstBases);
         expect(saved.state.dirty).toBe(false);
@@ -754,7 +755,7 @@ test('native committed Save survives an owned restart without another write', as
   const savedModified = statSync(document.path, { bigint: true }).mtimeNs;
 
   const restarted = await relaunchElectron();
-  await restarted.waitForFunction(() => typeof window.__test?.mountFolderInPlace === 'function');
+  await restarted.waitForFunction(isWorkspaceMountReady);
   await restarted.evaluate(async (root) => {
     const hooks = window.__test;
     if (!hooks) throw new Error('Native workspace loader unavailable after restart');
@@ -978,17 +979,12 @@ test('native in-flight Save retains its durable edit through owned writer death 
       const restartedApp = await relaunchElectron(undefined, 'app');
       const restarted = await restartedApp.firstWindow();
       await restarted.waitForLoadState('domcontentloaded');
-      await restarted.waitForFunction(
-        () => typeof window.__test?.mountFolderInPlace === 'function'
-      );
+      await restarted.waitForFunction(isWorkspaceMountReady);
       await restarted.evaluate(
         async (root) => window.__test?.mountFolderInPlace(root),
         document.root
       );
-      await restarted.evaluate(
-        (root) => window.__test.waitForWorkspaceReconcileIdle(root),
-        document.root
-      );
+      await restarted.evaluate(waitForWorkspaceReconciliation, document.root);
       const reopened = await openSequenceDocument(restarted, document.path);
       expect(reopened.documentId).toBe(document.documentId);
       await expect
@@ -1026,10 +1022,7 @@ test('native in-flight Save retains its durable edit through owned writer death 
       await expect
         .poll(() => documentState(restarted, reopened.documentId))
         .toEqual({ sequence: nextExpected, dirty: false });
-      await restarted.evaluate(
-        (root) => window.__test.waitForWorkspaceReconcileIdle(root),
-        document.root
-      );
+      await restarted.evaluate(waitForWorkspaceReconciliation, document.root);
       expect(parseGenBankFull(readFileSync(document.path, 'utf8')).sequence).toBe(nextExpected);
       const marker = parseSequencePackageDocument(readFileSync(paths.metaPath, 'utf8'));
       const history = (ownedPaths: string[] = []) =>

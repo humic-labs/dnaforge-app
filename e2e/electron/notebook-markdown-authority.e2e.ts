@@ -41,6 +41,7 @@ import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace'
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
 import { jsonAttachment } from '../helpers/test-attachments';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 const FIXTURE_ROOT = join(
   __dirname,
@@ -1339,10 +1340,7 @@ test('native notebook permission denial preserves the authored revision until a 
   const root = await createNativeWorkflowProject(page, 'NOTE963_PRIVATE_DENIAL_PROJECT');
   await createNotebook(page, root, title);
   await reconcileWorkspaceAndWait(page, root);
-  await page.evaluate(
-    (workspaceRoot) => window.__test.waitForWorkspaceReconcileIdle(workspaceRoot),
-    root
-  );
+  await page.evaluate(waitForWorkspaceReconciliation, root);
   const markdownPath = join(root, title, `${title}.md`);
   const metadataDirectory = join(root, title, '.forge');
   const mode = statSync(metadataDirectory).mode;

@@ -10,6 +10,7 @@ import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-pres
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { sequenceFixtureTreeItem } from './helpers/workspace-file-tree-readiness';
+import { readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
 const test = testWithWorkspace({ name: 'file-explorer-new-menu' }, (ws) => {
   const nestedDir = join(ws.dir, 'nested');
@@ -591,13 +592,7 @@ test.describe('File explorer New menu', () => {
   }) => {
     const closedSource = createTestWorkspace({ name: 'show-in-workspace-closed-owner' });
     try {
-      const rootsBefore = await page.evaluate(() =>
-        (
-          window as unknown as {
-            __test: { getWorkspaceRootPaths: () => string[] };
-          }
-        ).__test.getWorkspaceRootPaths()
-      );
+      const rootsBefore = await page.evaluate(readWorkspaceRoots);
       await page.evaluate(async (sourcePath) => {
         const bridge = (
           window as unknown as {
@@ -609,26 +604,14 @@ test.describe('File explorer New menu', () => {
       const managedRoot = await expect
         .poll(
           async () => {
-            const roots = await page.evaluate(() =>
-              (
-                window as unknown as {
-                  __test: { getWorkspaceRootPaths: () => string[] };
-                }
-              ).__test.getWorkspaceRootPaths()
-            );
+            const roots = await page.evaluate(readWorkspaceRoots);
             return roots.find((root) => !rootsBefore.includes(root)) ?? null;
           },
           { timeout: 15000 }
         )
         .not.toBeNull()
         .then(async () => {
-          const roots = await page.evaluate(() =>
-            (
-              window as unknown as {
-                __test: { getWorkspaceRootPaths: () => string[] };
-              }
-            ).__test.getWorkspaceRootPaths()
-          );
+          const roots = await page.evaluate(readWorkspaceRoots);
           return roots.find((root) => !rootsBefore.includes(root))!;
         });
       const productName = basename(closedSource.gbFile, extname(closedSource.gbFile));
@@ -650,13 +633,7 @@ test.describe('File explorer New menu', () => {
       await expect
         .poll(
           () =>
-            page.evaluate(() =>
-              (
-                window as unknown as {
-                  __test: { getWorkspaceRootPaths: () => string[] };
-                }
-              ).__test.getWorkspaceRootPaths()
-            ),
+            page.evaluate(readWorkspaceRoots),
           { timeout: 10000 }
         )
         .toEqual([workspace.dir]);

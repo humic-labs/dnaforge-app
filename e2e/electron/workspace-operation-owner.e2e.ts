@@ -18,6 +18,7 @@ import { injectReadyAssembly } from './helpers/ready-assembly';
 import { runNativeFixtureStatements } from './helpers/native-fixture-sql';
 import { openLimsRegistry, registryRow } from './lims-shared';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 type OperationStage = WorkspaceOperationStage;
 type FailureState = ReturnType<typeof workspaceOperationFailureState>;
@@ -59,13 +60,7 @@ function ownerBridge(page: Page) {
           ).__test.workspaceDisplayParticipantCount() as Promise<number>
       ),
     waitForReconcileIdle: (workspaceRoot: string) =>
-      page.evaluate(
-        (root) =>
-          (window as unknown as DesktopTestWindow).__test.waitForWorkspaceReconcileIdle(
-            root
-          ) as Promise<void>,
-        workspaceRoot
-      ),
+      page.evaluate(waitForWorkspaceReconciliation, workspaceRoot),
     constructIdFor: async (designId: string) => {
       const constructId = await page.evaluate(
         (id) =>
