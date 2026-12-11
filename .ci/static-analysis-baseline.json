@@ -1825,7 +1825,6 @@
         "exports|apps/desktop/src/shared/benchling-migration.ts|localExportFolderSourceRef",
         "exports|apps/desktop/src/shared/external-access-telemetry.ts|EXTERNAL_ACCESS_EVENT",
         "exports|apps/desktop/src/shared/file-associations.ts|fileAssociationFamily",
-        "exports|apps/desktop/src/shared/file-type-colors.ts|fileColorFamily",
         "exports|apps/desktop/src/shared/genbank-locus-metadata.ts|renameGenBankLocus",
         "exports|apps/desktop/src/shared/hosted-ai-gateway-ipc.ts|HOSTED_AI_GATEWAY_CANCEL_NATIVE_TOOL_CHANNEL",
         "exports|apps/desktop/src/shared/hosted-ai-gateway-ipc.ts|HOSTED_AI_GATEWAY_CANCEL_STREAM_CHANNEL",

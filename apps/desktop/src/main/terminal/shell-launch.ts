@@ -4,7 +4,7 @@ import { basename, delimiter, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import type { TerminalProfile } from '../../shared/terminal-ipc';
-import { DEFAULT_TERMINAL_LS_COLORS } from '../../shared/file-type-colors';
+import { DEFAULT_TERMINAL_LS_COLORS } from './file-listing-colors';
 
 export function detectTerminalProfiles(): TerminalProfile[] {
   const candidates =
