@@ -4,14 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 
-import {
-  _electron,
-  expect,
-  test,
-  type ElectronApplication,
-  type Locator,
-  type Page,
-} from '@playwright/test';
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 
 import {
   cacheHasPreparedBgzfGzipIndex,
@@ -36,10 +29,10 @@ import {
 } from './custom-reference-import/pileup-payload';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
   printWebGLElectronDiagnostics,
   prepareWebGLElectron,
@@ -869,22 +862,12 @@ async function launchJourneyApp(
   let app: ElectronApplication | null = null;
   let shellReadyAt = 0;
   try {
-    app = await _electron.launch({
-      args: [
-        ELECTRON_MAIN,
-        `--workspace=${workspace.dir}`,
-        `--user-data-dir=${userData}`,
-        '--e2e',
-        ...(process.env.CI ? ['--no-sandbox'] : []),
-      ],
-      env: {
-        ...createWebGLElectronEnv(),
-        DNAFORGE_REFERENCE_ASSET_ROOT: referenceCacheRoot,
-        WAYPOINT_ALIGNMENT_INDEX_DIR: join(userData, 'alignment-index-cache'),
-        WAYPOINT_COVERAGE_CACHE_DIR: join(userData, 'coverage-cache'),
-        WAYPOINT_COVERAGE_PYRAMID_CACHE_DIR: join(userData, 'coverage-pyramid-cache'),
-      },
-      timeout: 30_000,
+    app = await launchWebGLElectron(userData, workspace.dir, {
+      ...createWebGLElectronEnv(),
+      DNAFORGE_REFERENCE_ASSET_ROOT: referenceCacheRoot,
+      WAYPOINT_ALIGNMENT_INDEX_DIR: join(userData, 'alignment-index-cache'),
+      WAYPOINT_COVERAGE_CACHE_DIR: join(userData, 'coverage-cache'),
+      WAYPOINT_COVERAGE_PYRAMID_CACHE_DIR: join(userData, 'coverage-pyramid-cache'),
     });
     await prepareWebGLElectron(app, userData);
     const page = await app.firstWindow();

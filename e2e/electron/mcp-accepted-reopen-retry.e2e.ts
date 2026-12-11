@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { SequenceDesign } from '../../apps/desktop/src/features/design/types';
 import {
@@ -10,11 +10,11 @@ import {
 } from '../../apps/desktop/src/features/assembly/accepted-reopen';
 import type { AcceptedAssemblySidecarPayload } from '../../apps/desktop/src/features/assembly/accepted-types';
 import {
+  launchWebGLElectron,
   closeAndVerifyExited,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 import { createTestWorkspace } from './fixtures/git-workspace';
@@ -363,17 +363,7 @@ async function launchApp(
   env.WAYPOINT_E2E_REQUIRE_SESSION_MATCH = '1';
   env.DNAFORGE_MCP_AGENT_IDENTITY = MCP_AGENT_IDENTITY;
   env.DNAFORGE_MCP_GRANT_CAPABILITIES = JSON.stringify(MCP_CAPABILITIES);
-  const app = await _electron.launch({
-    args: [
-      ELECTRON_MAIN,
-      '--e2e',
-      `--user-data-dir=${userData}`,
-      `--workspace=${workspaceDir}`,
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-    env,
-    timeout: 30_000,
-  });
+  const app = await launchWebGLElectron(userData, workspaceDir, env);
   const startupDiagnostics: string[] = [];
   app.process().stderr?.on('data', (chunk: Buffer) => {
     startupDiagnostics.push(`electron stderr: ${chunk.toString('utf8').trim()}`);

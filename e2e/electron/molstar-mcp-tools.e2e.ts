@@ -6,7 +6,6 @@ import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-re
 import {
   test as base,
   expect,
-  _electron,
   type ElectronApplication,
   type Page,
   type Locator,
@@ -15,10 +14,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
   printWebGLElectronDiagnostics,
   prepareWebGLElectron,
@@ -364,17 +363,7 @@ const test = base.extend<{
         env.LIBGL_ALWAYS_SOFTWARE ??= '1';
       }
 
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          `--workspace=${workspace.dir}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env,
-        timeout: 30_000,
-      });
+      app = await launchWebGLElectron(userData, workspace.dir, env);
       await prepareWebGLElectron(app, userData);
       await use(app);
     } finally {

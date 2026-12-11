@@ -1,22 +1,15 @@
 // @electron-lane linux
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
-import {
-  test as base,
-  expect,
-  _electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { copyFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fixturePath, type TestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
-  createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 
@@ -38,17 +31,7 @@ const test = base.extend<{
     );
     let app: ElectronApplication | null = null;
     try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          `--workspace=${workspace.dir}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: createWebGLElectronEnv(),
-        timeout: 30_000,
-      });
+      app = await launchWebGLElectron(userData, workspace.dir);
       await use(app);
     } finally {
       await cleanupWebGLElectron(app, userData);

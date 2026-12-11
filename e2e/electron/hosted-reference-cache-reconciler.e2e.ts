@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { _electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { expect, test, type ElectronApplication } from '@playwright/test';
 
 import { computeRuntimeSourceFingerprint } from '../../apps/desktop/src/main/build-source-fingerprint';
 import { HOSTED_REFERENCE_CATALOG_V1 } from '../../apps/desktop/src/main/reference-assets/hosted-reference-catalog';
@@ -22,10 +22,10 @@ import {
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
   prepareWebGLElectron,
 } from './fixtures/webgl-electron';
@@ -256,24 +256,14 @@ async function launchApp(input: {
     DNAFORGE_REFERENCE_ASSET_ROOT: _inheritedReferenceRoot,
     ...baseEnv
   } = createWebGLElectronEnv();
-  const app = await _electron.launch({
-    args: [
-      ELECTRON_MAIN,
-      `--workspace=${input.workspaceDir}`,
-      `--user-data-dir=${input.userData}`,
-      '--e2e',
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-    env: {
-      ...baseEnv,
-      ...(process.env.CI && process.env.PLAYWRIGHT_GPU_AVAILABLE !== '1'
-        ? { WAYPOINT_E2E_FORCE_SWIFTSHADER: '1' }
-        : {}),
-      DNAFORGE_ENABLE_HOSTED_REFERENCE_CACHE_RECONCILER: input.reconcile === false ? '0' : '1',
-      DNAFORGE_HOSTED_REFERENCE_BASE_URL: input.hostedBaseUrl,
-      DNAFORGE_REFERENCE_ASSET_ROOT: input.referenceCacheRoot,
-    },
-    timeout: 30_000,
+  const app = await launchWebGLElectron(input.userData, input.workspaceDir, {
+    ...baseEnv,
+    ...(process.env.CI && process.env.PLAYWRIGHT_GPU_AVAILABLE !== '1'
+      ? { WAYPOINT_E2E_FORCE_SWIFTSHADER: '1' }
+      : {}),
+    DNAFORGE_ENABLE_HOSTED_REFERENCE_CACHE_RECONCILER: input.reconcile === false ? '0' : '1',
+    DNAFORGE_HOSTED_REFERENCE_BASE_URL: input.hostedBaseUrl,
+    DNAFORGE_REFERENCE_ASSET_ROOT: input.referenceCacheRoot,
   });
   await prepareWebGLElectron(app, input.userData);
   return app;

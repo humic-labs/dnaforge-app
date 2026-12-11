@@ -1,18 +1,12 @@
 // @electron-lane macos-gpu
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
-import {
-  _electron,
-  expect,
-  test as base,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 import {
@@ -130,17 +124,7 @@ async function launchStandaloneElectron(
     env.WAYPOINT_E2E_FORCE_SWIFTSHADER = '1';
     env.LIBGL_ALWAYS_SOFTWARE ??= '1';
   }
-  return _electron.launch({
-    args: [
-      ELECTRON_MAIN,
-      '--e2e',
-      `--user-data-dir=${userData}`,
-      `--workspace=${workspacePath}`,
-      ...(process.env.CI ? ['--no-sandbox'] : []),
-    ],
-    env,
-    timeout: 30_000,
-  });
+  return launchWebGLElectron(userData, workspacePath, env);
 }
 
 async function resendWorkspaceAfterRendererMount(
