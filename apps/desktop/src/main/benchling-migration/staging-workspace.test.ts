@@ -28,6 +28,7 @@ import {
   buildNestedFolderTreeNativeExportFixture,
   buildSyntheticNativeExportZip,
 } from './__fixtures__/native-export-zip-fixture';
+import { passingRenderValidator } from './__fixtures__/stored-zip-import';
 import { transitionMigrationRun } from './state-machine';
 import { writeRegistryProjectionFixture } from './registry-projection.test-helper';
 import { buildProjectionPlan } from './projection';
@@ -46,9 +47,118 @@ import {
   unlockMigrationWorkspace,
 } from './staging-workspace';
 
-function createGlobalDb() {
-  const db = createSchemaTestDb();
-  return db;
+function stageProviderFile(
+  root: string,
+  globalDb: ReturnType<typeof createTestDb>,
+  store: MigrationStore,
+  fixture: {
+    workspaceId: string;
+    displayName: string;
+    source: Extract<MigrationScope, { kind: 'file' }>['source'];
+    appVersion?: string;
+  }
+) {
+  return createMigrationStagingWorkspace({
+    scope: { version: 1, kind: 'file', source: fixture.source },
+    displayName: fixture.displayName,
+    deps: {
+      managedRootDir: root,
+      globalDb,
+      appVersion: fixture.appVersion,
+      createWorkspaceId: () => fixture.workspaceId,
+      now: () => '2026-07-17T00:00:00.000Z',
+      openStore: () => store,
+    },
+  });
+}
+
+function readyProviderRun(
+  run: MigrationRun,
+  chromePairingId: string,
+  accountHash: string
+): MigrationRun {
+  return {
+    ...run,
+    binding: {
+      version: 1,
+      benchlingOrigin: 'https://example.benchling.com',
+      benchlingAccountId: 'usr_peter',
+      benchlingAccountEmail: 'scientist@example.edu',
+      benchlingOrganizationId: 'wrk_example',
+      benchlingOrganizationName: 'Example Lab',
+      chromePairingId,
+      accountHash,
+      confirmedAt: '2026-07-17T00:00:01.000Z',
+    },
+    state: 'ready_to_unlock',
+    updatedAt: '2026-07-17T00:10:00.000Z',
+  };
+}
+
+async function importLocalFolderZip(input: {
+  root: string;
+  globalDb: ReturnType<typeof createTestDb>;
+  store: MigrationStore;
+  scope: MigrationScope;
+  workspaceId: string;
+  displayName: string;
+  createdAt: string;
+  filename: string;
+  bytes: Uint8Array;
+}) {
+  const { root, globalDb, store, scope, displayName, createdAt } = input;
+  const at = (offsetMs: number) => new Date(Date.parse(createdAt) + offsetMs).toISOString();
+  let run = await createMigrationStagingWorkspace({
+    scope,
+    displayName,
+    deps: {
+      managedRootDir: root,
+      globalDb,
+      createWorkspaceId: () => input.workspaceId,
+      now: () => createdAt,
+      openStore: () => store,
+    },
+  });
+  run = transitionMigrationRun(run, 'identity_confirmation', at(500));
+  store.saveRun(run);
+  run = transitionMigrationRun(run, 'scope_planning', at(750));
+  store.saveRun(run);
+
+  const sourcePath = join(root, input.filename);
+  writeFileSync(sourcePath, input.bytes);
+  const selectedAt = at(1000);
+  const descriptor = await createLocalBenchlingExportIntakeDescriptor({ sourcePath, selectedAt });
+  store.saveRun({ ...run, localExportIntake: descriptor, updatedAt: selectedAt });
+  const artifact = await intakeLocalBenchlingExportBundle({
+    workspacePath: run.workspacePath,
+    sourcePath,
+    expectedDescriptor: descriptor,
+  });
+  if (artifact.format !== 'zip') throw new Error('Expected a ZIP local export fixture.');
+  run = {
+    ...run,
+    startedAt: selectedAt,
+    updatedAt: selectedAt,
+    localExportArtifact: {
+      schema: artifact.schema,
+      format: artifact.format,
+      logicalFilename: artifact.logicalFilename,
+      sha256: artifact.sha256,
+      sizeBytes: artifact.sizeBytes,
+      immutableLocalPath: artifact.immutableLocalPath,
+      capturedAt: selectedAt,
+      archive: artifact.archive,
+      resources: artifact.resources,
+    },
+  };
+  store.saveRun(run);
+  const result = await executeLocalBundleMigration(run, {
+    store,
+    archive: new ContentArchive(join(run.workspacePath, '.dnaforge', 'migration', 'archive')),
+    now: () => at(2000),
+    renderValidator: passingRenderValidator,
+  });
+  return { run, result };
 }
 
 function passingReport(run: MigrationRun): ValidationReport {
@@ -150,48 +260,19 @@ async function createReadyRegistryUnlockFixture(input: {
   globalDb: ReturnType<typeof createTestDb>;
   workspaceId: string;
   fileBacked?: boolean;
-}): Promise<{
-  run: MigrationRun;
-  store: MigrationStore;
-  migrationDb: ReturnType<typeof createTestDb>;
-}> {
+}) {
   const initialMigrationDb = createTestDb();
   const initialStore = new MigrationStore(initialMigrationDb);
-  let run = await createMigrationStagingWorkspace({
-    scope: {
-      version: 1,
-      kind: 'file',
-      source: {
-        id: 'registry-record-atomic',
-        url: 'https://example.benchling.com/registry/REG-ATOMIC',
-      },
-    },
+  let run = await stageProviderFile(input.root, input.globalDb, initialStore, {
+    workspaceId: input.workspaceId,
     displayName: 'Atomic registry migration',
-    deps: {
-      managedRootDir: input.root,
-      globalDb: input.globalDb,
-      createWorkspaceId: () => input.workspaceId,
-      now: () => '2026-07-17T00:00:00.000Z',
-      openStore: () => initialStore,
+    source: {
+      id: 'registry-record-atomic',
+      url: 'https://example.benchling.com/registry/REG-ATOMIC',
     },
   });
   initialMigrationDb.close();
-  run = {
-    ...run,
-    binding: {
-      version: 1,
-      benchlingOrigin: 'https://example.benchling.com',
-      benchlingAccountId: 'usr_peter',
-      benchlingAccountEmail: 'scientist@example.edu',
-      benchlingOrganizationId: 'wrk_example',
-      benchlingOrganizationName: 'Example Lab',
-      chromePairingId: 'pairing-atomic',
-      accountHash: 'sha256:atomic-account',
-      confirmedAt: '2026-07-17T00:00:01.000Z',
-    },
-    state: 'ready_to_unlock',
-    updatedAt: '2026-07-17T00:10:00.000Z',
-  };
+  run = readyProviderRun(run, 'pairing-atomic', 'sha256:atomic-account');
   const migrationDb = input.fileBacked
     ? openFileTestDb(join(run.workspacePath, '.dnaforge/migration/migration.sqlite'))
     : createTestDb();
@@ -220,7 +301,21 @@ async function createReadyRegistryUnlockFixture(input: {
     formulaEvidence: [],
     createdAt: '2026-07-17T00:09:00.000Z',
   });
-  return { run, store, migrationDb };
+  function unlock(
+    at: string,
+    options: Partial<
+      Pick<Parameters<typeof unlockMigrationWorkspace>[0], 'globalDb' | 'finalizationDeps'>
+    > = {}
+  ) {
+    return unlockMigrationWorkspace({
+      workspacePath: run.workspacePath,
+      globalDb: input.globalDb,
+      openStore: () => store,
+      now: () => at,
+      ...options,
+    });
+  }
+  return { run, store, migrationDb, unlock };
 }
 
 function globalUnlockCounts(db: ReturnType<typeof createTestDb>): {
@@ -295,23 +390,13 @@ describe('migration staging workspace', () => {
   });
 
   it('creates a git-backed, persisted workspace without exposing it in the global library', async () => {
-    const globalDb = createGlobalDb();
+    const globalDb = createSchemaTestDb();
     const store = new MigrationStore(createTestDb());
-    const run = await createMigrationStagingWorkspace({
-      scope: {
-        version: 1,
-        kind: 'file',
-        source: { id: 'seq_1', url: 'https://example.benchling.com/example/seq_1' },
-      },
+    const run = await stageProviderFile(root, globalDb, store, {
+      workspaceId: 'workspace-1',
       displayName: '../ Peter migration ',
-      deps: {
-        managedRootDir: root,
-        globalDb,
-        appVersion: '0.6.4-test',
-        createWorkspaceId: () => 'workspace-1',
-        now: () => '2026-07-17T00:00:00.000Z',
-        openStore: () => store,
-      },
+      source: { id: 'seq_1', url: 'https://example.benchling.com/example/seq_1' },
+      appVersion: '0.6.4-test',
     });
 
     expect(run.displayName).toBe('.. Peter migration');
@@ -333,22 +418,12 @@ describe('migration staging workspace', () => {
   });
 
   it('hard-blocks unlock until validation passes', async () => {
-    const globalDb = createGlobalDb();
+    const globalDb = createSchemaTestDb();
     const store = new MigrationStore(createTestDb());
-    const run = await createMigrationStagingWorkspace({
-      scope: {
-        version: 1,
-        kind: 'file',
-        source: { id: 'seq_1', url: 'https://example.benchling.com/example/seq_1' },
-      },
+    const run = await stageProviderFile(root, globalDb, store, {
+      workspaceId: 'workspace-2',
       displayName: 'Peter migration',
-      deps: {
-        managedRootDir: root,
-        globalDb,
-        createWorkspaceId: () => 'workspace-2',
-        now: () => '2026-07-17T00:00:00.000Z',
-        openStore: () => store,
-      },
+      source: { id: 'seq_1', url: 'https://example.benchling.com/example/seq_1' },
     });
     await expect(
       unlockMigrationWorkspace({
@@ -364,7 +439,7 @@ describe('migration staging workspace', () => {
   });
 
   it('keeps a validated local workspace locked when its latest linked-item attempt failed', async () => {
-    const globalDb = createGlobalDb();
+    const globalDb = createSchemaTestDb();
     const sourceSha256: `sha256:${string}` = `sha256:${'8'.repeat(64)}`;
     const run: MigrationRun = {
       version: 1,
@@ -483,7 +558,7 @@ describe('migration staging workspace', () => {
   it.each(['folder', 'folder_tree'] as const)(
     'unlocks an exact provider-free local %s report without provider pagination evidence',
     async (kind) => {
-      const globalDb = createGlobalDb();
+      const globalDb = createSchemaTestDb();
       const store = new MigrationStore(createTestDb());
       const selectedRoot = {
         id: 'lib_LOCAL_UNLOCK',
@@ -508,22 +583,6 @@ describe('migration staging workspace', () => {
               includeChildren: true,
               includeArchived: false,
             };
-      let run = await createMigrationStagingWorkspace({
-        scope,
-        displayName: `Local ${kind} unlock`,
-        deps: {
-          managedRootDir: root,
-          globalDb,
-          createWorkspaceId: () => `workspace-local-${kind}-unlock`,
-          now: () => '2026-08-04T04:00:00.000Z',
-          openStore: () => store,
-        },
-      });
-      run = transitionMigrationRun(run, 'identity_confirmation', '2026-08-04T04:00:00.500Z');
-      store.saveRun(run);
-      run = transitionMigrationRun(run, 'scope_planning', '2026-08-04T04:00:00.750Z');
-      store.saveRun(run);
-      const sourcePath = join(root, `local-${kind}-unlock.zip`);
       const fixture = buildSyntheticNativeExportZip([
         {
           path: 'Selected Root/Direct Entry (etr_LOCALDIRECT).html',
@@ -548,47 +607,16 @@ describe('migration staging workspace', () => {
           bytes: '>prtn_LOCALPROTEIN Direct Protein\nMKWVTF\n',
         },
       ]);
-      writeFileSync(sourcePath, fixture.bytes);
-      const intakeDescriptor = await createLocalBenchlingExportIntakeDescriptor({
-        sourcePath,
-        selectedAt: '2026-08-04T04:00:01.000Z',
-      });
-      run = {
-        ...run,
-        localExportIntake: intakeDescriptor,
-        updatedAt: '2026-08-04T04:00:01.000Z',
-      };
-      store.saveRun(run);
-      const artifact = await intakeLocalBenchlingExportBundle({
-        workspacePath: run.workspacePath,
-        sourcePath,
-        expectedDescriptor: intakeDescriptor,
-      });
-      if (artifact.format !== 'zip') throw new Error('Expected a ZIP local export fixture.');
-      const { localExportIntake: _completedIntake, ...withoutIntake } = run;
-      run = {
-        ...withoutIntake,
-        startedAt: '2026-08-04T04:00:01.000Z',
-        updatedAt: '2026-08-04T04:00:01.000Z',
-        localExportArtifact: {
-          schema: artifact.schema,
-          format: artifact.format,
-          logicalFilename: artifact.logicalFilename,
-          sha256: artifact.sha256,
-          sizeBytes: artifact.sizeBytes,
-          immutableLocalPath: artifact.immutableLocalPath,
-          capturedAt: '2026-08-04T04:00:01.000Z',
-          archive: artifact.archive,
-          resources: artifact.resources,
-        },
-      };
-      store.saveRun(run);
-      const result = await executeLocalBundleMigration(run, {
+      const { run, result } = await importLocalFolderZip({
+        root,
+        globalDb,
         store,
-        archive: new ContentArchive(join(run.workspacePath, '.dnaforge', 'migration', 'archive')),
-        now: () => '2026-08-04T04:00:02.000Z',
-        renderValidator: async ({ selectedSourceObjectIds }) =>
-          selectedSourceObjectIds.map((sourceObjectId) => ({ sourceObjectId, passed: true })),
+        scope,
+        workspaceId: `workspace-local-${kind}-unlock`,
+        displayName: `Local ${kind} unlock`,
+        createdAt: '2026-08-04T04:00:00.000Z',
+        filename: `local-${kind}-unlock.zip`,
+        bytes: fixture.bytes,
       });
 
       expect(result.report).toMatchObject({
@@ -688,7 +716,7 @@ describe('migration staging workspace', () => {
   );
 
   it('persists and projects the complete hierarchy from a local Folder ZIP', async () => {
-    const globalDb = createGlobalDb();
+    const globalDb = createSchemaTestDb();
     const store = new MigrationStore(createTestDb());
     const fixture = buildNestedFolderTreeNativeExportFixture();
     const selectedRoot = {
@@ -704,65 +732,16 @@ describe('migration staging workspace', () => {
       includeChildren: true,
       includeArchived: false,
     };
-    let run = await createMigrationStagingWorkspace({
-      scope,
-      displayName: 'Whole folder tree',
-      deps: {
-        managedRootDir: root,
-        globalDb,
-        createWorkspaceId: () => 'workspace-whole-folder-tree',
-        now: () => '2026-08-24T18:00:00.000Z',
-        openStore: () => store,
-      },
-    });
-    run = transitionMigrationRun(run, 'identity_confirmation', '2026-08-24T18:00:00.500Z');
-    store.saveRun(run);
-    run = transitionMigrationRun(run, 'scope_planning', '2026-08-24T18:00:00.750Z');
-    store.saveRun(run);
-
-    const sourcePath = join(root, 'whole-folder-tree.zip');
-    writeFileSync(sourcePath, fixture.archive.bytes);
-    const intakeDescriptor = await createLocalBenchlingExportIntakeDescriptor({
-      sourcePath,
-      selectedAt: '2026-08-24T18:00:01.000Z',
-    });
-    run = {
-      ...run,
-      localExportIntake: intakeDescriptor,
-      updatedAt: '2026-08-24T18:00:01.000Z',
-    };
-    store.saveRun(run);
-    const artifact = await intakeLocalBenchlingExportBundle({
-      workspacePath: run.workspacePath,
-      sourcePath,
-      expectedDescriptor: intakeDescriptor,
-    });
-    if (artifact.format !== 'zip') throw new Error('Expected a ZIP local export fixture.');
-    const { localExportIntake: _completedIntake, ...withoutIntake } = run;
-    run = {
-      ...withoutIntake,
-      startedAt: '2026-08-24T18:00:01.000Z',
-      updatedAt: '2026-08-24T18:00:01.000Z',
-      localExportArtifact: {
-        schema: artifact.schema,
-        format: artifact.format,
-        logicalFilename: artifact.logicalFilename,
-        sha256: artifact.sha256,
-        sizeBytes: artifact.sizeBytes,
-        immutableLocalPath: artifact.immutableLocalPath,
-        capturedAt: '2026-08-24T18:00:01.000Z',
-        archive: artifact.archive,
-        resources: artifact.resources,
-      },
-    };
-    store.saveRun(run);
-
-    const result = await executeLocalBundleMigration(run, {
+    const { run, result } = await importLocalFolderZip({
+      root,
+      globalDb,
       store,
-      archive: new ContentArchive(join(run.workspacePath, '.dnaforge', 'migration', 'archive')),
-      now: () => '2026-08-24T18:00:02.000Z',
-      renderValidator: async ({ selectedSourceObjectIds }) =>
-        selectedSourceObjectIds.map((sourceObjectId) => ({ sourceObjectId, passed: true })),
+      scope,
+      workspaceId: 'workspace-whole-folder-tree',
+      displayName: 'Whole folder tree',
+      createdAt: '2026-08-24T18:00:00.000Z',
+      filename: 'whole-folder-tree.zip',
+      bytes: fixture.archive.bytes,
     });
 
     expect(result.report.passed).toBe(true);
@@ -863,7 +842,7 @@ describe('migration staging workspace', () => {
   }
 
   it('keeps a local Folder locked when its passing report claims provider activity', async () => {
-    const globalDb = createGlobalDb();
+    const globalDb = createSchemaTestDb();
     const store = new MigrationStore(createTestDb());
     const scope: MigrationScope = {
       version: 1,
@@ -877,69 +856,22 @@ describe('migration staging workspace', () => {
       includeChildren: false,
       includeArchived: false,
     };
-    let run = await createMigrationStagingWorkspace({
-      scope,
-      displayName: 'Reject inexact local Folder report',
-      deps: {
-        managedRootDir: root,
-        globalDb,
-        createWorkspaceId: () => 'workspace-local-folder-reject',
-        now: () => '2026-08-04T04:10:00.000Z',
-        openStore: () => store,
-      },
-    });
-    run = transitionMigrationRun(run, 'identity_confirmation', '2026-08-04T04:10:00.500Z');
-    store.saveRun(run);
-    run = transitionMigrationRun(run, 'scope_planning', '2026-08-04T04:10:00.750Z');
-    store.saveRun(run);
-    const sourcePath = join(root, 'local-folder-reject.zip');
     const fixture = buildSyntheticNativeExportZip([
       {
         path: 'Selected Root/Direct Entry (etr_LOCALREJECT).html',
         bytes: '<!doctype html><html><body><h1>Direct entry</h1></body></html>',
       },
     ]);
-    writeFileSync(sourcePath, fixture.bytes);
-    const intakeDescriptor = await createLocalBenchlingExportIntakeDescriptor({
-      sourcePath,
-      selectedAt: '2026-08-04T04:10:01.000Z',
-    });
-    run = {
-      ...run,
-      localExportIntake: intakeDescriptor,
-      updatedAt: '2026-08-04T04:10:01.000Z',
-    };
-    store.saveRun(run);
-    const artifact = await intakeLocalBenchlingExportBundle({
-      workspacePath: run.workspacePath,
-      sourcePath,
-      expectedDescriptor: intakeDescriptor,
-    });
-    if (artifact.format !== 'zip') throw new Error('Expected a ZIP local export fixture.');
-    const { localExportIntake: _completedIntake, ...withoutIntake } = run;
-    run = {
-      ...withoutIntake,
-      startedAt: '2026-08-04T04:10:01.000Z',
-      updatedAt: '2026-08-04T04:10:01.000Z',
-      localExportArtifact: {
-        schema: artifact.schema,
-        format: artifact.format,
-        logicalFilename: artifact.logicalFilename,
-        sha256: artifact.sha256,
-        sizeBytes: artifact.sizeBytes,
-        immutableLocalPath: artifact.immutableLocalPath,
-        capturedAt: '2026-08-04T04:10:01.000Z',
-        archive: artifact.archive,
-        resources: artifact.resources,
-      },
-    };
-    store.saveRun(run);
-    const result = await executeLocalBundleMigration(run, {
+    const { run, result } = await importLocalFolderZip({
+      root,
+      globalDb,
       store,
-      archive: new ContentArchive(join(run.workspacePath, '.dnaforge', 'migration', 'archive')),
-      now: () => '2026-08-04T04:10:02.000Z',
-      renderValidator: async ({ selectedSourceObjectIds }) =>
-        selectedSourceObjectIds.map((sourceObjectId) => ({ sourceObjectId, passed: true })),
+      scope,
+      workspaceId: 'workspace-local-folder-reject',
+      displayName: 'Reject inexact local Folder report',
+      createdAt: '2026-08-04T04:10:00.000Z',
+      filename: 'local-folder-reject.zip',
+      bytes: fixture.bytes,
     });
     if (!isValidationReportV2(result.report) || !result.report.localExport) {
       throw new Error('Expected an exact v2 local export report.');
@@ -970,7 +902,7 @@ describe('migration staging workspace', () => {
     'rolls back global workspace and LIMS state when %s finalization fails',
     async (failurePoint) => {
       using globalDb = createSchemaTestDb();
-      const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
+      const { run, store, migrationDb, unlock } = await createReadyRegistryUnlockFixture({
         root,
         globalDb,
         workspaceId: `workspace-atomic-${failurePoint}`,
@@ -992,15 +924,9 @@ describe('migration staging workspace', () => {
                 },
               };
 
-      await expect(
-        unlockMigrationWorkspace({
-          workspacePath: run.workspacePath,
-          globalDb,
-          now: () => '2026-07-17T00:11:00.000Z',
-          openStore: () => store,
-          finalizationDeps,
-        })
-      ).rejects.toThrow(failurePoint === 'head' ? /registration is incomplete/i : failure.message);
+      await expect(unlock('2026-07-17T00:11:00.000Z', { finalizationDeps })).rejects.toThrow(
+        failurePoint === 'head' ? /registration is incomplete/i : failure.message
+      );
 
       expect(globalUnlockCounts(globalDb)).toEqual(before);
       expect(store.getRun()?.state).toBe('ready_to_unlock');
@@ -1011,12 +937,7 @@ describe('migration staging workspace', () => {
       ).toMatchObject({ status: 'locked' });
       expect(existsSync(join(run.workspacePath, '.waypoint', 'lims'))).toBe(false);
 
-      const unlocked = await unlockMigrationWorkspace({
-        workspacePath: run.workspacePath,
-        globalDb,
-        now: () => '2026-07-17T00:12:00.000Z',
-        openStore: () => store,
-      });
+      const unlocked = await unlock('2026-07-17T00:12:00.000Z');
       expect(unlocked.workspaceId).toBe(run.workspaceId);
       expect(store.getRun()?.state).toBe('unlocked');
       expect(globalUnlockCounts(globalDb)).toMatchObject({ workspaces: 1, entities: 1 });
@@ -1031,7 +952,7 @@ describe('migration staging workspace', () => {
     ensureSchema(globalDb, fileDb.dbPath);
     globalDb.exec('CREATE TABLE unlock_contention_probe (value TEXT NOT NULL)');
     globalDb.pragma('busy_timeout = 4200');
-    const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
+    const { run, migrationDb, unlock } = await createReadyRegistryUnlockFixture({
       root,
       globalDb,
       workspaceId: 'workspace-unlock-contention',
@@ -1040,11 +961,7 @@ describe('migration staging workspace', () => {
     let yieldedWhileCommitRan = false;
     let isolatedTransactionDb: ReturnType<typeof openFileTestDb> | null = null;
 
-    const unlocked = await unlockMigrationWorkspace({
-      workspacePath: run.workspacePath,
-      globalDb,
-      now: () => '2026-07-17T00:11:00.000Z',
-      openStore: () => store,
+    const unlocked = await unlock('2026-07-17T00:11:00.000Z', {
       finalizationDeps: {
         openTransactionDb: () => {
           const handle = openFileBackedUnlockTransactionDb(fileDb.dbPath);
@@ -1084,7 +1001,7 @@ describe('migration staging workspace', () => {
     ensureSchema(globalDb, fileDb.dbPath);
     globalDb.exec('CREATE TABLE unlock_contention_probe (value TEXT NOT NULL)');
     globalDb.pragma('busy_timeout = 4200');
-    const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
+    const { run, store, migrationDb, unlock } = await createReadyRegistryUnlockFixture({
       root,
       globalDb,
       workspaceId: 'workspace-unlock-contention-failure',
@@ -1093,11 +1010,7 @@ describe('migration staging workspace', () => {
     const failure = new Error('injected awaited finalization failure');
 
     await expect(
-      unlockMigrationWorkspace({
-        workspacePath: run.workspacePath,
-        globalDb,
-        now: () => '2026-07-17T00:11:00.000Z',
-        openStore: () => store,
+      unlock('2026-07-17T00:11:00.000Z', {
         finalizationDeps: {
           openTransactionDb: () => openFileBackedUnlockTransactionDb(fileDb.dbPath),
           commitAllIfDirty: async () => {
@@ -1121,11 +1034,7 @@ describe('migration staging workspace', () => {
     ).toMatchObject({ status: 'locked' });
     expect(existsSync(join(run.workspacePath, '.waypoint', 'lims'))).toBe(false);
 
-    const unlocked = await unlockMigrationWorkspace({
-      workspacePath: run.workspacePath,
-      globalDb,
-      now: () => '2026-07-17T00:12:00.000Z',
-      openStore: () => store,
+    const unlocked = await unlock('2026-07-17T00:12:00.000Z', {
       finalizationDeps: {
         openTransactionDb: () => openFileBackedUnlockTransactionDb(fileDb.dbPath),
       },
@@ -1141,28 +1050,18 @@ describe('migration staging workspace', () => {
     using fileDb = createFileTestDb('benchling-unlock-reconcile');
     const globalDb = fileDb.db;
     ensureSchema(globalDb, fileDb.dbPath);
-    const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
+    const { store, migrationDb, unlock } = await createReadyRegistryUnlockFixture({
       root,
       globalDb,
       workspaceId: 'workspace-unlock-reconcile',
     });
 
-    const unlocked = await unlockMigrationWorkspace({
-      workspacePath: run.workspacePath,
-      globalDb,
-      now: () => '2026-07-17T00:11:00.000Z',
-      openStore: () => store,
-    });
+    const unlocked = await unlock('2026-07-17T00:11:00.000Z');
     expect(store.getRun()?.state).toBe('unlocked');
     expect(globalUnlockCounts(globalDb)).toMatchObject({ workspaces: 1, entities: 1 });
 
     const freshDb = createSchemaTestDb();
-    const reconciled = await unlockMigrationWorkspace({
-      workspacePath: run.workspacePath,
-      globalDb: freshDb,
-      now: () => '2026-07-17T00:12:00.000Z',
-      openStore: () => store,
-    });
+    const reconciled = await unlock('2026-07-17T00:12:00.000Z', { globalDb: freshDb });
     expect(reconciled.workspaceId).toBe(unlocked.workspaceId);
     expect(reconciled.headCommit).toBe(unlocked.headCommit);
     expect(globalUnlockCounts(freshDb)).toMatchObject({ workspaces: 1, entities: 1 });
@@ -1176,7 +1075,7 @@ describe('migration staging workspace', () => {
     const globalDb = fileDb.db;
     ensureSchema(globalDb, fileDb.dbPath);
     globalDb.pragma('busy_timeout = 4200');
-    const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
+    const { run, store, migrationDb, unlock } = await createReadyRegistryUnlockFixture({
       root,
       globalDb,
       workspaceId: 'workspace-unlock-commit-failure',
@@ -1186,11 +1085,7 @@ describe('migration staging workspace', () => {
     let rejectNextCommit = true;
 
     await expect(
-      unlockMigrationWorkspace({
-        workspacePath: run.workspacePath,
-        globalDb,
-        now: () => '2026-07-17T00:11:00.000Z',
-        openStore: () => store,
+      unlock('2026-07-17T00:11:00.000Z', {
         finalizationDeps: {
           openTransactionDb: () => {
             const handle = openFileBackedUnlockTransactionDb(fileDb.dbPath);
@@ -1226,11 +1121,7 @@ describe('migration staging workspace', () => {
     ).toMatchObject({ status: 'locked' });
     expect(existsSync(join(run.workspacePath, '.waypoint', 'lims'))).toBe(false);
 
-    const unlocked = await unlockMigrationWorkspace({
-      workspacePath: run.workspacePath,
-      globalDb,
-      now: () => '2026-07-17T00:12:00.000Z',
-      openStore: () => store,
+    const unlocked = await unlock('2026-07-17T00:12:00.000Z', {
       finalizationDeps: {
         openTransactionDb: () => openFileBackedUnlockTransactionDb(fileDb.dbPath),
       },
@@ -1244,7 +1135,7 @@ describe('migration staging workspace', () => {
 
   it('keeps unlock locked and retryable when global database registration fails', async () => {
     using globalDb = createSchemaTestDb();
-    const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
+    const { run, store, migrationDb, unlock } = await createReadyRegistryUnlockFixture({
       root,
       globalDb,
       workspaceId: 'workspace-atomic-global-database',
@@ -1258,14 +1149,9 @@ describe('migration staging workspace', () => {
       END
     `);
 
-    await expect(
-      unlockMigrationWorkspace({
-        workspacePath: run.workspacePath,
-        globalDb,
-        now: () => '2026-07-17T00:11:00.000Z',
-        openStore: () => store,
-      })
-    ).rejects.toThrow(/injected global database registration failure/i);
+    await expect(unlock('2026-07-17T00:11:00.000Z')).rejects.toThrow(
+      /injected global database registration failure/i
+    );
 
     expect(globalUnlockCounts(globalDb)).toEqual(before);
     expect(store.getRun()?.state).toBe('ready_to_unlock');
@@ -1277,12 +1163,7 @@ describe('migration staging workspace', () => {
     expect(existsSync(join(run.workspacePath, '.waypoint', 'lims'))).toBe(false);
 
     globalDb.exec('DROP TRIGGER fail_migration_workspace_registration');
-    const unlocked = await unlockMigrationWorkspace({
-      workspacePath: run.workspacePath,
-      globalDb,
-      now: () => '2026-07-17T00:12:00.000Z',
-      openStore: () => store,
-    });
+    const unlocked = await unlock('2026-07-17T00:12:00.000Z');
     expect(unlocked.workspaceId).toBe(run.workspaceId);
     expect(store.getRun()?.state).toBe('unlocked');
     expect(globalUnlockCounts(globalDb)).toMatchObject({ workspaces: 1, entities: 1 });
@@ -1294,7 +1175,7 @@ describe('migration staging workspace', () => {
     'rehashes the immutable source %s before the first unlock mutation',
     async (corruptionTarget) => {
       using globalDb = createSchemaTestDb();
-      const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
+      const { run, store, migrationDb, unlock } = await createReadyRegistryUnlockFixture({
         root,
         globalDb,
         workspaceId: `workspace-corrupt-${corruptionTarget.replace(' ', '-')}`,
@@ -1312,14 +1193,9 @@ describe('migration staging workspace', () => {
       const sourceBlob = await archive.verifyBlob(expectedBlob.sha256, expectedBlob.size);
       writeFileSync(sourceBlob.path, Buffer.alloc(sourceBlob.size, 0));
 
-      await expect(
-        unlockMigrationWorkspace({
-          workspacePath: run.workspacePath,
-          globalDb,
-          now: () => '2026-07-17T00:11:00.000Z',
-          openStore: () => store,
-        })
-      ).rejects.toThrow(/source evidence failed integrity verification/i);
+      await expect(unlock('2026-07-17T00:11:00.000Z')).rejects.toThrow(
+        /source evidence failed integrity verification/i
+      );
 
       expect(globalUnlockCounts(globalDb)).toEqual({
         workspaces: 0,
@@ -1343,42 +1219,17 @@ describe('migration staging workspace', () => {
   it.each(['tampered', 'added', 'symlink', 'missing'] as const)(
     'keeps the workspace locked and unregistered when a %s destination fails the unlock rehash',
     async (mutation) => {
-      const globalDb = createGlobalDb();
+      const globalDb = createSchemaTestDb();
       const initialStore = new MigrationStore(createTestDb());
-      let run = await createMigrationStagingWorkspace({
-        scope: {
-          version: 1,
-          kind: 'file',
-          source: {
-            id: 'seq-integrity',
-            url: 'https://example.benchling.com/example/seq-integrity',
-          },
-        },
+      let run = await stageProviderFile(root, globalDb, initialStore, {
+        workspaceId: `workspace-projection-${mutation}`,
         displayName: 'Projection integrity migration',
-        deps: {
-          managedRootDir: root,
-          globalDb,
-          createWorkspaceId: () => `workspace-projection-${mutation}`,
-          now: () => '2026-07-17T00:00:00.000Z',
-          openStore: () => initialStore,
+        source: {
+          id: 'seq-integrity',
+          url: 'https://example.benchling.com/example/seq-integrity',
         },
       });
-      run = {
-        ...run,
-        binding: {
-          version: 1,
-          benchlingOrigin: 'https://example.benchling.com',
-          benchlingAccountId: 'usr_peter',
-          benchlingAccountEmail: 'scientist@example.edu',
-          benchlingOrganizationId: 'wrk_example',
-          benchlingOrganizationName: 'Example Lab',
-          chromePairingId: 'pairing-integrity',
-          accountHash: 'sha256:projection-integrity',
-          confirmedAt: '2026-07-17T00:00:01.000Z',
-        },
-        state: 'ready_to_unlock',
-        updatedAt: '2026-07-17T00:10:00.000Z',
-      };
+      run = readyProviderRun(run, 'pairing-integrity', 'sha256:projection-integrity');
       const migrationDb = createTestDb();
       const store = new MigrationStore(migrationDb);
       store.saveRun(run);
@@ -1448,7 +1299,7 @@ describe('migration staging workspace', () => {
 
   it('rehashes a shared registry document before unlock and leaves no global state on mismatch', async () => {
     using globalDb = createSchemaTestDb();
-    const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
+    const { run, store, migrationDb, unlock } = await createReadyRegistryUnlockFixture({
       root,
       globalDb,
       workspaceId: 'workspace-corrupt-registry-projection',
@@ -1465,14 +1316,9 @@ describe('migration staging workspace', () => {
     expect(new Set(receipts.map((receipt) => receipt.destinationPath)).size).toBe(1);
     writeFileSync(join(run.workspacePath, receipts[0].destinationPath), '{}\n');
 
-    await expect(
-      unlockMigrationWorkspace({
-        workspacePath: run.workspacePath,
-        globalDb,
-        now: () => '2026-07-17T00:11:00.000Z',
-        openStore: () => store,
-      })
-    ).rejects.toMatchObject({ code: 'hash_mismatch' });
+    await expect(unlock('2026-07-17T00:11:00.000Z')).rejects.toMatchObject({
+      code: 'hash_mismatch',
+    });
 
     expect(globalUnlockCounts(globalDb)).toEqual({
       workspaces: 0,
@@ -1491,39 +1337,14 @@ describe('migration staging workspace', () => {
   });
 
   it('writes native and machine-readable reports, commits, and registers only on explicit unlock', async () => {
-    const globalDb = createGlobalDb();
+    const globalDb = createSchemaTestDb();
     const store = new MigrationStore(createTestDb());
-    let run = await createMigrationStagingWorkspace({
-      scope: {
-        version: 1,
-        kind: 'file',
-        source: { id: 'seq_1', url: 'https://example.benchling.com/example/seq_1' },
-      },
+    let run = await stageProviderFile(root, globalDb, store, {
+      workspaceId: 'workspace-3',
       displayName: 'Peter migration',
-      deps: {
-        managedRootDir: root,
-        globalDb,
-        createWorkspaceId: () => 'workspace-3',
-        now: () => '2026-07-17T00:00:00.000Z',
-        openStore: () => store,
-      },
+      source: { id: 'seq_1', url: 'https://example.benchling.com/example/seq_1' },
     });
-    run = {
-      ...run,
-      binding: {
-        version: 1,
-        benchlingOrigin: 'https://example.benchling.com',
-        benchlingAccountId: 'usr_peter',
-        benchlingAccountEmail: 'scientist@example.edu',
-        benchlingOrganizationId: 'wrk_example',
-        benchlingOrganizationName: 'Example Lab',
-        chromePairingId: 'pairing-1',
-        accountHash: 'sha256:account',
-        confirmedAt: '2026-07-17T00:00:01.000Z',
-      },
-      state: 'ready_to_unlock',
-      updatedAt: '2026-07-17T00:10:00.000Z',
-    };
+    run = readyProviderRun(run, 'pairing-1', 'sha256:account');
     const readyDb = createTestDb();
     const readyStore = new MigrationStore(readyDb);
     readyStore.saveRun(run);
@@ -1589,37 +1410,12 @@ describe('migration staging workspace', () => {
   it('materializes persisted registry projections as native editable LIMS data during unlock', async () => {
     using globalDb = createSchemaTestDb();
     const initialStore = new MigrationStore(createTestDb());
-    let run = await createMigrationStagingWorkspace({
-      scope: {
-        version: 1,
-        kind: 'file',
-        source: { id: 'registry-record-1', url: 'https://example.benchling.com/registry/REG-42' },
-      },
+    let run = await stageProviderFile(root, globalDb, initialStore, {
+      workspaceId: 'workspace-registry-native',
       displayName: 'Native registry migration',
-      deps: {
-        managedRootDir: root,
-        globalDb,
-        createWorkspaceId: () => 'workspace-registry-native',
-        now: () => '2026-07-17T00:00:00.000Z',
-        openStore: () => initialStore,
-      },
+      source: { id: 'registry-record-1', url: 'https://example.benchling.com/registry/REG-42' },
     });
-    run = {
-      ...run,
-      binding: {
-        version: 1,
-        benchlingOrigin: 'https://example.benchling.com',
-        benchlingAccountId: 'usr_peter',
-        benchlingAccountEmail: 'scientist@example.edu',
-        benchlingOrganizationId: 'wrk_example',
-        benchlingOrganizationName: 'Example Lab',
-        chromePairingId: 'pairing-1',
-        accountHash: 'sha256:account',
-        confirmedAt: '2026-07-17T00:00:01.000Z',
-      },
-      state: 'ready_to_unlock',
-      updatedAt: '2026-07-17T00:10:00.000Z',
-    };
+    run = readyProviderRun(run, 'pairing-1', 'sha256:account');
     const persisted = await writeRegistryProjectionFixture(
       run.workspacePath,
       'workspace-registry-native',
