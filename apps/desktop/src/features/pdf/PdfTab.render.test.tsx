@@ -1,7 +1,8 @@
-import { createHash, webcrypto } from 'node:crypto';
+import { installPdfTabRenderFixture, state } from './__tests__/pdf-tab-render-fixture';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { URL as FileURL } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { stageLiteralOpenSnapshot } from '../document-opening/literal-open-snapshot';
 import {
@@ -9,113 +10,10 @@ import {
   holdPdfPhase,
   releasePdfPhase,
   pdfPhaseEntered,
-  resetPdfTestControls,
 } from './pdf-test-controls';
 
 const PDF_INPUT = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
 const PDF_SHA = createHash('sha256').update(PDF_INPUT).digest('hex');
-
-const state = vi.hoisted(() => ({
-  getDocumentInputs: [] as unknown[],
-  detachedInputs: [] as Uint8Array[],
-  sourceBytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]),
-  transferInput: false,
-  pathnameHashReads: [] as string[],
-  destroyCount: 0,
-  workers: [] as Array<EventTarget & { terminate: ReturnType<typeof vi.fn> }>,
-  pageNumbers: [] as number[],
-  readPaths: [] as string[],
-  renderCount: 0,
-  readFailure: false,
-  changed: null as null | ((...args: unknown[]) => void),
-  textLayerRenderCount: 0,
-  events: [] as Array<{ stage: string; generationId: string; citationId?: string }>,
-}));
-
-vi.mock('./telemetry', () => ({
-  claimPdfRead: () => ({
-    emit: (stage: string, generationId: string, _reason?: string, citationId?: string) => {
-      state.events.push({ stage, generationId, citationId });
-      return true;
-    },
-    cancel: () => {},
-  }),
-  subscribePdfRead: () => () => {},
-}));
-
-vi.mock('../../platform', () => ({
-  platform: () => ({
-    on: (_channel: string, listener: (...args: unknown[]) => void) => {
-      state.changed = listener;
-      return () => {
-        state.changed = null;
-      };
-    },
-    fs: {
-      readFile: async (path: string) => {
-        state.readPaths.push(path);
-        if (state.readFailure) throw new Error('Controlled source failure');
-        return new Uint8Array(state.sourceBytes);
-      },
-      sha256File: async (path: string) => {
-        state.pathnameHashReads.push(path);
-        return `sha256:${'a'.repeat(64)}`;
-      },
-      watchFile: async () => undefined,
-      unwatchFile: async () => undefined,
-    },
-  }),
-}));
-
-vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
-  GlobalWorkerOptions: { workerPort: null },
-  PDFWorker: { create: ({ port }: { port: unknown }) => ({ port, destroy: vi.fn() }) },
-  TextLayer: class {
-    cancel() {}
-    async render() {
-      state.textLayerRenderCount += 1;
-    }
-  },
-  getDocument: (input: { data: Uint8Array<ArrayBuffer> }) => {
-    state.getDocumentInputs.push({ data: new Uint8Array(input.data) });
-    if (state.transferInput) {
-      state.detachedInputs.push(input.data);
-      structuredClone(input.data, { transfer: [input.data.buffer] });
-    }
-    return {
-      destroy: async () => {
-        state.destroyCount += 1;
-      },
-      promise: Promise.resolve({
-        numPages: 2,
-        getPage: async (pageNumber: number) => {
-          state.pageNumbers.push(pageNumber);
-          return {
-            getTextContent: async () => ({ items: [], styles: {}, lang: null }),
-            getViewport: ({ scale }: { scale: number }) => ({
-              height: 800 * scale,
-              width: 600 * scale,
-            }),
-            render: () => {
-              state.renderCount += 1;
-              return { cancel() {}, promise: Promise.resolve() };
-            },
-          };
-        },
-      }),
-    };
-  },
-}));
-
-vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&inline', () => ({
-  default: class PdfWorker extends EventTarget {
-    terminate = vi.fn();
-    constructor() {
-      super();
-      state.workers.push(this);
-    }
-  },
-}));
 
 import { PdfTab } from './PdfTab';
 import {
@@ -206,44 +104,13 @@ async function settlePresentationFrames() {
 }
 
 describe('PdfTab rendering', () => {
-  afterEach(() => {
-    resetPdfTestControls();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-  beforeEach(() => {
-    vi.stubGlobal('crypto', webcrypto);
-    state.getDocumentInputs.length = 0;
-    state.detachedInputs.length = 0;
-    state.sourceBytes = PDF_INPUT.slice();
-    state.transferInput = false;
-    state.pathnameHashReads.length = 0;
-    state.destroyCount = 0;
-    state.workers.length = 0;
-    state.pageNumbers.length = 0;
-    state.readPaths.length = 0;
-    state.renderCount = 0;
-    state.readFailure = false;
-    state.changed = null;
-    state.textLayerRenderCount = 0;
-    state.events.length = 0;
-    usePaperProtocolReviewStore.setState({
-      protocols: {},
-      pdfs: {},
-      pdfInstances: {},
-      selectedStep: null,
-      hoveredStep: null,
-    });
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      {} as CanvasRenderingContext2D
-    );
-  });
+  installPdfTabRenderFixture(2);
 
   it('renders literal PDF bytes to a page canvas and exposes page navigation', async () => {
     render(<PdfTab filePath="/workspace/paper.pdf" />);
 
     expect(await screen.findByTestId('pdf-tab')).toBeInTheDocument();
-    await waitFor(() => expect(state.renderCount).toBe(1));
+    await waitFor(() => expect(state.renderedPages.length).toBe(1));
     expect(state.readPaths).toEqual(['/workspace/paper.pdf']);
     expect(state.getDocumentInputs).toEqual([{ data: new Uint8Array([0x25, 0x50, 0x44, 0x46]) }]);
     expect(screen.getByTestId('pdf-page-canvas')).toHaveAttribute('width', '600');
@@ -281,11 +148,11 @@ describe('PdfTab rendering', () => {
   it('rerenders the actual page at the requested zoom', async () => {
     render(<PdfTab filePath="/workspace/paper.pdf" />);
     expect(await screen.findByTestId('pdf-tab')).toBeInTheDocument();
-    await waitFor(() => expect(state.renderCount).toBe(1));
+    await waitFor(() => expect(state.renderedPages.length).toBe(1));
 
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
     await waitFor(() => expect(screen.getByText('120%')).toBeInTheDocument());
-    await waitFor(() => expect(state.renderCount).toBe(2));
+    await waitFor(() => expect(state.renderedPages.length).toBe(2));
     expect(screen.getByTestId('pdf-page-canvas')).toHaveAttribute('width', '720');
     expect(screen.getByTestId('pdf-page-canvas')).toHaveAttribute('height', '960');
   });
