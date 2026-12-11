@@ -41,6 +41,12 @@ import {
   type LimsQueryEntitiesInput,
 } from '@waypoint/scientific-artifacts/shared/lims';
 import type { ProjectableEntitySchemaRevisionSnapshot } from '@waypoint/scientific-artifacts/shared/entity-schema';
+import {
+  registryProjectFacets,
+  registrySequenceSummary,
+  registryLinkSummary,
+  linkedEntitySummary,
+} from '../shared/lims-registry';
 import { resolveEntityRecordFieldValues } from '../shared/entity-record';
 import { createLimsEntityQuery } from '../shared/lims-entity-query';
 import {
@@ -120,22 +126,10 @@ export function queryLimsRegistrySummariesInDb(
     a.speciesName.localeCompare(b.speciesName)
   );
 
-  const projectCounts = new Map<number, number>();
-  for (const entity of candidates) {
-    if (entity.workspaceId !== null) {
-      projectCounts.set(entity.workspaceId, (projectCounts.get(entity.workspaceId) ?? 0) + 1);
-    }
-  }
-  const availableProjects = (
-    db.prepare('SELECT id, name FROM workspaces').all() as { id: number; name: string }[]
-  )
-    .filter((project) => projectCounts.has(project.id))
-    .map((project) => ({
-      workspaceId: project.id,
-      name: project.name,
-      count: projectCounts.get(project.id) ?? 0,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.workspaceId - b.workspaceId);
+  const projects = db.prepare('SELECT id, name FROM workspaces').all() as {
+    id: number;
+    name: string;
+  }[];
 
   return {
     summaries,
@@ -148,7 +142,7 @@ export function queryLimsRegistrySummariesInDb(
     limit,
     offset,
     availableOrganisms,
-    availableProjects,
+    availableProjects: registryProjectFacets(candidates, projects),
     availableKinds,
   };
 }
@@ -242,23 +236,7 @@ export function buildLimsRegistrySummary(
         fileContentHash: managedSequenceContent.fileContentHash,
         normalizedSequenceHash: managedSequenceContent.normalizedSequenceHash,
       }
-    : sequence?.mode === 'file'
-      ? {
-          topology: sequence.topology,
-          length: sequence.length,
-          sourceFormat: sequence.sourceFormat,
-          contentHash: sequence.contentHash,
-          fileContentHash: sequence.fileContentHash,
-          normalizedSequenceHash: sequence.normalizedSequenceHash,
-        }
-      : sequence?.mode === 'inline'
-        ? {
-            topology: sequence.topology,
-            length: sequence.length,
-            inlineBases: sequence.bases,
-            contentHash: sequence.contentHash,
-          }
-        : undefined;
+    : registrySequenceSummary(sequence);
 
   const { snapshot: schemaSnapshot, builtin } = registrySchemaRevision(db, entity);
   const type = namedEntityTypePresentation(
@@ -420,26 +398,7 @@ export function summarizeRegistryLinks(
   db: Database.Database,
   links: { outgoing: LimsLink[]; incoming: LimsLink[] }
 ): LimsRegistrySummary['linkSummary'] {
-  const notable = [
-    ...links.incoming.map((link) => ({
-      type: link.type,
-      label: limsEntityFromRow(getEntityRowById(db, link.fromEntityId)).name,
-      entityId: link.fromEntityId,
-    })),
-    ...links.outgoing.map((link) => ({
-      type: link.type,
-      label: limsEntityFromRow(getEntityRowById(db, link.toEntityId)).name,
-      entityId: link.toEntityId,
-    })),
-  ]
-    .sort((a, b) => a.type.localeCompare(b.type) || a.label.localeCompare(b.label))
-    .slice(0, 8);
-
-  return {
-    outgoingCount: links.outgoing.length,
-    incomingCount: links.incoming.length,
-    notable,
-  };
+  return registryLinkSummary(links, (id) => limsEntityFromRow(getEntityRowById(db, id)).name);
 }
 
 export function getActiveLinksForEntity(
@@ -466,15 +425,7 @@ export function getActiveLinksForEntity(
   };
 }
 
-export function linkedEntitySummary(entity: LimsEntity): LimsRegistryLinkedEntitySummary['entity'] {
-  return {
-    id: entity.id,
-    kind: entity.kind,
-    name: entity.name,
-    registrationStatus: entity.registrationStatus,
-    domainStatus: entity.domainStatus,
-  };
-}
+export { linkedEntitySummary } from '../shared/lims-registry';
 
 export function linkedRegistryEntitySummary(
   db: Database.Database,
