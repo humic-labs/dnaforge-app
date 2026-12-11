@@ -5,6 +5,7 @@ import { createXai } from '@ai-sdk/xai';
 import { createDeepSeek } from '@ai-sdk/deepseek';
 import { wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from 'ai';
 import type { LanguageModelV3FunctionTool } from '@ai-sdk/provider';
+import { portableToolSchemaObject } from './tool-json-schema';
 
 export const CUSTOM_PROVIDERS_SETTING_KEY = 'ai_custom_providers_v1';
 
@@ -101,17 +102,21 @@ export function normalizeGoogleToolSchema(
   return normalizeGoogleSchemaValue(schema) as LanguageModelV3FunctionTool['inputSchema'];
 }
 
-const googleToolSchemaMiddleware: LanguageModelMiddleware = {
-  specificationVersion: 'v3',
-  transformParams: async ({ params }) => ({
-    ...params,
-    tools: params.tools?.map((tool) =>
-      tool.type === 'function'
-        ? { ...tool, inputSchema: normalizeGoogleToolSchema(tool.inputSchema) }
-        : tool
-    ),
-  }),
-};
+function toolSchemaMiddleware(
+  normalize: (
+    schema: LanguageModelV3FunctionTool['inputSchema']
+  ) => LanguageModelV3FunctionTool['inputSchema']
+): LanguageModelMiddleware {
+  return {
+    specificationVersion: 'v3',
+    transformParams: async ({ params }) => ({
+      ...params,
+      tools: params.tools?.map((tool) =>
+        tool.type === 'function' ? { ...tool, inputSchema: normalize(tool.inputSchema) } : tool
+      ),
+    }),
+  };
+}
 
 function apiKeyCredential(
   provider: ProviderName,
@@ -292,10 +297,13 @@ export function createModelFromProviderMeta(
       case 'google':
         return wrapLanguageModel({
           model: createGoogleGenerativeAI({ apiKey, fetch })(model),
-          middleware: googleToolSchemaMiddleware,
+          middleware: toolSchemaMiddleware(normalizeGoogleToolSchema),
         });
       case 'xai':
-        return createXai({ apiKey, fetch })(model);
+        return wrapLanguageModel({
+          model: createXai({ apiKey, fetch })(model),
+          middleware: toolSchemaMiddleware((schema) => portableToolSchemaObject({ ...schema })),
+        });
       case 'deepseek':
         return createDeepSeek({ apiKey, fetch })(model);
       case 'openai-compatible':
