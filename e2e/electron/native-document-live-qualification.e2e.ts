@@ -1,7 +1,9 @@
+// @electron-lane manual: requires the source CLI and a managed desktop runtime
+import { verifyCommittedContents, verifyManagedJobResult, verifySaveAction } from './helpers/managed-job-result';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, join, relative, sep } from 'node:path';
+import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { test, expect, ELECTRON_E2E_API_PORT, fileTreeItemByName } from './electron-fixtures';
 import { API_DIR, ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
@@ -19,6 +21,7 @@ test('real windowless computation outlives its CLI, saves natively and reopens i
   workspace,
   relaunchElectron,
 }, testInfo) => {
+  test.setTimeout(240_000);
   const evidence: Record<string, unknown> = {
     startedAt: new Date().toISOString(),
     qualification: 'source-electron-real-computation',
@@ -97,32 +100,11 @@ test('real windowless computation outlives its CLI, saves natively and reopens i
       document.id,
       ...(document.linear ? ['--linear'] : [])
     );
-    evidence.operationId = operation.id;
-    expect(operation).toMatchObject({
-      origin: 'managed',
-      actor_kind: 'human',
-      channel: 'managed_cli',
-    });
-    evidence.submitterExited = true;
-    const afterExit = await cli('--runtime', runtimeId, 'get', operation.id);
-    evidence.afterSubmitterExit = afterExit.state;
-    expect(['queued', 'running']).toContain(afterExit.state);
-    let terminal = afterExit;
-    await expect
-      .poll(
-        async () => {
-          terminal = await cli('--runtime', runtimeId, 'get', operation.id);
-          return ['succeeded', 'failed', 'canceled', 'interrupted'].includes(terminal.state);
-        },
-        { timeout: 90_000, intervals: [500, 1000, 2000] }
-      )
-      .toBe(true);
-    evidence.terminal = terminal;
-    expect(terminal.state, JSON.stringify(terminal.error)).toBe('succeeded');
-    const result = await cli('--runtime', runtimeId, 'result', operation.id);
-    expect(result.status).toBe('available');
-    expect(result.result.features.length).toBeGreaterThan(0);
-    evidence.featureCount = result.result.features.length;
+    const featureCount = await verifyManagedJobResult(
+      (command) => cli('--runtime', runtimeId, command, operation.id),
+      operation,
+      evidence
+    );
     expect(await readFile(workspace.gbFile)).toEqual(before);
 
     const inspection = await cli(
@@ -135,7 +117,7 @@ test('real windowless computation outlives its CLI, saves natively and reopens i
       document.id
     );
     expect(inspection).toMatchObject({ applicable: true, operationId: operation.id });
-    expect(inspection.candidates).toHaveLength(result.result.features.length);
+    expect(inspection.candidates).toHaveLength(featureCount);
     const reviewPath = testInfo.outputPath('inspection.json');
     await writeFile(reviewPath, JSON.stringify(inspection));
     const saved = await cli('--runtime', runtimeId, 'apply', 'annotation', reviewPath, '--all');
@@ -152,31 +134,10 @@ test('real windowless computation outlives its CLI, saves natively and reopens i
     ).toBe(0);
     const bytes = await readFile(workspace.gbFile, 'utf8');
     expect(bytes).toContain(saved.actionId);
-    const checkpoint = await execFileAsync(
-      'git',
-      [
-        '-C',
-        workspace.dir,
-        'show',
-        `HEAD:${relative(workspace.dir, workspace.gbFile).split(sep).join('/')}`,
-      ],
-      { encoding: 'utf8' }
-    );
-    expect(checkpoint.stdout).toBe(bytes);
+    await verifyCommittedContents(workspace.dir, workspace.gbFile, bytes);
     evidence.sourceAfterSha256 = createHash('sha256').update(bytes).digest('hex');
     const history = await cli('--runtime', runtimeId, 'actions', operation.id);
-    const saves = history.actions.filter(
-      (action: { action: string }) => action.action === 'apply_to_document'
-    );
-    expect(saves).toEqual([
-      expect.objectContaining({
-        id: saved.actionId,
-        actor_kind: 'human',
-        actor_id: operation.actor_id,
-        channel: 'managed_cli',
-        outcome: 'document_saved',
-      }),
-    ]);
+    verifySaveAction(history.actions, saved.actionId, operation.actor_id);
     evidence.actions = history.actions;
 
     const page = await relaunchElectron();
@@ -195,7 +156,7 @@ test('real windowless computation outlives its CLI, saves natively and reopens i
           { documentId: document.id, operationId: operation.id }
         )
       )
-      .toBe(result.result.features.length);
+      .toBe(featureCount);
     await page.getByTestId('jobs-button').click();
     const row = page.getByTestId(`job-row-${operation.id}`);
     await expect(row).toBeVisible();
@@ -213,7 +174,7 @@ test('real windowless computation outlives its CLI, saves natively and reopens i
     );
     expect(await cli('--runtime', runtimeId, 'actions', operation.id)).toEqual(history);
     expect(await readFile(workspace.gbFile, 'utf8')).toBe(bytes);
-    evidence.reopenedAppliedAnnotations = result.result.features.length;
+    evidence.reopenedAppliedAnnotations = featureCount;
     evidence.completedAt = new Date().toISOString();
     await page.screenshot({ path: testInfo.outputPath('jobs-after-windowless-save.png') });
     const technical = row.locator('summary', { hasText: 'Technical details' });

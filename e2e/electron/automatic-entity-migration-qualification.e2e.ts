@@ -1,5 +1,4 @@
-// @electron-lane linux
-
+// @electron-lane manual: requires migration evidence recording and an isolated workspace
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -33,10 +32,12 @@ import {
   waitForWorkspaceReconciliation,
 } from './helpers/renderer-workspace-mount';
 
-process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR ??= join(
-  process.cwd(),
-  'test-results/automatic-entity-migration-video'
-);
+test.beforeAll(() => {
+  process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR ??= join(
+    process.cwd(),
+    'test-results/automatic-entity-migration-video'
+  );
+});
 
 const bases = 'ACGTACGTACGT';
 const pdb =
