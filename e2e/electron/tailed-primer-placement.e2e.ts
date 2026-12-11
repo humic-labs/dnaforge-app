@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { reverseComplement } from '@waypoint/sequence-utils';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import type { PixiLinearRenderer, PixiStadiumRenderer } from '../../packages/core/genome-renderer/src/index';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool } from './helpers/accepted-assembly-mcp';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
@@ -81,12 +82,10 @@ for (const strand of [1, -1] as const) {
             page.evaluate(() => {
               const renderer = (
                 window as unknown as {
-                  __webglRenderer?: {
-                    getPrimerDebugSnapshot(): {
-                      drawnPrimers: number;
-                      firstDrawnPrimer: { start: number; end: number } | null;
-                    };
-                  };
+                  __webglRenderer?: Pick<
+                    PixiLinearRenderer | PixiStadiumRenderer,
+                    'getPrimerDebugSnapshot'
+                  >;
                 }
               ).__webglRenderer;
               const snapshot = renderer?.getPrimerDebugSnapshot();
