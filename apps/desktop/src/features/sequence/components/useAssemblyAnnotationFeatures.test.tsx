@@ -38,7 +38,7 @@ vi.mock('../transcript-glyph-flag', () => ({
 }));
 
 import { useAssemblyAnnotationFeatures } from './useAssemblyAnnotationFeatures';
-import type { TranscriptDisplayMode } from './isoform-collapse';
+import type { TranscriptDisplayMode } from '../../../shared/genome/isoform-collapse';
 
 function assemblyFixture(): GenomeAssembly {
   return {

@@ -1,5 +1,5 @@
 import type { Feature, Genome } from '../../../../../../packages/core/genome-renderer/src/types';
-import type { FilteredRendererFeatureResult } from './indexed-genome-legacy-adapter';
+import type { FilteredRendererFeatureResult } from '../../../shared/genome/indexed-genome-legacy-adapter';
 
 export interface InvariantViolation {
   invariant: 'I1' | 'I2' | 'I5';

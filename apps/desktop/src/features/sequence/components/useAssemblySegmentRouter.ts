@@ -21,8 +21,8 @@ import {
   type LaneLimit,
   type RendererAnnotationFeatureStats,
   type TranscriptCarrierFeature,
-} from './indexed-genome-legacy-adapter';
-import { type TranscriptDisplayMode } from './isoform-collapse';
+} from '../../../shared/genome/indexed-genome-legacy-adapter';
+import { type TranscriptDisplayMode } from '../../../shared/genome/isoform-collapse';
 import { visibleTypesForGlyphMode } from './indexed-genome-viewer-controls';
 import { isTranscriptGlyphV2Enabled } from '../transcript-glyph-flag';
 import { offsetFeaturesToGlobal, offsetSequenceWindowToGlobal } from './assembly-feature-offset';

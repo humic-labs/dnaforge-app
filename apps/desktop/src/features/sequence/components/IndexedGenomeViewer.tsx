@@ -68,7 +68,7 @@ import {
   uniqueFeatureTypes,
   type LaneLimit,
   type TranscriptCarrierFeature,
-} from './indexed-genome-legacy-adapter';
+} from '../../../shared/genome/indexed-genome-legacy-adapter';
 import {
   deriveAnnotationTrackRegistry,
   type AnnotationTrackPreferences,

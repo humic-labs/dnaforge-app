@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { buildAnnotationIndex } from '../genome-annotation-index';
 
 type SearchIdentityModule = typeof import('./indexed-genome-annotation-search-identity');
-type LegacyAdapterModule = typeof import('./indexed-genome-legacy-adapter');
+type LegacyAdapterModule = typeof import('../../../shared/genome/indexed-genome-legacy-adapter');
 type SceneStateModule = typeof import('./indexed-genome-viewer-scene-state');
 type GlyphMapperModule = typeof import('../../../shared/indexed-genome-annotation-feature-mapper');
 
@@ -27,7 +27,7 @@ beforeAll(async () => {
   })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
   [searchIdentity, legacyAdapter, sceneState, glyphMapper] = await Promise.all([
     import('./indexed-genome-annotation-search-identity'),
-    import('./indexed-genome-legacy-adapter'),
+    import('../../../shared/genome/indexed-genome-legacy-adapter'),
     import('./indexed-genome-viewer-scene-state'),
     import('../../../shared/indexed-genome-annotation-feature-mapper'),
   ]);

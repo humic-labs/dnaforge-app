@@ -20,7 +20,7 @@ import {
 import {
   rendererAnnotationIdentityProjection,
   transcriptCarrierFeatureForRendererIdentity,
-} from '../../features/sequence/components/indexed-genome-legacy-adapter';
+} from '../../shared/genome/indexed-genome-legacy-adapter';
 import {
   compileAndCommitAssemblyAnnotationSearchWorkerJob,
   indexedAnnotationSearchManifest,

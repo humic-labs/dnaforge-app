@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import type { TranscriptCarrierFeature } from './indexed-genome-legacy-adapter';
-import { collapseToCanonicalIsoforms } from './isoform-collapse';
+import type { TranscriptCarrierFeature } from '../../../shared/genome/indexed-genome-legacy-adapter';
+import { collapseToCanonicalIsoforms } from '../../../shared/genome/isoform-collapse';
 
 interface BuildOptions {
   exonsLen?: number;

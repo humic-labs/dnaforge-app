@@ -6,8 +6,8 @@ import {
   type AssemblyReferenceAssetGenerationV1,
 } from '../../../shared/indexed-genome';
 
-import type { LaneLimit } from './indexed-genome-legacy-adapter';
-import type { TranscriptDisplayMode } from './isoform-collapse';
+import type { LaneLimit } from '../../../shared/genome/indexed-genome-legacy-adapter';
+import type { TranscriptDisplayMode } from '../../../shared/genome/isoform-collapse';
 import type { IndexedGenomeTileNativeMapHandle } from './IndexedGenomeTileNativeMap';
 import {
   assemblyPrepackedAnnotationSceneCacheOwnerKey,

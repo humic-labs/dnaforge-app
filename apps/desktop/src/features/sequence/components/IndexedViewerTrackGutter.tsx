@@ -105,8 +105,8 @@ import type {
   SequenceDataLayerTrackControls,
   SequenceDataLayerTrackRow,
 } from '../data-layers/useSequenceDataLayers';
-import type { LaneLimit } from './indexed-genome-legacy-adapter';
-import type { TranscriptDisplayMode } from './isoform-collapse';
+import type { LaneLimit } from '../../../shared/genome/indexed-genome-legacy-adapter';
+import type { TranscriptDisplayMode } from '../../../shared/genome/isoform-collapse';
 import { ReferenceTrackControls } from './ReferenceTrackControls';
 import {
   READ_PILEUP_DEFAULT_MAX_ROWS,

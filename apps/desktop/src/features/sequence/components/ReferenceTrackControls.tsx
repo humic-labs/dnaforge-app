@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { safeFocus } from '../../../shared/utils/safeFocus';
-import type { LaneLimit } from './indexed-genome-legacy-adapter';
-import type { TranscriptDisplayMode } from './isoform-collapse';
+import type { LaneLimit } from '../../../shared/genome/indexed-genome-legacy-adapter';
+import type { TranscriptDisplayMode } from '../../../shared/genome/isoform-collapse';
 
 const MAX_EXACT_ANNOTATION_LANE_LIMIT = 64;
 

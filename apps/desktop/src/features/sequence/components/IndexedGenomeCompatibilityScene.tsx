@@ -18,8 +18,8 @@ import {
   type FilteredRendererFeatureResult,
   type LaneLimit,
   type TranscriptCarrierFeature,
-} from './indexed-genome-legacy-adapter';
-import { collapseToCanonicalIsoforms, type TranscriptDisplayMode } from './isoform-collapse';
+} from '../../../shared/genome/indexed-genome-legacy-adapter';
+import { collapseToCanonicalIsoforms, type TranscriptDisplayMode } from '../../../shared/genome/isoform-collapse';
 import { buildAnnotationIndex, type AnnotationIndex } from '../genome-annotation-index';
 import { materializeSingleChromosomeAnnotationSearchFeature } from './indexed-genome-annotation-search-identity';
 import type { IndexedGenomeScene } from './indexed-genome-scene';

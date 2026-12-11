@@ -1,5 +1,5 @@
 import { toUserMessage } from '@waypoint/user-messages';
-import { featureDisplayName } from './indexed-genome-legacy-adapter';
+import { featureDisplayName } from '../../../shared/genome/indexed-genome-legacy-adapter';
 import type { FeatureDetailsState } from './useIndexedFeatureDetails';
 
 export function FeatureDetailsInspector({ state }: { state: FeatureDetailsState }) {
