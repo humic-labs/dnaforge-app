@@ -1,5 +1,7 @@
 import type { ModelMessage } from 'ai';
 import type { ChatMessage } from './chat-types';
+import { serializePromptDataFence } from './prompt-untrusted-data';
+
 function wrapToolOutput(raw: unknown): { type: string; value: unknown } {
   if (raw === undefined || raw === null) {
     return { type: 'text', value: '' };
@@ -122,4 +124,38 @@ export function convertToModelMessages(messages: ChatMessage[]): ModelMessage[] 
   }
 
   return result;
+}
+
+export function desktopTurnMessages(
+  messages: readonly ChatMessage[],
+  currentUserMessageId: string,
+  route: 'Hosted' | 'Direct API'
+) {
+  const currentUserMessage = messages.find(
+    (message) => message.id === currentUserMessageId && message.role === 'user'
+  );
+  if (!currentUserMessage) {
+    throw new Error(`Cannot build a ${route} turn without the current user record.`);
+  }
+  const currentIndex = messages.indexOf(currentUserMessage);
+  const priorConversation = messages
+    .slice(0, currentIndex)
+    .filter(
+      (message): message is ChatMessage & { role: 'user' | 'assistant' | 'tool' } =>
+        message.role === 'user' || message.role === 'assistant' || message.role === 'tool'
+    )
+    .map((message) => ({
+      role: message.role,
+      content: message.content,
+      ...(message.toolName ? { toolName: message.toolName } : {}),
+      ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
+    }));
+  const priorConversationContext =
+    priorConversation.length === 0
+      ? null
+      : serializePromptDataFence('wp-conversation', {
+          schemaVersion: 1,
+          messages: priorConversation,
+        });
+  return { userMessage: currentUserMessage.content, priorConversationContext };
 }

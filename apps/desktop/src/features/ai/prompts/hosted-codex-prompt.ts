@@ -1,7 +1,7 @@
 import type { WorkspaceFolder } from '../../../stores/workspaceStore';
 import { ASSISTANT_ROUTE_CAPABILITIES } from '../assistant-route-capabilities';
 import type { ChatMessage } from '../orchestration/chat-types';
-import { serializePromptDataFence } from '../orchestration/prompt-untrusted-data';
+import { desktopTurnMessages } from '../orchestration/model-messages';
 import { buildSystemPrompt } from './system-prompt';
 
 export interface BuildHostedCodexTurnInputOptions {
@@ -18,32 +18,7 @@ export function buildHostedCodexTurnInput(options: BuildHostedCodexTurnInputOpti
   readonly userMessage: string;
   readonly priorConversationContext: string | null;
 } {
-  const currentUserMessage = options.messages.find(
-    (message) => message.id === options.currentUserMessageId && message.role === 'user'
-  );
-  if (!currentUserMessage) {
-    throw new Error('Cannot build a Hosted turn without the current user record.');
-  }
-  const currentIndex = options.messages.indexOf(currentUserMessage);
-  const priorConversation = options.messages
-    .slice(0, currentIndex)
-    .filter(
-      (message): message is ChatMessage & { role: 'user' | 'assistant' | 'tool' } =>
-        message.role === 'user' || message.role === 'assistant' || message.role === 'tool'
-    )
-    .map((message) => ({
-      role: message.role,
-      content: message.content,
-      ...(message.toolName ? { toolName: message.toolName } : {}),
-      ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
-    }));
-  const priorConversationContext =
-    priorConversation.length === 0
-      ? null
-      : serializePromptDataFence('wp-conversation', {
-          schemaVersion: 1,
-          messages: priorConversation,
-        });
+  const history = desktopTurnMessages(options.messages, options.currentUserMessageId, 'Hosted');
   const developerInstructions = `${buildSystemPrompt(
     options.folders,
     options.hasWorkspace,
@@ -126,7 +101,6 @@ Only report a rejection, decline, or inability when a tool
 result from this turn reports it.`;
   return {
     developerInstructions,
-    userMessage: currentUserMessage.content,
-    priorConversationContext,
+    ...history,
   };
 }
