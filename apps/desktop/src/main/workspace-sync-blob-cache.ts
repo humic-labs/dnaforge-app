@@ -89,6 +89,11 @@ async function publishCacheFile(
   assertCurrent?: () => void
 ): Promise<void> {
   const path = await workspaceSyncBlobPath(identity.sha256, options.cacheRoot);
+  // The path is named by the digest, so a cached blob that verifies already holds these bytes.
+  if ((await cachedBlobState(identity, options)) === 'valid') {
+    assertCurrent?.();
+    return;
+  }
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   await chmod(temp, 0o400);
   try {
@@ -219,6 +224,11 @@ async function captureBlob(
       throw new SourceDigestChangedError(
         'The saved file changed since it was verified. Reload it before saving.'
       );
+    if (
+      sourceRevision === undefined &&
+      (await cachedBlobState(identity, { ...options, cacheRoot: root })) === 'valid'
+    )
+      return identity;
     await output.sync();
     await output.close();
     output = undefined;

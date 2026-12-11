@@ -171,6 +171,27 @@ describe('durable workspace sync blob cache', () => {
     expect(digest(await readFile(target))).toBe(digest(bytes));
   });
 
+  it('keeps the cached blob in place when the same bytes are captured again', async () => {
+    const { root, cacheRoot } = await fixture();
+    const source = join(root, 'primer.json');
+    await writeFile(source, 'same bytes');
+    const first = await captureWorkspaceSyncBlob(source, { cacheRoot, maxBytes: 10 });
+    const cached = await workspaceSyncBlobPath(first.sha256, cacheRoot);
+    const before = await lstat(cached);
+    await expect(captureWorkspaceSyncBlob(source, { cacheRoot, maxBytes: 10 })).resolves.toEqual(
+      first
+    );
+    const stage = await prepareWorkspaceSyncBlob(source, { cacheRoot, maxBytes: 10 });
+    await expect(
+      stage.publish(() => {
+        throw new Error('ownership changed');
+      })
+    ).rejects.toThrow('ownership changed');
+    stage.discard();
+    expect((await lstat(cached)).ino).toBe(before.ino);
+    expect((await readdir(cacheRoot)).filter((name) => name.startsWith('.'))).toEqual([]);
+  });
+
   it('never publishes truncated, oversized, or corrupt downloads', async () => {
     const { cacheRoot } = await fixture();
     const bytes = Buffer.from('verified bytes');
