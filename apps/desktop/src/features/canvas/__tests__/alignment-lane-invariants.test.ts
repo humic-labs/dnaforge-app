@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from 'vitest';
+import { alignmentCoordinateSpace } from '../../sequence/components/shared-alignment-projection';
+import { selectAlignmentView } from '../../alignment-manager/hooks/useAlignmentDerivedState';
 import { useVerificationStore } from '../../alignment-manager/store';
 import type { VerificationTrack } from '../../alignment-manager/types';
 import { sequenceDocumentKey } from '@waypoint/scientific-artifacts/shared/managed-sequence-document';
@@ -56,63 +58,12 @@ function setupFullState(trackOverrides?: Partial<VerificationTrack>) {
   return { sessionId, trackId: track.id };
 }
 
-function deriveCoordinateSpace(filePath: string) {
-  const s = useVerificationStore.getState();
+function alignmentView(documentId = REF_DOCUMENT_ID) {
+  return selectAlignmentView(useVerificationStore.getState(), documentId);
+}
 
-  const refState = s.verificationState[filePath];
-  const activeSessionId = refState?.activeSessionId ?? null;
-
-  const session = activeSessionId
-    ? refState?.sessions.find((sess) => sess.id === activeSessionId)
-    : undefined;
-
-  const prefsKey = activeSessionId ? `${filePath}::${activeSessionId}` : '';
-  const prefs = prefsKey ? s.sessionViewPreferences[prefsKey] : undefined;
-  const selectedTrackId = prefs?.selectedTrackId ?? null;
-
-  let alignedReference: string | undefined;
-  if (session && session.tracks.length > 0) {
-    const track = selectedTrackId
-      ? session.tracks.find((t) => t.id === selectedTrackId)
-      : session.tracks[0];
-    alignedReference = track?.alignment?.alignedReference;
-  }
-
-  let alignedQuery: string | undefined;
-  if (session && session.tracks.length > 0) {
-    const track = selectedTrackId
-      ? session.tracks.find((t) => t.id === selectedTrackId)
-      : session.tracks[0];
-    alignedQuery = track?.alignment?.alignedQuery;
-  }
-
-  const alignmentPanelOpen = s.alignmentPanelOpen.has(filePath);
-
-  let alignmentVisible = true;
-  if (activeSessionId) {
-    const key = `${filePath}::${activeSessionId}`;
-    alignmentVisible = s.sessionViewPreferences[key]?.alignmentVisible !== false;
-  }
-
-  let selectedTrackHidden = false;
-  if (activeSessionId) {
-    const key = `${filePath}::${activeSessionId}`;
-    const p = s.sessionViewPreferences[key];
-    const tid = p?.selectedTrackId;
-    if (tid) {
-      selectedTrackHidden = (p?.hiddenTrackIds ?? []).includes(tid);
-    }
-  }
-
-  const hasActiveAlignment = !!activeSessionId && !!alignedReference && !!alignedQuery;
-  if (!alignmentPanelOpen || !hasActiveAlignment || !alignmentVisible || selectedTrackHidden) {
-    return undefined;
-  }
-  return {
-    mode: 'gapped' as const,
-    gappedSequence: alignedReference,
-    alignedQuery: alignedQuery,
-  };
+function deriveCoordinateSpace(documentId: string) {
+  return alignmentCoordinateSpace(null, alignmentView(documentId).visibleTrackAlignment);
 }
 
 describe('Alignment Lane Invariants', () => {
@@ -137,26 +88,17 @@ describe('Alignment Lane Invariants', () => {
         mode: 'one-per-clone',
         queryPaths: [],
       });
-      const refState = useVerificationStore.getState().verificationState[REF_DOCUMENT_ID];
-      expect(refState?.activeSessionId).toBe(sessionId);
+      expect(alignmentView().activeSessionId).toBe(sessionId);
     });
 
     it('alignedReference selector returns the first track alignment when no selectedTrackId', () => {
       setupFullState();
-      const s = useVerificationStore.getState();
-      const refState = s.verificationState[REF_DOCUMENT_ID];
-      const sessionId = refState!.activeSessionId!;
-      const session = refState!.sessions.find((sess) => sess.id === sessionId)!;
-      expect(session.tracks[0].alignment.alignedReference).toBe(ALIGNED_REF);
+      expect(alignmentView().alignedReference).toBe(ALIGNED_REF);
     });
 
     it('alignedQuery selector returns the first track alignment when no selectedTrackId', () => {
       setupFullState();
-      const s = useVerificationStore.getState();
-      const refState = s.verificationState[REF_DOCUMENT_ID];
-      const sessionId = refState!.activeSessionId!;
-      const session = refState!.sessions.find((sess) => sess.id === sessionId)!;
-      expect(session.tracks[0].alignment.alignedQuery).toBe(ALIGNED_QUERY);
+      expect(alignmentView().alignedQuery).toBe(ALIGNED_QUERY);
     });
 
     it('alignedReference selector returns selected track when selectedTrackId is set', () => {
@@ -178,43 +120,29 @@ describe('Alignment Lane Invariants', () => {
         selectedTrackId: 'track-002',
       });
 
-      const s = useVerificationStore.getState();
-      const key = `${REF_DOCUMENT_ID}::${sessionId}`;
-      const selTrackId = s.sessionViewPreferences[key]?.selectedTrackId;
-      expect(selTrackId).toBe('track-002');
-
-      const session = s.verificationState[REF_DOCUMENT_ID]!.sessions.find(
-        (sess) => sess.id === sessionId
-      )!;
-      const selectedTrack = session.tracks.find((t) => t.id === selTrackId);
-      expect(selectedTrack?.alignment.alignedReference).toBe('XXXX');
+      const view = alignmentView();
+      expect(view.selectedTrackId).toBe('track-002');
+      expect(view.alignedReference).toBe('XXXX');
     });
 
     it('alignmentPanelOpen selector reads from the Set correctly', () => {
       useVerificationStore.getState().setAlignmentPanelOpen(REF_DOCUMENT_ID, true);
-      expect(useVerificationStore.getState().alignmentPanelOpen.has(REF_DOCUMENT_ID)).toBe(true);
+      expect(alignmentView().alignmentPanelOpen).toBe(true);
 
       useVerificationStore.getState().setAlignmentPanelOpen(REF_DOCUMENT_ID, false);
-      expect(useVerificationStore.getState().alignmentPanelOpen.has(REF_DOCUMENT_ID)).toBe(false);
+      expect(alignmentView().alignmentPanelOpen).toBe(false);
     });
 
     it('alignmentVisible defaults to true when no preferences exist', () => {
-      const { sessionId } = setupFullState();
-      const key = `${REF_DOCUMENT_ID}::${sessionId}`;
-      const s = useVerificationStore.getState();
-      expect(s.sessionViewPreferences[key]?.alignmentVisible !== false).toBe(true);
+      setupFullState();
+      expect(alignmentView().alignmentVisible).toBe(true);
     });
 
     it('selectedTrackHidden returns false when no track is selected', () => {
       setupFullState();
-      const s = useVerificationStore.getState();
-      const refState = s.verificationState[REF_DOCUMENT_ID]!;
-      const key = `${REF_DOCUMENT_ID}::${refState.activeSessionId}`;
-      const prefs = s.sessionViewPreferences[key];
-      const trackId = prefs?.selectedTrackId;
-      expect(trackId).toBeFalsy();
-      const hidden = trackId ? (prefs?.hiddenTrackIds ?? []).includes(trackId) : false;
-      expect(hidden).toBe(false);
+      const view = alignmentView();
+      expect(view.selectedTrackId).toBeFalsy();
+      expect(view.selectedTrackHidden).toBe(false);
     });
   });
 

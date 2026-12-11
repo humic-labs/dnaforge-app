@@ -15,6 +15,19 @@ export interface SharedAlignmentProjection {
   projectTrackColumn(trackId: string, column: number): number | null;
 }
 
+export function alignmentCoordinateSpace(
+  projection: SharedAlignmentProjection | null,
+  alignment: Pick<AlignmentProjectionTrack, 'alignedReference' | 'alignedQuery'> | undefined
+): CoordinateSpace | undefined {
+  if (projection) return projection.coordinateSpace;
+  if (alignment)
+    return {
+      mode: 'gapped',
+      gappedSequence: alignment.alignedReference,
+      alignedQuery: alignment.alignedQuery,
+    };
+}
+
 export function buildSharedAlignmentProjection(
   reference: string,
   tracks: ReadonlyArray<AlignmentProjectionTrack>,
