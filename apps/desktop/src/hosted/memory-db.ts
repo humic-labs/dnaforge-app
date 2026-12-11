@@ -422,17 +422,16 @@ export function createHostedMemoryDb(
     );
   }
 
-  function findFirstTableConstraintViolation(
+  function assertNoInsertConflict(
     tableName: string,
     rows: readonly SqlRow[],
     proposed: SqlRow,
     exclude?: SqlRow
-  ): { constraint: TableConstraintSpec; existing: SqlRow } | undefined {
+  ): void {
     for (const constraint of constraintsFor(tableName)) {
-      const existing = findConflictingRowByColumns(rows, proposed, constraint.columns, exclude);
-      if (existing) return { constraint, existing };
+      if (findConflictingRowByColumns(rows, proposed, constraint.columns, exclude))
+        throw new Error(`UNIQUE constraint failed: ${tableName}.${constraint.columns.join(', ')}`);
     }
-    return undefined;
   }
 
   function findAllTableConstraintConflicts(
@@ -518,9 +517,10 @@ export function createHostedMemoryDb(
         }
       }
     }
-    const allowedTables = new Set(['excluded', key]);
-    const allowedCols = allowedColumnsForTable(key, stmt.columns);
+    table(key);
     if (stmt.onConflict?.action.kind === 'update') {
+      const allowedTables = new Set(['excluded', key]);
+      const allowedCols = allowedColumnsForTable(key, stmt.columns);
       for (const assignment of stmt.onConflict.action.assignments) {
         validateColumnScopedExpr(
           assignment.value,
@@ -563,13 +563,13 @@ export function createHostedMemoryDb(
       }
     }
 
-    const rows = table(key);
     let totalChanges = 0;
     let lastInsertRowid = 0;
     const explicitIdColumn = stmt.columns.some((col) => col.toLowerCase() === 'id');
     const autoAssignId = AUTOINCREMENT_ID_TABLES.has(key) || explicitIdColumn;
 
     for (const row of incomingRows) {
+      const rows = table(key);
       if (key === 'conversations' && getRowValue(row, 'title_locked') === undefined) {
         row.title_locked = 0;
       }
@@ -605,33 +605,21 @@ export function createHostedMemoryDb(
             const value = evaluateExpr(assignment.value, evalScope, { store: queryStore, params });
             setRowValue(replacement, assignment.column, value);
           }
-          const violation = findFirstTableConstraintViolation(key, rows, replacement, conflictRow);
-          if (violation) {
-            throw new Error(
-              `UNIQUE constraint failed: ${key}.${violation.constraint.columns.join(', ')}`
-            );
-          }
+          assertNoInsertConflict(key, rows, replacement, conflictRow);
           Object.assign(conflictRow, replacement);
           invalidateTableIndexes(key);
           totalChanges += 1;
           lastInsertRowid = Number(getRowValue(conflictRow, 'id') ?? 0);
           continue;
         }
-        const otherViolation = findFirstTableConstraintViolation(key, rows, row);
-        if (otherViolation) {
-          throw new Error(
-            `UNIQUE constraint failed: ${key}.${otherViolation.constraint.columns.join(', ')}`
-          );
-        }
-      } else if (stmt.orMode === 'IGNORE') {
+        assertNoInsertConflict(key, rows, row);
+      } else if (stmt.orMode) {
         const conflicts = findAllTableConstraintConflicts(key, rows, row, [stmt.columns[0]]);
         if (conflicts.length > 0) {
-          lastInsertRowid = Number(getRowValue(conflicts[0], 'id') ?? 0);
-          continue;
-        }
-      } else if (stmt.orMode === 'REPLACE') {
-        const conflicts = findAllTableConstraintConflicts(key, rows, row, [stmt.columns[0]]);
-        if (conflicts.length > 0) {
+          if (stmt.orMode === 'IGNORE') {
+            lastInsertRowid = Number(getRowValue(conflicts[0], 'id') ?? 0);
+            continue;
+          }
           const primaryTarget = conflicts[0];
           const conflictSet = new Set(conflicts);
           const replacement = cloneRow(primaryTarget);
@@ -652,12 +640,7 @@ export function createHostedMemoryDb(
           continue;
         }
       } else {
-        const violation = findFirstTableConstraintViolation(key, rows, row);
-        if (violation) {
-          throw new Error(
-            `UNIQUE constraint failed: ${key}.${violation.constraint.columns.join(', ')}`
-          );
-        }
+        assertNoInsertConflict(key, rows, row);
       }
 
       if (hasExplicitId) {
