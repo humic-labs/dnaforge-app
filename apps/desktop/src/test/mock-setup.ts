@@ -174,12 +174,20 @@ function createBrowserMockUtilities() {
       const db = getConnection();
       return db.select<ChatEntityReferenceIpcRow[]>('SELECT * FROM entity_references', []);
     },
-    seedSavedReferenceMessage: async (content: string, referenceIds: string[]) => {
-      const { addMessage, createConversation } = await import('../db');
+    seedSavedReferenceMessage: async (
+      content: string,
+      referenceIds: string[] = [],
+      conversation: { title?: string; workspacePath?: string | null; timestamp?: number } = {}
+    ) => {
+      const { addMessage, createConversation, getConnection } = await import('../db');
       const { linkReferenceToMessage } = await import('../db/entity-references');
       const conversationId = crypto.randomUUID();
       const messageId = crypto.randomUUID();
-      await createConversation(conversationId, 'Saved references', null);
+      await createConversation(
+        conversationId,
+        conversation.title ?? 'Saved references',
+        conversation.workspacePath ?? null
+      );
       await addMessage({
         id: messageId,
         conversation_id: conversationId,
@@ -187,8 +195,14 @@ function createBrowserMockUtilities() {
         content,
         tool_name: null,
         tool_call_id: null,
-        created_at: Date.now(),
+        created_at: conversation.timestamp ?? Date.now(),
       });
+      if (conversation.timestamp !== undefined) {
+        await getConnection().execute(
+          'UPDATE conversations SET created_at = ?, updated_at = ? WHERE id = ?',
+          [conversation.timestamp, conversation.timestamp, conversationId]
+        );
+      }
       for (const [position, id] of referenceIds.entries()) {
         await linkReferenceToMessage(messageId, id, position);
       }

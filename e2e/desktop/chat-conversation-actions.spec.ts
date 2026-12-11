@@ -40,37 +40,10 @@ test.describe('History Sidebar', () => {
   }) => {
     await expandAIPanel(desktopPage);
     const fixture = await desktopPage.evaluate(async () => {
-      type Conversation = {
-        id: string;
-        title: string;
-        workspacePath: string | null;
-        pinned: boolean;
-        provider: string | null;
-        model: string | null;
-        createdAt: number;
-        updatedAt: number;
-      };
-      const app = window as unknown as AppDevStores;
-      const workspacePath =
-        app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
-      const olderId = await app.__chatStore.getState().newConversation(workspacePath, {
-        force: true,
-        sourceConversationId: null,
-      });
-      const newerId = await app.__chatStore.getState().newConversation(workspacePath, {
-        force: true,
-        sourceConversationId: olderId,
-      });
-      const conversations = app.__chatStore.getState().conversations.map((conversation) => {
-        if (conversation.id === olderId) {
-          return { ...conversation, title: 'Older conversation', updatedAt: 10 };
-        }
-        if (conversation.id === newerId) {
-          return { ...conversation, title: 'Newer conversation', updatedAt: 20 };
-        }
-        return conversation;
-      });
-      app.__chatStore.setState({ conversations });
+      const seed = window.__mockUtils!.seedSavedReferenceMessage;
+      const olderId = await seed('Older reply', [], { title: 'Older conversation', timestamp: 10 });
+      const newerId = await seed('Newer reply', [], { title: 'Newer conversation', timestamp: 20 });
+      await (window as unknown as AppDevStores).__chatStore.getState().loadConversations();
       return { olderId, newerId };
     });
 
@@ -178,98 +151,38 @@ test.describe('History Sidebar', () => {
   }) => {
     await expandAIPanel(desktopPage);
     const seeded = await desktopPage.evaluate(async () => {
-      type Message = {
-        id: string;
-        role: 'assistant';
-        content: string;
-        createdAt: number;
-      };
-      type Slice = {
-        messages: Message[];
-        queuedMessages: [];
-        turns: Record<string, never>;
-        activeTurnId: null;
-        streamingBlocks: [];
-        isLoading: false;
-        isStreaming: false;
-        error: null;
-      };
-      type ChatState = {
-        currentConversationId: string | null;
-        conversations: Array<{ id: string; title: string; workspacePath: string | null }>;
-        _convStates: Map<string, Slice>;
-        newConversation: (
-          workspacePath: string | null,
-          options?: { force?: boolean; sourceConversationId?: string | null }
-        ) => Promise<string>;
-      };
-      const app = window as unknown as {
-        __chatStore: AppDevStores['__chatStore'];
-        __test: Pick<RendererTestApi, 'getCanvasStore'>;
-        __workspaceStore: AppDevStores['__workspaceStore'];
-      };
+      const app = window as unknown as AppDevStores;
+      const state = app.__chatStore.getState();
       const workspacePath =
         app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
-      const conversationA = await app.__chatStore.getState().newConversation(workspacePath, {
-        force: true,
-        sourceConversationId: null,
+      const seed = window.__mockUtils!.seedSavedReferenceMessage;
+      const conversationA = await seed('HISTORY-TRANSCRIPT-A', [], {
+        title: 'History A',
+        workspacePath,
       });
-      const conversationB = await app.__chatStore.getState().newConversation(workspacePath, {
-        force: true,
-        sourceConversationId: conversationA,
+      const historicalWorkspace = '/historical-workspace';
+      const conversationB = await seed('HISTORY-TRANSCRIPT-B', [], {
+        title: 'History B',
+        workspacePath,
       });
-      if (conversationA === conversationB) {
+      if (conversationA === conversationB)
         throw new Error('History regression fixture requires two distinct conversation IDs.');
-      }
-      const sliceA: Slice = {
-        messages: [
-          { id: 'history-a', role: 'assistant', content: 'HISTORY-TRANSCRIPT-A', createdAt: 1 },
-        ],
-        queuedMessages: [],
-        turns: {},
-        activeTurnId: null,
-        streamingBlocks: [],
-        isLoading: false,
-        isStreaming: false,
-        error: null,
-      };
-      const sliceB: Slice = {
-        messages: [
-          { id: 'history-b', role: 'assistant', content: 'HISTORY-TRANSCRIPT-B', createdAt: 2 },
-        ],
-        queuedMessages: [],
-        turns: {},
-        activeTurnId: null,
-        streamingBlocks: [],
-        isLoading: false,
-        isStreaming: false,
-        error: null,
-      };
-      const conversations = app.__chatStore.getState().conversations.map((conversation) => ({
-        ...conversation,
-        workspacePath:
-          conversation.id === conversationB ? '/historical-workspace' : conversation.workspacePath,
-        title:
-          conversation.id === conversationA
-            ? 'History A'
-            : conversation.id === conversationB
-              ? 'History B'
-              : conversation.title,
+      await state.loadConversations();
+      await Promise.all([
+        state.hydrateConversation(conversationA),
+        state.hydrateConversation(conversationB),
+      ]);
+      await state.switchConversation(conversationA);
+      app.__chatStore.setState(({ conversations }) => ({
+        conversations: conversations.map((row) =>
+          row.id === conversationB ? { ...row, workspacePath: historicalWorkspace } : row
+        ),
       }));
-      app.__chatStore.setState({
-        currentConversationId: conversationA,
-        conversations,
-        _convStates: new Map([
-          [conversationA, sliceA],
-          [conversationB, sliceB],
-        ]),
-        ...sliceA,
-      });
-      app.__test.getCanvasStore().retargetChatTab(conversationA);
+      window.__test!.getCanvasStore().retargetChatTab(conversationA);
       return {
         conversationA,
         conversationB,
-        historicalWorkspace: '/historical-workspace',
+        historicalWorkspace,
         mountedWorkspacePaths: app.__workspaceStore.getState().folders.map((folder) => folder.path),
       };
     });

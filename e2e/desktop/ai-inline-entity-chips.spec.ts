@@ -412,48 +412,29 @@ test.describe('inline entity chips', () => {
     desktopPage,
   }) => {
     await desktopPage.waitForFunction(isScenarioPresetReady);
-    await desktopPage.evaluate(async () => {
-      await window.__scenarios?.applyDevScenarioPreset?.('inline-entity-chips');
+    const root = await desktopPage.evaluate(async () => {
+      await window.__scenarios!.applyDevScenarioPreset!('inline-entity-chips');
+      const { folders } = (window as unknown as AppDevStores).__workspaceStore.getState();
+      if (folders.length !== 1)
+        throw new Error('Expected one workspace from the inline chips preset.');
+      return folders[0];
     });
-    const root = await desktopPage.evaluate(() => {
-      const state = (window as unknown as AppDevStores).__workspaceStore.getState();
-      const mounted = state.folders.find((folder) => folder.name === 'e2e2302-inline-chips');
-      if (!mounted) throw new Error('E2E-2302 fixture root is not mounted.');
-      return mounted;
-    });
-
-    await desktopPage.evaluate((rootName) => {
-      type StoredMessage = {
-        id: string;
-        role: 'assistant';
-        content: string;
-        createdAt: number;
-      };
-      type StoredConversationState = {
-        messages: StoredMessage[];
-      };
-      type ChatState = {
-        currentConversationId: string | null;
-        messages: StoredMessage[];
-        _convStates: Map<string, StoredConversationState>;
-      };
-      const chatStore = (window as unknown as AppDevStores).__chatStore;
-      const state = chatStore.getState();
-      const conversationId = state.currentConversationId;
-      if (!conversationId) throw new Error('E2E-2302 fixture conversation is not active.');
-      const persistedMessage: StoredMessage = {
-        id: 'persisted-workspace-directory',
-        role: 'assistant',
-        content: `[pUC19](dnaforge-chat://workspace/${encodeURIComponent(rootName)}/pUC19)`,
-        createdAt: Date.now(),
-      };
-      const messages = [...state.messages, persistedMessage];
-      const convStates = new Map(state._convStates);
-      const current = convStates.get(conversationId);
-      if (!current) throw new Error('E2E-2302 fixture conversation state is missing.');
-      convStates.set(conversationId, { ...current, messages });
-      chatStore.setState({ messages, _convStates: convStates });
-    }, root.name);
+    const id = await desktopPage.evaluate(
+      ({ name, path }) =>
+        window.__mockUtils!.seedSavedReferenceMessage(
+          `[pUC19](dnaforge-chat://workspace/${encodeURIComponent(name)}/pUC19)`,
+          [],
+          { workspacePath: path }
+        ),
+      root
+    );
+    expect(
+      await desktopPage.evaluate(
+        (id) => (window as unknown as AppDevStores).__chatStore.getState()._convStates.has(id),
+        id
+      )
+    ).toBe(false);
+    await openSeededConversation(desktopPage, id, root.path);
 
     const workspaceChip = desktopPage.locator('[data-testid^="inline-workspace-chip-"]').last();
     await expect(workspaceChip).toBeVisible();

@@ -256,11 +256,10 @@ export async function setupAITest(page: Page): Promise<void> {
   await page.route('**/mcp/caller', async (route) => {
     await route.fulfill({ json: { ok: true, caller: TEST_AGENT_CALLER } });
   });
-  await page.evaluate(async () => {
+  await page.evaluate(async (model) => {
     const store = (window as AppDevTestWindow).__aiSettingsStore;
     if (!store) throw new Error('window.__aiSettingsStore is not available');
 
-    const model = 'claude-sonnet-4-6';
     store.setState({
       provider: 'anthropic',
       model,
@@ -269,7 +268,7 @@ export async function setupAITest(page: Page): Promise<void> {
       isLoading: false,
     });
     await store.getState().setApiKey('anthropic', 'sk-ant-test-key-for-e2e-testing');
-  });
+  }, BROWSER_CHAT_MODEL);
 }
 
 const BROWSER_CHAT_MODEL = 'claude-sonnet-4-6';
@@ -424,11 +423,16 @@ export async function setupMockLLM(page: Page): Promise<MockLLM> {
   let inFlightCount = 0;
 
   await page.route('**/api.anthropic.com/**', async (route: Route) => {
+    const request = route.request();
+    if (request.method() === 'GET' && new URL(request.url()).pathname === '/v1/models') {
+      await route.fulfill({ json: { data: [{ id: BROWSER_CHAT_MODEL }] } });
+      return;
+    }
     requestCount++;
     const requestNumber = requestCount;
     let raw: string | null = null;
     try {
-      raw = route.request().postData();
+      raw = request.postData();
     } catch {}
 
     const titleText = conversationTitleRequestText(raw);
