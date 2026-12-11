@@ -31,10 +31,10 @@ import {
 import { expect, resolveSequenceDocumentId, test } from './electron-fixtures';
 import { sequenceFixtureCatalogPath } from './helpers/workspace-file-tree-readiness';
 import { createTestWorkspace, fixturePath } from './fixtures/git-workspace';
+import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { declareStandaloneGenBank, standaloneGenBankTest } from './fixtures/standalone-genbank';
 import {
   TEST_USERDATA_ROOT,
-  BUILD_ENV_LOCAL,
   collectLimsRuntimeFailures,
   ensureOriginalProjectForRegistryFixture,
   launchRestartProofElectron,
