@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyPlatformArtifact } from './desktop-publication-artifacts.mjs';
 import { mirrorConfig, sha256File } from './desktop-publish-channel.mjs';
-import { PublicMirror, currentStable } from './desktop-native-release.mjs';
+import { PLATFORMS, PublicMirror, currentStable } from './desktop-native-release.mjs';
 import { downloadPredecessor, predecessorName as installerName } from './desktop-native-lane.mjs';
 import { verifyTelemetryCanaryArtifact } from './telemetry-canary-artifact.mjs';
 import { assessCanaryRows, forwardedCanaryRows } from './posthog-query.mjs';
@@ -94,6 +94,20 @@ async function preparePublishedMacos() {
   const previous = await downloadPredecessor(repo, platform, env.STABLE);
   markBrowserDownload(candidate);
   exportEnvironment({ CANDIDATE_DMG: candidate, PREVIOUS_DMG: previous });
+}
+
+export async function livePredecessors(reader, version) {
+  const versions = new Set();
+  for (const platform of Object.keys(PLATFORMS))
+    versions.add((await currentStable(reader, platform, version)).version);
+  return [...versions].sort();
+}
+
+async function preparePredecessors() {
+  assert.match(env.VERSION ?? '', VERSION, 'VERSION must be a release version');
+  const versions = await livePredecessors(new PublicMirror(mirrorConfig()), env.VERSION);
+  evidence('updater-predecessors.json', { candidate: env.VERSION, predecessors: versions });
+  exportEnvironment({ PREDECESSORS: versions.join(' ') });
 }
 
 async function prepareMacos(dir) {
@@ -260,6 +274,7 @@ const operations = {
   'cleanup-telemetry': cleanupTelemetry,
   'prepare-windows': prepareWindows,
   'prepare-databases': prepareDatabases,
+  'prepare-predecessors': preparePredecessors,
   'require-playwright': requirePlaywright,
   'require-telemetry-session': requireTelemetrySession,
 };
