@@ -1,3 +1,7 @@
+import { expect } from 'vitest';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { isAbsolute, relative, sep } from 'node:path';
 import {
   accessSync,
   mkdirSync,
@@ -44,4 +48,27 @@ export const notebookFixtureFiles = {
 
 export function readNotebookFixture(packageRoot: string) {
   return readCanonicalNotebookPackage(notebookFixtureFiles, packageRoot);
+}
+
+export async function inspectNotebookFixture(packageRoot: string) {
+  const reads = new Map<string, Buffer>();
+  const current = await readCanonicalNotebookPackage(
+    {
+      exists: notebookFixtureFiles.exists,
+      async readTextFile(file) {
+        const bytes = await readFile(file);
+        reads.set(file, bytes);
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      },
+    },
+    packageRoot
+  );
+  const sourceFileHashes: Record<string, string> = {};
+  for (const [file, bytes] of reads) {
+    expect(await readFile(file)).toEqual(bytes);
+    const member = relative(packageRoot, file).split(sep).join('/');
+    expect(isAbsolute(member) || member.split('/').includes('..')).toBe(false);
+    sourceFileHashes[member] = createHash('sha256').update(bytes).digest('hex');
+  }
+  return { current, sourceFileHashes };
 }

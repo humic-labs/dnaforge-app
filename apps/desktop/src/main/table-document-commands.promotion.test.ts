@@ -1,9 +1,9 @@
 import { insertWorkspaceRow } from './__tests__/test-db';
 // @vitest-environment node
 
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
 import { tableCommandFixture, identityTestPaths } from './__tests__/table-command-fixture';
@@ -17,7 +17,7 @@ import { nativeTableNotebookProfile } from './__tests__/table-notebook-profile';
 import type Database from 'better-sqlite3';
 import { restoreSavedFileSource, listSavedFileVersions } from './saved-file-sources';
 import * as notebookPublication from './notebook-package-authority';
-import { readCanonicalNotebookPackage } from '../db/notebook-package-migration';
+import { inspectNotebookFixture } from './__tests__/notebook-file-fixture';
 import { NotebookDocumentModel } from '../shared/notebook-model/document';
 import { canonicalNotebookJson } from '../db/notebook-markdown-codec';
 import { notebookTableReference, tableDocumentKey } from '../shared/table-document-reference';
@@ -127,33 +127,7 @@ async function fixture(options: { nativeIdentityPrefix?: string; managed?: boole
     operation: { kind: 'save' },
   });
   const load = async () => {
-    const bytesRead = new Map<string, Buffer>();
-    const current = await readCanonicalNotebookPackage(
-      {
-        async readTextFile(file) {
-          const bytes = await readFile(file);
-          bytesRead.set(file, bytes);
-          return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-        },
-        async exists(file) {
-          try {
-            await access(file);
-            return true;
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-            return false;
-          }
-        },
-      },
-      notebookPath()
-    );
-    const sourceFileHashes: Record<string, string> = {};
-    for (const [file, bytes] of bytesRead) {
-      expect(await readFile(file)).toEqual(bytes);
-      sourceFileHashes[relative(notebookPath(), file).split(sep).join('/')] = createHash('sha256')
-        .update(bytes)
-        .digest('hex');
-    }
+    const { current, sourceFileHashes } = await inspectNotebookFixture(notebookPath());
     return {
       content: new NotebookDocumentModel(current.parsed.content, current.parsed.title).content,
       sourceFileHashes,
