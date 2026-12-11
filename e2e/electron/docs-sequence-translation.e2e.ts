@@ -2,37 +2,27 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 
 const BASES = 'ATGGCTGAATTTCCGAAAGGTTCTTATTAA';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'docs-sequence-translation' });
-    const file = join(workspace.dir, 'Docs_sequence_tools_02.gb');
-    renameSync(workspace.gbFile, file);
-    workspace.gbFile = file;
-    writeFileSync(
-      file,
-      [
-        'LOCUS       Docs_sequence_tools_02 30 bp    DNA     linear   SYN 13-SEP-2026',
-        'FEATURES             Location/Qualifiers',
-        'ORIGIN',
-        `        1 ${BASES.toLowerCase()}`,
-        '//',
-        '',
-      ].join('\n')
-    );
-    workspace.git('add -A');
-    workspace.git('commit -m "add translation guide fixture"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'docs-sequence-translation' }, (workspace) => {
+  const file = join(workspace.dir, 'Docs_sequence_tools_02.gb');
+  renameSync(workspace.gbFile, file);
+  workspace.gbFile = file;
+  writeFileSync(
+    file,
+    [
+      'LOCUS       Docs_sequence_tools_02 30 bp    DNA     linear   SYN 13-SEP-2026',
+      'FEATURES             Location/Qualifiers',
+      'ORIGIN',
+      `        1 ${BASES.toLowerCase()}`,
+      '//',
+      '',
+    ].join('\n')
+  );
+  workspace.git('add -A');
+  workspace.git('commit -m "add translation guide fixture"');
 });
 
 test('select all 30 bases and inspect the documented forward-frame translation', async ({

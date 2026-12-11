@@ -4,27 +4,17 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import { type TestWorkspace } from './fixtures/git-workspace';
 import { declareStandaloneGenBank } from './fixtures/standalone-genbank';
 import { TextEditorTab } from '../page-objects/components/TextEditorTab';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'recovery-gaps' });
-    writeFileSync(join(ws.dir, 'notes.txt'), 'Saved line one.\n', 'utf-8');
-    writeFileSync(
-      join(ws.dir, 'samples.csv'),
-      'sample,condition\nA1,control\nA2,treated\n',
-      'utf-8'
-    );
-    declareStandaloneGenBank(ws, basename(ws.gbFile));
-    ws.git('add notes.txt samples.csv .forge/catalog.json');
-    ws.git('commit -m "Add recovery fixtures"');
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({ name: 'recovery-gaps' }, (ws) => {
+  writeFileSync(join(ws.dir, 'notes.txt'), 'Saved line one.\n', 'utf-8');
+  writeFileSync(join(ws.dir, 'samples.csv'), 'sample,condition\nA1,control\nA2,treated\n', 'utf-8');
+  declareStandaloneGenBank(ws, basename(ws.gbFile));
+  ws.git('add notes.txt samples.csv .forge/catalog.json');
+  ws.git('commit -m "Add recovery fixtures"');
 });
 
 function run<T>(app: ElectronApplication, source: string): Promise<T> {

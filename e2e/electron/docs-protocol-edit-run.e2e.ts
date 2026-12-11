@@ -3,8 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
 
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 
 const LOCAL_PROTOCOL = 'Protocols/Release local protocol/.forge/protocol.json';
 const EXTERNAL_PROTOCOL = 'Protocols/External protocol/.forge/protocol.json';
@@ -95,19 +94,13 @@ function atomicWriteJson(path: string, value: unknown): void {
   renameSync(temporary, path);
 }
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'docs-protocol-edit-run' });
-    writeJson(workspace.dir, LOCAL_PROTOCOL, protocol('Release local protocol'));
-    writeJson(workspace.dir, EXTERNAL_PROTOCOL, protocol('External protocol'));
-    writeJson(workspace.dir, COMPLETED_RUN, run('Completed imported run', false));
-    writeJson(workspace.dir, IN_PROGRESS_RUN, run('In progress run', true));
-    workspace.git('add .');
-    workspace.git('commit -m "protocol guide fixtures"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'docs-protocol-edit-run' }, (workspace) => {
+  writeJson(workspace.dir, LOCAL_PROTOCOL, protocol('Release local protocol'));
+  writeJson(workspace.dir, EXTERNAL_PROTOCOL, protocol('External protocol'));
+  writeJson(workspace.dir, COMPLETED_RUN, run('Completed imported run', false));
+  writeJson(workspace.dir, IN_PROGRESS_RUN, run('In progress run', true));
+  workspace.git('add .');
+  workspace.git('commit -m "protocol guide fixtures"');
 });
 
 async function openDocument(

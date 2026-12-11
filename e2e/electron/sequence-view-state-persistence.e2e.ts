@@ -13,10 +13,10 @@ import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import { wrapNucleotidePoint } from '../helpers/wrap-viewer';
 import {
-  createTestWorkspace,
   FIXTURE_FILES,
   type FixtureKey,
   type TestWorkspace,
+  workspaceFixture,
 } from './fixtures/git-workspace';
 import {
   assertCanvasHasContentEventually,
@@ -37,15 +37,10 @@ const test = base.extend<{
   electronApp: ElectronApplication;
   page: Page;
 }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'view-state',
-      additionalFiles: ['largeCircular', 'linearReference'],
-    });
-    await use(workspace);
-    workspace.cleanup();
-  },
+  workspace: workspaceFixture({
+    name: 'view-state',
+    additionalFiles: ['largeCircular', 'linearReference'],
+  }),
   electronApp: async ({ workspace }, use, testInfo) => {
     const userData = createWebGLUserData(
       `electron-userdata-view-state-${process.pid}-${testInfo.workerIndex}`

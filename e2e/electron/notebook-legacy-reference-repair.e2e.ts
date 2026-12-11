@@ -1,8 +1,7 @@
 // @electron-lane linux
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
-import { test as base } from './electron-fixtures';
+import { testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
-import { createTestWorkspace } from './fixtures/git-workspace';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
 import { cpSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
@@ -18,18 +17,12 @@ const ORIGINAL_REL = 'sequences/E1010m_CD.gb';
 const DISPLAY_LABEL = 'E1010m (mRFP)';
 const NOTEBOOK_TITLE = 'Legacy cloning log';
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'legacy-reference-repair' });
-    const dest = join(ws.dir, ORIGINAL_REL);
-    mkdirSync(dirname(dest), { recursive: true });
-    cpSync(FIXTURE, dest);
-    ws.git('add .');
-    ws.git('commit -m "a sequence referenced by an old notebook"');
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({ name: 'legacy-reference-repair' }, (ws) => {
+  const dest = join(ws.dir, ORIGINAL_REL);
+  mkdirSync(dirname(dest), { recursive: true });
+  cpSync(FIXTURE, dest);
+  ws.git('add .');
+  ws.git('commit -m "a sequence referenced by an old notebook"');
 });
 
 function mentionAttrsOf(content: unknown): Record<string, unknown>[] {

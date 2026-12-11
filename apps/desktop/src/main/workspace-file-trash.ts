@@ -5,7 +5,6 @@ import {
   lstat,
   link,
   mkdir,
-  open,
   readFile,
   readdir,
   realpath,
@@ -27,7 +26,7 @@ import {
 import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { assertPhysicalPackageMember } from './workspace-git/package-member-boundary';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
-import { syncDirectory } from './fs-durability';
+import { syncDirectory, writeSyncedPrivateFile } from './fs-durability';
 import { writeTextFileAtomicInMain } from './text-file-atomic';
 
 const exclusive = createKeyedMutex();
@@ -224,13 +223,7 @@ async function inspectEntry(root: string, store: string, id: string) {
 }
 
 async function writeJournal(path: string, content: string) {
-  const handle = await open(path, 'wx', 0o600);
-  try {
-    await handle.writeFile(content, 'utf8');
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
+  await writeSyncedPrivateFile(path, 'wx', () => content);
   await syncDirectory(dirname(path));
 }
 

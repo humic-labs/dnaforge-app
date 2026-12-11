@@ -14,6 +14,7 @@ import { createDisposableScenarioTestProfile } from '../helpers/disposable-scena
 import { readToolFailureRecords, resetToolFailureRecords } from '../helpers/tool-failure-records';
 import {
   createTestWorkspace,
+  workspaceFixture,
   createStagedWorkspace,
   type TestWorkspace,
   type TestWorkspaceOptions,
@@ -2092,15 +2093,11 @@ export const test = base.extend<ElectronTestFixtures>({
   },
 });
 
-export function testWithWorkspace(options: TestWorkspaceOptions) {
-  return test.extend({
-    // eslint-disable-next-line no-empty-pattern
-    workspace: async ({}, use) => {
-      const workspace = createTestWorkspace(options);
-      await use(workspace);
-      workspace.cleanup();
-    },
-  });
+export function testWithWorkspace(
+  options: TestWorkspaceOptions,
+  prepare?: (workspace: TestWorkspace) => void | Promise<void>
+) {
+  return test.extend({ workspace: workspaceFixture(options, prepare) });
 }
 
 export { expect };

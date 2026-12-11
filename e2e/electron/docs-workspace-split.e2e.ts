@@ -5,8 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 
 const SEQUENCE_A = 'ATGGCTGAATTTCCGAAAGGTTCTTATTAA';
 const SEQUENCE_B = 'CGTACCATGAGTCCGATTCAGGACCTTGAC';
@@ -24,23 +23,17 @@ function linearGenBank(name: string, sequence: string): string {
   ].join('\n');
 }
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'docs-workspace-split' });
-    writeFileSync(
-      join(workspace.dir, 'Docs_split_A_03.gb'),
-      linearGenBank('DOCS_SPLIT_A_03', SEQUENCE_A)
-    );
-    writeFileSync(
-      join(workspace.dir, 'Docs_split_B_03.gb'),
-      linearGenBank('DOCS_SPLIT_B_03', SEQUENCE_B)
-    );
-    workspace.git('add Docs_split_A_03.gb Docs_split_B_03.gb');
-    workspace.git('commit -m "add split guide fixtures"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'docs-workspace-split' }, (workspace) => {
+  writeFileSync(
+    join(workspace.dir, 'Docs_split_A_03.gb'),
+    linearGenBank('DOCS_SPLIT_A_03', SEQUENCE_A)
+  );
+  writeFileSync(
+    join(workspace.dir, 'Docs_split_B_03.gb'),
+    linearGenBank('DOCS_SPLIT_B_03', SEQUENCE_B)
+  );
+  workspace.git('add Docs_split_A_03.gb Docs_split_B_03.gb');
+  workspace.git('commit -m "add split guide fixtures"');
 });
 
 async function panelForTab(page: Page, tabLabel: string): Promise<string> {

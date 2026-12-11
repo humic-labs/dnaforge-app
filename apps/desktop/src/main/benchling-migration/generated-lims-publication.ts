@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFile, lstat, mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type Database from 'better-sqlite3';
 
 import { assertWorkspaceProjectionPathSafe } from '../workspace-projection-boundary';
 import { materializeLimsGitReadableExportInDb } from '../lims-git-export';
-import { syncDirectory } from '../fs-durability';
+import { syncDirectory, writeSyncedPrivateFile } from '../fs-durability';
 import { benchlingMigrationActionJournalRelativePath } from './action-journal';
 
 type GeneratedFile = Readonly<{ relativePath: string; sha256: string; priorSha256: string | null }>;
@@ -169,13 +169,7 @@ async function fileDigest(root: string, relativePath: string): Promise<string | 
 async function durableWrite(path: string, bytes: Buffer): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const temporary = `${path}.${randomUUID()}.pending`;
-  const handle = await open(temporary, 'wx', 0o600);
-  try {
-    await handle.writeFile(bytes);
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
+  await writeSyncedPrivateFile(temporary, 'wx', () => bytes);
   await rename(temporary, path);
   await syncDirectory(dirname(path));
 }

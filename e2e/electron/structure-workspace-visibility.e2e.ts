@@ -11,8 +11,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import {
   readActiveStructureCameraSnapshot,
   withPlatformCommandKey as withSelectionModifier,
@@ -105,13 +104,12 @@ function resolveFixtureCoordinate(
   return { documentPath: join(workspaceRoot, entryName), originalPath: matches[0] };
 }
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'e2e3346-structure-workspace-visibility',
-      fixture: 'smallCircular',
-    });
+const test = testWithWorkspace(
+  {
+    name: 'e2e3346-structure-workspace-visibility',
+    fixture: 'smallCircular',
+  },
+  async (workspace) => {
     copyFileSync(coordinateFixtures['1D3Z.cif'], join(workspace.dir, '1D3Z.cif'));
     copyFileSync(coordinateFixtures['1FS0.pdb'], join(workspace.dir, '1FS0.pdb'));
     writeFileSync(
@@ -129,13 +127,8 @@ const test = base.extend<{ workspace: TestWorkspace }>({
     );
     workspace.git('add .');
     workspace.git('commit -m "Add deposited protein coordinates"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
-});
+  }
+);
 
 const it = test.extend({
   workspace: async ({ workspace }, use) => {

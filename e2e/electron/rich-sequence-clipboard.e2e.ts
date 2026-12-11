@@ -5,8 +5,13 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, relative, sep } from 'node:path';
 import type { Page } from '@playwright/test';
 import { parseGenBankFull, serializeSequenceForInPlaceSave } from '@waypoint/sequence-utils';
-import { test as electronTest, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import {
+  test as electronTest,
+  expect,
+  fileTreeItemByName,
+  testWithWorkspace,
+} from './electron-fixtures';
+import { createTestWorkspace } from './fixtures/git-workspace';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
 import {
@@ -18,16 +23,9 @@ import {
   locateSequencePackageMetaPath,
 } from '../../apps/desktop/src/db/sequence-package-io';
 
-const test = electronTest.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'rich-sequence-clipboard',
-      additionalFiles: ['linearSfgfpCds'],
-    });
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({
+  name: 'rich-sequence-clipboard',
+  additionalFiles: ['linearSfgfpCds'],
 });
 
 async function openSequence(page: Page, path: string, workspaceRoot?: string): Promise<string> {

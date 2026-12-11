@@ -35,7 +35,7 @@ import {
 } from './helpers/native-workflow-telemetry';
 import type { WorkflowOutcomeKind } from '../../apps/desktop/src/shared/scientific-workflow-vocab';
 import { userMessage } from '../../packages/core/user-messages/src/index';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
 
@@ -80,21 +80,15 @@ async function reconcileWorkspaceAndWait(page: Page, workspaceRoot: string): Pro
 }
 
 const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'notebook-markdown-authority' });
+  workspace: workspaceFixture({ name: 'notebook-markdown-authority' }, (workspace) => {
     cpSync(FIXTURE_ROOT, join(workspace.dir, PACKAGE_NAME), { recursive: true });
     workspace.git('add .');
     workspace.git('commit -m "legacy rich notebook fixture"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+  }),
 });
 
 const futureVersionTest = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'notebook-future-content-version' });
+  workspace: workspaceFixture({ name: 'notebook-future-content-version' }, (workspace) => {
     const packageRoot = join(workspace.dir, PACKAGE_NAME);
     cpSync(FIXTURE_ROOT, packageRoot, { recursive: true });
     const metadataPath = join(packageRoot, '.forge', 'notebook.json');
@@ -123,9 +117,7 @@ const futureVersionTest = base.extend({
     writeFileSync(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`, 'utf8');
     workspace.git('add .');
     workspace.git('commit -m "future notebook content fixture"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+  }),
 });
 
 function writeV2NotebookPackage(input: {
@@ -172,9 +164,7 @@ function writeV2NotebookPackage(input: {
 }
 
 const extensibleContentTest = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'notebook-extensible-content' });
+  workspace: workspaceFixture({ name: 'notebook-extensible-content' }, (workspace) => {
     writeV2NotebookPackage({
       workspaceRoot: workspace.dir,
       packageName: EXTENSIBLE_PACKAGE_NAME,
@@ -199,15 +189,11 @@ const extensibleContentTest = base.extend({
     });
     workspace.git('add .');
     workspace.git('commit -m "extensible notebook fixture"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+  }),
 });
 
 const futureFormatTest = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'notebook-future-format' });
+  workspace: workspaceFixture({ name: 'notebook-future-format' }, (workspace) => {
     writeV2NotebookPackage({
       workspaceRoot: workspace.dir,
       packageName: FUTURE_FORMAT_PACKAGE_NAME,
@@ -221,9 +207,7 @@ const futureFormatTest = base.extend({
     });
     workspace.git('add .');
     workspace.git('commit -m "future-format notebook fixture"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+  }),
 });
 
 async function notebookPageRow(

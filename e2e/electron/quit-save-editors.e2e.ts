@@ -14,9 +14,9 @@ import {
   expect,
   fileTreeItemByName,
   openSequenceDocument,
-  test as base,
+  testWithWorkspace,
 } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { type TestWorkspace } from './fixtures/git-workspace';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { openProtocol, protocolPath, seedProtocolEditor } from './helpers/protocol-editor-fixture';
@@ -42,22 +42,13 @@ const marker = 'Edit saved during application quit';
 const protocol = 'Reference protocol';
 const rawBases = 'ACGTTGGCAATCCGTAAAGTCCTAAGGCTACC';
 const rawFile = 'Imported bases.seq';
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'save-on-quit' });
-    try {
-      writeFileSync(join(workspace.dir, 'notes.txt'), 'Before editing');
-      writeFileSync(join(workspace.dir, 'background.txt'), 'Clean foreground document');
-      writeFileSync(join(workspace.dir, 'samples.csv'), 'name,value\nexample,2\n');
-      seedProtocolEditor(workspace.dir, protocol);
-      seedQuitTableNotebook(workspace.dir);
-      writeFileSync(join(workspace.dir, rawFile), rawBases + '\n');
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'save-on-quit' }, (workspace) => {
+  writeFileSync(join(workspace.dir, 'notes.txt'), 'Before editing');
+  writeFileSync(join(workspace.dir, 'background.txt'), 'Clean foreground document');
+  writeFileSync(join(workspace.dir, 'samples.csv'), 'name,value\nexample,2\n');
+  seedProtocolEditor(workspace.dir, protocol);
+  seedQuitTableNotebook(workspace.dir);
+  writeFileSync(join(workspace.dir, rawFile), rawBases + '\n');
 });
 
 type Context = { page: Page; electronApp: ElectronApplication; workspace: TestWorkspace };

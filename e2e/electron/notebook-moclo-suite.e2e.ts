@@ -1,8 +1,7 @@
 // @electron-lane linux
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as base, expect } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import {
   MOCLO_NOTEBOOK_DIR,
   MOCLO_NOTEBOOK_TITLE,
@@ -11,14 +10,8 @@ import {
 import { mockMocloStructureBytes } from './helpers/mock-moclo-structure-bytes';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'moclo-notebook-suite' });
-    seedMocloNotebookWorkspace(ws);
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({ name: 'moclo-notebook-suite' }, (ws) => {
+  seedMocloNotebookWorkspace(ws);
 });
 
 async function openMoclo(page: import('@playwright/test').Page): Promise<void> {

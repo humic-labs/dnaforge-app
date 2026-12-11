@@ -6,15 +6,10 @@ import {
   test as base,
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { workspaceFixture } from './fixtures/git-workspace';
 
 const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'notebook-primer-reference' });
-    await use(ws);
-    ws.cleanup();
-  },
+  workspace: workspaceFixture({ name: 'notebook-primer-reference' }),
 });
 
 async function createNotebook(

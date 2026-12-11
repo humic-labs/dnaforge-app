@@ -1,8 +1,7 @@
 // @electron-lane linux
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
-import { test as base, expect } from './electron-fixtures';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import type { Page } from '@playwright/test';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { waitForSidecar } from './helpers/accepted-assembly-mcp';
 import { ELECTRON_E2E_API_PORT } from './helpers/e2e-api-port';
 import {
@@ -17,14 +16,7 @@ import {
 const RNA_SELECTION_REVERSE_COMPLEMENT = 'UUGGGACAACGCCAGUGAACAGUUCCUCGCCCUUGCUCAU';
 const DNA_SELECTION_REVERSE_COMPLEMENT = 'TTGGGACAACGCCAGTGAACAGTTCCTCGCCCTTGCTCAT';
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use: (ws: TestWorkspace) => Promise<void>) => {
-    const ws = createTestWorkspace({ name: 'ask-ai-rna-reverse-complement', fixture: 'sfgfpMrna' });
-    await use(ws);
-    ws.cleanup();
-  },
-});
+const test = testWithWorkspace({ name: 'ask-ai-rna-reverse-complement', fixture: 'sfgfpMrna' });
 
 async function openResidentDocument(page: Page, sourcePath: string): Promise<string> {
   const opened = await page.evaluate(

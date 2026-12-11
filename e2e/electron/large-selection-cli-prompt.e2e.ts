@@ -1,27 +1,16 @@
 // @electron-lane linux
 import { basename } from 'node:path';
 import {
-  test as base,
   expect,
   fileTreeItemByName,
   resolveSequenceDocumentId,
+  testWithWorkspace,
 } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { largeSelectionCliWorkflow } from './helpers/large-selection-cli-workflow';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'large-selection-cli',
-      fixture: 'mg1655Complete',
-    });
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({
+  name: 'large-selection-cli',
+  fixture: 'mg1655Complete',
 });
 
 test('large annotated selection sends a compact reference to the CLI agent', async ({

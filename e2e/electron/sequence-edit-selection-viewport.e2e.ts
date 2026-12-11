@@ -1,22 +1,21 @@
 // @electron-lane linux
 import type { Page } from '@playwright/test';
 import { basename } from 'path';
-import { expect, test, fileTreeItemByName, resolveSequenceDocumentId } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import {
+  expect,
+  test,
+  fileTreeItemByName,
+  resolveSequenceDocumentId,
+  testWithWorkspace,
+} from './electron-fixtures';
+import { type TestWorkspace } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 type RangeSelection = { kind: 'range'; start: number; end: number; wraps?: boolean };
 
-const linearTest = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
-      name: 'e2e-edit-selection-viewport-linear',
-      fixture: 'linearReference',
-    });
-    await use(ws);
-    ws.cleanup();
-  },
+const linearTest = testWithWorkspace({
+  name: 'e2e-edit-selection-viewport-linear',
+  fixture: 'linearReference',
 });
 
 async function openFixtureFile(page: Page, workspace: TestWorkspace): Promise<void> {

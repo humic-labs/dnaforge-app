@@ -4,19 +4,12 @@ import type {
   RendererTestWindow,
 } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { basename } from 'path';
-import { expect, test, fileTreeItemByName } from './electron-fixtures';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 
-const homingEndoTest = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'e2e-homing-endo', fixture: 'homingEndoTargets' });
-    await use(ws);
-    ws.cleanup();
-  },
-});
+const homingEndoTest = testWithWorkspace({ name: 'e2e-homing-endo', fixture: 'homingEndoTargets' });
 
 interface CutHit {
   enzymeName: string;

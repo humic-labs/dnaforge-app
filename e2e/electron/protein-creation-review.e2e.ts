@@ -1,21 +1,14 @@
 // @electron-lane linux
 import { basename, join } from 'node:path';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { expect, fileTreeItemByName, test } from './electron-fixtures';
+import { expect, fileTreeItemByName, test, testWithWorkspace } from './electron-fixtures';
 import { ENTITY_RECORD_ARTIFACT_CURRENT_SCHEMA } from '../../apps/desktop/src/shared/registry-file-types';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { type TestWorkspace } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
-const workspaceTest = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
-      name: 'e2e-protein-creation',
-      fixture: 'structureMg1655MioC',
-    });
-    await use(ws);
-    ws.cleanup();
-  },
+const workspaceTest = testWithWorkspace({
+  name: 'e2e-protein-creation',
+  fixture: 'structureMg1655MioC',
 });
 
 async function contextMenuLabels(page: import('@playwright/test').Page): Promise<string[]> {
