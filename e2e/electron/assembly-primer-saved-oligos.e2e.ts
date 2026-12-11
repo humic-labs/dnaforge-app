@@ -62,7 +62,7 @@ type SaveDesignPrimersResult = {
   kept: string[];
   ambiguous: unknown[];
   unsaved: string[];
-  unresolved: Array<{ primerId: string; state: string; oligoId: string }>;
+  withdrawn: Array<{ primerId: string; oligoId: string }>;
   bindingSplitRestored: unknown[];
   failed: unknown[];
   tm: { evaluates: string; modelLabel: string; primerConcNm: number };
@@ -496,25 +496,25 @@ test('assembly primers stay linked to their saved oligos from the design and fro
         expectedDesignVersion: afterEdit.version,
         saveUnsaved: false,
       });
+      // Editing a linked primer's bases drops its link: the primer is unsaved again and
+      // the saved oligo keeps its own content.
       expect(inspected.changed).toBe(false);
-      expect(inspected.unresolved).toContainEqual({
-        primerId: firstForward!.id,
-        state: 'draft-primer-changed',
-        oligoId: retypedWithSplit.primerId,
-      });
+      expect(inspected.unsaved).toContain(firstForward!.id);
+      expect(inspected.primers.find((entry) => entry.primerId === firstForward!.id)?.status).toBe(
+        'unsaved'
+      );
       expect(inspected.primers.find((entry) => entry.primerId === firstReverse!.id)?.status).toBe(
         'linked'
       );
-      await expect(page.getByTestId('assembly-primer-saved-oligo-0-forward')).toHaveAttribute(
-        'data-link-state',
-        'draft-primer-changed'
-      );
+      const editedForward = page.getByTestId('assembly-primer-saved-oligo-0-forward');
+      await expect(editedForward).toHaveAttribute('data-link-state', 'unsaved');
+      await expect(editedForward).toHaveText('Not saved');
       const untouched = await call<PrimerReadback>('get_primer', {
         primerId: retypedWithSplit.primerId,
         workspace: project.path,
       });
       expect(untouched.artifactRevision).toBe(retypedWithSplit.artifactRevision);
-      expect(untouched.assemblyUses[0]).toMatchObject({ state: 'draft-primer-changed' });
+      expect(untouched.assemblyUses).toEqual([]);
       expect(await projectPrimers()).toHaveLength(4);
       await testInfo.attach(
         'design-primer-table-after-draft-edit',
