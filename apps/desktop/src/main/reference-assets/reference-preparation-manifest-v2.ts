@@ -31,6 +31,7 @@ import {
   requireSafeId,
   requireText,
   resolveInputPath,
+  parseReferenceProvenance,
 } from './reference-preparation-validation';
 
 export {
@@ -165,20 +166,7 @@ function parseReferencePreparationManifestV2WithIdentityPolicy(
     };
   }
 
-  const rawProvenance = requireRecord(root.provenance, 'manifest.provenance');
-  assertOnlyKeys(
-    rawProvenance,
-    ['provider', 'datasetId', 'datasetVersion', 'sourceUrl', 'license', 'attribution'],
-    'manifest.provenance'
-  );
-  const provenance: ReferencePreparationProvenanceV2 = {
-    provider: requireText(rawProvenance.provider, 'manifest.provenance.provider'),
-    datasetId: requireText(rawProvenance.datasetId, 'manifest.provenance.datasetId'),
-    datasetVersion: requireText(rawProvenance.datasetVersion, 'manifest.provenance.datasetVersion'),
-    sourceUrl: optionalText(rawProvenance.sourceUrl, 'manifest.provenance.sourceUrl'),
-    license: optionalText(rawProvenance.license, 'manifest.provenance.license'),
-    attribution: optionalText(rawProvenance.attribution, 'manifest.provenance.attribution'),
-  };
+  const provenance = parseReferenceProvenance(root.provenance, 'manifest.provenance');
 
   if (!Array.isArray(root.contigs) || root.contigs.length === 0) {
     throw new Error('manifest.contigs must contain at least one contig.');

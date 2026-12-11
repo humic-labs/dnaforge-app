@@ -27,6 +27,10 @@ import {
   requireRecord,
   requireSafeId,
   requireText,
+  readPreparedDefinitionHeader,
+  readPreparedReferenceIds,
+  parseReferenceProvenance,
+  type ReferencePreparationProvenance,
 } from './reference-preparation-validation';
 
 export const PREPARED_REFERENCE_DEFINITION_V2 =
@@ -35,14 +39,7 @@ export const REFERENCE_PREPARATION_PIPELINE_REVISION_V2 = 2 as const;
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 
-export interface ReferencePreparationProvenanceV2 {
-  readonly provider: string;
-  readonly datasetId: string;
-  readonly datasetVersion: string;
-  readonly sourceUrl?: string;
-  readonly license?: string;
-  readonly attribution?: string;
-}
+export type ReferencePreparationProvenanceV2 = ReferencePreparationProvenance;
 
 export interface PreparedReferenceDefinitionV2 {
   readonly contract: typeof PREPARED_REFERENCE_DEFINITION_V2;
@@ -83,47 +80,13 @@ export function parsePreparedReferenceDefinitionV2(
   expectedAssetCacheKey?: string,
   identityPolicy: 'local-content-addressed' | 'cache-key' = 'local-content-addressed'
 ): PreparedReferenceDefinitionV2 {
-  const root = requireRecord(value, 'prepared reference definition');
-  assertOnlyKeys(
-    root,
-    [
-      'contract',
-      'pipelineRevision',
-      'id',
-      'name',
-      'organism',
-      'taxId',
-      'assembly',
-      'description',
-      'assetCacheKey',
-      'assemblyIdentity',
-      'source',
-      'provenance',
-      'members',
-    ],
-    'prepared reference definition'
+  const root = readPreparedDefinitionHeader(
+    value,
+    PREPARED_REFERENCE_DEFINITION_V2,
+    REFERENCE_PREPARATION_PIPELINE_REVISION_V2,
+    ['assemblyIdentity']
   );
-  if (root.contract !== PREPARED_REFERENCE_DEFINITION_V2) {
-    throw new Error(
-      `prepared reference definition.contract must be "${PREPARED_REFERENCE_DEFINITION_V2}".`
-    );
-  }
-  if (root.pipelineRevision !== REFERENCE_PREPARATION_PIPELINE_REVISION_V2) {
-    throw new Error(
-      `prepared reference definition.pipelineRevision must be ${REFERENCE_PREPARATION_PIPELINE_REVISION_V2}.`
-    );
-  }
-
-  const id = requireSafeId(root.id, 'prepared reference definition.id');
-  const assetCacheKey = requireSafeId(
-    root.assetCacheKey,
-    'prepared reference definition.assetCacheKey'
-  );
-  if (expectedAssetCacheKey !== undefined && assetCacheKey !== expectedAssetCacheKey) {
-    throw new Error(
-      `prepared reference definition.assetCacheKey must match cache family "${expectedAssetCacheKey}".`
-    );
-  }
+  const { id, assetCacheKey } = readPreparedReferenceIds(root, expectedAssetCacheKey);
 
   const rawAssemblyIdentity = requireRecord(
     root.assemblyIdentity,
@@ -159,32 +122,10 @@ export function parsePreparedReferenceDefinitionV2(
   );
   const parsedSource = gffSha256 === undefined ? { fastaSha256 } : { fastaSha256, gffSha256 };
 
-  const provenance = requireRecord(root.provenance, 'prepared reference definition.provenance');
-  assertOnlyKeys(
-    provenance,
-    ['provider', 'datasetId', 'datasetVersion', 'sourceUrl', 'license', 'attribution'],
+  const parsedProvenance = parseReferenceProvenance(
+    root.provenance,
     'prepared reference definition.provenance'
   );
-  const parsedProvenance: ReferencePreparationProvenanceV2 = {
-    provider: requireText(provenance.provider, 'prepared reference definition.provenance.provider'),
-    datasetId: requireText(
-      provenance.datasetId,
-      'prepared reference definition.provenance.datasetId'
-    ),
-    datasetVersion: requireText(
-      provenance.datasetVersion,
-      'prepared reference definition.provenance.datasetVersion'
-    ),
-    sourceUrl: optionalText(
-      provenance.sourceUrl,
-      'prepared reference definition.provenance.sourceUrl'
-    ),
-    license: optionalText(provenance.license, 'prepared reference definition.provenance.license'),
-    attribution: optionalText(
-      provenance.attribution,
-      'prepared reference definition.provenance.attribution'
-    ),
-  };
 
   if (!Array.isArray(root.members) || root.members.length === 0) {
     throw new Error('prepared reference definition.members must contain at least one member.');

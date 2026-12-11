@@ -216,3 +216,92 @@ export function requirePreparedSequenceManifestPaths(
   }
   return { fastaPath, faiPath };
 }
+
+export function readPreparedDefinitionHeader(
+  value: unknown,
+  contract: string,
+  pipelineRevision: number,
+  extraFields: readonly string[] = []
+): Record<string, unknown> {
+  const label = 'prepared reference definition';
+  const root = requireRecord(value, label);
+  assertOnlyKeys(
+    root,
+    [
+      'contract',
+      'pipelineRevision',
+      'id',
+      'name',
+      'organism',
+      'taxId',
+      'assembly',
+      'description',
+      'assetCacheKey',
+      'source',
+      'provenance',
+      'members',
+      ...extraFields,
+    ],
+    label
+  );
+  if (root.contract !== contract) {
+    throw new Error(`${label}.contract must be "${contract}".`);
+  }
+  if (root.pipelineRevision !== pipelineRevision) {
+    throw new Error(`${label}.pipelineRevision must be ${pipelineRevision}.`);
+  }
+  return root;
+}
+
+export function readPreparedReferenceIds(
+  root: Record<string, unknown>,
+  expectedAssetCacheKey?: string
+) {
+  const id = requireSafeId(root.id, 'prepared reference definition.id');
+  const assetCacheKey = requireSafeId(
+    root.assetCacheKey,
+    'prepared reference definition.assetCacheKey'
+  );
+  if (expectedAssetCacheKey !== undefined && assetCacheKey !== expectedAssetCacheKey) {
+    throw new Error(
+      `prepared reference definition.assetCacheKey must match cache family "${expectedAssetCacheKey}".`
+    );
+  }
+  return { id, assetCacheKey };
+}
+
+export interface ReferencePreparationProvenance {
+  readonly provider: string;
+  readonly datasetId: string;
+  readonly datasetVersion: string;
+  readonly sourceUrl?: string;
+  readonly license?: string;
+  readonly attribution?: string;
+}
+
+export function readReferenceProvenanceFields(
+  record: Record<string, unknown>,
+  label: string
+): ReferencePreparationProvenance {
+  return {
+    provider: requireText(record.provider, `${label}.provider`),
+    datasetId: requireText(record.datasetId, `${label}.datasetId`),
+    datasetVersion: requireText(record.datasetVersion, `${label}.datasetVersion`),
+    sourceUrl: optionalText(record.sourceUrl, `${label}.sourceUrl`),
+    license: optionalText(record.license, `${label}.license`),
+    attribution: optionalText(record.attribution, `${label}.attribution`),
+  };
+}
+
+export function parseReferenceProvenance(
+  value: unknown,
+  label: string
+): ReferencePreparationProvenance {
+  const record = requireRecord(value, label);
+  assertOnlyKeys(
+    record,
+    ['provider', 'datasetId', 'datasetVersion', 'sourceUrl', 'license', 'attribution'],
+    label
+  );
+  return readReferenceProvenanceFields(record, label);
+}
