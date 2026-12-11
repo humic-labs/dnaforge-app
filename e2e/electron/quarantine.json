@@ -72,6 +72,11 @@
       "since": "2026-12-10",
       "reason": "7 of 7 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"text-only response renders in chat\": Error: expect(locator).toBeVisible() failed / Locator: locator('text=Hello from the mock LLM!') / Expected: visible."
     },
+    "e2e/electron/alignment-coverage-managed-operation.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-11",
+      "reason": "Fails only after earlier specs in the same job. In the full suite's macOS group 1, where it runs after the agent capability, jobs and provider-continuation specs, choosing the reference in Add reference closes the dialog but the genome tab never opens and no error is logged (https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214). The same spec passes alone on CI (https://github.com/humic-labs/dnaforge-app/actions/runs/48680473486) and passes locally after that same sequence of specs."
+    },
     "e2e/electron/alignment-dev-scenario.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"reviewing and applying a mutation updates the real GenBank reference and marks alignments\": the Review button never became visible.",
@@ -81,6 +86,11 @@
       "owner": "@pnciaccia",
       "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"an authorized agent inspects and saves a retained result with all sequence views closed (legacy storage)\": Error: expect(received).toContain(expected) // indexOf. Expected value: \"operations.annotation.inspect\" Received array: [\"add_design_region\", \"add_indexed_bigwig_url\", \"add_primer_binding\", \"admi",
       "since": "2026-12-10"
+    },
+    "e2e/electron/app-owned-ngs-tools.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-11",
+      "reason": "Fails only after earlier specs in the same job. In the full suite's macOS group 1, where it runs after the agent capability, jobs and provider-continuation specs, choosing the reference in Add reference closes the dialog but the genome tab never opens and no error is logged (https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214). The same spec passes alone on CI (https://github.com/humic-labs/dnaforge-app/actions/runs/48680457855) and passes locally after that same sequence of specs."
     },
     "e2e/electron/ask-ai-closed-loop.e2e.ts": {
       "owner": "@pnciaccia",
@@ -312,6 +322,11 @@
       "since": "2026-12-10",
       "reason": "2 of 2 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"CLI Apply preserves unsaved edits, then saves with all sequence views closed through the app native \": Error: expect(received).toBeGreaterThan(expected) / Expected: > 0 / Received:   0."
     },
+    "e2e/electron/native-document-editing-barrier.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-11",
+      "reason": "Intermittent: passed 2 of 5 suite runs. In https://github.com/humic-labs/dnaforge-app/actions/runs/48661723736, https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810 and https://github.com/humic-labs/dnaforge-app/actions/runs/48680450214 the test's electronApplication.evaluate fails with \"TypeError: This database connection is busy executing a query\" when main prepares a statement while another query on the same SQLite connection is still iterating."
+    },
     "e2e/electron/native-document-startup-recovery.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in 2 of 3 official-build runs. In https://github.com/humic-labs/dnaforge-app/actions/runs/48500748007 \"restarting the same profile observes a saved native action after writer death\" timed out double-clicking the pUC19 file-tree item, which stayed in the DOM but never became visible after the restart.",
@@ -466,6 +481,11 @@
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48476171854: \"sleep and wake preserve the live renderer and unsaved sequence edits without a restart warning\": fs:sequenceDocument failed with WORKSPACE_SYNC_DATABASE_BUSY, the same error as scientific-managed-revision."
+    },
+    "e2e/electron/structure-ask-agent-loop.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-11",
+      "reason": "Intermittent in the full suite: \"local multi-chain PDB drop keeps the residue inventory usable @evidence\" failed in all four macOS suite runs after its lift, each at a different step: a 120 s test timeout during the Mol* canvas screenshot in https://github.com/humic-labs/dnaforge-app/actions/runs/48661723736, during a structure snapshot poll in https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, at the legacy notebook check in dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48674547215, and a notebook deep-equality mismatch in https://github.com/humic-labs/dnaforge-app/actions/runs/48672781653. The same test passes alone in about 37 s (https://github.com/humic-labs/dnaforge-app/actions/runs/48656056988)."
     },
     "e2e/electron/structure-drawer.e2e.ts": {
       "owner": "@pnciaccia",
