@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,11 +29,11 @@ function waitForExit(child) {
   });
 }
 
-function runSelf(mode, args, env) {
+function runSelf(mode, args, env, stdio = 'inherit') {
   return spawn(process.execPath, [SCRIPT, mode, ...args], {
     cwd: DESKTOP,
     env: ciEnvironment(env),
-    stdio: 'inherit',
+    stdio,
   });
 }
 
@@ -56,47 +55,27 @@ function startServer(port) {
   return runSelf('__vite-preview', [String(port)], {});
 }
 
-async function serverIsUp(url) {
-  try {
-    const response = await fetch(url);
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
-async function waitForServer(url, server) {
-  let exited = false;
-  server.once('exit', () => {
-    exited = true;
-  });
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    if (exited) throw new Error(`The renderer server exited before serving ${url}`);
-    if (await serverIsUp(url)) return;
-    await new Promise((wait) => setTimeout(wait, 250));
-  }
-  throw new Error(`The renderer server did not answer at ${url} within 60 seconds`);
-}
-
-function freePort() {
-  return new Promise((resolvePromise, reject) => {
-    const probe = createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address();
-      probe.close(() => resolvePromise(port));
+function previewPort(server) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(
+      () => reject(new Error('The renderer did not start within 60 seconds')),
+      60_000
+    );
+    server.once('error', reject);
+    server.once('exit', () => reject(new Error('The renderer exited before announcing its port')));
+    server.once('message', (port) => {
+      clearTimeout(timeout);
+      resolve(port);
     });
+    server.once('close', () => clearTimeout(timeout));
   });
 }
 
 async function test(playwrightArgs) {
   await build();
-  const port = await freePort();
-  const url = `http://localhost:${port}`;
-  const server = startServer(port);
+  const server = runSelf('__vite-preview', ['0'], {}, ['inherit', 'inherit', 'inherit', 'ipc']);
   try {
-    await waitForServer(url, server);
+    const url = `http://localhost:${await previewPort(server)}`;
     const reporterEnv = Object.fromEntries(
       Object.entries(process.env).filter(
         ([key]) =>
@@ -160,6 +139,7 @@ async function vitePreview(port) {
     preview: { port, strictPort: true },
   });
   server.printUrls();
+  process.send?.(server.httpServer.address().port);
 }
 
 async function main() {
