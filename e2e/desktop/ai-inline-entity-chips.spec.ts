@@ -1,3 +1,4 @@
+import { openSavedConversation } from './helpers/saved-reference-message';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import {
@@ -50,23 +51,7 @@ async function openSeededConversation(
     { path: workspacePath, id: conversationId }
   );
 
-  await page.getByTestId('ai-tools-button').click();
-  await expect(page.getByTestId('ai-history-button')).toBeVisible();
-  const history = page.getByTestId('ai-history-panel');
-  if (!(await history.isVisible())) await page.getByTestId('ai-history-button').click();
-  await expect(history).toBeVisible();
-  const conversation = page.locator(
-    `[data-testid="conversation-item"][data-conversation-id="${conversationId}"]`
-  );
-  await expect(conversation).toBeVisible({ timeout: API_TIMEOUT });
-  await conversation.click();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => (window as unknown as AppDevStores).__chatStore.getState().currentConversationId
-      )
-    )
-    .toBe(conversationId);
+  await openSavedConversation(page, conversationId);
 }
 
 function inlineResponseChunks(rootName: string): string[] {
