@@ -501,6 +501,25 @@ function guardedWindowsFixtureOptions(
   };
 }
 
+/**
+ * Playwright sends a main-process evaluate through the Node inspector, which can run it partway
+ * through synchronous main-process work, such as a SQLite statement building its rows. The
+ * evaluate then finds the database connection busy. Start each evaluate on its own macrotask.
+ */
+function evaluateAfterCurrentMainTask(app: ElectronApplication): void {
+  const evaluate = app.evaluate.bind(app);
+  app.evaluate = ((pageFunction: unknown, arg?: unknown) =>
+    typeof pageFunction === 'function'
+      ? evaluate(
+          async (electron, input: { source: string; arg: unknown }) => {
+            await new Promise((resolve) => setImmediate(resolve));
+            return (0, eval)(`(${input.source})`)(electron, input.arg);
+          },
+          { source: String(pageFunction), arg }
+        )
+      : evaluate(pageFunction as string, arg)) as ElectronApplication['evaluate'];
+}
+
 export async function launchFixtureElectron(
   userData: string,
   options: Parameters<typeof _electron.launch>[0]
@@ -523,6 +542,7 @@ export async function launchFixtureElectron(
     const windows = process.platform === 'win32';
     const guarded = windows ? guardedWindowsFixtureOptions(launchOptions ?? {}) : undefined;
     app = await _electron.launch(guarded ?? launchOptions);
+    evaluateAfterCurrentMainTask(app);
     const diagnostics: ElectronBootDiagnostics = electronBootDiagnostics.get(app) ?? { output: [] };
     diagnostics.buildEnv = buildEnv;
     electronBootDiagnostics.set(app, diagnostics);
