@@ -1,19 +1,13 @@
 import '../../test/fixtures/database-electron';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
-import type Database from 'better-sqlite3';
+import { basename } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createTestDb } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
-import { configureSavedFileBlobRoot } from '../saved-file-sources';
-import { verifyWorkspaceSyncBlob } from '../workspace-sync-blob-cache';
 import {
-  buildSequencePackageDocument,
-  serializeSequencePackageDocument,
-} from '../../db/sequence-package';
-import { collectPlasmidPackageGitFiles } from './convert-tree-to-packages';
-import { importIntoManagedWorkspaceRepo } from './import';
+  packageRoot,
+  turn,
+  withRetainedImport,
+  type RetainedImportContext,
+} from '../__tests__/retained-import';
+import { verifyWorkspaceSyncBlob } from '../workspace-sync-blob-cache';
 
 type Capture = typeof import('../workspace-sync-blob-cache').captureWorkspaceSyncBlob;
 type CaptureHook = (source: string, delegate: () => ReturnType<Capture>) => ReturnType<Capture>;
@@ -36,120 +30,16 @@ vi.mock('../workspace-sync-blob-cache', async (importOriginal) => {
       captureControl.invoke(args[0], () => actual.captureWorkspaceSyncBlob(...args)),
   };
 });
-type Outcome =
-  | { kind: 'fulfilled'; value: Awaited<ReturnType<typeof importIntoManagedWorkspaceRepo>> }
-  | { kind: 'rejected'; reason: unknown };
-type RetainedRow = {
-  workspace_id: number;
-  entity_id: string;
-  source_path: string;
-  manifest_json: string;
-  created_at: number;
-};
-function barrier() {
-  let release = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-}
-function packageRoot(source: string) {
-  const parent = dirname(source);
-  return basename(parent) === '.forge' ? dirname(parent) : parent;
-}
 const packageName = (source: string) => basename(packageRoot(source));
 const isMarker = (source: string) => basename(source) === 'plasmid.json';
-const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-async function fixture(
-  ids: string[],
-  run: (context: {
-    db: Database.Database;
-    blobRoot: string;
-    gate: () => ReturnType<typeof barrier>;
-    start: () => { settled: Promise<Outcome>; finished: () => boolean };
-    orderFor: (source: string) => Promise<string[]>;
-    rows: () => RetainedRow[];
-  }) => Promise<void>
-) {
-  const root = await mkdtemp(join(tmpdir(), 'import-retained-packages-'));
-  const gates: ReturnType<typeof barrier>[] = [];
-  let pending: Promise<Outcome> | undefined;
-  let db: Database.Database | undefined;
-  try {
-    const database = createTestDb();
-    db = database;
-    ensureSchema(database, ':memory:');
-    const blobRoot = join(root, 'blobs');
-    configureSavedFileBlobRoot(database, blobRoot);
-    const source = join(root, 'source');
-    for (const [index, id] of ids.entries()) {
-      const directory = join(source, `pkg-${index}`);
-      await mkdir(join(directory, '.forge'), { recursive: true });
-      const product = `LOCUS       SYNTHETIC  ${4 * (index + 1)} bp DNA linear SYN\nORIGIN\n        1 ${'acgt'.repeat(index + 1)}\n//\n`;
-      const document = buildSequencePackageDocument({
-        id,
-        name: `fixture-${index}`,
-        product: { file: 'product.gb', topology: 'linear' },
-        updatedAt: '2026-01-01T00:00:00.000Z',
-      });
-      await writeFile(join(directory, 'product.gb'), product);
-      await writeFile(
-        join(directory, '.forge', 'plasmid.json'),
-        serializeSequencePackageDocument(document)
-      );
-    }
-    let order: Promise<string[]> | undefined;
-    await run({
-      db: database,
-      blobRoot,
-      gate: () => {
-        const value = barrier();
-        gates.push(value);
-        return value;
-      },
-      start: () => {
-        if (pending) throw new Error('IMPORT_ALREADY_STARTED');
-        let finished = false;
-        pending = importIntoManagedWorkspaceRepo(source, {
-          db: database,
-          managedRootDir: join(root, 'managed'),
-          commitAllIfDirty: async () => null,
-        }).then(
-          (value): Outcome => {
-            finished = true;
-            return { kind: 'fulfilled', value };
-          },
-          (reason): Outcome => {
-            finished = true;
-            return { kind: 'rejected', reason };
-          }
-        );
-        return { settled: pending, finished: () => finished };
-      },
-      orderFor: (member) =>
-        (order ??= collectPlasmidPackageGitFiles(dirname(packageRoot(member))).then((paths) =>
-          paths
-            .filter(
-              (path) => basename(path) === 'plasmid.json' && basename(dirname(path)) === '.forge'
-            )
-            .map((path) => basename(dirname(dirname(path))))
-        )),
-      rows: () =>
-        database
-          .prepare<
-            [],
-            RetainedRow
-          >("SELECT workspace_id,entity_id,source_path,manifest_json,created_at FROM retained_file_source_revisions WHERE status='committed' ORDER BY rowid")
-          .all(),
-    });
-  } finally {
-    for (const gate of gates) gate.release();
-    if (pending) await pending;
-    captureControl.set(undefined);
-    db?.close();
-    await rm(root, { recursive: true, force: true });
-  }
+function fixture(ids: string[], run: (context: RetainedImportContext) => Promise<void>) {
+  return withRetainedImport(
+    'import-retained-packages-',
+    ids.map((id, index) => ({ id, copies: index + 1 })),
+    run,
+    () => captureControl.set(undefined)
+  );
 }
 
 async function observed(condition: () => boolean, message: string) {
@@ -215,7 +105,7 @@ describe('fresh import retained package settlement', () => {
       let laterPrepared = false;
       let expected: string[] = [];
       captureControl.set(async (source, delegate) => {
-        expected = await context.orderFor(source);
+        expected = (await context.orderedRoots(source)).map((path) => basename(path));
         const name = packageName(source);
         if (name === expected[0]) await first.promise;
         const identity = await delegate();
@@ -250,7 +140,7 @@ describe('fresh import retained package settlement', () => {
           failureThrown = false;
         let expected: string[] = [];
         captureControl.set(async (source, delegate) => {
-          expected = await context.orderFor(source);
+          expected = (await context.orderedRoots(source)).map((path) => basename(path));
           const name = packageName(source),
             index = expected.indexOf(name);
           admitted.add(name);

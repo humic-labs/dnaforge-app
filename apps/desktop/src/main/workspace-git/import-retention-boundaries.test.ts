@@ -1,36 +1,22 @@
 import '../../test/fixtures/database-electron';
 import { createHash } from 'node:crypto';
-import {
-  chmod,
-  mkdtemp,
-  mkdir,
-  readFile,
-  readdir,
-  realpath,
-  rename,
-  rm,
-  symlink,
-  writeFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, readFile, readdir, realpath, rename, symlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import type Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
-import { createTestDb, insertWorkspaceRow } from '../__tests__/test-db';
-import { ensureSchema } from '../schema';
-import { configureSavedFileBlobRoot } from '../saved-file-sources';
+import { insertWorkspaceRow } from '../__tests__/test-db';
+import {
+  packageRoot,
+  turn,
+  withRetainedImport,
+  type RetainedImportContext,
+} from '../__tests__/retained-import';
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { retainSequencePackage } from '../retain-sequence-package';
 import {
   captureWorkspaceSyncBlob,
   verifyWorkspaceSyncBlob,
   workspaceSyncBlobPath,
 } from '../workspace-sync-blob-cache';
-import {
-  buildSequencePackageDocument,
-  serializeSequencePackageDocument,
-} from '../../db/sequence-package';
-import { collectPlasmidPackageGitFiles } from './convert-tree-to-packages';
-import { importIntoManagedWorkspaceRepo } from './import';
 
 type Capture = typeof import('../workspace-sync-blob-cache').captureWorkspaceSyncBlob;
 type Rename = typeof import('node:fs/promises').rename;
@@ -88,118 +74,42 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       seams.rename(args[0], args[1], () => actual.rename(...args)),
   };
 });
-type ImportOutcome =
-  | { kind: 'fulfilled'; value: Awaited<ReturnType<typeof importIntoManagedWorkspaceRepo>> }
-  | { kind: 'rejected'; reason: unknown };
-const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
-const packageRoot = (member: string) =>
-  basename(dirname(member)) === '.forge' ? dirname(dirname(member)) : dirname(member);
-function gate() {
-  let release = () => {};
-  const promise = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
+async function resetCapture() {
+  await seams.drain();
+  await turn();
+  seams.setCapture(undefined);
+  seams.setRename(undefined);
 }
 
-async function fixture(
-  run: (context: {
-    root: string;
-    source: string;
-    blobRoot: string;
-    db: Database.Database;
-    gate: () => ReturnType<typeof gate>;
-    start: () => Promise<ImportOutcome>;
-    order: (member: string) => Promise<string[]>;
-    retainedCount: () => number;
-  }) => Promise<void>
-) {
-  const root = await mkdtemp(join(tmpdir(), 'import-retention-boundaries-'));
-  const gates: ReturnType<typeof gate>[] = [];
-  let db: Database.Database | undefined, pending: Promise<ImportOutcome> | undefined;
-  try {
-    const database = createTestDb();
-    db = database;
-    ensureSchema(database, ':memory:');
-    const source = join(root, 'source'),
-      blobRoot = join(root, 'blobs');
-    configureSavedFileBlobRoot(database, blobRoot);
-    for (let index = 0; index < 2; index++) {
-      const directory = join(source, `pkg-${index}`);
-      await mkdir(join(directory, '.forge'), { recursive: true });
-      const doc = buildSequencePackageDocument({
-        id: `boundary-${index}`,
-        name: `fixture-${index}`,
-        product: { file: 'product.gb', topology: 'linear' },
-        updatedAt: '2026-01-01T00:00:00.000Z',
-      });
-      await writeFile(
-        join(directory, '.forge', 'plasmid.json'),
-        serializeSequencePackageDocument(doc)
-      );
-      await writeFile(
-        join(directory, 'product.gb'),
-        `LOCUS       SYNTHETIC  4 bp DNA linear SYN\nORIGIN\n        1 acgt\n//\n`
-      );
+function fixture(run: (context: RetainedImportContext) => Promise<void>) {
+  return withRetainedImport(
+    'import-retention-boundaries-',
+    [
+      { id: 'boundary-0', copies: 1 },
+      { id: 'boundary-1', copies: 1 },
+    ],
+    run,
+    resetCapture
+  );
+}
+
+function withBlobCache(run: (context: { root: string; blobRoot: string }) => Promise<void>) {
+  return runInTemporaryDirectory('import-retention-boundaries-', async (root) => {
+    try {
+      await run({ root, blobRoot: join(root, 'blobs') });
+    } finally {
+      await resetCapture();
     }
-    let order: Promise<string[]> | undefined;
-    await run({
-      root,
-      source,
-      blobRoot,
-      db: database,
-      gate: () => {
-        const value = gate();
-        gates.push(value);
-        return value;
-      },
-      start: () => {
-        if (pending) throw new Error('IMPORT_ALREADY_STARTED');
-        pending = importIntoManagedWorkspaceRepo(source, {
-          db: database,
-          managedRootDir: join(root, 'managed'),
-          commitAllIfDirty: async () => null,
-        }).then(
-          (value): ImportOutcome => ({ kind: 'fulfilled', value }),
-          (reason): ImportOutcome => ({ kind: 'rejected', reason })
-        );
-        return pending;
-      },
-      order: (member) =>
-        (order ??= collectPlasmidPackageGitFiles(dirname(packageRoot(member))).then((paths) =>
-          paths
-            .filter(
-              (path) => basename(path) === 'plasmid.json' && basename(dirname(path)) === '.forge'
-            )
-            .map((path) => dirname(dirname(path)))
-        )),
-      retainedCount: () =>
-        database
-          .prepare<
-            [],
-            { count: number }
-          >("SELECT COUNT(*) AS count FROM retained_file_source_revisions WHERE status='committed'")
-          .get()?.count ?? 0,
-    });
-  } finally {
-    for (const gate of gates) gate.release();
-    if (pending) await pending;
-    await seams.drain();
-    await turn();
-    seams.setCapture(undefined);
-    seams.setRename(undefined);
-    db?.close();
-    await rm(root, { recursive: true, force: true });
-  }
+  });
 }
 
-async function delayed(context: Parameters<Parameters<typeof fixture>[0]>[0]) {
+async function delayed(context: RetainedImportContext) {
   const blocker = context.gate();
   let firstReady = false,
     blockerEntered = false,
     roots: string[] = [];
   seams.setCapture(async (member, delegate) => {
-    roots = await context.order(member);
+    roots = await context.orderedRoots(member);
     const index = roots.indexOf(packageRoot(member));
     if (index === 1 && basename(member) === 'product.gb') {
       blockerEntered = true;
@@ -209,12 +119,12 @@ async function delayed(context: Parameters<Parameters<typeof fixture>[0]>[0]) {
     if (index === 0 && basename(member) === 'product.gb') firstReady = true;
     return identity;
   });
-  const outcome = context.start();
+  const { settled: outcome } = context.start();
   await vi.waitFor(() =>
     expect(firstReady && blockerEntered, 'PUBLICATION_FENCE_CONTROL_NOT_READY').toBe(true)
   );
   await turn();
-  expect(context.retainedCount()).toBe(0);
+  expect(context.rows().length).toBe(0);
   const physicalWorkspace = await realpath(dirname(roots[0]));
   const matches: string[] = [];
   const owners = context.db.prepare<[], { path: string }>('SELECT path FROM workspaces').all();
@@ -237,7 +147,7 @@ describe('import retention publication boundaries', () => {
       await rename(replacement, join(control.roots[0], 'product.gb'));
       control.blocker.release();
       expect((await control.outcome).kind).toBe('rejected');
-      expect(context.retainedCount()).toBe(0);
+      expect(context.rows().length).toBe(0);
     });
   });
 
@@ -270,7 +180,7 @@ describe('import retention publication boundaries', () => {
         }
         control.blocker.release();
         expect((await control.outcome).kind).toBe('rejected');
-        expect(context.retainedCount()).toBe(0);
+        expect(context.rows().length).toBe(0);
       });
     });
   }
@@ -305,12 +215,12 @@ describe('import retention publication boundaries', () => {
         })
       ).rejects.toBe(refused);
       expect(returned).toBe(2);
-      expect(context.retainedCount()).toBe(0);
+      expect(context.rows().length).toBe(0);
     });
   });
 
   it('captures the same digest concurrently as independent verified durable bytes', async () => {
-    await fixture(async (context) => {
+    await withBlobCache(async (context) => {
       const bytes = Buffer.from('fixed shared bytes\n'),
         first = join(context.root, 'first'),
         second = join(context.root, 'second');
@@ -342,7 +252,7 @@ describe('import retention publication boundaries', () => {
 
   it('preserves valid cache bytes and repairs corrupt cache bytes after refused replacement', async () => {
     for (const corrupt of [false, true]) {
-      await fixture(async (context) => {
+      await withBlobCache(async (context) => {
         const bytes = Buffer.from('fixed refusal bytes\n'),
           source = join(context.root, 'capture-source');
         await writeFile(source, bytes);
