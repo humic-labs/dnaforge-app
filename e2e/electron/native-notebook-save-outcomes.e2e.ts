@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { createNotebookInWorkspace } from './helpers/notebook-creation';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -16,22 +17,7 @@ import {
 const SAVE = process.platform === 'darwin' ? 'Meta+s' : 'Control+s';
 
 async function createNotebook(page: Page, workspaceRoot: string, title: string): Promise<void> {
-  await page.evaluate(
-    async ({ root, name }) => {
-      const create: unknown = Reflect.get(
-        Reflect.get(window, '__test') ?? {},
-        'createNotebookArtifact'
-      );
-      if (typeof create !== 'function') throw new Error('Native notebook creation is unavailable');
-      await create({
-        workspaceRoot: root,
-        parentPath: root,
-        artifactTitle: name,
-        artifactFileName: name,
-      });
-    },
-    { root: workspaceRoot, name: title }
-  );
+  await page.evaluate(createNotebookInWorkspace, { workspaceRoot, title });
   await expect(page.getByRole('tab', { name: new RegExp(title, 'u') })).toBeVisible({
     timeout: 15_000,
   });

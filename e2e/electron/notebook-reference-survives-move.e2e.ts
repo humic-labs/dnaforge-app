@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { createNotebookInWorkspace } from './helpers/notebook-creation';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { resolveSequenceDocumentId } from './electron-fixtures';
 import {
@@ -41,25 +42,7 @@ const test = base.extend({
 });
 
 async function createNotebook(page: import('@playwright/test').Page, root: string, name: string) {
-  await page.evaluate(
-    async ({ workspaceRoot, title }) => {
-      const bridge = window.__test as typeof window.__test & {
-        createNotebookArtifact: (context: {
-          workspaceRoot: string;
-          parentPath: string;
-          artifactTitle: string;
-          artifactFileName: string;
-        }) => Promise<void>;
-      };
-      await bridge.createNotebookArtifact({
-        workspaceRoot,
-        parentPath: workspaceRoot,
-        artifactTitle: title,
-        artifactFileName: title,
-      });
-    },
-    { workspaceRoot: root, title: name }
-  );
+  await page.evaluate(createNotebookInWorkspace, { workspaceRoot: root, title: name });
   await expect(page.getByRole('tab', { name: new RegExp(name) })).toBeVisible({ timeout: 15_000 });
   await page.waitForSelector('.ProseMirror', { timeout: 15_000 });
 }

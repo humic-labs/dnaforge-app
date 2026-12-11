@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { createNotebookInWorkspace } from './helpers/notebook-creation';
 import { readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -62,20 +63,7 @@ test('preserved-time notebook edits converge; genuine file/app divergence stays 
   const divergentBody = 'Independent saved file edit';
   const markdownPath = join(workspace.dir, title, `${title}.md`);
 
-  await page.evaluate(
-    async ({ root, name }) => {
-      const bridge = window.__test;
-      if (!bridge?.createNotebookArtifact)
-        throw new Error('Native notebook creation is unavailable.');
-      await bridge.createNotebookArtifact({
-        workspaceRoot: root,
-        parentPath: root,
-        artifactTitle: name,
-        artifactFileName: name,
-      });
-    },
-    { root: workspace.dir, name: title }
-  );
+  await page.evaluate(createNotebookInWorkspace, { workspaceRoot: workspace.dir, title });
   await page.locator('.ProseMirror').click();
   await page.keyboard.type(originalBody);
   await expect.poll(() => readFileSync(markdownPath, 'utf8')).toContain(originalBody);
