@@ -1,0 +1,118 @@
+name: Native indexer qualification
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    tags: ['dna-indexer-v*']
+  pull_request:
+    branches: [dev, staging, prod]
+    paths:
+      - .github/workflows/native-indexer.yml
+      - 'Cargo.*'
+      - tools/dna-indexer/**
+      - tools/dna-coverage/**
+      - apps/desktop/scripts/build-helpers.cjs
+      - apps/desktop/scripts/lib/verify-package-helpers.cjs
+      - scripts/coverage-helper-artifact.mjs
+      - apps/api/src/services/dna_coverage_shellout.py
+      - apps/api/tests/test_spliced_coverage.py
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: Verify ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { runner: macos-latest, target: aarch64-apple-darwin }
+          - { runner: macos-15-intel, target: x86_64-apple-darwin }
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc }
+    env:
+      TARGET: ${{ matrix.target }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools samtools
+      - run: rustup target add "$TARGET"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: native-indexer-${{ matrix.target }}
+      - name: Build and check the indexer
+        run: |
+          cargo build --locked --release --target "$TARGET" --bin dna-indexer
+          ext=""
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          mkdir -p dist
+          cp "target/$TARGET/release/dna-indexer$ext" "dist/dna-indexer-$TARGET$ext"
+          "dist/dna-indexer-$TARGET$ext" --version | grep -E 'schema 2$'
+      - if: runner.os != 'Windows'
+        name: Verify indexed coverage and the packaged helper
+        run: |
+          test_name='tests::indexed_spliced_alignments_match_window_and_streaming_base_depths'
+          cargo test --locked --release --target "$TARGET" -p dna-coverage --lib "$test_name" -- --exact --color never | tee dist/coverage-test.log
+          grep -Fx "test $test_name ... ok" dist/coverage-test.log
+          node apps/desktop/scripts/build-helpers.cjs dna-coverage
+          cp "apps/desktop/resources/helpers/dna-coverage-$TARGET" dist/
+          cp apps/desktop/resources/helpers/coverage-build-provenance.json "dist/coverage-build-$TARGET.json"
+          node scripts/coverage-helper-artifact.mjs verify "$TARGET" "dist/dna-coverage-$TARGET" "dist/coverage-build-$TARGET.json"
+      - if: runner.os == 'Linux'
+        uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: 0.13.5
+      - if: runner.os == 'Linux'
+        name: Install the sidecar's pinned Python
+        run: node scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
+      - if: runner.os == 'Linux'
+        name: Exercise native coverage through Python
+        working-directory: apps/api
+        run: |
+          uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python"
+          DNA_COVERAGE_PATH="$GITHUB_WORKSPACE/dist/dna-coverage-$TARGET" .venv/bin/python -m pytest -q \
+            tests/test_spliced_coverage.py::test_native_window_and_streaming_base_match_the_same_rna_dna_oracle \
+            'tests/test_spliced_coverage.py::test_exact_contig_mean_is_persisted_and_observed_without_rebuilding[True]' \
+            --junitxml="$GITHUB_WORKSPACE/dist/native-coverage.xml"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+          cases = ElementTree.parse(Path(os.environ['GITHUB_WORKSPACE']) / 'dist/native-coverage.xml').findall('.//testcase')
+          assert len(cases) == 2 and all(len(case) == 0 for case in cases)
+          PY
+      - if: runner.os == 'Windows'
+        name: Verify FASTA compression
+        run: |
+          cargo test --locked -p dna-indexer compress_plain_fasta
+          cargo test --locked -p dna-indexer --test cli_e2e compress_fasta
+      - if: runner.os == 'Windows'
+        name: Verify the Windows coverage capability
+        run: |
+          PYTHONPATH=apps/api/src python - <<'PY'
+          from services.dna_coverage_shellout import DnaCoverageError, find_dna_coverage_binary
+          try:
+              find_dna_coverage_binary()
+          except DnaCoverageError as error:
+              assert error.code == 'UNSUPPORTED_PLATFORM', error
+          else:
+              raise AssertionError('Expected an explicit unsupported capability')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-indexer-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14

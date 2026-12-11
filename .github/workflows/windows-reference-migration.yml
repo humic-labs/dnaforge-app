@@ -1,0 +1,74 @@
+name: Windows reference migration
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [dev, staging, prod]
+    paths:
+      - .github/workflows/windows-reference-migration.yml
+      - Cargo.lock
+      - Cargo.toml
+      - apps/desktop/src/features/sequence/annotation-layer-identity.ts
+      - apps/desktop/src/features/sequence/indexed-genome-paths.ts
+      - apps/desktop/src/features/sequence/reference-catalog.ts
+      - apps/desktop/src/features/sequence/tracks/cytobands.ts
+      - apps/desktop/src/main/config.ts
+      - apps/desktop/src/main/ipc/compiled-broad-raster-artifact.ts
+      - apps/desktop/src/main/ipc/genome-session.ts
+      - apps/desktop/src/main/ipc/indexed-genome-session-prep.test.ts
+      - apps/desktop/src/main/ipc/indexed-genome-session-prep.ts
+      - apps/desktop/src/main/managed-genome-index-operation.ts
+      - apps/desktop/src/main/managed-operation-request-retry.ts
+      - apps/desktop/src/main/native-document-owner-identity.ts
+      - apps/desktop/src/main/reference-assets/**
+      - apps/desktop/src/main/security.ts
+      - apps/desktop/src/main/sidecar-request-auth.ts
+      - apps/desktop/src/main/sidecar-session-authority.ts
+      - apps/desktop/src/main/sidecar-session-runtime.ts
+      - apps/desktop/src/shared/aligned-read-source-generation.ts
+      - apps/desktop/src/shared/compiled-broad-raster-artifact-reader.ts
+      - apps/desktop/src/shared/genome-session-shell.ts
+      - apps/desktop/src/shared/hub-genome-provenance.ts
+      - apps/desktop/src/shared/indexed-genome.ts
+      - apps/desktop/src/shared/portable-reference/**
+      - apps/desktop/src/shared/reference-assets-ipc.ts
+      - apps/desktop/src/shared/reference-centromere-sources.ts
+      - apps/desktop/src/shared/reference-content-identity.ts
+      - apps/desktop/src/shared/remote-genomics-ipc.ts
+      - apps/desktop/src/shared/sha256-sync.ts
+      - test-fixtures/indexed/pUC19/**
+      - test-fixtures/indexed/yeast-chrIV/**
+      - tools/dna-indexer/**
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Hydrate the reference sequences used by the migration
+        run: git lfs pull --include="test-fixtures/indexed/yeast-chrIV/**,test-fixtures/indexed/pUC19/**" --exclude=""
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Exercise compressed FASTA migration on native Windows
+        run: |
+          cargo test --locked -p dna-indexer compress_plain_fasta
+          cargo test --locked -p dna-indexer --test cli_e2e compress_fasta
+          pnpm install --frozen-lockfile --ignore-scripts
+          cd apps/desktop
+          pnpm exec vitest run \
+            src/main/reference-assets/bgzf-fasta-migration.test.ts \
+            src/main/reference-assets/bgzf-fasta-migration.replay.test.ts \
+            src/main/reference-assets/portable-prepared-reference-hydrator-bgzf-migration.test.ts \
+            src/main/ipc/indexed-genome-session-prep.test.ts
