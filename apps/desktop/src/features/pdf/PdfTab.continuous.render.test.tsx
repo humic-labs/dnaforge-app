@@ -1,65 +1,14 @@
-import { webcrypto } from 'node:crypto';
+import { installPdfTabRenderFixture, state } from './__tests__/pdf-tab-render-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-
-const state = vi.hoisted(() => ({ renderedPages: [] as number[] }));
-
-vi.mock('./telemetry', () => ({
-  claimPdfRead: () => ({ emit: () => true, cancel: () => {} }),
-  subscribePdfRead: () => () => {},
-}));
-vi.mock('../../platform', () => ({
-  platform: () => ({
-    on: () => () => {},
-    fs: {
-      readFile: async () => new Uint8Array([0x25, 0x50, 0x44, 0x46]),
-      watchFile: async () => undefined,
-      unwatchFile: async () => undefined,
-    },
-  }),
-}));
-vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
-  GlobalWorkerOptions: { workerPort: null },
-  PDFWorker: { create: () => ({ destroy: vi.fn() }) },
-  TextLayer: class {
-    cancel() {}
-    async render() {}
-  },
-  getDocument: () => ({
-    destroy: async () => {},
-    promise: Promise.resolve({
-      numPages: 40,
-      getPage: async (pageNumber: number) => ({
-        getTextContent: async () => ({ items: [], styles: {}, lang: null }),
-        getViewport: ({ scale }: { scale: number }) => ({
-          height: 800 * scale,
-          width: 600 * scale,
-        }),
-        render: () => {
-          state.renderedPages.push(pageNumber);
-          return { cancel() {}, promise: Promise.resolve() };
-        },
-      }),
-    }),
-  }),
-}));
-vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker&inline', () => ({
-  default: class extends EventTarget {
-    terminate() {}
-  },
-}));
+import { beforeEach, expect, it, vi } from 'vitest';
 
 import { PdfTab } from './PdfTab';
-import { usePaperProtocolReviewStore } from '../paper-protocol-review/store';
 import { CommandScopeProvider } from '../../commands';
 import { useCanvasStore } from '../canvas/store';
 
+installPdfTabRenderFixture(40);
+
 beforeEach(() => {
-  state.renderedPages.length = 0;
-  vi.stubGlobal('crypto', webcrypto);
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-    {} as CanvasRenderingContext2D
-  );
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
     this: HTMLElement
   ) {
@@ -74,18 +23,6 @@ beforeEach(() => {
     const number = Number(this.dataset.pdfPage ?? this.dataset.pdfPageSlot ?? 1);
     return new DOMRect(0, (number - 1) * 824 - (viewport?.scrollTop ?? 0), 600, 800);
   });
-  usePaperProtocolReviewStore.setState({
-    protocols: {},
-    pdfs: {},
-    pdfInstances: {},
-    selectedStep: null,
-    hoveredStep: null,
-  });
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
 });
 
 it('scrolls into the next PDF page without using the page navigation controls', async () => {

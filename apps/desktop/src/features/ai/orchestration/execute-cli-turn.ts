@@ -45,7 +45,12 @@ import {
   type CliTranscriptAccumulator,
 } from '../transports/cli';
 import { blocksToMessages, createdAtAfter, hasMaterializedAssistantText } from './chat-projections';
-import { chatProviderPhase, setConversationState, type ChatStoreSet } from './chat-runtime';
+import {
+  chatProviderPhase,
+  setConversationState,
+  settleChatTranscript,
+  type ChatStoreSet,
+} from './chat-runtime';
 import type { ChatMessage } from './chat-types';
 import { referenceCompletionFallback } from './reference-completion';
 import type { FinishChatTurn, QueueTerminalMessage } from './turn-execution';
@@ -243,11 +248,7 @@ export async function executeCliTurn({
           : STOPPED_ASSISTANT_NOTICE,
       createdAt: createdAtAfter(activityMessages),
     };
-    chatProviderPhase(set, conversationId, controller, 'settling');
-    setConversationState(set, conversationId, (previous) => ({
-      messages: [...previous.messages, ...activityMessages, stoppedMessage],
-      streamingBlocks: [],
-    }));
+    settleChatTranscript(set, conversationId, controller, [...activityMessages, stoppedMessage]);
     activityMessages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
     queueTerminalMessage(stoppedMessage);
     const status = failure ? nativeFailureStatus(failure) : 'stopped';
@@ -482,11 +483,7 @@ export async function executeCliTurn({
     }
     const activityMessages = await materializeActivity(true);
     if (activityMessages.length > 0) {
-      chatProviderPhase(set, conversationId, controller, 'settling');
-      setConversationState(set, conversationId, (previous) => ({
-        messages: [...previous.messages, ...activityMessages],
-        streamingBlocks: [],
-      }));
+      settleChatTranscript(set, conversationId, controller, activityMessages);
       activityMessages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
     }
     if (result.providerInputLimit) {
@@ -552,17 +549,9 @@ export async function executeCliTurn({
         referenceIds: finalizedFinalBlock?.referenceIds,
         structuredOutput: result.structuredOutput,
       };
-  chatProviderPhase(set, conversationId, controller, 'settling');
-  setConversationState(set, conversationId, (previous) => ({
-    messages: [
-      ...previous.messages,
-      ...activityMessages,
-      ...(assistantMessage ? [assistantMessage] : []),
-    ],
-    streamingBlocks: [],
-  }));
-  activityMessages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
-  if (assistantMessage) queueTerminalMessage(assistantMessage, assistantMessage.referenceIds);
+  const messages = assistantMessage ? [...activityMessages, assistantMessage] : activityMessages;
+  settleChatTranscript(set, conversationId, controller, messages);
+  messages.forEach((message) => queueTerminalMessage(message, message.referenceIds));
   await finishTurn('completed', 'completed');
   return 'completed';
 }

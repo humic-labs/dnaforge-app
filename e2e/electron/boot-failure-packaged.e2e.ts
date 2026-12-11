@@ -1,10 +1,10 @@
 // @electron-lane live-provider: forced startup failure and unchanged offline replay from an exact packaged app to production
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { createPackagedBootFixture } from './helpers/packaged-boot-fixture';
+import { enableUsageAnalyticsInSettings } from './helpers/usage-analytics-settings';
 import { startPackagedDiagnosticsProxy } from './helpers/packaged-diagnostics-proxy';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 
@@ -17,19 +17,12 @@ interface Failure {
 
 test('packaged startup failure reaches production and survives an offline relaunch', async () => {
   test.setTimeout(240_000);
-  const executablePath = process.env.DNAFORGE_PACKAGED_APP_EXECUTABLE;
-  const authorityPath = process.env.DNAFORGE_PACKAGED_REPLAY_AUTHORITY;
-  if (!executablePath || !existsSync(executablePath) || !authorityPath)
-    throw new Error('Exact packaged executable and scoped maintainer authority are required');
-  const authority: NodeJS.ProcessEnv = JSON.parse(readFileSync(authorityPath, 'utf8'));
-  expect(authority.DNAFORGE_TELEMETRY_ACTOR).toBe('maintainer');
-  expect(authority.TELEMETRY_ACTOR_ASSERTION_PRIVATE_KEY).toBeUndefined();
-  expect(authority.DNAFORGE_TELEMETRY_CANARY_ID).toBeUndefined();
-  const root = join(homedir(), '.waypoint-test');
-  mkdirSync(root, { recursive: true });
-  const profile = mkdtempSync(join(root, 'packaged-boot-'));
-  writeFileSync(join(profile, '.welcome-seen'), new Date().toISOString());
-  const workspace = createTestWorkspace({ name: 'packaged-boot', fixture: 'smallCircular' });
+  const fixture = createPackagedBootFixture(
+    'packaged-boot',
+    'dnaforge.packaged-boot-failure/v1',
+    false
+  );
+  const { profile, pending, report } = fixture;
   const failures: Failure[] = [];
   let offline = false;
   const proxy = await startPackagedDiagnosticsProxy(async ({ body, response, forward }) => {
@@ -57,45 +50,18 @@ test('packaged startup failure reaches production and survives an offline relaun
       });
     response.writeHead(status, { 'Content-Type': 'application/json' }).end(result);
   });
-  const env = {
-    ...authority,
-    DNAFORGE_BACKGROUND_WINDOW: '1',
-    DIAGNOSTICS_URL: proxy.url,
-  };
-  const args = [`--workspace=${workspace.dir}`, `--user-data-dir=${profile}`];
-  const pending = (): Array<Record<string, unknown>> =>
-    ['pending-diagnostics.json', 'pending-diagnostics.inflight.json'].flatMap((name) => {
-      try {
-        return JSON.parse(readFileSync(join(profile, name), 'utf8'));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-        throw error;
-      }
-    });
-  const report: Record<string, unknown> = {
-    schema: 'dnaforge.packaged-boot-failure/v1',
-    verdict: 'pending',
-    applicationSource: process.env.DNAFORGE_EXPECTED_APPLICATION_SOURCE,
-    appVersion: process.env.DNAFORGE_EXPECTED_PACKAGED_VERSION,
-    platformFamily: (
-      { darwin: 'macos', win32: 'windows', linux: 'linux' } as Record<string, string>
-    )[process.platform],
-    actor: 'maintainer',
-  };
+  const options = fixture.launchOptions(proxy.url);
   let session: Awaited<ReturnType<typeof launchPackagedElectronOverCdp>> | undefined;
   const launch = () =>
     launchPackagedElectronOverCdp({
-      executablePath,
-      args,
-      env,
-      timeoutMs: 60_000,
+      ...options,
       logPath: test.info().outputPath('packaged-native.log'),
     });
   const forceFailure = async () => {
     const log = join(profile, 'logs', 'main-boot.log');
     const offset = existsSync(log) ? readFileSync(log, 'utf8').length : 0;
-    const child = spawn(executablePath, args, {
-      env: { ...env, DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE: '1' },
+    const child = spawn(options.executablePath, options.args, {
+      env: { ...options.env, DNAFORGE_DIAGNOSTICS_FORCE_BOOT_FAILURE: '1' },
       stdio: ['ignore', 'ignore', 'ignore'],
       windowsHide: true,
     });
@@ -121,15 +87,7 @@ test('packaged startup failure reaches production and survives an offline relaun
   try {
     session = await launch();
     await session.page.getByTestId('files-button').waitFor({ timeout: 30_000 });
-    await session.page.getByTestId('settings-button').click();
-    await session.page.getByTestId('settings-nav-about').click();
-    const privacy = session.page.getByTestId('settings-section-privacy');
-    await privacy.scrollIntoViewIfNeeded();
-    const consent = privacy.getByRole('switch', {
-      name: 'Share usage analytics and crash reports',
-    });
-    if (!(await consent.isChecked())) await consent.click();
-    await expect(consent).toBeChecked();
+    await enableUsageAnalyticsInSettings(session.page);
     await expect.poll(() => existsSync(join(profile, 'telemetry-consent.json'))).toBe(true);
     report.consentAllowedViaSettings = true;
     await session.app.close();
@@ -219,7 +177,6 @@ test('packaged startup failure reaches production and survives an offline relaun
       `${JSON.stringify(report, null, 2)}\n`
     );
     await proxy.close();
-    workspace.cleanup();
-    rmSync(profile, { recursive: true, force: true });
+    fixture.cleanup();
   }
 });
