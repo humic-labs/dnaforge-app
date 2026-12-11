@@ -20,7 +20,6 @@ import {
   selectFirstStructureCandidate,
 } from './cross-surface-residue';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
-import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import { testWithWorkspace } from './electron-fixtures';
 
@@ -28,6 +27,8 @@ const projectTest = testWithWorkspace({
   name: 'e2e-atpd-6oqr-register-mismatch',
   fixture: 'mg1655AtpD',
 });
+
+projectTest.use({ startupMode: 'empty-e2e' });
 
 projectTest.describe('Cross-surface residue hover SSOT — L3', () => {
   projectTest.beforeEach(async ({ page }) => {
@@ -49,10 +50,10 @@ projectTest.describe('Cross-surface residue hover SSOT — L3', () => {
       await page.evaluate(() => {
         (window as unknown as DesktopTestWindow).__forceMainThreadCanvas = true;
       });
-      await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
+      const [sourcePath] = workspace.files;
       const publishedFile = () =>
-        resolveMigratedFixtureSequence(workspace.dir, workspace.gbFile);
-      await expect.poll(publishedFile).not.toBe(workspace.gbFile);
+        resolveMigratedFixtureSequence(workspace.dir, sourcePath);
+      await expect.poll(publishedFile).not.toBe(sourcePath);
       const documentId = await openSequenceDocument(page, publishedFile());
       const translatedMoleculeId = `translated-cds:${documentId}:b3732:1-1383:-1`;
       await openInteractiveSequenceCanvas(page, documentId, 30_000);

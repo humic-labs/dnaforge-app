@@ -127,7 +127,7 @@ export async function findVisibleCodonTarget(
           return fail('candidate-no-longer-has-exact-native-hit-and-receiver');
         }
         diagnostic.reason = 'candidate-rechecked';
-        return candidate;
+        return { ...candidate, codon: target };
       }
       const neighbors = [
         [-3, 0],
@@ -258,7 +258,7 @@ export async function findVisibleCodonTarget(
 export async function waitForVisibleCodonTarget(
   page: import('playwright').Page,
   expected: CodingDnaSelectionSnapshot,
-  options: { positionPointer?: boolean } = {}
+  options: { positionPointer?: boolean; candidate?: CodonPointerTarget } = {}
 ): Promise<CodonPointerTarget> {
   let visibleTarget: CodonPointerTarget | null = null;
   let previousFingerprint: string | null = null;
@@ -277,7 +277,10 @@ export async function waitForVisibleCodonTarget(
           await page.evaluate(
             () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
           );
-          let candidate = await findVisibleCodonTarget(page, expected, {
+          let candidate = options.candidate
+            ? await findVisibleCodonTarget(page, expected, { candidate: options.candidate })
+            : null;
+          candidate ??= await findVisibleCodonTarget(page, expected, {
             scrollClippedLaneIntoView: true,
           });
           if (candidate && options.positionPointer) {
@@ -316,9 +319,10 @@ export async function waitForVisibleCodonTarget(
 
 export async function clickVisibleCodonTarget(
   page: import('playwright').Page,
-  expected: CodingDnaSelectionSnapshot
+  expected: CodingDnaSelectionSnapshot,
+  candidate?: CodonPointerTarget
 ): Promise<CodonPointerTarget> {
-  const target = await waitForVisibleCodonTarget(page, expected, { positionPointer: true });
+  const target = await waitForVisibleCodonTarget(page, expected, { positionPointer: true, candidate });
 
   const current = await findVisibleCodonTarget(page, expected, { candidate: target });
   if (!current || JSON.stringify(current) !== JSON.stringify(target)) {

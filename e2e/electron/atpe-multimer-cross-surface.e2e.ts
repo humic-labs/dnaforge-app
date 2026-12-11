@@ -27,8 +27,6 @@ import {
   openInteractiveSequenceCanvas,
   selectFirstStructureCandidate,
 } from './cross-surface-residue';
-import { waitForWorkspaceReconcileIdle } from './helpers/openable-workspace-sequence';
-import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import type { CodingDnaSelectionSnapshot } from './cross-surface-residue';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import { testWithWorkspace } from './electron-fixtures';
@@ -37,6 +35,8 @@ const projectTest = testWithWorkspace({
   name: 'e2e-atpe-sequence-selection-to-6oqr-multimer',
   fixture: 'mg1655AtpE',
 });
+
+projectTest.use({ startupMode: 'empty-e2e' });
 
 projectTest.describe('Cross-surface residue hover SSOT — L3', () => {
   projectTest.beforeEach(async ({ page }) => {
@@ -55,11 +55,7 @@ projectTest.describe('Cross-surface residue hover SSOT — L3', () => {
       await page.evaluate(() => {
         (window as unknown as DesktopTestWindow).__forceMainThreadCanvas = true;
       });
-      await waitForWorkspaceReconcileIdle(page, workspace.dir);
-      const documentId = await openSequenceDocument(
-        page,
-        resolveMigratedFixtureSequence(workspace.dir, workspace.gbFile)
-      );
+      const documentId = await openSequenceDocument(page, workspace.gbFile);
       await openInteractiveSequenceCanvas(page, documentId, 15_000);
 
       await openFixtureStructureDrawer(page, documentId, 'atpE', atpEMultimerCandidateResult());
@@ -95,7 +91,7 @@ projectTest.describe('Cross-surface residue hover SSOT — L3', () => {
       );
 
       await withPlatformCommandKey(page, async () => {
-        await clickVisibleCodonTarget(page, targetCodon);
+        await clickVisibleCodonTarget(page, targetCodon, target);
       });
 
       await expect
@@ -188,8 +184,7 @@ projectTest.describe('Cross-surface residue hover SSOT — L3', () => {
       );
 
       for (const target of protomerTargets) {
-        await expectTopDrawerResidueSelected(page, target);
-        const rowResidue = await expectTopDrawerResidueVisible(page, target);
+        const rowResidue = await expectTopDrawerResidueSelected(page, target);
         const stats = await pixelStats(await rowResidue.screenshot());
         expect(
           stats.greenTint,
