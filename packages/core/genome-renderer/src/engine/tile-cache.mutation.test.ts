@@ -1,7 +1,4 @@
-import { describe, it } from 'vitest';
-import type { TileKey, TileData } from './tile-source';
-import { tileKeyString } from './tile-source';
-import type { TileEntry } from './tile-cache';
+import { describe, expect, it, vi } from 'vitest';
 import { TileCache } from './tile-cache';
 import {
   assertByteBound,
@@ -10,7 +7,7 @@ import {
   assertEvictAbortsPending,
   assertEvictDisposesGpu,
 } from './tile-cache-assertions';
-import { assertMutantKilled, assertCorrectImplPasses } from './testing/mutation-harness';
+import { assertCorrectImplPasses } from './testing/mutation-harness';
 
 type Mutation =
   | 'byte-bound-dropped'
@@ -20,130 +17,73 @@ type Mutation =
   | 'onevict-abort-dropped'
   | 'onevict-dispose-dropped';
 
-class MutantCache {
-  private readonly map = new Map<string, TileEntry>();
-  private readonly pinned = new Set<string>();
-  private bytes = 0;
-  constructor(
-    readonly maxEntries: number,
-    readonly maxBytes: number,
-    private readonly disposeTile: (e: TileEntry) => void,
-    private readonly mut: Mutation
-  ) {}
-  get size() {
-    return this.map.size;
-  }
-  get byteSize() {
-    return this.bytes;
-  }
-  has(k: TileKey) {
-    return this.map.has(tileKeyString(k));
-  }
-  peek(k: TileKey) {
-    return this.map.get(tileKeyString(k));
-  }
-  get(k: TileKey) {
-    const ks = tileKeyString(k);
-    const e = this.map.get(ks);
-    if (!e) return undefined;
-    if (this.mut !== 'lru-touch-dropped') {
-      this.map.delete(ks);
-      this.map.set(ks, e);
-    }
-    return e;
-  }
-  set(entry: TileEntry) {
-    const ks = tileKeyString(entry.key);
-    const prev = this.map.get(ks);
-    if (prev) {
-      this.bytes -= prev.byteSize;
-      this.map.delete(ks);
-    }
-    this.bytes += entry.byteSize;
-    this.map.set(ks, entry);
-    this.enforce();
-  }
-  pin(k: TileKey) {
-    this.pinned.add(tileKeyString(k));
-  }
-  resolve(k: TileKey, data: TileData) {
-    const e = this.map.get(tileKeyString(k));
-    if (!e) return;
-    this.bytes -= e.byteSize;
-    e.state = data.state;
-    e.byteSize = data.byteSize;
-    this.bytes += e.byteSize;
-    this.enforce();
-  }
-  evict(k: TileKey): boolean {
-    const ks = tileKeyString(k);
-    if (this.mut !== 'pin-guard-evict-dropped' && this.pinned.has(ks)) return false;
-    return this.evictByString(ks);
-  }
-  private evictByString(ks: string): boolean {
-    const e = this.map.get(ks);
-    if (!e) return false;
-    this.onEvict(e);
-    this.bytes -= e.byteSize;
-    this.map.delete(ks);
-    return true;
-  }
-  private onEvict(e: TileEntry) {
-    if (e.state === 'pending' && e.abort) {
-      if (this.mut !== 'onevict-abort-dropped') e.abort.abort();
-    } else if (e.gpu !== undefined) {
-      if (this.mut !== 'onevict-dispose-dropped') this.disposeTile(e);
+function mutant(mut: Mutation, maxEntries: number, maxBytes: number, disposed: unknown[] = []) {
+  const cache = new TileCache({
+    maxEntries,
+    maxBytes: mut === 'byte-bound-dropped' ? Infinity : maxBytes,
+    disposeTile:
+      mut === 'onevict-dispose-dropped' ? undefined : (entry) => disposed.push(entry.gpu),
+  });
+
+  function ignoringPins<T>(operation: () => T): T {
+    const guard = vi.spyOn(cache['pinned'], 'has').mockReturnValue(false);
+    try {
+      return operation();
+    } finally {
+      guard.mockRestore();
     }
   }
-  private enforce() {
-    for (const ks of [...this.map.keys()]) {
-      const countOk = this.map.size <= this.maxEntries;
-      const byteOk = this.mut === 'byte-bound-dropped' ? true : this.bytes <= this.maxBytes;
-      if (countOk && byteOk) break;
-      if (this.mut !== 'pin-guard-enforce-dropped' && this.pinned.has(ks)) continue;
-      this.evictByString(ks);
+
+  switch (mut) {
+    case 'lru-touch-dropped':
+      cache.get = cache.peek.bind(cache);
+      break;
+    case 'pin-guard-evict-dropped': {
+      const evict = cache.evict.bind(cache);
+      cache.evict = (key) => ignoringPins(() => evict(key));
+      break;
+    }
+    case 'pin-guard-enforce-dropped': {
+      const enforce = cache['enforceBounds'].bind(cache);
+      cache['enforceBounds'] = () => ignoringPins(enforce);
+      break;
+    }
+    case 'onevict-abort-dropped': {
+      const onEvict = cache['onEvict'].bind(cache);
+      cache['onEvict'] = (entry) => {
+        if (entry.state !== 'pending' || !entry.abort) onEvict(entry);
+      };
+      break;
     }
   }
+  return cache;
 }
 
-function mutant(mut: Mutation, maxEntries: number, maxBytes: number, disposed: unknown[] = []) {
-  return new MutantCache(
-    maxEntries,
-    maxBytes,
-    (e) => disposed.push(e.gpu),
-    mut
-  ) as unknown as TileCache;
+function expectPropertyFailure(check: () => void): void {
+  expect(check).toThrowError(expect.objectContaining({ name: 'AssertionError' }));
 }
 
 describe('engine/tile-cache — MUTATION kills', () => {
   it('byte-bound dropped (count-only) is killed by assertByteBound', () => {
-    assertMutantKilled('byte-bound-dropped', () =>
-      assertByteBound(mutant('byte-bound-dropped', 100, 100))
-    );
+    expectPropertyFailure(() => assertByteBound(mutant('byte-bound-dropped', 100, 100)));
   });
   it('LRU-touch dropped is killed by assertLruTouch', () => {
-    assertMutantKilled('lru-touch-dropped', () =>
-      assertLruTouch(mutant('lru-touch-dropped', 3, 1e9))
-    );
+    expectPropertyFailure(() => assertLruTouch(mutant('lru-touch-dropped', 3, 1e9)));
   });
   it('pin-guard (evict) dropped is killed by assertPinProtection', () => {
-    assertMutantKilled('pin-guard-evict-dropped', () =>
-      assertPinProtection(mutant('pin-guard-evict-dropped', 3, 1e9))
-    );
+    expectPropertyFailure(() => assertPinProtection(mutant('pin-guard-evict-dropped', 3, 1e9)));
   });
   it('pin-guard (enforceBounds) dropped is killed by assertPinProtection', () => {
-    assertMutantKilled('pin-guard-enforce-dropped', () =>
-      assertPinProtection(mutant('pin-guard-enforce-dropped', 3, 1e9))
-    );
+    expectPropertyFailure(() => assertPinProtection(mutant('pin-guard-enforce-dropped', 3, 1e9)));
   });
   it('onEvict abort dropped (leak) is killed by assertEvictAbortsPending', () => {
-    assertMutantKilled('onevict-abort-dropped', () =>
+    expectPropertyFailure(() =>
       assertEvictAbortsPending(mutant('onevict-abort-dropped', 100, 1e9))
     );
   });
   it('onEvict dispose dropped (leak) is killed by assertEvictDisposesGpu', () => {
     const disposed: unknown[] = [];
-    assertMutantKilled('onevict-dispose-dropped', () =>
+    expectPropertyFailure(() =>
       assertEvictDisposesGpu(mutant('onevict-dispose-dropped', 100, 1e9, disposed), disposed)
     );
   });
