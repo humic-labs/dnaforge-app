@@ -139,7 +139,6 @@ it.each(['trigger', 'menu option'])(
           onSettingsChange={vi.fn()}
           primaryControls={
             <ViewRecipeDropdown
-              layout="sidebar"
               activeRecipeId="cartoon"
               recipes={availableViewRecipesForStructure({ source: 'pdb', pdbId: '1FS0' })}
               onSelectRecipe={vi.fn()}

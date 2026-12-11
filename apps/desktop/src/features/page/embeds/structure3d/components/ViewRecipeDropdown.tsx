@@ -1,6 +1,6 @@
 'use client';
 
-import { UI_FIELD_CLASS } from '../../../../../components/ui/styles';
+import { UI_COMPACT_FIELD_LABEL_CLASS, UI_FIELD_CLASS } from '../../../../../components/ui/styles';
 import { memo, useRef } from 'react';
 import { MenuRow, MenuTrigger, useMenu } from '@waypoint/ui-components';
 import { PortalMenu } from '@/components/PortalMenu';
@@ -15,7 +15,6 @@ interface ViewRecipeDropdownProps {
   recipes: ViewRecipe[];
   extensions?: ProteinExtensionView;
   onSelectRecipe: (recipe: ViewRecipe) => void;
-  layout: 'sidebar' | 'bar';
 }
 
 export const ViewRecipeDropdown = memo(function ViewRecipeDropdown({
@@ -24,7 +23,6 @@ export const ViewRecipeDropdown = memo(function ViewRecipeDropdown({
   recipes,
   extensions,
   onSelectRecipe,
-  layout,
 }: ViewRecipeDropdownProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -68,17 +66,10 @@ export const ViewRecipeDropdown = memo(function ViewRecipeDropdown({
     options.find((option) => option.id === activeId)?.textValue ??
     activeRecipeNameFallback ??
     'Custom';
-  const sidebar = layout === 'sidebar';
 
   return (
-    <div className={sidebar ? 'flex flex-col gap-1 min-w-0' : 'flex items-center gap-2 min-w-0'}>
-      <span
-        className={
-          sidebar ? 'text-[10px] text-fg-muted uppercase tracking-wide' : 'text-xs text-fg-muted'
-        }
-      >
-        {sidebar ? 'View' : 'View:'}
-      </span>
+    <div className="flex flex-col gap-1 min-w-0">
+      <span className={UI_COMPACT_FIELD_LABEL_CLASS}>View</span>
       <MenuTrigger
         ref={triggerRef}
         density="compact"
@@ -107,7 +98,7 @@ export const ViewRecipeDropdown = memo(function ViewRecipeDropdown({
         aria-label="Structure view"
         data-testid="structure-view-recipe-menu"
         horizontalAlign="start"
-        preferredSide={sidebar ? 'bottom' : 'top'}
+        preferredSide="bottom"
       >
         {options.map((recipe) => (
           <MenuRow

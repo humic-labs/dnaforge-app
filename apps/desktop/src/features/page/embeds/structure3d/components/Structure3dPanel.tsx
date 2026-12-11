@@ -1322,7 +1322,6 @@ export function Structure3dPanel({
                         activeRecipeNameFallback="Scene"
                         recipes={[]}
                         onSelectRecipe={() => {}}
-                        layout="sidebar"
                         extensions={proteinExtensions}
                       />
                     )}
@@ -1343,7 +1342,6 @@ export function Structure3dPanel({
                     showWater={showWater}
                     spin={spin}
                     source={currentData ?? source}
-                    layout="sidebar"
                     activeRecipeId={activeViewId}
                     viewRecipes={viewRecipes}
                     scene={currentData?.scene}

@@ -62,7 +62,6 @@ describe('ViewerControls', () => {
         showWater={false}
         spin={false}
         source="pdb"
-        layout="bar"
         view={{
           schemaVersion: 1,
           activeRecipeId: 'query-in-complex',
@@ -88,7 +87,6 @@ describe('ViewerControls', () => {
         showWater={false}
         spin={false}
         source="pdb"
-        layout="bar"
         view={focusView()}
         scene={scene}
         onColorModeChange={vi.fn()}
@@ -108,7 +106,6 @@ describe('ViewerControls', () => {
         showWater={false}
         spin={false}
         source="pdb"
-        layout="bar"
         activeRecipeId="focus-in-context"
         view={{
           ...focusView(),
@@ -136,7 +133,6 @@ describe('ViewerControls', () => {
         showWater={false}
         spin={false}
         source="pdb"
-        layout="bar"
         sideChains={{ visibleBackbones: false }}
         onColorModeChange={vi.fn()}
         onShowWaterChange={vi.fn()}
@@ -150,16 +146,16 @@ describe('ViewerControls', () => {
     expect(onVisibleBackboneSideChainsChange).toHaveBeenCalledWith(true);
   });
 
-  it.each(['sidebar', 'bar'] as const)('hands color back to the native viewer in %s', (layout) => {
+  it.each([false, true])('restores native colors while an extension is pending: %s', (pending) => {
     const select = vi.fn();
     const onColorModeChange = vi.fn();
     render(
       <ViewerControls
         proteinExtensions={{
           installed: [{ id: 'vendor.protein', label: 'Independent style' }],
-          active: 'vendor.protein',
+          active: pending ? null : 'vendor.protein',
           selectedId: 'vendor.protein',
-          pending: false,
+          pending,
           available: true,
           error: null,
           select,
@@ -170,7 +166,6 @@ describe('ViewerControls', () => {
         showWater={false}
         spin={false}
         source="pdb"
-        layout={layout}
         onColorModeChange={onColorModeChange}
         onShowWaterChange={vi.fn()}
         onSpinChange={vi.fn()}
@@ -178,7 +173,7 @@ describe('ViewerControls', () => {
       />
     );
     const colors = screen.getByLabelText('Structure color mode');
-    expect(colors).toHaveDisplayValue('Extension colors');
+    expect(colors).toHaveDisplayValue(pending ? 'Applying extension…' : 'Extension colors');
     fireEvent.change(colors, { target: { value: 'bfactor' } });
     expect(select).toHaveBeenCalledWith(null);
     expect(onColorModeChange).toHaveBeenCalledWith('bfactor');
@@ -204,7 +199,6 @@ describe('ViewerControls', () => {
         showWater={false}
         spin={false}
         source="pdb"
-        layout="sidebar"
         activeRecipeId="cartoon"
         viewRecipes={availableViewRecipesForStructure({ source: 'pdb', pdbId: '1TIM' })}
         onColorModeChange={vi.fn()}
@@ -262,7 +256,6 @@ describe('ViewerControls', () => {
           showWater={false}
           spin={false}
           source={testCase.source}
-          layout="bar"
           activeRecipeId="cartoon"
           viewRecipes={availableViewRecipesForStructure(testCase.attrs)}
           onColorModeChange={vi.fn()}
