@@ -295,7 +295,7 @@ test('MG1655 native zoom-out keeps the whole WebGL surface painted', async ({
   nativeWheel,
 }, info) => {
   test.setTimeout(180_000);
-  await page.setViewportSize({ width: 1200, height: 900 });
+  await nativeWheel.prepare({ width: 1200, height: 900 });
   await openDocument(page, fixturePath('mg1655Complete'), 4_641_652);
   const slider = page.getByTestId('sequence-pane-zoom-slider');
   await slider.focus();
@@ -1875,7 +1875,7 @@ for (const surface of ['wrap', 'nonwrapped-webgl'] as const) {
         body: JSON.stringify({ observation, ...trace }),
         contentType: 'application/json',
       });
-      assertNativeWheelPackets(trace.inputs, packets);
+      assertNativeWheelPackets(trace.inputs, packets, { preserveDirectionChanges: true });
       return trace;
     };
     const interruption = await capture(
@@ -1920,9 +1920,10 @@ for (const surface of ['wrap', 'nonwrapped-webgl'] as const) {
       ],
       8
     );
-    const directionChanges = reversals.inputs.filter(
-      (input, index, inputs) =>
-        index > 0 && Math.sign(input.deltaY) !== Math.sign(inputs[index - 1].deltaY)
+    const verticalInputs = reversals.inputs.filter((input) => input.deltaY !== 0);
+    const directionChanges = verticalInputs.filter(
+      (input, index) =>
+        index > 0 && Math.sign(input.deltaY) !== Math.sign(verticalInputs[index - 1].deltaY)
     );
     expect(directionChanges).toHaveLength(2);
     for (const input of directionChanges) {
@@ -2703,7 +2704,7 @@ test('MG1655 detail zoom keeps ruler and row repack on the same frame timeline',
   nativeWheel,
 }, info) => {
   test.setTimeout(180_000);
-  await page.setViewportSize({ width: 1200, height: 1400 });
+  await nativeWheel.prepare({ width: 1200, height: 1400 });
   await openDocument(page, fixturePath('mg1655Complete'), 4_641_652);
   const slider = page.getByTestId('sequence-pane-zoom-slider');
   await slider.focus();
@@ -2785,7 +2786,7 @@ test('MG1655 near-minimum zoom follows input without a post-release zoom tail', 
   nativeWheel,
 }, info) => {
   test.setTimeout(180_000);
-  await page.setViewportSize({ width: 1200, height: 1400 });
+  await nativeWheel.prepare({ width: 1200, height: 1400 });
   await openDocument(page, fixturePath('mg1655Complete'), 4_641_652);
   const slider = page.getByTestId('sequence-pane-zoom-slider');
   await slider.focus();

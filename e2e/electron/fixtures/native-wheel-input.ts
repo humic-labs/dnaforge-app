@@ -46,7 +46,7 @@ export async function createNativeWheelInput(app: ElectronApplication, info: Tes
         const window = BrowserWindow.getAllWindows()[0];
         if (!window) throw Error('Missing native sequence window');
         if (!window.isVisible()) window.showInactive();
-        native.dispatch(
+        return native.dispatch(
           window.getNativeWindowHandle(),
           point.x,
           point.y,
@@ -81,7 +81,7 @@ export async function createNativeWheelInput(app: ElectronApplication, info: Tes
         const start = Number(process.hrtime.bigint()) / 1e6;
         for (const packet of packets) {
           times.push(Number(process.hrtime.bigint()) / 1e6);
-          native.dispatch(
+          const delivery = native.dispatch(
             handle,
             point.x,
             point.y,
@@ -94,6 +94,7 @@ export async function createNativeWheelInput(app: ElectronApplication, info: Tes
               (packet.shift ? 1 << 17 : 0),
             packet.precise === false ? 0 : 1
           );
+          if (delivery) await delivery;
 
           const deadline = paced
             ? times[times.length - 1] + intervalMs
