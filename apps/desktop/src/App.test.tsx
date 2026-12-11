@@ -594,15 +594,17 @@ function seedWorkspaceFolders(folders: WorkspaceFolder[]) {
 }
 
 function mockWorkspace(path: string | null, { loading = false } = {}) {
+  const setWorkspacePath = vi.fn();
   vi.mocked(useWorkspace).mockReturnValue({
     path,
     loading,
     error: null,
     selectWorkspace: vi.fn(),
-    setWorkspacePath: vi.fn(),
+    setWorkspacePath,
     clearWorkspace: vi.fn(),
     refresh: vi.fn(),
   });
+  return setWorkspacePath;
 }
 
 function renderApp() {
@@ -1357,6 +1359,20 @@ describe('App', () => {
         'historical-operation'
       )
     );
+  });
+
+  it('opens a workspace URL once when the E2E shell is ready', async () => {
+    const previousUrl = window.location.href;
+    const root = '/workspace/from-url';
+    const setWorkspacePath = mockWorkspace(null);
+    try {
+      window.history.replaceState(null, '', '?e2e=true&workspace=' + encodeURIComponent(root));
+      renderApp();
+      await waitFor(() => expect(setWorkspacePath).toHaveBeenCalledWith(root));
+      expect(setWorkspacePath.mock.calls).toEqual([[root]]);
+    } finally {
+      window.history.replaceState(null, '', previousUrl);
+    }
   });
 
   it('keeps the usable shell mounted during later workspace loading and errors', async () => {

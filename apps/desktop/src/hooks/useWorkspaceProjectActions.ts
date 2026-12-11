@@ -1,3 +1,4 @@
+import { getLaunchParameters } from '../startup/launch-parameters';
 import {
   userMessage,
   toUserMessage,
@@ -120,16 +121,6 @@ type WorkspaceProjectActionsOptions = WorkspaceArtifactActionsOptions &
     ) => Promise<TabType>;
     readonly trackFirstProductActionProxyOnce: () => void;
   };
-
-function getE2EParams(): { workspace?: string; openFile?: string; e2e?: boolean } {
-  if (typeof window === 'undefined') return {};
-  const params = new URLSearchParams(window.location.search);
-  return {
-    workspace: params.get('workspace') ?? undefined,
-    openFile: params.get('openFile') ?? undefined,
-    e2e: params.get('e2e') === 'true',
-  };
-}
 
 export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptions) {
   const {
@@ -321,7 +312,7 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
       !isDesktopRuntime() ||
       !libraryLoaded ||
       workspaceLoading ||
-      getE2EParams().e2e
+      getLaunchParameters().e2e
     ) {
       return;
     }
@@ -342,7 +333,7 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
       return;
     autoSeedAttempted.current = true;
 
-    if (getE2EParams().e2e) return;
+    if (getLaunchParameters().e2e) return;
 
     let materialized = false;
     try {
@@ -426,7 +417,7 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
     workspacePath,
     registeredProjectFolders,
     activeProjects: workspaceLibrary.active,
-    e2e: getE2EParams().e2e === true,
+    e2e: getLaunchParameters().e2e === true,
     setWorkspacePath,
     refreshWorkspaceLibrary,
   });
@@ -863,7 +854,7 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
         workspaceLibraryEntries.find((workspace) => workspace.repoPath === repoPath) ?? null;
       const label = project?.name ?? repoPath.split('/').filter(Boolean).pop() ?? repoPath;
 
-      if (!getE2EParams().e2e && removalWouldLeaveNoWorkspace(folders, repoPath)) {
+      if (!getLaunchParameters().e2e && removalWouldLeaveNoWorkspace(folders, repoPath)) {
         useToastStore
           .getState()
           .addToast(
@@ -924,7 +915,7 @@ export function useWorkspaceProjectActions(options: WorkspaceProjectActionsOptio
         workspaceLibraryEntries.find((workspace) => workspace.repoPath === repoPath) ?? null;
       const label = project?.name ?? repoPath.split('/').filter(Boolean).pop() ?? repoPath;
 
-      if (!getE2EParams().e2e && removalWouldLeaveNoWorkspace(folders, repoPath)) {
+      if (!getLaunchParameters().e2e && removalWouldLeaveNoWorkspace(folders, repoPath)) {
         useToastStore
           .getState()
           .addToast(

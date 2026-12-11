@@ -158,6 +158,7 @@ import {
   reduceAppStartupState,
   useAppStartup,
 } from './hooks/useAppStartup';
+import { getLaunchParameters } from './startup/launch-parameters';
 import { useAppTestBridges } from './hooks/useAppTestBridges';
 import { useAppRuntimeCommands } from './hooks/useAppRuntimeCommands';
 import { useImportWizard } from './features/import-wizard/useImportWizard';
@@ -309,17 +310,6 @@ if (
   getDevTestWindow()
 ) {
   void import('./test/app-dev-bridge').then(({ installAppDevBridge }) => installAppDevBridge());
-}
-
-function getE2EParams(): { workspace?: string; openFile?: string; e2e?: boolean } {
-  if (typeof window === 'undefined') return {};
-  const params = new URLSearchParams(window.location.search);
-  return {
-    workspace: params.get('workspace') || undefined,
-    openFile: params.get('openFile') || undefined,
-
-    e2e: params.get('e2e') === 'true',
-  };
 }
 
 function JobsSidebarContainer({ hostedWorkspaceId }: { readonly hostedWorkspaceId: string | null }) {
@@ -640,8 +630,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
   const clearSettingsFocusTarget = useCallback(() => {
     setSettingsFocusTarget(null);
   }, []);
-
-  const e2eHasInitializedRef = useRef(false);
 
   const workspaceSetPathDeliveryIdsRef = useRef<Set<string> | null>(null);
   const workspaceSetPathInFlightDeliveryIdsRef = useRef(new Set<string>());
@@ -1601,7 +1589,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     optionalSetupStarted,
     devScenarioRuntimeEnabled: DEV_SCENARIO_RUNTIME_ENABLED,
     devScenarioReplayEpoch: DEV_SCENARIO_REPLAY_EPOCH,
-    getE2E: getE2EParams,
+    getE2E: getLaunchParameters,
     getDevTestWindow,
   });
 
@@ -1610,14 +1598,12 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     workspacePath,
     workspaceLoading,
     setWorkspacePath,
-    e2eHasInitializedRef,
     openWorkspaceSource,
     importFolderWithProgress,
     resolveImportRoot,
     runSingleFileImport,
     handleNewPage,
     handleNewDesign,
-    getE2EParams,
     getDevTestWindow,
     isDev: IS_DEV,
     e2eFixturesPath: E2E_FIXTURES_PATH,
