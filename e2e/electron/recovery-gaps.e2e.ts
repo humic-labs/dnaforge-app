@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { runInRecoveryRenderer, clickRecoveryButton } from './helpers/recovery-renderer';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
@@ -16,43 +17,8 @@ const test = testWithWorkspace({ name: 'recovery-gaps' }, (ws) => {
   ws.commit('Add recovery fixtures', 'notes.txt', 'samples.csv', '.forge/catalog.json');
 });
 
-function run<T>(app: ElectronApplication, source: string): Promise<T> {
-  return app.evaluate(
-    ({ BrowserWindow }, script) =>
-      Promise.race([
-        BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(script),
-        new Promise((_resolve, reject) =>
-          setTimeout(() => reject(new Error('Renderer did not answer')), 5000)
-        ),
-      ]),
-    source
-  ) as Promise<T>;
-}
-
 const textOf = (app: ElectronApplication) =>
-  run<string>(app, 'document.body.textContent').catch(() => '');
-
-async function clickButton(app: ElectronApplication, label: string): Promise<void> {
-  const rect = await run<{ x: number; y: number } | null>(
-    app,
-    `(() => {
-      const b = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === ${JSON.stringify(label)});
-      if (!b) return null;
-      const r = b.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    })()`
-  );
-  if (!rect) throw new Error(`Button not found: ${label}`);
-  await app.evaluate(({ BrowserWindow }, point) => {
-    const contents = BrowserWindow.getAllWindows()[0].webContents;
-    const zoom = contents.getZoomFactor();
-    const x = Math.round(point.x * zoom);
-    const y = Math.round(point.y * zoom);
-    contents.sendInputEvent({ type: 'mouseMove', x, y });
-    contents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
-    contents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
-  }, rect);
-}
+  runInRecoveryRenderer<string>(app, 'document.body.textContent').catch(() => '');
 
 async function retainedDraft(
   app: ElectronApplication,
@@ -70,7 +36,7 @@ async function retainedDraft(
 }
 
 const tabState = (app: ElectronApplication, label: string) =>
-  run<{ open: boolean; dirty: boolean }>(
+  runInRecoveryRenderer<{ open: boolean; dirty: boolean }>(
     app,
     `(() => { const tab = Object.values(window.__test.getCanvasStore().panels).flatMap((panel) => panel.tabs).find((candidate) => candidate.label === ${JSON.stringify(label)}); return { open: Boolean(tab && document.querySelector('[data-testid="tab-label-' + tab.id + '"]')), dirty: Boolean(tab && document.querySelector('[data-testid="tab-dirty-' + tab.id + '"]')) }; })()`
   ).catch(() => ({ open: false, dirty: false }));
@@ -128,7 +94,7 @@ async function appIsBack(app: ElectronApplication): Promise<void> {
   await expect
     .poll(
       () =>
-        run<{ shellReady: boolean }>(app, 'window.electronAPI.startup.getState()').catch(() => ({
+        runInRecoveryRenderer<{ shellReady: boolean }>(app, 'window.electronAPI.startup.getState()').catch(() => ({
           shellReady: false,
         })),
       { timeout: 60_000 }
@@ -157,7 +123,7 @@ test('an unsaved text edit survives a renderer crash', async ({ electronApp, pag
     .poll(() => tabState(electronApp, 'notes.txt'), { timeout: 60_000 })
     .toEqual({ open: true, dirty: true });
   await expect
-    .poll(() => run<string>(electronApp, `document.querySelector('.cm-content')?.innerText ?? ''`))
+    .poll(() => runInRecoveryRenderer<string>(electronApp, `document.querySelector('.cm-content')?.innerText ?? ''`))
     .toContain('Unsaved line two.');
   expect(readFileSync(join(workspace.dir, 'notes.txt'), 'utf-8')).toBe('Saved line one.\n');
 });
@@ -194,7 +160,7 @@ test('an unsaved table edit survives a renderer crash', async ({
     .toEqual({ open: true, dirty: true });
   await expect
     .poll(() =>
-      run<string>(
+      runInRecoveryRenderer<string>(
         electronApp,
         `document.querySelector('[data-testid="table-column-labels-row"]')?.textContent ?? ''`
       )
@@ -231,7 +197,7 @@ test('notebook typing from just before a crash is offered back', async ({ electr
     .toMatchObject({ open: true });
   await expect
     .poll(() =>
-      run<string>(electronApp, `document.querySelector('.ProseMirror')?.textContent ?? ''`)
+      runInRecoveryRenderer<string>(electronApp, `document.querySelector('.ProseMirror')?.textContent ?? ''`)
     )
     .toContain('Typed right before the crash');
 });
@@ -386,12 +352,12 @@ test('Reload Without Saving drops the recovery copies', async ({
   const notes = realpathSync(join(workspace.dir, 'notes.txt'));
   const draft = () => retainedDraft(electronApp, 'file-document-drafts', notes);
   await expect.poll(draft).toMatchObject({ content: 'Throw this away.' });
-  await run(electronApp, 'window.__beforeReloadWithoutSaving = true');
+  await runInRecoveryRenderer(electronApp, 'window.__beforeReloadWithoutSaving = true');
   await answerDialogs(electronApp, [1]);
   try {
     await clickReloadMenu(electronApp);
     const beforeReload = () =>
-      run<boolean>(electronApp, 'window.__beforeReloadWithoutSaving === true').catch(() => true);
+      runInRecoveryRenderer<boolean>(electronApp, 'window.__beforeReloadWithoutSaving === true').catch(() => true);
     await expect.poll(beforeReload).toBe(false);
     await appIsBack(electronApp);
     expect(await draft()).toBeUndefined();
@@ -403,7 +369,7 @@ test('Reload Without Saving drops the recovery copies', async ({
 });
 
 function newDraftCopyCount(app: ElectronApplication): Promise<number> {
-  return run<number>(
+  return runInRecoveryRenderer<number>(
     app,
     `new Promise((resolve) => { const o = indexedDB.open('dnaforge-unsaved-drafts'); o.onsuccess = () => { const db = o.result; if (!db.objectStoreNames.contains('drafts')) return resolve(0); const g = db.transaction('drafts').objectStore('drafts').getAllKeys(); g.onsuccess = () => resolve(g.result.filter((k) => String(k).startsWith('new:')).length); }; o.onerror = () => resolve(0); })`
   ).catch(() => 0);
@@ -435,10 +401,10 @@ test('a new protein form lost in a crash can be reopened with its fields', async
   await expect
     .poll(() => textOf(electronApp), { timeout: 60_000 })
     .toContain('Unsaved new protein "Crash protein" from a window that closed unexpectedly');
-  await clickButton(electronApp, 'Reopen');
+  await clickRecoveryButton(electronApp, 'Reopen');
   await expect
     .poll(() =>
-      run<string[]>(
+      runInRecoveryRenderer<string[]>(
         electronApp,
         `['protein-draft-name', 'protein-draft-sequence'].map((id) => document.querySelector('[data-testid="' + id + '"]')?.value ?? null)`
       )
@@ -472,7 +438,7 @@ test('a new primer form lost in a crash can be reopened with its fields', async 
   await expect.poll(() => newDraftCopyCount(electronApp)).toBe(1);
   await expect
     .poll(() =>
-      run<string>(
+      runInRecoveryRenderer<string>(
         electronApp,
         `new Promise((resolve) => { const o = indexedDB.open('dnaforge-unsaved-drafts'); o.onsuccess = () => { const g = o.result.transaction('drafts').objectStore('drafts').getAll(); g.onsuccess = () => resolve(JSON.stringify(g.result.find((e) => e.key.startsWith('new:'))?.payload.fields ?? {})); }; })`
       ).catch(() => '')
@@ -483,17 +449,17 @@ test('a new primer form lost in a crash can be reopened with its fields', async 
   await expect
     .poll(() => textOf(electronApp), { timeout: 60_000 })
     .toContain('from a window that closed unexpectedly');
-  await clickButton(electronApp, 'Reopen');
+  await clickRecoveryButton(electronApp, 'Reopen');
   await expect
     .poll(() =>
-      run<{ name: string | null; text: string }>(
+      runInRecoveryRenderer<{ name: string | null; text: string }>(
         electronApp,
         `({ name: document.querySelector('[data-testid="primer-name-input"]')?.value ?? null, text: document.querySelector('[data-testid="primer-standalone-sequence-editor"]')?.textContent ?? '' })`
       )
     )
     .toMatchObject({ name: 'Crash primer' });
   expect(
-    await run<string>(
+    await runInRecoveryRenderer<string>(
       electronApp,
       `document.querySelector('[data-testid="primer-standalone-sequence-editor"]')?.textContent ?? ''`
     )
