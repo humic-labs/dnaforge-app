@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const run = vi.hoisted(() => vi.fn(async () => ({ status: 'declined' as const })));
 const listProviders = vi.hoisted(() => vi.fn());
@@ -42,7 +42,6 @@ beforeEach(() => {
   usePredictStructureStore.setState({ target: null });
   useComputeStore.setState({ providers: [], connectDialog: { open: false, providerId: null } });
 });
-afterEach(cleanup);
 
 describe('PredictStructureDialog', () => {
   it('renders nothing until a protein is chosen', () => {

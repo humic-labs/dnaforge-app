@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LargeFileImportDialogRequest } from '../shared/large-file-import-dialog';
 import { LargeFileImportDialogHost } from './LargeFileImportDialogHost';
@@ -45,8 +45,6 @@ describe('LargeFileImportDialogHost', () => {
     cancelListener = null;
     respond.mockReset();
   });
-
-  afterEach(() => cleanup());
 
   it('renders the large-file choice in DNAForge UI and returns the copy policy', async () => {
     render(<LargeFileImportDialogHost />);

@@ -1,7 +1,7 @@
 import { singlePanelCanvas } from '../../test/fixtures/single-panel-canvas';
 import { useEffect } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { SourceFileView } from '../../shared/external-preview';
 import type { PreviewProps } from './use-preview-source';
 import { useCanvasStore } from '../canvas/store';
@@ -64,7 +64,6 @@ beforeEach(() => {
   api.registered.mockResolvedValue([{ path: '/project' }]);
   api.open.mockResolvedValue({ status: 'presented' });
 });
-afterEach(cleanup);
 
 it.each(['existing', 'new'])(
   'opens the canonical path returned by a %s project import in its original tab',

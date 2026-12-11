@@ -1,6 +1,6 @@
 import { singlePanelCanvas } from '../../../../test/fixtures/single-panel-canvas';
-import { cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { beforeEach, expect, it } from 'vitest';
 import { CommandScopeProvider } from '../../../../commands/CommandScopeProvider';
 import { useCanvasStore } from '../../../canvas/store';
 import { useWorkspaceViewerFindCommands } from '../useWorkspaceViewerFindCommands';
@@ -8,8 +8,6 @@ import { useWorkspaceViewerFindCommands } from '../useWorkspaceViewerFindCommand
 beforeEach(() => {
   useCanvasStore.setState(singlePanelCanvas());
 });
-
-afterEach(cleanup);
 
 it.each([
   { surface: 'assembly', type: 'design', activeId: 'owner', generic: true, editing: false },

@@ -1,5 +1,5 @@
-import { act, cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { readManifest, readCells } = vi.hoisted(() => ({
   readManifest: vi.fn(),
@@ -143,7 +143,6 @@ describe('annotation settings failure ownership and recovery', () => {
     readManifest.mockReset();
     readCells.mockReset();
   });
-  afterEach(cleanup);
 
   it('a new settings request retries the failed product without a selection or camera gesture', async () => {
     const { view, input } = await failedInitialLoad();

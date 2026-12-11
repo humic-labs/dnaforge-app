@@ -1,7 +1,7 @@
 import { heldPromise as deferred } from '../../../../test/fixtures/held-promise';
 import { createRef } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { EntityDescriptor, EntityDiscoveryPage } from '../../../../shared/entity-discovery';
 import type { SlashCommand } from '../lib/commands';
 import type { SlashCommandMenuRef } from './SlashCommandMenu';
@@ -60,7 +60,6 @@ beforeEach(() => {
   useEntityViewHistory.setState({ views: [] });
   Element.prototype.scrollIntoView = vi.fn();
 });
-afterEach(cleanup);
 
 it.each(['pointer', 'keyboard'] as const)(
   'retains the Link an entity selection through asynchronous metadata and fresh command arrays (%s)',

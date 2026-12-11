@@ -1,8 +1,8 @@
 import { withUserMessage, userMessage } from '@waypoint/user-messages';
 
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const recordProteinsMock = vi.hoisted(() => ({
   previewProteinArtifactPath: vi.fn(),
@@ -14,8 +14,6 @@ vi.mock('../../../platform', () => ({
 }));
 
 import { CreateAminoAcidSequenceDialog } from './CreateAminoAcidSequenceDialog';
-
-afterEach(cleanup);
 
 const PENDING = {
   suggestedName: 'mioC CDS',

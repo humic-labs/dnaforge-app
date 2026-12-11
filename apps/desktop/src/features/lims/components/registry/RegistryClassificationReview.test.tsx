@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
-import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { RegistryClassificationReview } from './RegistryClassificationReview';
 import type { OligoClassificationReview } from '../../../../shared/oligo-classification';
 const mocks = vi.hoisted(() => ({ review: vi.fn(), apply: vi.fn() }));
@@ -44,7 +44,6 @@ describe('explicit Registry classification review', () => {
       use: 'primer',
     });
   });
-  afterEach(cleanup);
   const open = async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Review classification' }));
     await screen.findByText('Source suggests DNA oligo, used as primer.');

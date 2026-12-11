@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { LimsEntity } from '@waypoint/scientific-artifacts/shared/lims';
 import { LIMS_ENTITY_QUERY_HARD_MAX } from '../../../shared/lims-registry';
 
@@ -39,7 +39,6 @@ describe('reference details saved views', () => {
     queryEntities.mockReset();
     readTrackView.mockReset();
   });
-  afterEach(cleanup);
 
   it('shows matching Registry entities in recent order and opens their saved files', async () => {
     const older = view('track-view-older-1234', 'Older view', 'ce11', 10);
