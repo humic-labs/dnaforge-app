@@ -15,10 +15,12 @@ import {
   shouldSkipMolstarLiveWebglOnThisRunner,
   test,
   thrLTest,
-  waitForResidueSelectionStore,
   waitForSelectedCodonOutlineDraw,
   waitForVisibleCodonTarget,
   resetCrossSurfaceTestPage,
+  openFixtureStructureDrawer,
+  openInteractiveSequenceCanvas,
+  selectFirstStructureCandidate,
 } from './cross-surface-residue';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import {
@@ -62,48 +64,10 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
           resolveMigratedFixtureSequence(atpWorkspace.dir, atpWorkspace.gbFile);
         await expect.poll(publishedFile).not.toBe(atpWorkspace.gbFile);
         const documentId = await openSequenceDocument(page, publishedFile());
-        await page.evaluate(
-          (path) => (window.__test as any).setSequenceViewMode?.(path, '2d'),
-          documentId
-        );
-        await waitForResidueSelectionStore(page, documentId);
-        await expect
-          .poll(
-            async () =>
-              page.evaluate(() => {
-                const diagnostics = (window as unknown as DesktopTestWindow)
-                  .__sequenceViewerDiagnostics;
-                return (
-                  typeof diagnostics?.hitTargetAt === 'function' &&
-                  typeof diagnostics?.scrollToBiologicalPosition === 'function'
-                );
-              }),
-            { timeout: 15_000, intervals: [100, 250, 500] }
-          )
-          .toBe(true);
+        await openInteractiveSequenceCanvas(page, documentId, 15_000);
 
-        await page.evaluate(
-          (resolverResult) =>
-            window.__test!.setStructureDrawerResolverResultForTest(resolverResult),
-          atpGSingleCandidateResult()
-        );
-        const openedDrawer = await page.evaluate(
-          ({ path, label }) => window.__test!.openStructureDrawerForCdsLabel(path, label),
-          { path: documentId, label: 'atpG' }
-        );
-        expect(openedDrawer).toMatchObject({ ok: true });
-        await page.locator('[data-testid="structure-candidate-row"]').first().click();
-        await expect
-          .poll(async () => page.evaluate(() => window.__test!.getStructureDrawerState().status), {
-            timeout: 30_000,
-            intervals: [100, 250, 500],
-          })
-          .toBe('ready');
-        await expect(page.locator('[data-testid="structure-3d-panel"]')).toHaveAttribute(
-          'data-render-state',
-          'loaded',
-          { timeout: 30_000 }
-        );
+        await openFixtureStructureDrawer(page, documentId, 'atpG', atpGSingleCandidateResult());
+        await selectFirstStructureCandidate(page);
         const targetResidue = (
           await liveStructureResiduesForResidueIndex(
             page,
