@@ -627,22 +627,18 @@ function primerToFeatureSegments(
   return [{ start0: primer.start, end0: primer.end }];
 }
 
-function dedupAnnotationsByBounds(
-  annotations: readonly Annotation[],
-  options: { includeTypeInKey?: boolean } = {}
-): Annotation[] {
+function annotationBoundsKey(ann: Annotation): string {
+  return `${ann.start}-${ann.end}-${ann.direction ?? 1}`;
+}
+
+function dedupAnnotationsByBounds(annotations: readonly Annotation[]): Annotation[] {
   const seen = new Set<string>();
-  const out: Annotation[] = [];
-  for (const ann of annotations) {
-    const direction = ann.direction ?? 1;
-    const typeBucket = options.includeTypeInKey ? `${ann.type}-` : '';
-    const key = `${typeBucket}${ann.start}-${ann.end}-${direction}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(ann);
-    }
-  }
-  return out;
+  return annotations.filter((ann) => {
+    const key = annotationBoundsKey(ann);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 type LanePlanInput = {
@@ -990,22 +986,16 @@ function computeLanePlan(opts: LanePlanInput): LanePlan {
   return new LanePlan(totalRows, runs);
 }
 
-function groupIdenticalAnnotations(
-  annotations: Annotation[],
-  options: { includeTypeInKey?: boolean } = {}
-): Annotation[] {
+function groupIdenticalAnnotations(annotations: Annotation[]): Annotation[] {
   if (annotations.length <= 1) return annotations;
 
   const groups = new Map<string, Annotation[]>();
 
   for (const ann of annotations) {
-    const direction = ann.direction ?? 1;
-
     const isDraft = ann.qualifiers?.source?.[0] === 'pLannotate-draft';
     const isAccepted = ann.qualifiers?.status?.[0] === 'accepted';
     const draftBucket = !isDraft ? 'real' : isAccepted ? 'accepted' : 'unchecked';
-    const typeBucket = options.includeTypeInKey ? `${ann.type}-` : '';
-    const key = `${typeBucket}${ann.start}-${ann.end}-${direction}-${draftBucket}`;
+    const key = `${annotationBoundsKey(ann)}-${draftBucket}`;
     const group = groups.get(key);
     if (group) {
       group.push(ann);
@@ -1691,26 +1681,19 @@ function layoutViewportSequenceRow(args: {
   if (timings.enabled) timings.cdsScanMs += performance.now() - cdsScanStart;
 
   const packingStart = timings.enabled ? performance.now() : 0;
-  const annotationsForLanePacking = cdsAsFeatureAnnotations
-    ? [...lineAnnotations, ...cdsOnLine]
-    : lineAnnotations;
-  const groupedAnnotations = groupIdenticalAnnotations(annotationsForLanePacking);
-  const packedAnnotations = assignAnnotationLanes(
-    groupedAnnotations,
-    actualStartPos,
-    lineEndForVisibility,
-    seqLen
-  );
+  const pack = (includeCds: boolean) =>
+    assignAnnotationLanes(
+      groupIdenticalAnnotations(includeCds ? [...lineAnnotations, ...cdsOnLine] : lineAnnotations),
+      actualStartPos,
+      lineEndForVisibility,
+      seqLen
+    );
+  const packedAnnotations = pack(cdsAsFeatureAnnotations);
   const progress = cdsAsFeatureAnnotations ? 0 : cdsLayoutProgress(config);
-  const compact =
-    !config.cdsZoomPresentation && progress < 1
-      ? assignAnnotationLanes(
-          groupIdenticalAnnotations([...lineAnnotations, ...cdsOnLine]),
-          actualStartPos,
-          lineEndForVisibility,
-          seqLen
-        )
-      : null;
+  let compact: typeof packedAnnotations | null = null;
+  if (!config.cdsZoomPresentation && progress < 1) {
+    compact = cdsAsFeatureAnnotations || cdsOnLine.length === 0 ? packedAnnotations : pack(true);
+  }
   const sameBounds = (a: Annotation, b: Annotation) =>
     a.start === b.start && a.end === b.end && (a.direction ?? 1) === (b.direction ?? 1);
   const annotationsWithLanes = packedAnnotations.annotationsWithLanes.map((ann) => {
