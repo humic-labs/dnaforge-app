@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-presentation';
-import { test, expect, fileTreeItemByName, resolveSequenceDocumentId } from './electron-fixtures';
+import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { extractToolTraffic } from '../helpers/tool-failure-gate';
 import {
   createDiscoverToolsSSE,
@@ -104,7 +104,15 @@ test.describe('AI tool execution', () => {
 
   test('multi-tool chain completes end-to-end', async ({ page, workspace }) => {
     await openWorkspaceSequence(page, workspace.gbFile);
-    const documentId = await resolveSequenceDocumentId(page, workspace.gbFile);
+    const documentId = await page
+      .locator('[role="tab"][data-tab-type="sequence"][aria-selected="true"]')
+      .evaluate((el) => {
+        const tab = Object.values(window.__test!.getCanvasStore().panels)
+          .flatMap((panel) => panel.tabs)
+          .find((tab) => tab.id === el.getAttribute('data-tab-id'));
+        if (!tab?.entityId) throw new Error('The open sequence tab has no document identity');
+        return tab.entityId;
+      });
 
     await sendReplies(
       page,
