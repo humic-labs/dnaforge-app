@@ -1,10 +1,8 @@
 import type { ImmediateDrawHost } from './indexed-annotation-draw-host';
 import { describe, expect, it } from 'vitest';
 import type { Feature } from '../../../types';
-import {
-  renderImmediateFeature,
-  shouldSplitLinearWrappedFeature,
-} from './indexed-annotation-draw-immediate';
+import { renderImmediateFeature } from './indexed-annotation-draw-immediate';
+import { shouldSplitLinearWrappedFeature } from './annotation-immediate-geometry';
 
 function feature(overrides: Partial<Feature> = {}): Feature {
   return {

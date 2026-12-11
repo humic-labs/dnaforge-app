@@ -1,3 +1,4 @@
+import { strokeDraftOutlineCommands } from './indexed-annotation-draft-outlines';
 import { standardFeatureDrawPoints } from './indexed-annotation-draw-standard';
 import { computeSplicedExonLabels } from './indexed-annotation-draw-geometry';
 import { cdsConnectorCenterOffset } from '@waypoint/sequence-utils/rendering';
@@ -129,9 +130,10 @@ export class SequenceImmediateDrawPresenter {
     endBp: number,
     pixelWidth: number,
     path: PathMapper,
-    hitPts: number[]
+    hitPts: number[],
+    halfHeight = this.scaledBarHeight() / 2
   ): number[] {
-    return standardFeatureDrawPoints(this, feature, endBp, pixelWidth, path, hitPts);
+    return standardFeatureDrawPoints(this, feature, endBp, pixelWidth, path, hitPts, halfHeight);
   }
   scaledCdsLineHeight(): number {
     return this.requiredGlue().scaledCdsLineHeight();
@@ -362,6 +364,8 @@ export class SequenceImmediateDrawPresenter {
   drawLanePillShell = drawLanePillShell.bind(null, this);
 
   drawLaneBandWithGaps = drawLaneBandWithGaps.bind(null, this);
+
+  strokeDraftOutlineCommands = strokeDraftOutlineCommands;
 
   drawPillSeparator = drawPillSeparator;
 
