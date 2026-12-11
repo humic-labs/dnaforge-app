@@ -5,12 +5,14 @@ import { join } from 'path';
 
 import { expect, test } from './electron-fixtures';
 
-test.use({ sidecarOwnership: 'electron' });
-
 const DATA_ROOT = mkdtempSync(join(tmpdir(), 'dnaforge-e2e-data-'));
 const RUNTIME_DIR = mkdtempSync(join(tmpdir(), 'dnaforge-e2e-operations-'));
-process.env.DNAFORGE_DATA_ROOT = DATA_ROOT;
-process.env.DNAFORGE_OPERATION_RUNTIME_DIR = RUNTIME_DIR;
+test.use({
+  sidecarOwnership: 'electron',
+  electronLaunchConfig: {
+    env: { DNAFORGE_DATA_ROOT: DATA_ROOT, DNAFORGE_OPERATION_RUNTIME_DIR: RUNTIME_DIR },
+  },
+});
 
 const ACCESSION = 'NC_000913.3';
 const REGION = { start: 4_169_001, end: 4_182_000 } as const;

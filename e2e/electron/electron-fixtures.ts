@@ -898,6 +898,7 @@ export function launchEnv(
     mkdirSync(runtime, { recursive: true });
     rest.DNAFORGE_OPERATION_RUNTIME_DIR = runtime;
   }
+  if (electronLaunchConfig.env) Object.assign(rest, electronLaunchConfig.env);
   return rest;
 }
 
@@ -1529,6 +1530,8 @@ type ElectronLaunchConfig = {
   feedbackUrl?: string;
   backgroundWindow?: true;
   isolateOperationRuntime?: boolean;
+  /** Variables for this launch only; a spec must not set them on the shared test process. */
+  env?: Readonly<Record<string, string>>;
 };
 
 export type ElectronTestFixtures = {
