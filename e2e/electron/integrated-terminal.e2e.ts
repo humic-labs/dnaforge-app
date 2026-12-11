@@ -215,6 +215,21 @@ async function terminalControl(
   return control;
 }
 
+async function returnTerminalToMainWindow(floating: Page) {
+  const returnControl = await terminalControl(floating, 'button', 'Return terminal to main window');
+  await Promise.all([
+    floating.waitForEvent('close'),
+    returnControl.click().catch((error: unknown) => {
+      if (
+        !floating.isClosed() ||
+        !(error instanceof Error) ||
+        !error.message.includes('Target page, context or browser has been closed')
+      )
+        throw error;
+    }),
+  ]);
+}
+
 async function resizeAppWindowHeight(app: ElectronApplication, page: Page, delta: number) {
   const window = await app.browserWindow(page);
   await window.evaluate((target, change) => {
@@ -883,18 +898,7 @@ test('live split terminals transfer to a native window with isolated input and r
   await expect
     .poll(() => logicalTerminalText(floating.getByTestId('terminal-pane').nth(1)))
     .toContain('FLOATING_INPUT');
-  const returnControl = await terminalControl(floating, 'button', 'Return terminal to main window');
-  await Promise.all([
-    floating.waitForEvent('close'),
-    returnControl.click().catch((error: unknown) => {
-      if (
-        !floating.isClosed() ||
-        !(error instanceof Error) ||
-        !error.message.includes('Target page, context or browser has been closed')
-      )
-        throw error;
-    }),
-  ]);
+  await returnTerminalToMainWindow(floating);
   await expect(page.getByTestId('terminal-pane')).toHaveCount(2);
   expect((await nativeSessions(page)).map((session) => session.pid)).toEqual(
     before.map((session) => session.pid)
@@ -1659,7 +1663,7 @@ test('fixed native dimensions survive resize, reload, app restart and window mov
   await assertSize(floating, 'FLOATING_SIZE');
   await expect.poll(() => scrolls(floating)).toEqual({ horizontal: true, vertical: true });
   expect((await nativeSessions(floating))[0]?.pid).toBe(restored.pid);
-  await (await terminalControl(floating, 'button', 'Return terminal to main window')).click();
+  await returnTerminalToMainWindow(floating);
   await expect(next.getByTestId('terminal-pane')).toBeVisible();
   await (await terminalControl(next, 'button', 'Relaunch terminal')).click();
   await expect.poll(async () => (await nativeSessions(next))[0]?.pid).not.toBe(restored.pid);

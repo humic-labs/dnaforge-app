@@ -1,28 +1,18 @@
 // @electron-lane linux
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { collectPageErrors, test as base, expect } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
 
 const folders = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'expanded-refresh' });
-    for (const folder of folders) {
-      mkdirSync(join(workspace.dir, folder));
-      writeFileSync(join(workspace.dir, folder, `${folder}.txt`), `${folder}\n`);
-    }
-    mkdirSync(join(workspace.dir, 'alpha', 'nested'));
-    writeFileSync(join(workspace.dir, 'alpha', 'nested', 'deep.txt'), 'deep\n');
-    workspace.git('add .');
-    workspace.git('commit -m "Seed expanded directories"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'expanded-refresh' }, (workspace) => {
+  for (const folder of folders) {
+    mkdirSync(join(workspace.dir, folder));
+    writeFileSync(join(workspace.dir, folder, `${folder}.txt`), `${folder}\n`);
+  }
+  mkdirSync(join(workspace.dir, 'alpha', 'nested'));
+  writeFileSync(join(workspace.dir, 'alpha', 'nested', 'deep.txt'), 'deep\n');
+  workspace.git('add .');
+  workspace.git('commit -m "Seed expanded directories"');
 });
 
 test('creating a folder refreshes every expanded directory and retains nested children', async ({

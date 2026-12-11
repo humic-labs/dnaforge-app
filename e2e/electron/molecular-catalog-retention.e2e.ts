@@ -3,8 +3,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { test as base, expect } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { workspaceFileTreeReadinessEntry } from './helpers/workspace-file-tree-readiness';
 import { expectScientificMolstarDraw } from './helpers/expect-scientific-molstar-draw';
@@ -22,26 +21,20 @@ const sources = [
   ['1BNA.pdb', 'structure-complexes/rcsb/1BNA.pdb'],
 ] as const;
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'e2e3191-deposited-library-retention',
-      fixture: 'molecular1urnCif',
-    });
+const test = testWithWorkspace(
+  {
+    name: 'e2e3191-deposited-library-retention',
+    fixture: 'molecular1urnCif',
+  },
+  (workspace) => {
     for (const [name, path] of sources)
       copyFileSync(join(__dirname, '../../test-fixtures', path), join(workspace.dir, name));
     workspace.git('add .');
     workspace.git(
       'commit -m "Retain unchanged deposited coordinates for native library acceptance"'
     );
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
-});
+  }
+);
 
 test('actual deposited polymer models remain usable beyond the native viewer retention limit', async ({
   page,

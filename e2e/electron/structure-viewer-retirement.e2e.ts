@@ -3,8 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { MolstarPlugin } from '../../apps/desktop/src/features/page/embeds/structure3d/molstar/cache';
-import { collectPageErrors, test as base, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { collectPageErrors, expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
 import { readActiveStructureCameraSnapshot } from './cross-surface-residue/bridge';
 import {
@@ -25,27 +24,21 @@ type RetirementWindow = Window & {
   };
 };
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'e2e4036-viewer-retirement',
-      fixture: 'smallCircular',
-    });
+const test = testWithWorkspace(
+  {
+    name: 'e2e4036-viewer-retirement',
+    fixture: 'smallCircular',
+  },
+  (workspace) => {
     copyFileSync(
       join(__dirname, '../../test-fixtures/molecular-data/1D3Z.cif'),
       join(workspace.dir, '1D3Z.cif')
     );
     workspace.git('add .');
     workspace.git('commit -m "Add native structure retirement fixture"');
-    try {
-      declareStandaloneCoordinateFiles(workspace, ['1D3Z.cif']);
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
-});
+    declareStandaloneCoordinateFiles(workspace, ['1D3Z.cif']);
+  }
+);
 
 test('closing and evicting an initializing viewer disposes its late native plugin before reopening', async ({
   page,

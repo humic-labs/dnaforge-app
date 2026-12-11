@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { reviewedTableSourceRef, assertReviewedTableDecision } from './reviewed-table-source';
 import type { BenchlingMigrationAllocationIdentity } from '../../shared/benchling-migration-action-journal';
-import { open, mkdir, readFile, readdir, rename, rm } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readBoundedWorkspaceFile } from './bounded-workspace-file';
-import { syncDirectory } from '../fs-durability';
+import { syncDirectory, writeSyncedPrivateFile } from '../fs-durability';
 import type Database from 'better-sqlite3';
 
 import {
@@ -713,13 +713,7 @@ function assertImmutableJournalIdentity(
 
 async function writeDurableFile(path: string, text: string): Promise<void> {
   const temporary = `${path}.${randomUUID()}.tmp`;
-  const handle = await open(temporary, 'wx', 0o600);
-  try {
-    await handle.writeFile(text, 'utf8');
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
+  await writeSyncedPrivateFile(temporary, 'wx', () => text);
   try {
     await rename(temporary, path);
   } finally {

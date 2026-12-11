@@ -6,7 +6,7 @@ import {
   workflowRows,
   type WorkflowCollector,
 } from './helpers/native-workflow-telemetry';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { workspaceFixture } from './fixtures/git-workspace';
 import { holdImageRead, imageReadControl } from './helpers/native-image-read-boundary';
 import type { Page } from '@playwright/test';
 import {
@@ -22,25 +22,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const test = electronTest.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
+  workspace: workspaceFixture(
+    {
       name: 'image-viewer',
       fixture: 'sampleImagePng',
       additionalFiles: ['sampleImageJpg', 'sampleImageSvg'],
-    });
-    for (const [name, width, height] of [
-      ['fit-small.svg', 100, 80],
-      ['fit-large.svg', 4000, 2000],
-    ] as const) {
-      writeFileSync(
-        join(ws.dir, name),
-        `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="teal"/></svg>`
-      );
+    },
+    (ws) => {
+      for (const [name, width, height] of [
+        ['fit-small.svg', 100, 80],
+        ['fit-large.svg', 4000, 2000],
+      ] as const) {
+        writeFileSync(
+          join(ws.dir, name),
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="teal"/></svg>`
+        );
+      }
     }
-    await use(ws);
-    ws.cleanup();
-  },
+  ),
 });
 
 async function openAndAssertDecoded(page: Page, filename: string) {

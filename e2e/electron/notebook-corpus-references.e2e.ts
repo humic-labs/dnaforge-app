@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { test as base } from './electron-fixtures';
 import { expect, type Page } from '@playwright/test';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { sequenceFixtureCatalogPath } from './helpers/workspace-file-tree-readiness';
 import {
   cpSync,
@@ -114,15 +114,11 @@ function stageCorpus(root: string): void {
 }
 
 const test = base.extend<{ decoy: { dir: string } }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'corpus-owner' });
+  workspace: workspaceFixture({ name: 'corpus-owner' }, (ws) => {
     stageCorpus(ws.dir);
     ws.git('add .');
     ws.git('commit -m "notebook corpus + referenced parts"');
-    await use(ws);
-    ws.cleanup();
-  },
+  }),
 });
 
 test.describe('shipped notebook corpus', () => {

@@ -3,21 +3,15 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { collectPageErrors, test as base, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, fixturePath, type TestWorkspace } from './fixtures/git-workspace';
+import { collectPageErrors, expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import { fixturePath } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 
 const fileName = 'Agent annotation tracks.gb';
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'agent-annotation-tracks' });
-    copyFileSync(fixturePath('mg1655Complete'), join(workspace.dir, fileName));
-    workspace.git('add .');
-    workspace.git('commit -m "Annotation track workflow fixture"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'agent-annotation-tracks' }, (workspace) => {
+  copyFileSync(fixturePath('mg1655Complete'), join(workspace.dir, fileName));
+  workspace.git('add .');
+  workspace.git('commit -m "Annotation track workflow fixture"');
 });
 
 type TrackState = {

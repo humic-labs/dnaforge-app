@@ -1,18 +1,10 @@
 // @electron-lane linux
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { basename } from 'path';
 
-const test = base.extend<{ workspace: ReturnType<typeof createTestWorkspace> }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
-      name: 'benchling-colors',
-      fixture: 's288cBenchlingChromosome',
-    });
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({
+  name: 'benchling-colors',
+  fixture: 's288cBenchlingChromosome',
 });
 
 test.describe('Benchling annotation-type resolver', () => {

@@ -4,8 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { collectPageErrors, test as base, expect } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import type {
   ProjectHistoryOperation,
@@ -14,17 +13,11 @@ import type {
 
 const first = 'Human staged.txt';
 const second = 'Agent staged.txt';
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'agent-project-history' });
-    writeFileSync(join(workspace.dir, first), 'initial first\r\n');
-    writeFileSync(join(workspace.dir, second), 'initial second\n');
-    workspace.git('add .');
-    workspace.git('commit -m "Project history fixtures"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'agent-project-history' }, (workspace) => {
+  writeFileSync(join(workspace.dir, first), 'initial first\r\n');
+  writeFileSync(join(workspace.dir, second), 'initial second\n');
+  workspace.git('add .');
+  workspace.git('commit -m "Project history fixtures"');
 });
 
 test.use({ sidecarOwnership: 'electron' });

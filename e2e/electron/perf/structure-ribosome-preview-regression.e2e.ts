@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, openSequenceDocument, test, test as base } from '../electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from '../fixtures/git-workspace';
+import { expect, openSequenceDocument, test, testWithWorkspace } from '../electron-fixtures';
+import { type TestWorkspace } from '../fixtures/git-workspace';
 import {
   REAL_GPU_ONLY_SKIP_REASON,
   shouldSkipWithoutRealGpu,
@@ -478,16 +478,9 @@ declare global {
   }
 }
 
-const ribosomeTest = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
-      name: 'e2e-ribosome-structure-preview',
-      fixture: 'mg1655Complete',
-    });
-    await use(ws);
-    ws.cleanup();
-  },
+const ribosomeTest = testWithWorkspace({
+  name: 'e2e-ribosome-structure-preview',
+  fixture: 'mg1655Complete',
 });
 
 const liveRibosomeTest = ribosomeTest;

@@ -4,22 +4,19 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import type { useCanvasStore } from '../../apps/desktop/src/features/canvas/store';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
-import { collectPageErrors, test as base, expect } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
+import { type TestWorkspace } from './fixtures/git-workspace';
 
 const FILES = ['left-one.txt', 'left-two.txt', 'right-one.txt', 'right-two.txt'];
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'pane-click-focus', fixture: 'codePlaintext' });
+const test = testWithWorkspace(
+  { name: 'pane-click-focus', fixture: 'codePlaintext' },
+  (workspace) => {
     for (const name of FILES) {
       writeFileSync(join(workspace.dir, name), `Pane focus document: ${name}\n`);
     }
-    await use(workspace);
-    workspace.cleanup();
-  },
-});
+  }
+);
 
 type CanvasWindow = Window & {
   __canvasStore: typeof useCanvasStore;

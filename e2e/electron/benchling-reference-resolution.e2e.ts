@@ -1,7 +1,6 @@
 // @electron-lane linux
-import { test as base } from './electron-fixtures';
+import { testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
-import { createTestWorkspace } from './fixtures/git-workspace';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -355,30 +354,20 @@ const NOTEBOOK_B_ENTITY: ManifestEntity = {
   ],
 };
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'benchling-reference-resolution' });
+const test = testWithWorkspace({ name: 'benchling-reference-resolution' }, (ws) => {
+  const write = (rel: string, body: string): void => {
+    const dest = join(ws.dir, rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, body);
+  };
 
-    const write = (rel: string, body: string): void => {
-      const dest = join(ws.dir, rel);
-      mkdirSync(dirname(dest), { recursive: true });
-      writeFileSync(dest, body);
-    };
+  write(NOTEBOOK_JSON, `${JSON.stringify(notebookDocument(), null, 2)}\n`);
+  write(`${NOTEBOOK_DIR}/E2E-2347 Corpus A.md`, '# E2E-2347 Corpus A\n');
+  write(TWIN_REL, GENBANK);
+  write(MANIFEST, manifest([NOTEBOOK_ENTITY, sequenceEntity('sequence-twin', TWIN_REL, TWIN_ID)]));
 
-    write(NOTEBOOK_JSON, `${JSON.stringify(notebookDocument(), null, 2)}\n`);
-    write(`${NOTEBOOK_DIR}/E2E-2347 Corpus A.md`, '# E2E-2347 Corpus A\n');
-    write(TWIN_REL, GENBANK);
-    write(
-      MANIFEST,
-      manifest([NOTEBOOK_ENTITY, sequenceEntity('sequence-twin', TWIN_REL, TWIN_ID)])
-    );
-
-    ws.git('add .');
-    ws.git('commit -m "notebook with an unresolved Benchling reference, plus the twin"');
-    await use(ws);
-    ws.cleanup();
-  },
+  ws.git('add .');
+  ws.git('commit -m "notebook with an unresolved Benchling reference, plus the twin"');
 });
 
 async function openNotebook(page: import('@playwright/test').Page): Promise<void> {

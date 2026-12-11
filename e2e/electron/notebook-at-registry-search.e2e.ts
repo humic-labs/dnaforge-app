@@ -1,7 +1,6 @@
 // @electron-lane linux
-import { collectPageErrors, test as base } from './electron-fixtures';
+import { collectPageErrors, testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
-import { createTestWorkspace } from './fixtures/git-workspace';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
 import { randomUUID } from 'node:crypto';
 import { cpSync, mkdirSync } from 'node:fs';
@@ -21,23 +20,17 @@ const STRUCTURE_REL = 'structures/1BNA.pdb';
 const STRAIN_NAME = 'Atlas BL21 test strain';
 const STRAIN_NOTE = 'registry search acceptance';
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'notebook-at-registry-search' });
-    for (const rel of NOTEBOOK_FILES) {
-      const dest = join(ws.dir, rel);
-      mkdirSync(dirname(dest), { recursive: true });
-      cpSync(join(BUNDLE, rel), dest);
-    }
-    mkdirSync(join(ws.dir, dirname(STRUCTURE_REL)), { recursive: true });
-    cpSync(STRUCTURE_SOURCE, join(ws.dir, STRUCTURE_REL));
-    ws.git('add .');
-    ws.git('commit -m "add notebook and structure"');
-    declareStandaloneCoordinateFiles(ws, [STRUCTURE_REL]);
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({ name: 'notebook-at-registry-search' }, (ws) => {
+  for (const rel of NOTEBOOK_FILES) {
+    const dest = join(ws.dir, rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    cpSync(join(BUNDLE, rel), dest);
+  }
+  mkdirSync(join(ws.dir, dirname(STRUCTURE_REL)), { recursive: true });
+  cpSync(STRUCTURE_SOURCE, join(ws.dir, STRUCTURE_REL));
+  ws.git('add .');
+  ws.git('commit -m "add notebook and structure"');
+  declareStandaloneCoordinateFiles(ws, [STRUCTURE_REL]);
 });
 
 test('sidebar search recovers entries missed while index maintenance was absent', async ({

@@ -1,3 +1,8 @@
+import {
+  detachReplicaBinding,
+  readReplicaBinding,
+  type ReplicaBindingRow,
+} from './workspace-sync/replica-binding';
 import { storeWorkspaceSyncVersion } from './workspace-sync/version-store';
 import { randomUUID } from 'node:crypto';
 
@@ -74,21 +79,6 @@ export interface WorkspaceSyncConflictWorkspaceContext {
   remoteLatestVersionId: string | null;
 }
 
-interface ConflictBindingRow {
-  workspace_id: number;
-  workspace_uuid: string;
-  workspace_path: string;
-  owner_account_id: string;
-  remote_workspace_id: string | null;
-  enabled: number;
-  remote_latest_version_id: string | null;
-  remote_latest_version_number: number | null;
-  remote_latest_content_sha256: string | null;
-  last_acked_local_head_sha: string | null;
-  last_downloaded_at: number | null;
-  updated_at: number;
-}
-
 export async function resolveWorkspaceSyncConflict(
   db: Database.Database,
   input: ResolveWorkspaceSyncConflictInput
@@ -129,7 +119,7 @@ export async function resolveWorkspaceSyncConflict(
 async function resolveKeepLocal(
   db: Database.Database,
   input: ResolveWorkspaceSyncConflictInput,
-  binding: ConflictBindingRow,
+  binding: ReplicaBindingRow,
   conflictJobs: readonly WorkspaceSyncConflictSnapshot[]
 ): Promise<WorkspaceSyncResolveConflictResult> {
   if (hasScientificCloudHistoryBinding(db, binding.workspace_id)) {
@@ -187,7 +177,7 @@ async function resolveKeepLocal(
 async function resolveScientificKeepLocal(
   db: Database.Database,
   input: ResolveWorkspaceSyncConflictInput,
-  binding: ConflictBindingRow,
+  binding: ReplicaBindingRow,
   conflictJobs: readonly WorkspaceSyncConflictSnapshot[]
 ): Promise<WorkspaceSyncResolveConflictResult> {
   const transport = client(input);
@@ -207,7 +197,7 @@ async function resolveScientificKeepLocal(
     throw new Error('Scientific conflict cannot discard its history through a file-only version.');
   assertLatestMatchesBinding(latest, binding);
   const downloaded = await downloadScientificReceivingHistory(transport, accountId, remote, latest);
-  const release = await acquireWorkspaceSyncMutationLease(binding.workspace_path);
+  const release = await acquireWorkspaceSyncMutationLease(binding.path);
   try {
     const head = new ScientificObjectStore(db, binding.workspace_id).catalog().head;
     const localHeadSha = await currentLocalHeadSha(input, binding);
@@ -293,7 +283,7 @@ async function resolveScientificKeepLocal(
   }
 }
 
-function assertConflictBindingUnchanged(db: Database.Database, expected: ConflictBindingRow): void {
+function assertConflictBindingUnchanged(db: Database.Database, expected: ReplicaBindingRow): void {
   const current = requireConflictBinding(db, expected.workspace_uuid);
   if (JSON.stringify(current) !== JSON.stringify(expected))
     throw new Error('Scientific conflict binding changed before resolution.');
@@ -302,7 +292,7 @@ function assertConflictBindingUnchanged(db: Database.Database, expected: Conflic
 async function resolveUseRemote(
   db: Database.Database,
   input: ResolveWorkspaceSyncConflictInput,
-  binding: ConflictBindingRow,
+  binding: ReplicaBindingRow,
   conflictJobs: readonly WorkspaceSyncConflictSnapshot[]
 ): Promise<WorkspaceSyncResolveConflictResult> {
   if (hasScientificCloudHistoryBinding(db, binding.workspace_id)) {
@@ -344,7 +334,7 @@ async function resolveUseRemote(
 async function resolveScientificUseRemote(
   db: Database.Database,
   input: ResolveWorkspaceSyncConflictInput,
-  binding: ConflictBindingRow,
+  binding: ReplicaBindingRow,
   conflictJobs: readonly WorkspaceSyncConflictSnapshot[]
 ): Promise<WorkspaceSyncResolveConflictResult> {
   const transport = client(input);
@@ -370,7 +360,7 @@ async function resolveScientificUseRemote(
   const commit: ScientificCloudReplicaCommit = {
     mode: 'apply',
     workspaceUuid: binding.workspace_uuid,
-    repoPath: binding.workspace_path,
+    repoPath: binding.path,
     ownerAccountId: accountId,
     remote,
     version: latest.version,
@@ -401,7 +391,7 @@ async function resolveScientificUseRemote(
     await applyLatestToExistingManagedRepo(db, {
       workspaceId: binding.workspace_id,
       workspaceUuid: binding.workspace_uuid,
-      repoPath: binding.workspace_path,
+      repoPath: binding.path,
       remote,
       latest,
       client: transport,
@@ -446,27 +436,8 @@ async function resolveScientificUseRemote(
   return { ok: true, resolution: 'use_remote', workspaceUuid: binding.workspace_uuid };
 }
 
-function requireConflictBinding(db: Database.Database, workspaceUuid: string): ConflictBindingRow {
-  const row = db
-    .prepare(
-      `SELECT b.workspace_id,
-              b.workspace_uuid,
-              w.path AS workspace_path,
-              b.owner_account_id,
-              b.remote_workspace_id,
-              b.enabled,
-              b.remote_latest_version_id,
-              b.remote_latest_version_number,
-              b.remote_latest_content_sha256,
-              b.last_acked_local_head_sha,
-              b.last_downloaded_at,
-              b.updated_at
-       FROM workspace_sync_bindings b
-       JOIN workspaces w ON w.id = b.workspace_id
-       WHERE b.workspace_uuid = ?
-       LIMIT 1`
-    )
-    .get(workspaceUuid) as ConflictBindingRow | undefined;
+function requireConflictBinding(db: Database.Database, workspaceUuid: string): ReplicaBindingRow {
+  const row = readReplicaBinding(db, 'workspace_uuid', workspaceUuid);
   if (!row) throw new Error(`Workspace sync binding not found for ${workspaceUuid}.`);
   return row;
 }
@@ -497,42 +468,11 @@ function recordRemoteLatestVersion(
 
 function commitUseRemoteCutover(
   db: Database.Database,
-  binding: ConflictBindingRow,
+  binding: ReplicaBindingRow,
   conflictJobs: readonly WorkspaceSyncConflictSnapshot[],
   nowMs: number
 ): void {
-  const changed = db
-    .prepare(
-      `UPDATE workspace_sync_bindings
-       SET remote_workspace_id = NULL,
-           enabled = 0,
-           remote_latest_version_id = NULL,
-           remote_latest_version_number = NULL,
-           remote_latest_content_sha256 = NULL,
-           last_acked_local_head_sha = NULL,
-           last_downloaded_at = NULL,
-           updated_at = @nowMs
-       WHERE workspace_id = @workspaceId
-         AND remote_workspace_id IS @remoteWorkspaceId
-         AND enabled = @enabled
-         AND remote_latest_version_id IS @remoteLatestVersionId
-         AND remote_latest_version_number IS @remoteLatestVersionNumber
-         AND remote_latest_content_sha256 IS @remoteLatestContentSha256
-         AND last_acked_local_head_sha IS @lastAckedLocalHeadSha
-         AND last_downloaded_at IS @lastDownloadedAt`
-    )
-    .run({
-      nowMs,
-      workspaceId: binding.workspace_id,
-      remoteWorkspaceId: binding.remote_workspace_id,
-      enabled: binding.enabled,
-      remoteLatestVersionId: binding.remote_latest_version_id,
-      remoteLatestVersionNumber: binding.remote_latest_version_number,
-      remoteLatestContentSha256: binding.remote_latest_content_sha256,
-      lastAckedLocalHeadSha: binding.last_acked_local_head_sha,
-      lastDownloadedAt: binding.last_downloaded_at,
-    }).changes;
-  if (changed !== 1) {
+  if (!detachReplicaBinding(db, binding, nowMs, { remoteWorkspaceId: binding.remote_workspace_id })) {
     throw new Error('The synced project binding changed before replacement could commit.');
   }
   cancelResolvedWorkspaceSyncConflicts(db, conflictJobs, 'CONFLICT_RESOLVED_USE_REMOTE', nowMs);
@@ -540,18 +480,18 @@ function commitUseRemoteCutover(
 
 async function currentLocalHeadSha(
   input: ResolveWorkspaceSyncConflictInput,
-  binding: ConflictBindingRow
+  binding: ReplicaBindingRow
 ): Promise<string | null> {
   const context: WorkspaceSyncConflictWorkspaceContext = {
     workspaceId: binding.workspace_id,
     workspaceUuid: binding.workspace_uuid,
-    repoPath: binding.workspace_path,
+    repoPath: binding.path,
     remoteWorkspaceId: requireRemoteWorkspaceId(binding),
     remoteLatestVersionId: binding.remote_latest_version_id,
   };
   return input.getCurrentLocalHeadSha
     ? await input.getCurrentLocalHeadSha(context)
-    : await resolveHeadCommit(binding.workspace_path);
+    : await resolveHeadCommit(binding.path);
 }
 
 function client(input: ResolveWorkspaceSyncConflictInput): WorkspaceSyncConflictClient {
@@ -560,7 +500,7 @@ function client(input: ResolveWorkspaceSyncConflictInput): WorkspaceSyncConflict
 
 function assertLatestMatchesBinding(
   latest: DesktopSyncMaterializableVersion,
-  binding: ConflictBindingRow
+  binding: ReplicaBindingRow
 ): void {
   if (latest.workspaceId !== binding.remote_workspace_id) {
     throw new Error('Latest cloud version does not match the bound workspace.');
@@ -581,7 +521,7 @@ function assertLatestMatchesBinding(
   }
 }
 
-function requireRemoteWorkspaceId(binding: ConflictBindingRow): string {
+function requireRemoteWorkspaceId(binding: ReplicaBindingRow): string {
   if (!binding.remote_workspace_id) {
     throw new Error('Workspace is not bound to a cloud sync project.');
   }

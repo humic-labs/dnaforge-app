@@ -4,19 +4,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 
 const HOLD_MS = 3000;
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'e2e3326-journey' });
-    await use(workspace);
-    workspace.cleanup();
-  },
-});
+const test = testWithWorkspace({ name: 'e2e3326-journey' });
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
