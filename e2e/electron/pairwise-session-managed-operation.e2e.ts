@@ -13,18 +13,17 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { parseGenBankFull } from '../../packages/core/sequence-utils/src/parsers';
 
 import {
+  launchWebGLElectron,
+  prepareWorkspaceJourneyWindow,
   cleanupWebGLElectron,
   closeAndVerifyExited,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
   printWebGLElectronDiagnostics,
-  prepareWebGLElectron,
 } from './fixtures/webgl-electron';
 
 type WorkflowEvent = { event?: string; properties?: Record<string, unknown> };
@@ -123,29 +122,15 @@ async function launchJourneyApp(
 ): Promise<JourneyApp> {
   let app: ElectronApplication | null = null;
   try {
-    app = await _electron.launch({
-      args: [
-        ELECTRON_MAIN,
-        `--user-data-dir=${userData}`,
-        '--e2e',
-        ...(process.env.CI ? ['--no-sandbox'] : []),
-      ],
-      env: {
-        ...createWebGLElectronEnv(),
-        DNAFORGE_OPERATION_RUNTIME_DIR: runtimeRoot,
-        WAYPOINT_PAIRWISE_SESSION_E2E_BARRIER: barrierRoot,
-        E2E2845_MAFFT_PROBE_DIR: controlledMafftRoot,
+    app = await launchWebGLElectron(userData, undefined, {
+      ...createWebGLElectronEnv(),
+      DNAFORGE_OPERATION_RUNTIME_DIR: runtimeRoot,
+      WAYPOINT_PAIRWISE_SESSION_E2E_BARRIER: barrierRoot,
+      E2E2845_MAFFT_PROBE_DIR: controlledMafftRoot,
 
-        WAYPOINT_BINARIES_PATH: controlledMafftRoot,
-      },
-      timeout: 30_000,
+      WAYPOINT_BINARIES_PATH: controlledMafftRoot,
     });
-    await prepareWebGLElectron(app, userData);
-    const page = await app.firstWindow();
-    await prepareWebGLPage(page);
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(1680, 1200);
-    });
+    const page = await prepareWorkspaceJourneyWindow(app, userData);
     await page.waitForFunction(
       () => {
         const runtime = window as unknown as {

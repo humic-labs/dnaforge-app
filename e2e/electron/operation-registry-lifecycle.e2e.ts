@@ -4,14 +4,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { _electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { expect, test, type ElectronApplication } from '@playwright/test';
 
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
   closeAndVerifyExited,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   printWebGLElectronDiagnostics,
   prepareWebGLElectron,
 } from './fixtures/webgl-electron';
@@ -72,15 +72,9 @@ test.describe('operation runtime registry', () => {
     let app: ElectronApplication | null = null;
 
     try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          `--user-data-dir=${userData}`,
-          '--e2e',
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: { ...createWebGLElectronEnv(), DNAFORGE_OPERATION_RUNTIME_DIR: runtimeRoot },
-        timeout: 30_000,
+      app = await launchWebGLElectron(userData, undefined, {
+        ...createWebGLElectronEnv(),
+        DNAFORGE_OPERATION_RUNTIME_DIR: runtimeRoot,
       });
       await prepareWebGLElectron(app, userData);
       await app.firstWindow();

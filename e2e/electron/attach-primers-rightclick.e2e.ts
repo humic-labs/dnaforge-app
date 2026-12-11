@@ -1,20 +1,13 @@
 // @electron-lane macos-gpu
 
-import {
-  test as base,
-  expect,
-  _electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { fixturePath } from './fixtures/git-workspace';
 import { openEditableSequenceFixture } from './fixtures/editable-sequence';
 import { waitForAnimationWindow, waitForPaintFlush } from '../helpers/wait-for-settled';
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
-  createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
@@ -28,16 +21,7 @@ const test = base.extend<{ electronApp: ElectronApplication; page: Page }>({
     );
     let app: ElectronApplication | null = null;
     try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: createWebGLElectronEnv(),
-        timeout: 30_000,
-      });
+      app = await launchWebGLElectron(userData);
       await use(app);
     } finally {
       await cleanupWebGLElectron(app, userData);

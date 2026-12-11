@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { createNcbiDatasetsReferenceFixture } from './custom-reference-import/fixtures';
@@ -12,12 +12,11 @@ import {
 } from './custom-reference-import/native-open-dialog';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import {
+  launchWebGLElectron,
+  prepareWorkspaceJourneyWindow,
   cleanupWebGLElectron,
   createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
-  prepareWebGLPage,
-  prepareWebGLElectron,
 } from './fixtures/webgl-electron';
 import { waitForViewerAlive } from './indexed-view/harness';
 
@@ -92,29 +91,14 @@ async function launchJourneyApp(workspaceRoot: string, userData: string): Promis
   }
   let app: ElectronApplication | null = null;
   try {
-    app = await _electron.launch({
-      args: [
-        ELECTRON_MAIN,
-        `--workspace=${workspaceRoot}`,
-        `--user-data-dir=${userData}`,
-        '--e2e',
-        ...(process.env.CI ? ['--no-sandbox'] : []),
-      ],
-      env: {
-        ...createWebGLElectronEnv(),
-        DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2824-karyotype',
-        DNA_INDEXER_PATH: realIndexer,
-        DNA_INDEXER_USE_RUST: '1',
-        DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
-      },
-      timeout: 30_000,
+    app = await launchWebGLElectron(userData, workspaceRoot, {
+      ...createWebGLElectronEnv(),
+      DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2824-karyotype',
+      DNA_INDEXER_PATH: realIndexer,
+      DNA_INDEXER_USE_RUST: '1',
+      DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
     });
-    await prepareWebGLElectron(app, userData);
-    const page = await app.firstWindow();
-    await prepareWebGLPage(page);
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.setContentSize(1680, 1200);
-    });
+    const page = await prepareWorkspaceJourneyWindow(app, userData);
     await page.waitForFunction(
       () =>
         typeof (

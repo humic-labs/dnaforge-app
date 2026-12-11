@@ -1,19 +1,12 @@
 // @electron-lane manual: WebGL diagnostic harness; needs WAYPOINT_WEBGL_DIAGNOSTIC_E2E=1 and the MG1655 genome
-import {
-  test as base,
-  expect,
-  _electron,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { join } from 'path';
 import { writeFileSync, mkdirSync } from 'fs';
 import { fixturePath } from './fixtures/git-workspace';
 import {
+  launchWebGLElectron,
   cleanupWebGLElectron,
-  createWebGLElectronEnv,
   createWebGLUserData,
-  ELECTRON_MAIN,
   prepareWebGLPage,
 } from './fixtures/webgl-electron';
 
@@ -27,16 +20,7 @@ const test = base.extend<{ electronApp: ElectronApplication; page: Page }>({
     );
     let app: ElectronApplication | null = null;
     try {
-      app = await _electron.launch({
-        args: [
-          ELECTRON_MAIN,
-          '--e2e',
-          `--user-data-dir=${userData}`,
-          ...(process.env.CI ? ['--no-sandbox'] : []),
-        ],
-        env: createWebGLElectronEnv(),
-        timeout: 30_000,
-      });
+      app = await launchWebGLElectron(userData);
       app.process().stdout?.on('data', (chunk) => {
         const s = chunk.toString();
         if (s.includes('[main ')) process.stdout.write(s);
