@@ -1,5 +1,6 @@
 // @electron-lane manual: needs the complete lossless GRCh38 annotation source family under DNAFORGE_E2E_GENOME_ASSETS
 
+import type { snapshotActivePrepackedAnnotationSceneOwner } from '../../packages/core/genome-renderer/src/webgl-registry';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, test } from './electron-fixtures';
 import { requireGrch38AnnotationFixtures } from './indexed-view/fixture-preconditions';
@@ -303,14 +304,7 @@ async function readAnnotationPresentationState(
 ): Promise<AnnotationPresentationState> {
   return page.evaluate(() => {
     const runtime = window as unknown as {
-      __webglPrepackedAnnotationSceneOwnerSnapshot?: () => {
-        verdict?: string;
-        instanceId?: string;
-        instanceCreatedAt?: number;
-        owner?: {
-          runtimePolicy?: { isoformMode?: 'canonical' | 'expanded' };
-        };
-      };
+      __webglPrepackedAnnotationSceneOwnerSnapshot?: typeof snapshotActivePrepackedAnnotationSceneOwner;
       __webglStateSnapshot?: () => {
         instances?: Array<{
           instanceId?: string;

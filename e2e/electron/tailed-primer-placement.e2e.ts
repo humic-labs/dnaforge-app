@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { WebGLTestHooksWindow } from '../../packages/core/genome-renderer/src/react/webgl-test-hooks';
 import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { reverseComplement } from '@waypoint/sequence-utils';
@@ -80,14 +81,7 @@ for (const strand of [1, -1] as const) {
         await expect
           .poll(() =>
             page.evaluate(() => {
-              const renderer = (
-                window as unknown as {
-                  __webglRenderer?: Pick<
-                    PixiLinearRenderer | PixiStadiumRenderer,
-                    'getPrimerDebugSnapshot'
-                  >;
-                }
-              ).__webglRenderer;
+              const renderer = (window as WebGLTestHooksWindow).__webglRenderer;
               const snapshot = renderer?.getPrimerDebugSnapshot();
               return (
                 snapshot && {

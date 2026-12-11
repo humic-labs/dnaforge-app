@@ -1,5 +1,6 @@
 // @electron-lane manual: needs prepared GRCh38 and hosted reference caches and WAYPOINT_PREPARED_REFERENCE_E2E=1
 
+import type { snapshotWebGLState } from '../../packages/core/genome-renderer/src/webgl-registry';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -1046,14 +1047,7 @@ async function readViewerPresentationState(page: Page): Promise<{
 }> {
   return page.evaluate(() => {
     const runtime = window as unknown as {
-      __webglStateSnapshot?: () => {
-        instances?: Array<{
-          app?: { alive?: boolean };
-          visible?: boolean;
-          frameCount?: number;
-          frameCircuit?: unknown;
-        }>;
-      };
+      __webglStateSnapshot?: typeof snapshotWebGLState;
     };
     const visible = (runtime.__webglStateSnapshot?.().instances ?? []).filter(
       (instance) => instance.visible === true

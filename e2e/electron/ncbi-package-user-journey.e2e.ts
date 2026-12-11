@@ -42,6 +42,7 @@ import type { useCanvasStore } from '../../apps/desktop/src/features/canvas/stor
 import { normalizeIndexedViewportForPersistence } from '../../apps/desktop/src/features/sequence/indexed-viewport-command';
 import type {
   ActivePixiLinearRendererOperationSnapshot,
+  snapshotWebGLState,
   WebGLSnapshot,
 } from '../../packages/core/genome-renderer/src/webgl-registry';
 import { jsonAttachment } from '../helpers/test-attachments';
@@ -1177,15 +1178,7 @@ async function readViewerStartupTruth(page: Page): Promise<Record<string, unknow
     const root = document.querySelector<HTMLElement>('[data-testid="indexed-genome-tab"]');
     const snapshot = (
       window as unknown as {
-        __webglStateSnapshot?: () => {
-          instances?: Array<{
-            app?: { alive?: boolean };
-            visible?: boolean;
-            container?: { connected?: boolean };
-            frameCount?: number;
-            msSinceLastFrame?: number | null;
-          }>;
-        };
+        __webglStateSnapshot?: typeof snapshotWebGLState;
       }
     ).__webglStateSnapshot?.();
     return {

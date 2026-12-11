@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { WebGLTestHooksWindow } from '../../packages/core/genome-renderer/src/react/webgl-test-hooks';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { fixturePath } from './fixtures/git-workspace';
@@ -56,10 +57,7 @@ test.describe('linear WebGL viewer — pan range must allow last bp at viewport 
     expect(seqLen).toBeGreaterThan(1000);
 
     await page.evaluate(() => {
-      const w = window as unknown as {
-        __webglSetZoom?: (z: number) => void;
-        __webglSetViewOffset?: (o: number) => void;
-      };
+      const w = window as WebGLTestHooksWindow;
       w.__webglSetZoom?.(1);
       w.__webglSetViewOffset?.(0);
     });
@@ -100,10 +98,7 @@ test.describe('linear WebGL viewer — pan range must allow last bp at viewport 
     await openLinear(page);
 
     await page.evaluate(() => {
-      const w = window as unknown as {
-        __webglSetZoom?: (z: number) => void;
-        __webglState?: { viewOffset: number };
-      };
+      const w = window as WebGLTestHooksWindow;
       w.__webglSetZoom?.(1);
       if (w.__webglState) w.__webglState.viewOffset = -0.5;
     });
@@ -134,10 +129,7 @@ test.describe('linear WebGL viewer — pan range must allow last bp at viewport 
     await openLinear(page);
 
     await page.evaluate(() => {
-      const w = window as unknown as {
-        __webglSetZoom?: (z: number) => void;
-        __webglState?: { viewOffset: number };
-      };
+      const w = window as WebGLTestHooksWindow;
       w.__webglSetZoom?.(2);
       if (w.__webglState) w.__webglState.viewOffset = 0.75;
     });

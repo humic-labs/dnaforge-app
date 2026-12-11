@@ -8,7 +8,7 @@ import { ensureWebGLFrameProbeApi, type WebGLFrameProbeWindow } from './webgl-fr
 
 type WebGLMapProduct = 'sequence' | 'indexed';
 
-type WebGLTestHooksWindow = WebGLFrameProbeWindow & {
+export type WebGLTestHooksWindow = WebGLFrameProbeWindow & {
   __webglExposeForTests?: boolean;
   __webglRenderer?: PixiStadiumRenderer | PixiLinearRenderer;
   __webglRendererByProduct?: Partial<

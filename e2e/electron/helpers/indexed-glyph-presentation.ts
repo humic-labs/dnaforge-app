@@ -1,3 +1,4 @@
+import type { snapshotActivePixiLinearRendererOperations } from '../../../packages/core/genome-renderer/src/webgl-registry';
 import type { Page } from '@playwright/test';
 
 /**
@@ -777,14 +778,7 @@ export async function setIndexedViewport(
   const readPresentation = (): Promise<PresentationObservation> =>
     page.evaluate(() => {
       const runtime = window as unknown as {
-        __webglRendererOperationSnapshot?: () => {
-          contract?: string;
-          verdict?: string;
-          visibleLiveInstanceCount?: number;
-          instanceId?: string;
-          instanceCreatedAt?: number;
-          operationOracle?: { contract?: string; completedFrameEpoch?: number } | null;
-        } | null;
+        __webglRendererOperationSnapshot?: typeof snapshotActivePixiLinearRendererOperations;
       };
       const bridge = runtime.__webglRendererOperationSnapshot?.() ?? null;
       const operation = bridge?.operationOracle ?? null;
