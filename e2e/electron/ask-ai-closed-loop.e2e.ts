@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { basename } from 'path';
 import { expect, test, fileTreeItemByName, resolveSequenceDocumentId } from './electron-fixtures';
@@ -561,15 +562,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
 
     const chatTabIds = () =>
       page.evaluate(() => {
-        const store = (
-          window as unknown as {
-            __test: {
-              getCanvasStore: () => {
-                panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-              };
-            };
-          }
-        ).__test.getCanvasStore();
+        const store = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
         return Object.values(store.panels).flatMap((p) =>
           p.tabs.filter((t) => t.type === 'chat').map((t) => t.entityId)
         );

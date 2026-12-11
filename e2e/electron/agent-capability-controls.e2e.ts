@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { ElectronApplication, Page } from '@playwright/test';
 import {
@@ -248,9 +249,7 @@ test.afterAll(telemetry.stop);
 async function s1Enable(page: Page) {
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(true)
+      (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(true)
     )
   ).toBe(true);
   const after = telemetry.collector.cursor();
@@ -704,9 +703,7 @@ test.describe('agent capability controls', () => {
         const store = (window as unknown as AppDevStores).__workspaceStore;
         for (const row of rows) {
           await (
-            window as unknown as {
-              __test: { waitForNativeDocumentReadiness(): Promise<void> };
-            }
+            window as unknown as InstalledRendererTestWindow
           ).__test.waitForNativeDocumentReadiness();
           const result = await window.electronAPI.workspace.transitionLifecycle({
             action: 'archive-by-path',
@@ -1451,9 +1448,7 @@ test.describe('agent capability controls', () => {
     const after = telemetry.collector.cursor();
     const trafficAfter = telemetry.collector.trafficCursor();
     await page.evaluate(() =>
-      (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(false)
+      (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(false)
     );
     const offNotBefore = await page.evaluate(() => Date.now());
     const saved = await page.evaluate(async () => {

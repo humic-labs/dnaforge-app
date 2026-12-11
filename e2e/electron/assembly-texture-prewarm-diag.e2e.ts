@@ -1,4 +1,5 @@
 // @electron-lane manual: needs prepared assembly data and WAYPOINT_ASSEMBLY_E2E=1
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { join } from 'path';
 import {
@@ -56,9 +57,7 @@ test.describe('texture prewarm diagnostic', () => {
     await waitForPaintFlush(page, 2);
 
     await page.evaluate(async () => {
-      await (
-        window as unknown as { __test?: { openReferenceAssembly?: (id: string) => unknown } }
-      ).__test?.openReferenceAssembly?.('grch38');
+      await (window as unknown as RendererTestWindow).__test?.openReferenceAssembly?.('grch38');
     });
 
     await expect

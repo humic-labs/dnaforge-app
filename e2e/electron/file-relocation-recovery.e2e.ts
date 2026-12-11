@@ -1,5 +1,6 @@
 // @electron-lane linux
 import { fileTreeItemByPath } from './helpers/project-files';
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -91,16 +92,10 @@ test('native move retains settled package and LIMS references after a real expor
         [input.targetFilePath]
       );
       if (rows.length !== 1) throw new Error('Expected one indexed native sequence owner');
-      return (
-        window as unknown as {
-          __test: {
-            seedBoundPrimerArtifact(seed: typeof input & { bindingSequenceId: number }): Promise<{
-              primerId: string;
-              artifactPath: string;
-            }>;
-          };
-        }
-      ).__test.seedBoundPrimerArtifact({ ...input, bindingSequenceId: rows[0].id });
+      return (window as unknown as InstalledRendererTestWindow).__test.seedBoundPrimerArtifact({
+        ...input,
+        bindingSequenceId: rows[0].id,
+      });
     },
     {
       workspaceRoot: prepared.root,

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -110,20 +111,7 @@ async function launchJourneyApp(
 
 async function seedFilePrimers(page: Page, workspaceRoot: string): Promise<string[]> {
   return page.evaluate(async (root) => {
-    const bridge = (
-      window as unknown as {
-        __test: {
-          getSequenceStore: () => {
-            sequences: Record<string, { sequence: string }>;
-          };
-          seedNotebookPrimerArtifact: (input: {
-            workspaceRoot: string;
-            name: string;
-            sequence: string;
-          }) => Promise<{ primerId: string }>;
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as InstalledRendererTestWindow).__test;
     const target = Object.values(bridge.getSequenceStore().sequences)[0]?.sequence.toUpperCase();
     if (!target) throw new Error('The managed-search fixture sequence was not loaded.');
     const chosen: string[] = [];

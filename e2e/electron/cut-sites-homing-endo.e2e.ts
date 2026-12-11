@@ -1,4 +1,8 @@
 // @electron-lane linux
+import type {
+  InstalledRendererTestWindow,
+  RendererTestWindow,
+} from '../../apps/desktop/src/test/renderer-test-bridge';
 import { basename } from 'path';
 import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
@@ -35,19 +39,13 @@ async function openFixtureAndWaitForLoad(
     timeout: 15000,
   });
   const documentId = await page.evaluate(() => {
-    const t = (
-      window as unknown as {
-        __test?: {
-          getLoadedSequences?: () => { activeDocumentId: string | null };
-        };
-      }
-    ).__test;
+    const t = (window as unknown as RendererTestWindow).__test;
     return t?.getLoadedSequences?.().activeDocumentId ?? null;
   });
   if (!documentId) throw new Error('Opened sequence has no logical document ID');
   await page.waitForFunction(
     (id) => {
-      const t = (window as unknown as { __test?: { getLoadedSequences?: () => unknown } }).__test;
+      const t = (window as unknown as RendererTestWindow).__test;
       if (!t?.getLoadedSequences) return false;
       const result = t.getLoadedSequences() as {
         sequences: Array<{ documentId: string }>;
@@ -68,13 +66,7 @@ homingEndoTest.describe('Cut sites — homing endonucleases', () => {
 
       const hits = (await page.evaluate(
         async (args: { documentId: string; names: string[] }) => {
-          const t = (
-            window as unknown as {
-              __test: {
-                getCutSitesForSequence: (documentId: string, names?: string[]) => Promise<unknown>;
-              };
-            }
-          ).__test;
+          const t = (window as unknown as InstalledRendererTestWindow).__test;
           return await t.getCutSitesForSequence(args.documentId, args.names);
         },
         { documentId, names: ALL_HOMING }
@@ -123,23 +115,14 @@ homingEndoTest.describe('Cut sites — homing endonucleases', () => {
           resolveMigratedFixtureSequence(puc19Workspace.dir, puc19Workspace.gbFile);
         await expect.poll(publishedFile).not.toBe(puc19Workspace.gbFile);
         const opened = await page.evaluate(async (path) => {
-          const t = (
-            window as unknown as {
-              __test: {
-                openFileAndGetDocument: (
-                  p: string
-                ) => Promise<{ tabId: string; documentId: string } | null>;
-              };
-            }
-          ).__test;
+          const t = (window as unknown as InstalledRendererTestWindow).__test;
           return t.openFileAndGetDocument(path);
         }, publishedFile());
         if (!opened) throw new Error('Opening bare pUC19 failed');
 
         await page.waitForFunction(
           (documentId) => {
-            const t = (window as unknown as { __test?: { getLoadedSequences?: () => unknown } })
-              .__test;
+            const t = (window as unknown as RendererTestWindow).__test;
             if (!t?.getLoadedSequences) return false;
             const result = t.getLoadedSequences() as {
               sequences: Array<{ documentId: string }>;
@@ -152,16 +135,7 @@ homingEndoTest.describe('Cut sites — homing endonucleases', () => {
 
         const hits = (await page.evaluate(
           async (args: { documentId: string; names: string[] }) => {
-            const t = (
-              window as unknown as {
-                __test: {
-                  getCutSitesForSequence: (
-                    documentId: string,
-                    names?: string[]
-                  ) => Promise<unknown>;
-                };
-              }
-            ).__test;
+            const t = (window as unknown as InstalledRendererTestWindow).__test;
             return await t.getCutSitesForSequence(args.documentId, args.names);
           },
           { documentId: opened.documentId, names: ['I-SceI'] }
@@ -182,13 +156,7 @@ homingEndoTest.describe('Cut sites — homing endonucleases', () => {
 
       const hits = (await page.evaluate(
         async (args: { documentId: string; names: string[] }) => {
-          const t = (
-            window as unknown as {
-              __test: {
-                getCutSitesForSequence: (documentId: string, names?: string[]) => Promise<unknown>;
-              };
-            }
-          ).__test;
+          const t = (window as unknown as InstalledRendererTestWindow).__test;
           return await t.getCutSitesForSequence(args.documentId, args.names);
         },
         { documentId, names: ['I-SceI'] }
@@ -204,13 +172,11 @@ homingEndoTest.describe('Cut sites — homing endonucleases', () => {
     'persisted enzyme list (localStorage) round-trips through the bridge',
     async ({ page }) => {
       await page.evaluate(() => {
-        const t = (window as unknown as { __test: { setActiveEnzymeNames: (n: string[]) => void } })
-          .__test;
+        const t = (window as unknown as InstalledRendererTestWindow).__test;
         t.setActiveEnzymeNames(['I-SceI', 'I-CeuI']);
       });
       const names = await page.evaluate(() => {
-        const t = (window as unknown as { __test: { getActiveEnzymeNames: () => string[] } })
-          .__test;
+        const t = (window as unknown as InstalledRendererTestWindow).__test;
         return t.getActiveEnzymeNames();
       });
       expect(names.sort()).toEqual(['I-CeuI', 'I-SceI']);

@@ -1,5 +1,6 @@
 // @electron-lane linux
 import { fileTreeItemByPath } from './helpers/project-files';
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'fs';
@@ -161,15 +162,7 @@ async function openProjectRootAddPicker(page: Page, repoPath: string): Promise<v
 
 async function sequenceTabEntityIds(page: Page): Promise<string[]> {
   return page.evaluate(() => {
-    const state = (
-      window as unknown as {
-        __test?: {
-          getCanvasState?: () => {
-            panels: Array<{ tabs: Array<{ type: string; entityId: string }> }>;
-          };
-        };
-      }
-    ).__test?.getCanvasState?.();
+    const state = (window as unknown as RendererTestWindow).__test?.getCanvasState?.();
     return (state?.panels ?? [])
       .flatMap((panel) => panel.tabs)
       .filter((tab) => tab.type === 'sequence')

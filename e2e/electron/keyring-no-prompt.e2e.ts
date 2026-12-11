@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { waitForFilesWindow } from './helpers/standalone-electron';
 import { test, expect } from './electron-fixtures';
@@ -73,7 +74,7 @@ test.describe('keychain — no first-run prompt', () => {
     await page.getByTestId('settings-button').click();
     await page.waitForSelector('[data-testid="settings-panel"]', { timeout: 10000 });
     await page.evaluate(() => {
-      (window as unknown as { __test?: { openChatTab?: () => void } }).__test?.openChatTab?.();
+      (window as unknown as RendererTestWindow).__test?.openChatTab?.();
     });
     await page.evaluate(async () => {
       await (window as unknown as AppDevStores).__aiSettingsStore

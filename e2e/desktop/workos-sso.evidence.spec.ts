@@ -1,3 +1,4 @@
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect } from './evidence-fixtures';
 import type { DesktopAuthState } from '../../apps/desktop/src/shared/auth-types';
 
@@ -5,12 +6,7 @@ test('@evidence organization SSO validates and submits the institution email', a
   desktopPage,
 }) => {
   await desktopPage.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __test?: { setAuthState?: (state: DesktopAuthState) => void };
-        }
-      ).__test?.setAuthState === 'function'
+    () => typeof (window as unknown as RendererTestWindow).__test?.setAuthState === 'function'
   );
 
   await desktopPage.evaluate(() => {

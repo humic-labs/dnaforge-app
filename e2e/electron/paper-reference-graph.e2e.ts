@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { basename } from 'node:path';
 import type { Page } from '@playwright/test';
 
@@ -25,11 +26,7 @@ test('records exact PDF reference evidence and reads it back through chat', asyn
   await waitForSidecar(page);
   const pdfPath = basename(workspace.gbFile);
   await page.evaluate(() => {
-    (
-      window as unknown as {
-        __test?: { openChatTab: () => void };
-      }
-    ).__test?.openChatTab();
+    (window as unknown as Partial<InstalledRendererTestWindow>).__test?.openChatTab();
   });
   await setupCapturingToolLLM(page, [
     createToolCallSSE([
