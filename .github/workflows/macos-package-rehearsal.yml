@@ -29,6 +29,7 @@ jobs:
           - { arch: arm64, runner: macos-latest, target: aarch64-apple-darwin, compiler_jobs: 1 }
           - { arch: x64, runner: macos-15-intel, target: x86_64-apple-darwin, compiler_jobs: 2 }
     env:
+      DNAFORGE_DISTRIBUTION: official
       ARCH: ${{ matrix.arch }}
       APP_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
       SIDECAR_NUITKA_JOBS: ${{ matrix.compiler_jobs }}
@@ -84,7 +85,6 @@ jobs:
         working-directory: apps/desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          DNAFORGE_DISTRIBUTION: official
           DNAFORGE_RELEASE_BUILD: '1'
           DNAFORGE_QUALIFICATION_EPHEMERAL_AUTH: '0'
           DNAFORGE_HOSTED_AI_RELEASE_A_DISABLED: '1'
