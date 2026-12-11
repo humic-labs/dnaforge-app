@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import {
   createSequenceOnlyNcbiDatasetsReferenceFixture,
@@ -26,15 +26,13 @@ import { readImportedBamLane } from './custom-reference-import/pileup-payload';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import {
-  launchWebGLElectron,
-  prepareWorkspaceJourneyWindow,
+  launchWorkspaceJourney,
+  type WorkspaceJourney,
   cleanupWebGLElectron,
-  createWebGLElectronEnv,
   createWebGLUserData,
   printWebGLElectronDiagnostics,
 } from './fixtures/webgl-electron';
 import { waitForViewerAlive } from './indexed-view/harness';
-import { isWorkspaceMountReady, mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 const repoRoot = resolve(__dirname, '../..');
 const helperSuffix =
@@ -87,12 +85,6 @@ exec "$E2E2794_REAL_COVERAGE" "$@"
 );
 chmodSync(controlledCoverage, 0o755);
 
-interface JourneyApp {
-  readonly app: ElectronApplication;
-  readonly page: Page;
-  readonly userData: string;
-}
-
 function heldCoveragePid(): number | null {
   if (!existsSync(pidPath)) return null;
   const pid = Number(readFileSync(pidPath, 'utf8').trim());
@@ -118,15 +110,15 @@ function releaseHeldCoverage(): void {
   } catch {}
 }
 
-async function launchJourneyApp(workspace: TestWorkspace): Promise<JourneyApp> {
+async function launchJourneyApp(workspace: TestWorkspace): Promise<WorkspaceJourney> {
   if (!realCoverage) throw new Error('The dna-coverage helper is unavailable.');
   const userData = createWebGLUserData('alignment-coverage-operation', {
     sidecarMode: 'isolated',
   });
-  let app: ElectronApplication | null = null;
-  try {
-    app = await launchWebGLElectron(userData, workspace.dir, {
-      ...createWebGLElectronEnv(),
+  return launchWorkspaceJourney(
+    userData,
+    workspace.dir,
+    () => ({
       DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2794-coverage',
       DNA_COVERAGE_PATH: controlledCoverage,
       E2E2794_REAL_COVERAGE: realCoverage,
@@ -136,15 +128,11 @@ async function launchJourneyApp(workspace: TestWorkspace): Promise<JourneyApp> {
       WAYPOINT_COVERAGE_PYRAMID_CACHE_DIR: join(userData, 'coverage-pyramid-cache'),
       WAYPOINT_COVERAGE_PRECOMPUTE_WORKERS: '1',
       DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
-    });
-    const page = await prepareWorkspaceJourneyWindow(app, userData);
-    await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
-    await page.evaluate(mountWorkspaceFolder, workspace.dir);
-    return { app, page, userData };
-  } catch (error) {
-    await cleanupWebGLElectron(app, userData);
-    throw error;
-  }
+    }),
+    {
+      reportFailure: null,
+    }
+  );
 }
 
 test.describe('managed aligned-read coverage lifecycle', () => {
@@ -167,7 +155,7 @@ test.describe('managed aligned-read coverage lifecycle', () => {
       readCount: 24,
       readLengthBp: 80,
     });
-    let journey: JourneyApp | null = null;
+    let journey: WorkspaceJourney | null = null;
 
     try {
       journey = await launchJourneyApp(workspace);

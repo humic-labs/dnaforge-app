@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 
-import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { resolveDevPython } from '../../apps/desktop/src/main/sidecar-binary';
 import { alignedReadSourceGenerationKey } from '../../apps/desktop/src/shared/aligned-read-source-generation';
@@ -40,17 +40,15 @@ import {
   readFakeSshProcesses,
 } from './fixtures/fake-ssh-boundary';
 import {
-  launchWebGLElectron,
-  prepareWorkspaceJourneyWindow,
+  launchWorkspaceJourney,
+  type WorkspaceJourney,
   cleanupWebGLElectron,
-  createWebGLElectronEnv,
   createWebGLUserData,
   printWebGLElectronDiagnostics,
 } from './fixtures/webgl-electron';
 import { API_DIR } from './helpers/electron-application-paths';
 import { waitForViewerAlive } from './indexed-view/harness';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
-import { isWorkspaceMountReady, mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 const repoRoot = resolve(__dirname, '../..');
 const apiRoot = API_DIR;
@@ -83,12 +81,6 @@ interface HeldTargetLock {
   readonly releasePath: string;
   readonly targetPath: string;
   readonly stderr: () => string;
-}
-
-interface JourneyApp {
-  readonly app: ElectronApplication;
-  readonly page: Page;
-  readonly userData: string;
 }
 
 interface RemotePileupLane {
@@ -178,18 +170,17 @@ async function launchJourneyApp(
   userData: string,
   cacheRoot: string,
   envOverrides: NodeJS.ProcessEnv = {}
-): Promise<JourneyApp> {
-  let app: ElectronApplication | null = null;
-  try {
-    app = await launchWebGLElectron(userData, workspace.dir, {
-      ...createWebGLElectronEnv(),
+): Promise<WorkspaceJourney> {
+  return launchWorkspaceJourney(
+    userData,
+    workspace.dir,
+    () => ({
       DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2796-index',
       DNA_COVERAGE_PATH:
         process.env.DNA_COVERAGE_PATH?.trim() ||
         join(repoRoot, 'target', 'release', 'dna-coverage'),
       DNA_INDEXER_PATH:
-        process.env.DNA_INDEXER_PATH?.trim() ||
-        join(repoRoot, 'target', 'release', 'dna-indexer'),
+        process.env.DNA_INDEXER_PATH?.trim() || join(repoRoot, 'target', 'release', 'dna-indexer'),
       DNA_INDEXER_USE_RUST: '1',
       WAYPOINT_ALIGNMENT_INDEX_DIR: cacheRoot,
       WAYPOINT_COVERAGE_CACHE_DIR: join(userData, 'coverage-cache'),
@@ -197,22 +188,17 @@ async function launchJourneyApp(
       WAYPOINT_COVERAGE_PRECOMPUTE_WORKERS: '1',
       DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
       ...envOverrides,
-    });
-    const page = await prepareWorkspaceJourneyWindow(app, userData);
-    await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
-    await page.evaluate(mountWorkspaceFolder, workspace.dir);
-    return { app, page, userData };
-  } catch (error) {
-    if (app) {
-      printWebGLElectronDiagnostics(app);
-      const bootLog = join(userData, 'logs', 'main-boot.log');
-      if (existsSync(bootLog)) {
-        process.stderr.write(`[alignment-index-main-boot]\n${readFileSync(bootLog, 'utf8')}\n`);
-      }
+    }),
+    {
+      reportFailure(app) {
+        printWebGLElectronDiagnostics(app);
+        const bootLog = join(userData, 'logs', 'main-boot.log');
+        if (existsSync(bootLog)) {
+          process.stderr.write(`[alignment-index-main-boot]\n${readFileSync(bootLog, 'utf8')}\n`);
+        }
+      },
     }
-    await cleanupWebGLElectron(app, userData);
-    throw error;
-  }
+  );
 }
 
 async function openFixtureReference(page: Page): Promise<void> {
@@ -397,7 +383,7 @@ test.describe('managed alignment-index lifecycle', () => {
       readStartStepBp: 100,
     });
     const userData = createWebGLUserData('readable-bam-viewport', { sidecarMode: 'isolated' });
-    let journey: JourneyApp | null = null;
+    let journey: WorkspaceJourney | null = null;
     const pageErrors: string[] = [];
     const requestFailures: string[] = [];
     const observations: Array<Record<string, unknown>> = [];
@@ -670,7 +656,7 @@ test.describe('managed alignment-index lifecycle', () => {
     const userData = createWebGLUserData('alignment-index-operation', { sidecarMode: 'isolated' });
     const cacheRoot = join(userData, 'alignment-index-cache');
     let heldLock: HeldTargetLock | null = null;
-    let journey: JourneyApp | null = null;
+    let journey: WorkspaceJourney | null = null;
 
     try {
       journey = await launchJourneyApp(workspace, userData, cacheRoot);
@@ -954,7 +940,7 @@ test.describe('managed alignment-index lifecycle', () => {
     const cacheRoot = join(userData, 'alignment-index-cache');
     const unintendedSidecarIndex = join(apiRoot, 'alignment.bam.bai');
     expect(existsSync(unintendedSidecarIndex)).toBe(false);
-    let journey: JourneyApp | null = null;
+    let journey: WorkspaceJourney | null = null;
 
     try {
       journey = await launchJourneyApp(workspace, userData, cacheRoot, {

@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { createNcbiDatasetsReferenceFixture } from './custom-reference-import/fixtures';
@@ -12,14 +12,12 @@ import {
 } from './custom-reference-import/native-open-dialog';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import {
-  launchWebGLElectron,
-  prepareWorkspaceJourneyWindow,
+  launchWorkspaceJourney,
+  type WorkspaceJourney,
   cleanupWebGLElectron,
-  createWebGLElectronEnv,
   createWebGLUserData,
 } from './fixtures/webgl-electron';
 import { waitForViewerAlive } from './indexed-view/harness';
-import { isWorkspaceMountReady, mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 const repoRoot = resolve(__dirname, '../..');
 const helperSuffix =
@@ -80,34 +78,19 @@ type CytobandOverviewState = {
   } | null;
 };
 
-interface JourneyApp {
-  readonly app: ElectronApplication;
-  readonly page: Page;
-  readonly userData: string;
-}
-
-async function launchJourneyApp(workspaceRoot: string, userData: string): Promise<JourneyApp> {
+async function launchJourneyApp(
+  workspaceRoot: string,
+  userData: string
+): Promise<WorkspaceJourney> {
   if (!realIndexer) {
     throw new Error('A built dna-indexer helper is required for the karyotype overview proof.');
   }
-  let app: ElectronApplication | null = null;
-  try {
-    app = await launchWebGLElectron(userData, workspaceRoot, {
-      ...createWebGLElectronEnv(),
-      DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2824-karyotype',
-      DNA_INDEXER_PATH: realIndexer,
-      DNA_INDEXER_USE_RUST: '1',
-      DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
-    });
-    const page = await prepareWorkspaceJourneyWindow(app, userData);
-    await page.waitForFunction(isWorkspaceMountReady, null, { timeout: 30_000 });
-    await page.evaluate(mountWorkspaceFolder, workspaceRoot);
-    return { app, page, userData };
-  } catch (error) {
-    if (app) printWebGLElectronDiagnostics(app);
-    await cleanupWebGLElectron(app, userData);
-    throw error;
-  }
+  return launchWorkspaceJourney(userData, workspaceRoot, () => ({
+    DNAFORGE_HUMAN_OPERATION_TOKEN: 'e2e-human-e2e2824-karyotype',
+    DNA_INDEXER_PATH: realIndexer,
+    DNA_INDEXER_USE_RUST: '1',
+    DNAFORGE_REFERENCE_ASSET_ROOT: join(userData, 'reference-assets'),
+  }));
 }
 
 async function openFixtureReference(page: Page): Promise<void> {
@@ -221,7 +204,7 @@ test.describe('compact karyotype overview', () => {
     const workspace = createTestWorkspace({ name: 'karyotype-overview' });
     const reference = createNcbiDatasetsReferenceFixture(workspace.dir);
     const userData = createWebGLUserData('karyotype-overview', { sidecarMode: 'isolated' });
-    let journey: JourneyApp | null = null;
+    let journey: WorkspaceJourney | null = null;
 
     try {
       journey = await launchJourneyApp(workspace.dir, userData);
