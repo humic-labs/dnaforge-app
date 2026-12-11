@@ -1,4 +1,5 @@
-import { createTestHarness } from './test-harness';
+import type { ChatEntityReferenceIpcRow } from '../shared/chat-turn-ipc';
+import { createTestHarness, type TestHarnessAPI } from './test-harness';
 import {
   setMockFileContent,
   getMockFileContent,
@@ -111,8 +112,20 @@ END
     }
   }
 
-  // @ts-expect-error - Adding to window for E2E
-  window.__mockUtils = {
+  const target = window as Window & Partial<BrowserTestMocks>;
+  target.__mockUtils = createBrowserMockUtilities();
+  target.__testHarness = createTestHarness();
+
+  console.log('[MockSetup] Browser mocks initialized');
+}
+
+export type BrowserTestMocks = {
+  __mockUtils: ReturnType<typeof createBrowserMockUtilities>;
+  __testHarness: TestHarnessAPI;
+};
+
+function createBrowserMockUtilities() {
+  return {
     setMockFileContent,
     getMockFileContent,
     setMockGitStatusPorcelain,
@@ -159,7 +172,7 @@ END
     getEntityReferences: async () => {
       const { getConnection } = await import('../db');
       const db = getConnection();
-      return db.select('SELECT * FROM entity_references', []);
+      return db.select<ChatEntityReferenceIpcRow[]>('SELECT * FROM entity_references', []);
     },
     seedLegacyReferenceConversation: async (input: {
       conversationId: string;
@@ -211,11 +224,6 @@ END
       );
     },
   };
-
-  // @ts-expect-error - Adding to window for E2E
-  window.__testHarness = createTestHarness();
-
-  console.log('[MockSetup] Browser mocks initialized');
 }
 
 function generateLargeGenBankContent(name: string, length: number): string {

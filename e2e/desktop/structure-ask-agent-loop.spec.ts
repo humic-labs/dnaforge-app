@@ -295,7 +295,7 @@ test('@evidence durable selection refs hydrate, restore active selection, and fa
     .poll(() =>
       desktopPage.evaluate(
         (id) => (window as unknown as DesktopTestWindow).__test.getStructureInteractionState(id),
-        activeStructureId
+        activeStructureId!
       )
     )
     .toMatchObject({ selectedCount: 1, selected: [{ chain: 'A', position: 1 }] });

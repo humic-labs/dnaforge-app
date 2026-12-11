@@ -18,9 +18,7 @@ async function openFixture(page: Page): Promise<void> {
     ({ path, content }) => {
       if (!window.__mockUtils?.setMockFileContent) throw new Error('mockUtils not available');
       window.__mockUtils.setMockFileContent(path, content);
-      const openFile = (window as unknown as DesktopTestWindow).__test?.openFile as
-        | ((path: string) => string)
-        | undefined;
+      const openFile = (window as unknown as DesktopTestWindow).__test?.openFile;
       if (!openFile) throw new Error('window.__test.openFile not available');
       openFile(path);
     },

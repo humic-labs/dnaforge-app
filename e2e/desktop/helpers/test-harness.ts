@@ -1,19 +1,9 @@
 import type { Page } from '@playwright/test';
 import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
 
-export interface SequenceState {
-  sequence: string;
-  length: number;
-  annotations: Array<{
-    name: string;
-    type: string;
-    start: number;
-    end: number;
-    direction?: number;
-    qualifiers?: Record<string, string[]>;
-  }>;
-  circular?: boolean;
-}
+export type SequenceState = NonNullable<
+  ReturnType<DesktopTestWindow['__testHarness']['getSequence']>
+>;
 
 export class TestHarness {
   constructor(private page: Page) {}
