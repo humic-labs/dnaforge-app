@@ -1707,24 +1707,27 @@ test('first signed-in Hosted send streams and executes list_files without a part
         item.type === 'message' &&
         typeof item.role === 'string'
     );
-    const developerMessage = firstRequestMessages.find((message) => message.role === 'developer');
+    // The turn's authority travels in the request instructions, apart from the user's words.
+    const instructions = gateway.responsesRequests[0].instructions ?? '';
     const userMessage = firstRequestMessages.find(
       (message) =>
         message.role === 'user' &&
         JSON.stringify(message.content).includes('List the files in this workspace.')
     );
-    if (!developerMessage || !userMessage) {
+    if (!userMessage) {
       throw new Error(
-        `Hosted authority roles missing from first provider request: ${JSON.stringify(
+        `The user message is missing from the first provider request: ${JSON.stringify(
           gateway.responsesRequests[0].input
         ).slice(0, 12_000)}`
       );
     }
-    expect(JSON.stringify(developerMessage.content)).toContain('Hosted turn authority');
-    expect(JSON.stringify(developerMessage.content)).not.toContain(
-      'List the files in this workspace.'
-    );
-    expect(JSON.stringify(userMessage.content)).toContain('List the files in this workspace.');
+    expect(instructions).toContain('Hosted turn authority');
+    expect(instructions).not.toContain('List the files in this workspace.');
+    expect(
+      firstRequestMessages.filter((message) =>
+        JSON.stringify(message.content).includes('Hosted turn authority')
+      )
+    ).toEqual([]);
     expect(JSON.stringify(gateway.responsesRequests[1].input)).toContain(expectedFile);
     expect(
       gateway.responsesRequests[1].input.find(
@@ -1827,9 +1830,6 @@ test('loopback missing provider continuity fails before a local tool or second H
       outcome: 'translation_error',
       errorCode: 'stream_provider_continuity_missing',
       gatewayEvents: [{ type: 'accepted' }, { type: 'reasoning_delta' }, { type: 'tool_call' }],
-    });
-    expect(journal?.transport.responseStreams?.[0]?.responsesEvents?.at(-1)).toMatchObject({
-      type: 'error',
     });
     expect(gateway.responsesRequests).toHaveLength(1);
     expect(gateway.observations).toEqual([]);

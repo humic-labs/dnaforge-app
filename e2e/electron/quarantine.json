@@ -47,11 +47,6 @@
       "since": "2026-12-10",
       "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48472868701: \"writes authority, opens Registry detail, and rebuilds the deleted projection\": a workspace-reconcile event remained where none was expected."
     },
-    "e2e/electron/hosted-ai-route-reachability.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "2 of 20 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"first signed-in Hosted send streams and executes list_files without a participation popup\": Error: Hosted authority roles missing from first provider request: [{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"List the files in th.",
-      "since": "2026-12-10"
-    },
     "e2e/electron/hosted-feedback-http.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"hosted feedback uses HTTP receipts and preserves its draft until accepted\": Recorded feature final state did not capture.",
