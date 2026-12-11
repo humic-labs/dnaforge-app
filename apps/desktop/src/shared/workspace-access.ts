@@ -13,6 +13,23 @@ export function workspaceCanContributeRecentEdits(
   return access == null || access === 'writable';
 }
 
+export interface WorkspaceRow {
+  id: number;
+  repo_uuid: string | null;
+  name: string;
+  path: string;
+  origin_path: string | null;
+  created_at: number;
+  last_opened_at: number | null;
+  archived_at: number | null;
+  trashed_at: number | null;
+  access_mode?: WorkspaceAccess;
+}
+
+export function workspaceContributesRecentEdits(row: WorkspaceRow): boolean {
+  return workspaceCanContributeRecentEdits(row.access_mode) && !row.archived_at && !row.trashed_at;
+}
+
 export function normalizeWorkspaceTimestamp(value: number | null | undefined): number | null {
   if (value == null) return null;
   return value >= 1_000_000_000 && value < 10_000_000_000 ? value * 1000 : value;
