@@ -7,7 +7,6 @@ import { clearMockData, getMockData } from '../test/platform-mocks';
 import { initPlatform, platform } from '../platform';
 import {
   bindCatalogEntityToFile,
-  deactivateCatalogWorkspacePlacement,
   deleteCatalogWorkspacePlacement,
   findWorkspaceRootForPath,
   getCatalogEntity,
@@ -15,14 +14,12 @@ import {
   getCatalogFileForPath,
   getCatalogEventsForEntity,
   getCatalogFilesForEntity,
+  getCatalogWorkspacePlacement,
   getCatalogLinksForEntity,
-  getCatalogWorkspacePlacementsForParent,
   getRecentlyEditedCatalogEntities,
   inferCatalogFileKind,
   markCatalogFileMissing,
   markCatalogPathMissing,
-  moveCatalogWorkspacePlacement,
-  normalizeCatalogSiblingName,
   recordCatalogEvent,
   rebindCatalogFilePath,
   registerCatalogEntity,
@@ -38,7 +35,7 @@ describe('workspace catalog', () => {
     await initPlatform();
   });
 
-  it('writes, reads by exact parent, moves, deactivates, and deletes virtual placements', async () => {
+  it('writes, moves, hides, and deletes virtual placements', async () => {
     await registerCatalogEntity({
       id: 'strain-1',
       type: 'sample',
@@ -63,7 +60,7 @@ describe('workspace catalog', () => {
       displayName: 'CAFÉ',
       presentationKind: 'strain',
     });
-    await writeCatalogWorkspacePlacement({
+    const second = await writeCatalogWorkspacePlacement({
       entityId: 'strain-2',
       workspaceId: 1,
       parentRelativePath: 'Collections/Other',
@@ -72,47 +69,31 @@ describe('workspace catalog', () => {
     });
 
     expect(first.normalized_sibling_name).toBe('café');
-    expect(normalizeCatalogSiblingName('cafe\u0301')).toBe('café');
-    await expect(
-      getCatalogWorkspacePlacementsForParent({
-        workspaceId: 1,
-        parentRelativePath: 'Collections/Strains',
-      })
-    ).resolves.toEqual([expect.objectContaining({ entity_id: 'strain-1' })]);
+    expect(second.normalized_sibling_name).toBe('café');
+    await expect(getCatalogWorkspacePlacement('strain-1')).resolves.toMatchObject({
+      parent_relative_path: 'Collections/Strains',
+    });
 
-    await moveCatalogWorkspacePlacement({
+    await writeCatalogWorkspacePlacement({
       entityId: 'strain-1',
       workspaceId: 1,
       parentRelativePath: 'Collections/Archived strains',
       displayName: 'Renamed strain',
+      presentationKind: 'strain',
     });
-    await expect(
-      getCatalogWorkspacePlacementsForParent({
-        workspaceId: 1,
-        parentRelativePath: 'Collections/Strains',
-      })
-    ).resolves.toEqual([]);
-    await expect(
-      getCatalogWorkspacePlacementsForParent({
-        workspaceId: 1,
-        parentRelativePath: 'Collections/Archived strains',
-      })
-    ).resolves.toEqual([
-      expect.objectContaining({
-        entity_id: 'strain-1',
-        display_name: 'Renamed strain',
-        normalized_sibling_name: 'renamed strain',
-        status: 'active',
-      }),
-    ]);
-
-    await expect(deactivateCatalogWorkspacePlacement('strain-1')).resolves.toBe(true);
-    await expect(
-      getCatalogWorkspacePlacementsForParent({
-        workspaceId: 1,
-        parentRelativePath: 'Collections/Archived strains',
-      })
-    ).resolves.toEqual([]);
+    await expect(getCatalogWorkspacePlacement('strain-1')).resolves.toMatchObject({
+      entity_id: 'strain-1',
+      parent_relative_path: 'Collections/Archived strains',
+      display_name: 'Renamed strain',
+      normalized_sibling_name: 'renamed strain',
+      status: 'active',
+    });
+    await expect(platform().db.removeCatalogWorkspacePlacement('strain-1', 'hide')).resolves.toBe(
+      true
+    );
+    await expect(getCatalogWorkspacePlacement('strain-1')).resolves.toMatchObject({
+      status: 'hidden',
+    });
     await expect(deleteCatalogWorkspacePlacement('strain-1')).resolves.toBe(true);
     await expect(deleteCatalogWorkspacePlacement('strain-1')).resolves.toBe(false);
   });

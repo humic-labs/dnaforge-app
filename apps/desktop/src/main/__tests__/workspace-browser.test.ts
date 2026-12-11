@@ -209,6 +209,22 @@ describe('workspace:listChildren', () => {
         presentationKind: 'strain',
       },
     ]);
+
+    const placementIds = async (parentRelativePath: string) =>
+      (await listWorkspaceChildren(db, { workspaceRoot: root, parentRelativePath })).entries
+        .filter((entry) => entry.kind === 'catalog')
+        .map((entry) => entry.entryId);
+    db.prepare('UPDATE catalog_workspace_placements SET parent_relative_path=? WHERE entity_id=?').run(
+      '',
+      'strain-1'
+    );
+    expect(await placementIds('Strains')).toEqual([]);
+    expect(await placementIds('')).toEqual(['catalog:strain-1']);
+    db.prepare('UPDATE catalog_workspace_placements SET status=? WHERE entity_id=?').run(
+      'hidden',
+      'strain-1'
+    );
+    expect(await placementIds('')).toEqual([]);
   });
 
   it('returns filesystem children with a structured partial error when catalog listing fails', async () => {
