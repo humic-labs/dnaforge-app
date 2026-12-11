@@ -45,412 +45,129 @@ const testRow = 339;
 const testCol = 12;
 const testRowEnd = 341;
 const testColEnd = 789;
+
+type LinkCaseOptions = Partial<Pick<ITestLink, 'prefix' | 'hasCol' | 'hasRowEnd' | 'hasColEnd'>>;
+
+function linkCase(suffix?: string, options: LinkCaseOptions = {}): ITestLink {
+  const { prefix, ...coordinates } = options;
+  return {
+    link: `${prefix ?? ''}foo${suffix ?? ''}`,
+    prefix,
+    suffix,
+    hasRow: suffix !== undefined,
+    hasCol: false,
+    ...coordinates,
+  };
+}
+
+function quotedLinkCases(quote: '"' | "'"): ITestLink[] {
+  const quoted = (suffix: string, options: LinkCaseOptions = {}) =>
+    linkCase(quote + suffix, { prefix: quote, ...options });
+  return [
+    quoted(',339'),
+    quoted(',339:12', { hasCol: true }),
+    quoted(',339.12', { hasCol: true }),
+    quoted(', line 339'),
+    quoted(', line 339, col 12', { hasCol: true }),
+    quoted(', line 339, column 12', { hasCol: true }),
+    quoted(':line 339'),
+    quoted(':line 339, col 12', { hasCol: true }),
+    quoted(':line 339, column 12', { hasCol: true }),
+    quoted(': line 339'),
+    quoted(': line 339, col 12', { hasCol: true }),
+    quoted(': line 339, column 12', { hasCol: true }),
+    quoted(' on line 339'),
+    quoted(' on line 339, col 12', { hasCol: true }),
+    quoted(' on line 339, column 12', { hasCol: true }),
+    quoted(' line 339'),
+    quoted(' line 339 column 12', { hasCol: true }),
+  ];
+}
+
 const testLinks: ITestLink[] = [
-  { link: 'foo', prefix: undefined, suffix: undefined, hasRow: false, hasCol: false },
-  { link: 'foo:339', prefix: undefined, suffix: ':339', hasRow: true, hasCol: false },
-  { link: 'foo:339:12', prefix: undefined, suffix: ':339:12', hasRow: true, hasCol: true },
-  {
-    link: 'foo:339:12-789',
-    prefix: undefined,
-    suffix: ':339:12-789',
-    hasRow: true,
-    hasCol: true,
-    hasRowEnd: false,
-    hasColEnd: true,
-  },
-  { link: 'foo:339.12', prefix: undefined, suffix: ':339.12', hasRow: true, hasCol: true },
-  {
-    link: 'foo:339.12-789',
-    prefix: undefined,
-    suffix: ':339.12-789',
-    hasRow: true,
-    hasCol: true,
-    hasRowEnd: false,
-    hasColEnd: true,
-  },
-  {
-    link: 'foo:339.12-341.789',
-    prefix: undefined,
-    suffix: ':339.12-341.789',
-    hasRow: true,
+  linkCase(),
+  linkCase(':339'),
+  linkCase(':339:12', { hasCol: true }),
+  linkCase(':339:12-789', { hasCol: true, hasRowEnd: false, hasColEnd: true }),
+  linkCase(':339.12', { hasCol: true }),
+  linkCase(':339.12-789', { hasCol: true, hasRowEnd: false, hasColEnd: true }),
+  linkCase(':339.12-341.789', { hasCol: true, hasRowEnd: true, hasColEnd: true }),
+  linkCase('#339'),
+  linkCase('#339:12', { hasCol: true }),
+  linkCase('#339:12-789', { hasCol: true, hasRowEnd: false, hasColEnd: true }),
+  linkCase('#339.12', { hasCol: true }),
+  linkCase('#339.12-789', { hasCol: true, hasRowEnd: false, hasColEnd: true }),
+  linkCase('#339.12-341.789', { hasCol: true, hasRowEnd: true, hasColEnd: true }),
+  linkCase(' 339'),
+  linkCase(' 339:12', { hasCol: true }),
+  linkCase(' 339:12-789', { hasCol: true, hasRowEnd: false, hasColEnd: true }),
+  linkCase(' 339.12', { hasCol: true }),
+  linkCase(' 339.12-789', { hasCol: true, hasRowEnd: false, hasColEnd: true }),
+  linkCase(' 339.12-341.789', { hasCol: true, hasRowEnd: true, hasColEnd: true }),
+  linkCase(', 339'),
+  ...quotedLinkCases('"'),
+  ...quotedLinkCases("'"),
+  linkCase(', line 339'),
+  linkCase(', line 339, col 12', { hasCol: true }),
+  linkCase(', line 339, column 12', { hasCol: true }),
+  linkCase(':line 339'),
+  linkCase(':line 339, col 12', { hasCol: true }),
+  linkCase(':line 339, column 12', { hasCol: true }),
+  linkCase(': line 339'),
+  linkCase(': line 339, col 12', { hasCol: true }),
+  linkCase(': line 339, column 12', { hasCol: true }),
+  linkCase(' on line 339'),
+  linkCase(' on line 339, col 12', { hasCol: true }),
+  linkCase(' on line 339, column 12', { hasCol: true }),
+  linkCase(' line 339'),
+  linkCase(' line 339 column 12', { hasCol: true }),
+  linkCase('(339)'),
+  linkCase('(339,12)', { hasCol: true }),
+  linkCase('(339, 12)', { hasCol: true }),
+  linkCase(' (339)'),
+  linkCase(' (339,12)', { hasCol: true }),
+  linkCase(' (339, 12)', { hasCol: true }),
+  linkCase(': (339)'),
+  linkCase(': (339,12)', { hasCol: true }),
+  linkCase(': (339, 12)', { hasCol: true }),
+  linkCase('(339:12)', { hasCol: true }),
+  linkCase(' (339:12)', { hasCol: true }),
+  linkCase('[339]'),
+  linkCase('[339,12]', { hasCol: true }),
+  linkCase('[339, 12]', { hasCol: true }),
+  linkCase(' [339]'),
+  linkCase(' [339,12]', { hasCol: true }),
+  linkCase(' [339, 12]', { hasCol: true }),
+  linkCase(': [339]'),
+  linkCase(': [339,12]', { hasCol: true }),
+  linkCase(': [339, 12]', { hasCol: true }),
+  linkCase('[339:12]', { hasCol: true }),
+  linkCase(' [339:12]', { hasCol: true }),
+  linkCase('", line 339, character 12', { prefix: '"', hasCol: true }),
+  linkCase('", line 339, characters 12-789', { prefix: '"', hasCol: true, hasColEnd: true }),
+  linkCase('", lines 339-341', { prefix: '"', hasRowEnd: true }),
+  linkCase('", lines 339-341, characters 12-789', {
+    prefix: '"',
     hasCol: true,
     hasRowEnd: true,
     hasColEnd: true,
-  },
-  { link: 'foo#339', prefix: undefined, suffix: '#339', hasRow: true, hasCol: false },
-  { link: 'foo#339:12', prefix: undefined, suffix: '#339:12', hasRow: true, hasCol: true },
-  {
-    link: 'foo#339:12-789',
-    prefix: undefined,
-    suffix: '#339:12-789',
-    hasRow: true,
-    hasCol: true,
-    hasRowEnd: false,
-    hasColEnd: true,
-  },
-  { link: 'foo#339.12', prefix: undefined, suffix: '#339.12', hasRow: true, hasCol: true },
-  {
-    link: 'foo#339.12-789',
-    prefix: undefined,
-    suffix: '#339.12-789',
-    hasRow: true,
-    hasCol: true,
-    hasRowEnd: false,
-    hasColEnd: true,
-  },
-  {
-    link: 'foo#339.12-341.789',
-    prefix: undefined,
-    suffix: '#339.12-341.789',
-    hasRow: true,
-    hasCol: true,
-    hasRowEnd: true,
-    hasColEnd: true,
-  },
-  { link: 'foo 339', prefix: undefined, suffix: ' 339', hasRow: true, hasCol: false },
-  { link: 'foo 339:12', prefix: undefined, suffix: ' 339:12', hasRow: true, hasCol: true },
-  {
-    link: 'foo 339:12-789',
-    prefix: undefined,
-    suffix: ' 339:12-789',
-    hasRow: true,
-    hasCol: true,
-    hasRowEnd: false,
-    hasColEnd: true,
-  },
-  { link: 'foo 339.12', prefix: undefined, suffix: ' 339.12', hasRow: true, hasCol: true },
-  {
-    link: 'foo 339.12-789',
-    prefix: undefined,
-    suffix: ' 339.12-789',
-    hasRow: true,
-    hasCol: true,
-    hasRowEnd: false,
-    hasColEnd: true,
-  },
-  {
-    link: 'foo 339.12-341.789',
-    prefix: undefined,
-    suffix: ' 339.12-341.789',
-    hasRow: true,
-    hasCol: true,
-    hasRowEnd: true,
-    hasColEnd: true,
-  },
-  { link: 'foo, 339', prefix: undefined, suffix: ', 339', hasRow: true, hasCol: false },
-
-  { link: '"foo",339', prefix: '"', suffix: '",339', hasRow: true, hasCol: false },
-  { link: '"foo",339:12', prefix: '"', suffix: '",339:12', hasRow: true, hasCol: true },
-  { link: '"foo",339.12', prefix: '"', suffix: '",339.12', hasRow: true, hasCol: true },
-  { link: '"foo", line 339', prefix: '"', suffix: '", line 339', hasRow: true, hasCol: false },
-  {
-    link: '"foo", line 339, col 12',
-    prefix: '"',
-    suffix: '", line 339, col 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: '"foo", line 339, column 12',
-    prefix: '"',
-    suffix: '", line 339, column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: '"foo":line 339', prefix: '"', suffix: '":line 339', hasRow: true, hasCol: false },
-  {
-    link: '"foo":line 339, col 12',
-    prefix: '"',
-    suffix: '":line 339, col 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: '"foo":line 339, column 12',
-    prefix: '"',
-    suffix: '":line 339, column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: '"foo": line 339', prefix: '"', suffix: '": line 339', hasRow: true, hasCol: false },
-  {
-    link: '"foo": line 339, col 12',
-    prefix: '"',
-    suffix: '": line 339, col 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: '"foo": line 339, column 12',
-    prefix: '"',
-    suffix: '": line 339, column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: '"foo" on line 339', prefix: '"', suffix: '" on line 339', hasRow: true, hasCol: false },
-  {
-    link: '"foo" on line 339, col 12',
-    prefix: '"',
-    suffix: '" on line 339, col 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: '"foo" on line 339, column 12',
-    prefix: '"',
-    suffix: '" on line 339, column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: '"foo" line 339', prefix: '"', suffix: '" line 339', hasRow: true, hasCol: false },
-  {
-    link: '"foo" line 339 column 12',
-    prefix: '"',
-    suffix: '" line 339 column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-
-  { link: "'foo',339", prefix: "'", suffix: "',339", hasRow: true, hasCol: false },
-  { link: "'foo',339:12", prefix: "'", suffix: "',339:12", hasRow: true, hasCol: true },
-  { link: "'foo',339.12", prefix: "'", suffix: "',339.12", hasRow: true, hasCol: true },
-  { link: "'foo', line 339", prefix: "'", suffix: "', line 339", hasRow: true, hasCol: false },
-  {
-    link: "'foo', line 339, col 12",
-    prefix: "'",
-    suffix: "', line 339, col 12",
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: "'foo', line 339, column 12",
-    prefix: "'",
-    suffix: "', line 339, column 12",
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: "'foo':line 339", prefix: "'", suffix: "':line 339", hasRow: true, hasCol: false },
-  {
-    link: "'foo':line 339, col 12",
-    prefix: "'",
-    suffix: "':line 339, col 12",
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: "'foo':line 339, column 12",
-    prefix: "'",
-    suffix: "':line 339, column 12",
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: "'foo': line 339", prefix: "'", suffix: "': line 339", hasRow: true, hasCol: false },
-  {
-    link: "'foo': line 339, col 12",
-    prefix: "'",
-    suffix: "': line 339, col 12",
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: "'foo': line 339, column 12",
-    prefix: "'",
-    suffix: "': line 339, column 12",
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: "'foo' on line 339", prefix: "'", suffix: "' on line 339", hasRow: true, hasCol: false },
-  {
-    link: "'foo' on line 339, col 12",
-    prefix: "'",
-    suffix: "' on line 339, col 12",
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: "'foo' on line 339, column 12",
-    prefix: "'",
-    suffix: "' on line 339, column 12",
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: "'foo' line 339", prefix: "'", suffix: "' line 339", hasRow: true, hasCol: false },
-  {
-    link: "'foo' line 339 column 12",
-    prefix: "'",
-    suffix: "' line 339 column 12",
-    hasRow: true,
-    hasCol: true,
-  },
-
-  { link: 'foo, line 339', prefix: undefined, suffix: ', line 339', hasRow: true, hasCol: false },
-  {
-    link: 'foo, line 339, col 12',
-    prefix: undefined,
-    suffix: ', line 339, col 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: 'foo, line 339, column 12',
-    prefix: undefined,
-    suffix: ', line 339, column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: 'foo:line 339', prefix: undefined, suffix: ':line 339', hasRow: true, hasCol: false },
-  {
-    link: 'foo:line 339, col 12',
-    prefix: undefined,
-    suffix: ':line 339, col 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: 'foo:line 339, column 12',
-    prefix: undefined,
-    suffix: ':line 339, column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: 'foo: line 339', prefix: undefined, suffix: ': line 339', hasRow: true, hasCol: false },
-  {
-    link: 'foo: line 339, col 12',
-    prefix: undefined,
-    suffix: ': line 339, col 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: 'foo: line 339, column 12',
-    prefix: undefined,
-    suffix: ': line 339, column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: 'foo on line 339',
-    prefix: undefined,
-    suffix: ' on line 339',
-    hasRow: true,
-    hasCol: false,
-  },
-  {
-    link: 'foo on line 339, col 12',
-    prefix: undefined,
-    suffix: ' on line 339, col 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: 'foo on line 339, column 12',
-    prefix: undefined,
-    suffix: ' on line 339, column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  { link: 'foo line 339', prefix: undefined, suffix: ' line 339', hasRow: true, hasCol: false },
-  {
-    link: 'foo line 339 column 12',
-    prefix: undefined,
-    suffix: ' line 339 column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-
-  { link: 'foo(339)', prefix: undefined, suffix: '(339)', hasRow: true, hasCol: false },
-  { link: 'foo(339,12)', prefix: undefined, suffix: '(339,12)', hasRow: true, hasCol: true },
-  { link: 'foo(339, 12)', prefix: undefined, suffix: '(339, 12)', hasRow: true, hasCol: true },
-  { link: 'foo (339)', prefix: undefined, suffix: ' (339)', hasRow: true, hasCol: false },
-  { link: 'foo (339,12)', prefix: undefined, suffix: ' (339,12)', hasRow: true, hasCol: true },
-  { link: 'foo (339, 12)', prefix: undefined, suffix: ' (339, 12)', hasRow: true, hasCol: true },
-  { link: 'foo: (339)', prefix: undefined, suffix: ': (339)', hasRow: true, hasCol: false },
-  { link: 'foo: (339,12)', prefix: undefined, suffix: ': (339,12)', hasRow: true, hasCol: true },
-  { link: 'foo: (339, 12)', prefix: undefined, suffix: ': (339, 12)', hasRow: true, hasCol: true },
-  { link: 'foo(339:12)', prefix: undefined, suffix: '(339:12)', hasRow: true, hasCol: true },
-  { link: 'foo (339:12)', prefix: undefined, suffix: ' (339:12)', hasRow: true, hasCol: true },
-
-  { link: 'foo[339]', prefix: undefined, suffix: '[339]', hasRow: true, hasCol: false },
-  { link: 'foo[339,12]', prefix: undefined, suffix: '[339,12]', hasRow: true, hasCol: true },
-  { link: 'foo[339, 12]', prefix: undefined, suffix: '[339, 12]', hasRow: true, hasCol: true },
-  { link: 'foo [339]', prefix: undefined, suffix: ' [339]', hasRow: true, hasCol: false },
-  { link: 'foo [339,12]', prefix: undefined, suffix: ' [339,12]', hasRow: true, hasCol: true },
-  { link: 'foo [339, 12]', prefix: undefined, suffix: ' [339, 12]', hasRow: true, hasCol: true },
-  { link: 'foo: [339]', prefix: undefined, suffix: ': [339]', hasRow: true, hasCol: false },
-  { link: 'foo: [339,12]', prefix: undefined, suffix: ': [339,12]', hasRow: true, hasCol: true },
-  { link: 'foo: [339, 12]', prefix: undefined, suffix: ': [339, 12]', hasRow: true, hasCol: true },
-  { link: 'foo[339:12]', prefix: undefined, suffix: '[339:12]', hasRow: true, hasCol: true },
-  { link: 'foo [339:12]', prefix: undefined, suffix: ' [339:12]', hasRow: true, hasCol: true },
-
-  {
-    link: '"foo", line 339, character 12',
-    prefix: '"',
-    suffix: '", line 339, character 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: '"foo", line 339, characters 12-789',
-    prefix: '"',
-    suffix: '", line 339, characters 12-789',
-    hasRow: true,
-    hasCol: true,
-    hasColEnd: true,
-  },
-  {
-    link: '"foo", lines 339-341',
-    prefix: '"',
-    suffix: '", lines 339-341',
-    hasRow: true,
-    hasCol: false,
-    hasRowEnd: true,
-  },
-  {
-    link: '"foo", lines 339-341, characters 12-789',
-    prefix: '"',
-    suffix: '", lines 339-341, characters 12-789',
-    hasRow: true,
-    hasCol: true,
-    hasRowEnd: true,
-    hasColEnd: true,
-  },
-
-  {
-    link: 'foo\u00A0339:12',
-    prefix: undefined,
-    suffix: '\u00A0339:12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: '"foo" on line 339,\u00A0column 12',
-    prefix: '"',
-    suffix: '" on line 339,\u00A0column 12',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: "'foo' on line\u00A0339, column 12",
-    prefix: "'",
-    suffix: "' on line\u00A0339, column 12",
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: 'foo (339,\u00A012)',
-    prefix: undefined,
-    suffix: ' (339,\u00A012)',
-    hasRow: true,
-    hasCol: true,
-  },
-  {
-    link: 'foo\u00A0[339, 12]',
-    prefix: undefined,
-    suffix: '\u00A0[339, 12]',
-    hasRow: true,
-    hasCol: true,
-  },
+  }),
+  linkCase('\u00A0339:12', { hasCol: true }),
+  linkCase('" on line 339,\u00A0column 12', { prefix: '"', hasCol: true }),
+  linkCase("' on line\u00A0339, column 12", { prefix: "'", hasCol: true }),
+  linkCase(' (339,\u00A012)', { hasCol: true }),
+  linkCase('\u00A0[339, 12]', { hasCol: true }),
 ];
+function expectedSuffix(link: ITestLink, suffix: string, start = 0) {
+  return {
+    row: link.hasRow ? testRow : undefined,
+    col: link.hasCol ? testCol : undefined,
+    rowEnd: link.hasRowEnd ? testRowEnd : undefined,
+    colEnd: link.hasColEnd ? testColEnd : undefined,
+    suffix: { index: start + link.link.length - suffix.length, text: suffix },
+  };
+}
+
 const testLinksWithSuffix = testLinks.filter((e) => !!e.suffix);
 
 suite('TerminalLinkParsing', () => {
@@ -471,16 +188,7 @@ suite('TerminalLinkParsing', () => {
           getLinkSuffix(testLink.link),
           testLink.suffix === undefined
             ? null
-            : ({
-                row: testLink.hasRow ? testRow : undefined,
-                col: testLink.hasCol ? testCol : undefined,
-                rowEnd: testLink.hasRowEnd ? testRowEnd : undefined,
-                colEnd: testLink.hasColEnd ? testColEnd : undefined,
-                suffix: {
-                  index: testLink.link.length - testLink.suffix.length,
-                  text: testLink.suffix,
-                },
-              } as ReturnType<typeof getLinkSuffix>)
+            : expectedSuffix(testLink, testLink.suffix)
         );
       });
     }
@@ -492,18 +200,7 @@ suite('TerminalLinkParsing', () => {
           detectLinkSuffixes(testLink.link),
           testLink.suffix === undefined
             ? []
-            : [
-                {
-                  row: testLink.hasRow ? testRow : undefined,
-                  col: testLink.hasCol ? testCol : undefined,
-                  rowEnd: testLink.hasRowEnd ? testRowEnd : undefined,
-                  colEnd: testLink.hasColEnd ? testColEnd : undefined,
-                  suffix: {
-                    index: testLink.link.length - testLink.suffix.length,
-                    text: testLink.suffix,
-                  },
-                } as ReturnType<typeof getLinkSuffix>,
-              ]
+            : [expectedSuffix(testLink, testLink.suffix)]
         );
       });
     }
@@ -1075,108 +772,25 @@ suite('TerminalLinkParsing', () => {
 
     suite('should detect 3 suffix links on a single line', () => {
       for (let i = 0; i < testLinksWithSuffix.length - 2; i++) {
-        const link1 = testLinksWithSuffix[i];
-        const link2 = testLinksWithSuffix[i + 1];
-        const link3 = testLinksWithSuffix[i + 2];
-        const line = ` ${link1.link} ${link2.link} ${link3.link} `;
+        const links = testLinksWithSuffix.slice(i, i + 3);
+        const line = ` ${links.map((link) => link.link).join(' ')} `;
         test('`' + line.replaceAll('\u00A0', '<nbsp>') + '`', () => {
           strictEqual(detectLinks(line, OperatingSystem.Linux).length, 3);
-          ok(link1.suffix);
-          ok(link2.suffix);
-          ok(link3.suffix);
-          const detectedLink1: IParsedLink = {
-            prefix: link1.prefix
-              ? {
-                  index: 1,
-                  text: link1.prefix,
-                }
-              : undefined,
-            path: {
-              index: 1 + (link1.prefix?.length ?? 0),
-              text: link1.link.replace(link1.suffix, '').replace(link1.prefix || '', ''),
-            },
-            suffix: {
-              row: link1.hasRow ? testRow : undefined,
-              col: link1.hasCol ? testCol : undefined,
-              rowEnd: link1.hasRowEnd ? testRowEnd : undefined,
-              colEnd: link1.hasColEnd ? testColEnd : undefined,
-              suffix: {
-                index: 1 + (link1.link.length - link1.suffix.length),
-                text: link1.suffix,
+          let start = 1;
+          const expected = links.map((link): IParsedLink => {
+            ok(link.suffix);
+            const index = start;
+            start += link.link.length + 1;
+            return {
+              prefix: link.prefix ? { index, text: link.prefix } : undefined,
+              path: {
+                index: index + (link.prefix?.length ?? 0),
+                text: link.link.replace(link.suffix, '').replace(link.prefix ?? '', ''),
               },
-            },
-          };
-          const detectedLink2: IParsedLink = {
-            prefix: link2.prefix
-              ? {
-                  index:
-                    (detectedLink1.prefix?.index ?? detectedLink1.path.index) +
-                    link1.link.length +
-                    1,
-                  text: link2.prefix,
-                }
-              : undefined,
-            path: {
-              index:
-                (detectedLink1.prefix?.index ?? detectedLink1.path.index) +
-                link1.link.length +
-                1 +
-                (link2.prefix ?? '').length,
-              text: link2.link.replace(link2.suffix, '').replace(link2.prefix ?? '', ''),
-            },
-            suffix: {
-              row: link2.hasRow ? testRow : undefined,
-              col: link2.hasCol ? testCol : undefined,
-              rowEnd: link2.hasRowEnd ? testRowEnd : undefined,
-              colEnd: link2.hasColEnd ? testColEnd : undefined,
-              suffix: {
-                index:
-                  (detectedLink1.prefix?.index ?? detectedLink1.path.index) +
-                  link1.link.length +
-                  1 +
-                  (link2.link.length - link2.suffix.length),
-                text: link2.suffix,
-              },
-            },
-          };
-          const detectedLink3: IParsedLink = {
-            prefix: link3.prefix
-              ? {
-                  index:
-                    (detectedLink2.prefix?.index ?? detectedLink2.path.index) +
-                    link2.link.length +
-                    1,
-                  text: link3.prefix,
-                }
-              : undefined,
-            path: {
-              index:
-                (detectedLink2.prefix?.index ?? detectedLink2.path.index) +
-                link2.link.length +
-                1 +
-                (link3.prefix ?? '').length,
-              text: link3.link.replace(link3.suffix, '').replace(link3.prefix ?? '', ''),
-            },
-            suffix: {
-              row: link3.hasRow ? testRow : undefined,
-              col: link3.hasCol ? testCol : undefined,
-              rowEnd: link3.hasRowEnd ? testRowEnd : undefined,
-              colEnd: link3.hasColEnd ? testColEnd : undefined,
-              suffix: {
-                index:
-                  (detectedLink2.prefix?.index ?? detectedLink2.path.index) +
-                  link2.link.length +
-                  1 +
-                  (link3.link.length - link3.suffix.length),
-                text: link3.suffix,
-              },
-            },
-          };
-          deepStrictEqual(detectLinks(line, OperatingSystem.Linux), [
-            detectedLink1,
-            detectedLink2,
-            detectedLink3,
-          ]);
+              suffix: expectedSuffix(link, link.suffix, index),
+            };
+          });
+          deepStrictEqual(detectLinks(line, OperatingSystem.Linux), expected);
         });
       }
     });
