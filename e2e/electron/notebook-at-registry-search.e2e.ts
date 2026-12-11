@@ -16,6 +16,7 @@ const NB_DIR = 'notebooks/MoClo Golden Gate — red fluorescent transcription un
 const STRUCTURE_REL = 'structures/1BNA.pdb';
 const STRAIN_NAME = 'Atlas BL21 test strain';
 const STRAIN_NOTE = 'registry search acceptance';
+const STRAIN_QUERY = 'Atlas BL21';
 
 const test = testWithWorkspace({ name: 'notebook-at-registry-search' }, (ws) => {
   cpSync(join(BUNDLE, NB_DIR), join(ws.dir, NB_DIR), { recursive: true });
@@ -205,8 +206,8 @@ test('notebook @ search finds Registry records and project files, and their link
   await page.keyboard.press('ControlOrMeta+End');
 
   const menu = page.getByTestId('mention-menu');
-  await page.keyboard.type(` @${STRAIN_NOTE}`);
-  await expect(editor.locator('.wp-inline-query')).toHaveText(`@${STRAIN_NOTE}`);
+  await page.keyboard.type(` @${STRAIN_QUERY}`);
+  await expect(editor.locator('.wp-inline-query')).toHaveText(`@${STRAIN_QUERY}`);
   const strainRow = menu.getByTestId('mention-menu-item').filter({ hasText: STRAIN_NAME });
   await expect(strainRow).toContainText(strain.registryId ?? STRAIN_NAME);
   await strainRow.click();
