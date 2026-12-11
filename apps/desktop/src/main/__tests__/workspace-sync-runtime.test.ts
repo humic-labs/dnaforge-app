@@ -1,4 +1,9 @@
 import './workspace-sync-test-environment';
+import {
+  holdNextUpload,
+  readyUploadVersion,
+  testUploadStoragePolicy,
+} from './workspace-sync-upload-fixture';
 import { syncBundle } from './workspace-sync-bundle-fixture';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFile, execFileSync } from 'node:child_process';
@@ -11,9 +16,7 @@ import type Database from 'better-sqlite3';
 import {
   workspaceSyncBundleHashInput,
   workspaceSyncManifestHashInput,
-  type WorkspaceSyncBundleV1,
   type WorkspaceSyncManifestV1,
-  type WorkspaceSyncStoragePolicy,
 } from '@waypoint/share-bundle';
 
 vi.mock('@sentry/electron/main', () => ({
@@ -53,15 +56,6 @@ import {
 const CONTENT_A = 'a'.repeat(64);
 const BASE_CONTENT = 'b'.repeat(64);
 const execFileAsync = promisify(execFile);
-const TEST_STORAGE_POLICY: WorkspaceSyncStoragePolicy = {
-  schemaVersion: 1,
-  policyKey: 'test-expanded',
-  revision: 1,
-  maxFileBytes: 12 * 1024 ** 3,
-  maxProjectBytes: 120 * 1024 ** 3,
-  maxFiles: 2000,
-  storageQuotaBytes: 240 * 1024 ** 3,
-};
 
 describe('workspace sync runtime', () => {
   let db: Database.Database;
@@ -77,6 +71,16 @@ describe('workspace sync runtime', () => {
   let activeAccountId: string | null;
   const runtimes: WorkspaceSyncRuntime[] = [];
   let syncObservations: WorkspaceSyncObservation[];
+
+  function currentUploadResponse() {
+    return readyUploadVersion(
+      'remote-version-a',
+      2,
+      uploadSnapshotFixture.contentSha256,
+      uploadSnapshotFixture.bundleSizeBytes,
+      uploadSnapshotFixture.includedFileCount
+    );
+  }
 
   beforeAll(async () => {
     seedRoot = mkdtempSync(join(tmpdir(), 'ws-sync-runtime-seed-'));
@@ -110,15 +114,7 @@ describe('workspace sync runtime', () => {
     cpSync(seedRoot, workspacePath, { recursive: true, force: false, errorOnExist: true });
     nowMs = 100;
     uploadSnapshotFixture = validUploadSnapshot('workspace-a', 'head-a');
-    createVersion = vi.fn(async () =>
-      readyVersion(
-        'remote-version-a',
-        2,
-        uploadSnapshotFixture.contentSha256,
-        uploadSnapshotFixture.bundleSizeBytes,
-        uploadSnapshotFixture.includedFileCount
-      )
-    );
+    createVersion = vi.fn(async () => currentUploadResponse());
     snapshotWorkspace = vi.fn(async () => uploadSnapshotFixture);
     activeAccountId = 'account-a';
     watcher = {
@@ -430,22 +426,7 @@ describe('workspace sync runtime', () => {
   });
 
   it('does not reclaim an active upload after its durable lock crosses the stale threshold', async () => {
-    let releaseUpload: (() => void) | undefined;
-    createVersion.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseUpload = () =>
-            resolve(
-              readyVersion(
-                'remote-version-a',
-                2,
-                uploadSnapshotFixture.contentSha256,
-                uploadSnapshotFixture.bundleSizeBytes,
-                uploadSnapshotFixture.includedFileCount
-              )
-            );
-        })
-    );
+    const pendingUpload = holdNextUpload(createVersion, currentUploadResponse);
     const runtime = makeRuntime({ staleLockMs: 500 });
     const upload = runtime.flushWorkspace('workspace-a');
     await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
@@ -459,7 +440,7 @@ describe('workspace sync runtime', () => {
       locked_at: 100,
     });
 
-    invokeDeferred(releaseUpload);
+    pendingUpload.release();
     await expect(upload).resolves.toMatchObject({ status: 'uploaded' });
     expect(queueRow(db, 'queue-a')).toMatchObject({
       status: 'succeeded',
@@ -1802,22 +1783,7 @@ describe('workspace sync runtime', () => {
   });
 
   it('waits for a manual upload before runtime shutdown completes', async () => {
-    let releaseUpload: (() => void) | undefined;
-    createVersion.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseUpload = () =>
-            resolve(
-              readyVersion(
-                'remote-version-a',
-                2,
-                uploadSnapshotFixture.contentSha256,
-                uploadSnapshotFixture.bundleSizeBytes,
-                uploadSnapshotFixture.includedFileCount
-              )
-            );
-        })
-    );
+    const pendingUpload = holdNextUpload(createVersion, currentUploadResponse);
     const runtime = makeRuntime();
     const flush = runtime.flushWorkspace('workspace-a');
     await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
@@ -1829,7 +1795,7 @@ describe('workspace sync runtime', () => {
     await Promise.resolve();
 
     expect(stopped).toBe(false);
-    releaseUpload?.();
+    pendingUpload.release();
     await Promise.all([flush, stopping]);
     expect(stopped).toBe(true);
   });
@@ -1846,28 +1812,13 @@ describe('workspace sync runtime', () => {
       baseRemoteVersionId: 'remote-base-a',
       nowMs: 60,
     });
-    let releaseUpload: (() => void) | undefined;
-    createVersion.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          releaseUpload = () =>
-            resolve(
-              readyVersion(
-                'remote-version-a',
-                2,
-                uploadSnapshotFixture.contentSha256,
-                uploadSnapshotFixture.bundleSizeBytes,
-                uploadSnapshotFixture.includedFileCount
-              )
-            );
-        })
-    );
+    const pendingUpload = holdNextUpload(createVersion, currentUploadResponse);
     const runtime = makeRuntime();
     const draining = runtime.runDueUploads();
     await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
 
     const stopping = runtime.stop();
-    releaseUpload?.();
+    pendingUpload.release();
     await Promise.all([draining, stopping]);
 
     expect(queueRow(db, 'queue-first')).toMatchObject({ status: 'succeeded' });
@@ -2114,7 +2065,7 @@ describe('workspace sync runtime', () => {
       getActiveAccountId: options.getActiveAccountId ?? (async () => activeAccountId),
       getCurrentLocalHeadSha: options.getCurrentLocalHeadSha ?? (() => 'head-a'),
       snapshotWorkspace,
-      client: { createVersion, readStoragePolicy: async () => TEST_STORAGE_POLICY },
+      client: { createVersion, readStoragePolicy: async () => testUploadStoragePolicy },
       replicaClient: options.replicaClient,
       isRendererReady: options.isRendererReady,
       applyRemoteLatest: options.applyRemoteLatest,
@@ -2154,29 +2105,7 @@ describe('workspace sync runtime', () => {
   }
 });
 
-function invokeDeferred(callback: (() => void) | undefined): void {
-  if (!callback) throw new Error('Expected deferred callback to be registered');
-  callback();
-}
-
-function snapshot(
-  workspaceUuid: string,
-  contentSha256: string,
-  localHeadSha: string
-): {
-  localHeadSha: string;
-  contentSha256: string;
-  bundleSizeBytes: number;
-  includedFileCount: number;
-  bundle: WorkspaceSyncBundleV1;
-  statusExcludedSummary: {
-    unsupportedCount: number;
-    privateRawDataCount: number;
-    referencePointerCount: number;
-    fileTooLargeCount: number;
-    bundleTooLargeCount: number;
-  };
-} {
+function snapshot(workspaceUuid: string, contentSha256: string, localHeadSha: string) {
   return {
     localHeadSha,
     contentSha256,
@@ -2212,29 +2141,8 @@ function validUploadSnapshot(
   return result;
 }
 
-function readyVersion(
-  id: string,
-  versionNumber: number,
-  contentSha256: string,
-  sizeBytes = 123,
-  fileCount = 1
-) {
-  return {
-    status: 'ready' as const,
-    workspaceId: 'remote-workspace-a',
-    version: {
-      id,
-      versionNumber,
-      contentSha256,
-      sizeBytes,
-      fileCount,
-      createdAt: '2026-07-08T00:00:00.000Z',
-    },
-  };
-}
-
 function downloadedReplica({ id = 'remote-version-b', versionNumber = 3, fileCount = 0 } = {}) {
-  const { workspaceId, version } = readyVersion(id, versionNumber, CONTENT_A, 12, fileCount);
+  const { workspaceId, version } = readyUploadVersion(id, versionNumber, CONTENT_A, 12, fileCount);
   return { workspaceId, version, bundle: snapshot('workspace-a', CONTENT_A, 'head-a').bundle };
 }
 
