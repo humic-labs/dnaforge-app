@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -72,38 +73,6 @@ async function ownerSnapshot(page: Page) {
   );
 }
 
-async function reconcileImportedProject(page: Page, workspaceRoot: string): Promise<void> {
-  await page.evaluate(
-    (root) =>
-      new Promise<void>((resolve, reject) => {
-        const cleanup = () => {
-          window.removeEventListener('waypoint:workspace-reconciled', onReconciled);
-          window.clearTimeout(timeout);
-        };
-        const onReconciled = (event: Event) => {
-          const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
-          if (
-            typeof detail !== 'object' ||
-            detail === null ||
-            Reflect.get(detail, 'workspaceRoot') !== root
-          )
-            return;
-          cleanup();
-          resolve();
-        };
-        const timeout = window.setTimeout(() => {
-          cleanup();
-          reject(new Error(`Workspace reconcile did not complete for ${root}`));
-        }, 30_000);
-        window.addEventListener('waypoint:workspace-reconciled', onReconciled);
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', { detail: { workspaceRoot: root } })
-        );
-      }),
-    workspaceRoot
-  );
-}
-
 test.use({ sidecarOwnership: 'electron' });
 
 test('native retained circular candidates refuse rebase after a managed sequence Save', async ({
@@ -162,7 +131,7 @@ test('native retained circular candidates refuse rebase after a managed sequence
       return { productPath: imported.packageProductPaths[0], rootPath: project.rootPath };
     }, content)
   );
-  await reconcileImportedProject(page, opened.rootPath);
+  await reconcileWorkspaceAndWait(page, opened.rootPath);
   const loaded = z
     .object({ documentId: z.string() })
     .parse(await openSequenceDocument(page, opened.productPath));

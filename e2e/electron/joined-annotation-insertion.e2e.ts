@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -166,38 +167,6 @@ const persistenceFixture = [
   '',
 ].join('\n');
 
-async function reconcileImportedProject(page: Page, workspaceRoot: string): Promise<void> {
-  await page.evaluate(
-    (root) =>
-      new Promise<void>((resolve, reject) => {
-        const cleanup = () => {
-          window.removeEventListener('waypoint:workspace-reconciled', onReconciled);
-          window.clearTimeout(timeout);
-        };
-        const onReconciled = (event: Event) => {
-          const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
-          if (
-            typeof detail !== 'object' ||
-            detail === null ||
-            Reflect.get(detail, 'workspaceRoot') !== root
-          )
-            return;
-          cleanup();
-          resolve();
-        };
-        const timeout = window.setTimeout(() => {
-          cleanup();
-          reject(new Error(`Workspace reconcile did not complete for ${root}`));
-        }, 30_000);
-        window.addEventListener('waypoint:workspace-reconciled', onReconciled);
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', { detail: { workspaceRoot: root } })
-        );
-      }),
-    workspaceRoot
-  );
-}
-
 async function openPersistenceFixture(page: Page, info: TestInfo) {
   await page.setViewportSize({ width: 1024, height: 768 });
   const lightMode = page.getByRole('button', { name: 'Switch to light mode', exact: true });
@@ -255,7 +224,7 @@ async function openPersistenceFixture(page: Page, info: TestInfo) {
       return { workspaceRoot: project.rootPath, productPath };
     }, persistenceFixture)
   );
-  await reconcileImportedProject(page, opened.workspaceRoot);
+  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
   await openManagedFixtureDocument(page, opened.productPath);
   await expect
     .poll(async () => (await ownerSnapshot(page)).model.sequence.toUpperCase())
@@ -396,7 +365,7 @@ test('native circular-origin gap insertion preserves coding membership through S
       return { productPath, workspaceRoot: project.rootPath };
     }, content)
   );
-  await reconcileImportedProject(page, opened.workspaceRoot);
+  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
   await openManagedFixtureDocument(page, opened.productPath);
   const paths = sequencePackagePaths(dirname(opened.productPath));
   const physical = () => ({
@@ -593,7 +562,7 @@ test('native circular-origin high-arc insertion updates coding membership throug
       return { productPath, workspaceRoot: project.rootPath };
     }, content)
   );
-  await reconcileImportedProject(page, opened.workspaceRoot);
+  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
   await openManagedFixtureDocument(page, opened.productPath);
   const paths = sequencePackagePaths(dirname(opened.productPath));
   const physical = () => ({
@@ -983,7 +952,7 @@ test('native scalar circular CDS insertion preserves coding material through Sav
       return { productPath, workspaceRoot: project.rootPath };
     }, content)
   );
-  await reconcileImportedProject(page, opened.workspaceRoot);
+  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
   await openManagedFixtureDocument(page, opened.productPath);
   const paths = sequencePackagePaths(dirname(opened.productPath));
   const physical = () => ({

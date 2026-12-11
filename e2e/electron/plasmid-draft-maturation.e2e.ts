@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import {
   existsSync,
   mkdirSync,
@@ -218,32 +219,6 @@ async function awaitFinalizeSettled(
   }
 }
 
-async function reconcileAndWait(page: Page, workspaceRoot: string): Promise<void> {
-  await page.evaluate((root) => {
-    return new Promise<void>((resolve, reject) => {
-      const cleanup = () => {
-        window.removeEventListener('waypoint:workspace-reconciled', onDone);
-        clearTimeout(timer);
-      };
-      const onDone = (event: Event) => {
-        if ((event as CustomEvent).detail?.workspaceRoot !== root) return;
-        cleanup();
-        resolve();
-      };
-      const timer = setTimeout(() => {
-        cleanup();
-        reject(new Error(`workspace reconcile did not complete for ${root}`));
-      }, 15_000);
-      window.addEventListener('waypoint:workspace-reconciled', onDone);
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot: root },
-        })
-      );
-    });
-  }, workspaceRoot);
-}
-
 test.describe('plasmid draft maturation', () => {
   test('Finalize consumes the draft and re-finalize preserves user package members', async ({
     electronApp,
@@ -343,7 +318,7 @@ test.describe('plasmid draft maturation', () => {
       })
       .toBe(`${draft.name} ${baselineMirrorMarker}`);
 
-    await reconcileAndWait(page, workspace.dir);
+    await reconcileWorkspaceAndWait(page, workspace.dir, 15_000);
     await expect
       .poll(
         () =>
@@ -354,7 +329,7 @@ test.describe('plasmid draft maturation', () => {
       .toBe(true);
     workspace.commit('Add assembly design draft');
     expect(workspace.git('status --porcelain')).toBe('');
-    await reconcileAndWait(page, workspace.dir);
+    await reconcileWorkspaceAndWait(page, workspace.dir, 15_000);
     const headBefore = workspace.git('rev-parse HEAD');
 
     const finalizeButton = page.locator(
@@ -439,7 +414,7 @@ test.describe('plasmid draft maturation', () => {
       )
       .toBeGreaterThanOrEqual(5);
 
-    await reconcileAndWait(page, workspace.dir);
+    await reconcileWorkspaceAndWait(page, workspace.dir, 15_000);
     const constructId = await page.evaluate((id) => {
       const bridge = (window as unknown as DraftTestWindow).__test;
       if (!bridge) throw new Error('E2E-1704 test bridge is unavailable');
@@ -499,7 +474,7 @@ test.describe('plasmid draft maturation', () => {
       'LOCUS       unrelated       4 bp    DNA     linear\nORIGIN\n        1 tgca\n//\n'
     );
     expect(workspace.git('status --porcelain')).toContain('?? other/');
-    await reconcileAndWait(page, workspace.dir);
+    await reconcileWorkspaceAndWait(page, workspace.dir, 15_000);
     await expect(fileTreeItemByPath(page, packageRoot)).not.toHaveAttribute('data-git-status');
     expect(
       workspace.git(`log --format=%H ${headBefore}..HEAD -- assemblies`).split('\n').filter(Boolean)
@@ -739,7 +714,7 @@ test.describe('plasmid draft maturation', () => {
       }
     );
     workspace.commit('Recreate legacy design-bound package', '-A');
-    await reconcileAndWait(page, workspace.dir);
+    await reconcileWorkspaceAndWait(page, workspace.dir, 15_000);
     expect(await currentBinding(page, constructId as string)).toEqual({
       path: legacyPackageRoot,
       file_kind: SEQUENCE_PACKAGE_FILE_KIND,

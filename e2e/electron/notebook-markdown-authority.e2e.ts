@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   chmodSync,
@@ -52,32 +53,6 @@ const FUTURE_FORMAT_TITLE = 'Future format notebook';
 const RAW_MARKDOWN_SOURCE = ':::future-chart\nseries: [1, 2, 3]\n:::\n';
 const UNSUPPORTED_CONTENT = userMessage('document.unsupportedContent');
 const UNSUPPORTED_CONTENT_DETAIL = userMessage('document.unsupportedContentDetail');
-
-async function reconcileWorkspaceAndWait(page: Page, workspaceRoot: string): Promise<void> {
-  await page.evaluate((root) => {
-    return new Promise<void>((resolve, reject) => {
-      const cleanup = () => {
-        window.removeEventListener('waypoint:workspace-reconciled', onReconciled);
-        window.clearTimeout(timeout);
-      };
-      const onReconciled = (event: Event) => {
-        if ((event as CustomEvent).detail?.workspaceRoot !== root) return;
-        cleanup();
-        resolve();
-      };
-      const timeout = window.setTimeout(() => {
-        cleanup();
-        reject(new Error(`Workspace reconcile did not complete for ${root}`));
-      }, 30_000);
-      window.addEventListener('waypoint:workspace-reconciled', onReconciled);
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot: root },
-        })
-      );
-    });
-  }, workspaceRoot);
-}
 
 const test = base.extend({
   workspace: workspaceFixture({ name: 'notebook-markdown-authority' }, (workspace) => {

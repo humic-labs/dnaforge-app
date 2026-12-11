@@ -1,37 +1,11 @@
 // @electron-lane linux
+import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import type { Page } from '@playwright/test';
 import { deleteLimsEntityProjection } from './helpers/lims-audit-oracle';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { expect, test } from './electron-fixtures';
 import { standaloneGenBankTest } from './fixtures/standalone-genbank';
-
-async function reconcileAndWait(page: Page, workspaceRoot: string): Promise<void> {
-  await page.evaluate((root) => {
-    return new Promise<void>((resolve, reject) => {
-      const cleanup = () => {
-        window.removeEventListener('waypoint:workspace-reconciled', onDone);
-        clearTimeout(timer);
-      };
-      const onDone = (event: Event) => {
-        if ((event as CustomEvent).detail?.workspaceRoot !== root) return;
-        cleanup();
-        resolve();
-      };
-      const timer = setTimeout(() => {
-        cleanup();
-        reject(new Error(`workspace reconcile did not complete for ${root}`));
-      }, 15_000);
-      window.addEventListener('waypoint:workspace-reconciled', onDone);
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot: root },
-        })
-      );
-    });
-  }, workspaceRoot);
-}
 
 test.describe('schema-backed strain creation from Add', () => {
   standaloneGenBankTest(
@@ -109,7 +83,7 @@ test.describe('schema-backed strain creation from Add', () => {
       expect(
         await page.evaluate((id) => window.electronAPI.lims.queryEntities({ id }), artifact.id)
       ).toHaveLength(0);
-      await reconcileAndWait(page, workspace.dir);
+      await reconcileWorkspaceAndWait(page, workspace.dir, 15_000);
       await expect
         .poll(
           () => page.evaluate((id) => window.electronAPI.lims.queryEntities({ id }), artifact.id),
