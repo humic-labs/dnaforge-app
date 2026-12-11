@@ -1,3 +1,4 @@
+import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { expect } from '../electron-fixtures';
 import type { Page } from '@playwright/test';
 import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
@@ -138,26 +139,9 @@ export type CameraSnapshot = {
 export type CameraSnapshotResult =
   | { ok: true; snapshot: CameraSnapshot | null }
   | { ok: false; code?: string; message: string; details?: unknown };
-export type MolstarSelectedResidueReadback =
-  | {
-      ok: true;
-      residues: Array<{
-        chain: string;
-        position: number;
-        labelSeqId: number | null;
-        compId: string;
-        selectedAtomCount: number;
-        totalResidueAtomCount: number;
-        baseChain?: string;
-        labelAsymId?: string;
-        authAsymId?: string;
-        entityId?: string;
-        operator?: string;
-      }>;
-      elementCount: number | null;
-      statsLabel: string | null;
-    }
-  | { ok: false; code?: string; message: string; details?: unknown };
+export type MolstarSelectedResidueReadback = Awaited<
+  ReturnType<RendererTestApi['getActiveMolstarSelectedResiduesForTest']>
+>;
 
 export function sameStructureHover(a: StructureHoverResidue, b: StructureHoverResidue): boolean {
   if (a === null || b === null) return a === b;
@@ -396,128 +380,6 @@ export async function expectSequenceResidueBpRange(
       { timeout: 10_000, intervals: [100, 250, 500] }
     )
     .toEqual(args.expected);
-}
-
-declare global {
-  interface Window {
-    __test?: {
-      openFile: (path: string) => Promise<string | null>;
-      registerStructureLink: (entry: {
-        structureId: string;
-        ownerId?: string;
-        sequenceDocumentId: string;
-        cdsLabel: string;
-        cdsFeatureId?: string;
-        translation: string;
-        cdsStart: number;
-        cdsEnd: number;
-        strand: 1 | -1;
-        residueTarget?: {
-          chain: string;
-          baseChain?: string;
-          labelAsymId?: string;
-          authAsymId?: string;
-          entityId?: string;
-          operator?: string;
-          residueMappingKind?: 'identity';
-          residues?: Array<{ residueIndex: number; position: number }>;
-        };
-        residueTargets?: Array<{
-          chain: string;
-          baseChain?: string;
-          labelAsymId?: string;
-          authAsymId?: string;
-          entityId?: string;
-          operator?: string;
-          residueMappingKind?: 'identity';
-          residues?: Array<{ residueIndex: number; position: number }>;
-        }>;
-        residueMolecule?: {
-          moleculeId: string;
-          moleculeKind: string;
-          label?: string;
-        };
-      }) => Promise<void>;
-      getStructureLinksForTest: () => Promise<Record<string, unknown>>;
-      clearStructureLinks: () => Promise<void>;
-      setHoveredResidue: (
-        entityId: string,
-        key: HoveredResidueSnapshot
-      ) => Promise<{ ok: boolean; reason?: string }>;
-      getHoveredResidue: (entityId: string) => Promise<HoveredResidueSnapshot>;
-      setSequenceCodonHover: (
-        entityId: string,
-        codon: { start: number; end: number; strand: 1 | -1 } | null
-      ) => Promise<{ ok: boolean; reason?: string }>;
-      getSequenceCodonHover: (entityId: string) => Promise<{
-        start: number;
-        end: number;
-        strand: 1 | -1;
-        source?: 'sequence' | 'structure';
-      } | null>;
-      getResidueLinkBpRange: (entityId: string) => Promise<{ start: number; end: number } | null>;
-      getStructureInteractionState: (structureId: string) => Promise<{
-        hovered: StructureHoverResidue;
-        selected: Exclude<StructureHoverResidue, null>[];
-        selectedCount: number;
-      } | null>;
-      getActiveStructureCameraSnapshotForTest: (
-        structureKey: string
-      ) => Promise<CameraSnapshotResult>;
-      getActiveMolstarSelectedResiduesForTest: (
-        structureKey: string
-      ) => Promise<MolstarSelectedResidueReadback>;
-      getStructureDrawerSelectedResidueDomForTest: (structureId?: string) => Array<{
-        testId: string | null;
-        chain: string | null;
-        position: number;
-        baseChain?: string;
-        labelAsymId?: string;
-        authAsymId?: string;
-        entityId?: string;
-        operator?: string;
-        text: string | null;
-      }>;
-      setStructureHovered: (structureId: string, residue: StructureHoverResidue) => Promise<void>;
-      registerStructureHoverBridge: (
-        entityId: string,
-        structureId: string
-      ) => Promise<{ ok: boolean; reason?: string }>;
-      clearStructureHoverBridges: () => void;
-      setSequenceResidueSelections: (
-        entityId: string,
-        selections: ReadonlyArray<ResidueSelectionSnapshot>
-      ) => Promise<{ ok: boolean; reason?: string }>;
-      getSequenceResidueSelections: (
-        entityId: string
-      ) => Promise<ReadonlyArray<ResidueSelectionSnapshot>>;
-      getSequenceSelectedCodons: (
-        entityId: string
-      ) => Promise<ReadonlyArray<CodingDnaSelectionSnapshot>>;
-      selectStructureResidue: (
-        structureId: string,
-        residue: Exclude<StructureHoverResidue, null>,
-        extend?: boolean
-      ) => Promise<void>;
-      registerStructureSelectionBridge: (
-        entityId: string,
-        structureId: string,
-        ownerId?: string
-      ) => Promise<{ ok: boolean; reason?: string }>;
-      clearStructureSelectionBridges: () => void;
-      getStructureAttrsForTest: (structureId: string) => Promise<Record<string, unknown> | null>;
-      updateStructureAttrsForTest: (
-        structureId: string,
-        attrs: Record<string, unknown>
-      ) => Promise<{ ok: boolean; reason?: string }>;
-      setStructureDrawerResolverResultForTest: (result: unknown, delayMs?: number) => void;
-      openStructureDrawerForCdsLabel: (
-        filePath: string,
-        labelToken: string
-      ) => Promise<{ ok: boolean; reason?: string; request?: unknown }>;
-      getStructureDrawerState: () => { status: string; request?: unknown };
-    };
-  }
 }
 
 export async function openInteractiveSequenceCanvas(

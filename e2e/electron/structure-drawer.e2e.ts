@@ -1,4 +1,8 @@
 // @electron-lane macos-gpu
+import type {
+  ResolverResult,
+  StructureCandidate,
+} from '../../apps/desktop/src/features/structure-drawer/types/structure-drawer';
 import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { basename, join } from 'path';
 import { readFileSync } from 'fs';
@@ -8,7 +12,6 @@ import {
 } from '../helpers/element-screenshot-paint-diagnostic';
 import { ELECTRON_E2E_API_PORT, expect, test, testWithWorkspace } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
-import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { shouldSkipMolstarLiveWebglOnThisRunner } from './fixtures/molstar-live-webgl';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import {
@@ -522,39 +525,6 @@ declare global {
         restartSidecar?: () => Promise<string>;
       };
     };
-    __test?: Pick<
-      RendererTestApi,
-      | 'setAnalyticsConsent'
-      | 'openFile'
-      | 'openFileAndGetDocument'
-      | 'openStructureDrawer'
-      | 'setStructureDrawerResolverResultForTest'
-      | 'openStructureDrawerForCdsLabel'
-      | 'openStructureDrawerForAnnotationLabel'
-      | 'getStructureDrawerState'
-      | 'getStructureInteractionState'
-      | 'getStructureAttrsForTest'
-      | 'updateStructureAttrsForTest'
-      | 'clearStructureBytesCacheForTest'
-      | 'setStructureHovered'
-      | 'selectStructureResidue'
-      | 'getStructurePluginSummary'
-      | 'getStructureSpinDiagnostics'
-      | 'getStructureRepresentationDiagnostics'
-      | 'getStructureRenderTransactionDiagnostics'
-      | 'getCanvasStore'
-    > &
-      Partial<Pick<RendererTestApi, 'setSequenceViewMode'>> & {
-        workspaceSelection?: Record<
-          string,
-          {
-            selection:
-              | { kind: 'none' }
-              | { kind: 'cursor'; position: number }
-              | { kind: 'range'; start: number; end: number; wraps?: boolean };
-          }
-        >;
-      };
     __WAYPOINT_E2E_MOLSTAR_STUB__?: boolean;
     __WAYPOINT_E2E_MOLSTAR_FETCH_BYTES__?: boolean;
     __WAYPOINT_E2E_FETCH_LOG__?: FetchLogEntry[];
@@ -713,7 +683,7 @@ function atpGComplexCandidateResult() {
         authAsymIds: ['G'],
       },
     },
-  };
+  } satisfies StructureCandidate;
 
   const candidate3oaa = {
     id: 'rcsb:RCSB:3OAA:ENTRY:AUTH_ASYM:G',
@@ -786,7 +756,7 @@ function atpGComplexCandidateResult() {
         authAsymIds: ['G'],
       },
     },
-  };
+  } satisfies StructureCandidate;
 
   return {
     source: 'protein_sequence',
@@ -794,7 +764,7 @@ function atpGComplexCandidateResult() {
     structure: candidate1fs0.structure,
     recommendedCandidateId: candidate1fs0.id,
     candidates: [candidate1fs0, candidate3oaa],
-  };
+  } satisfies ResolverResult;
 }
 
 function atpGFullComplexCandidateResult() {
@@ -866,7 +836,7 @@ function atpGFullComplexCandidateResult() {
         authAsymIds: ['G'],
       },
     },
-  };
+  } satisfies StructureCandidate;
 
   const candidates = [candidate1fs0, candidate6oqr, candidate3oaa];
 
@@ -874,7 +844,7 @@ function atpGFullComplexCandidateResult() {
     ...base,
     recommendedCandidateId: candidate1fs0.id,
     candidates,
-  };
+  } satisfies ResolverResult;
 }
 
 function metadataPoorAtpGCandidateResult() {
@@ -906,7 +876,7 @@ function metadataPoorAtpGCandidateResult() {
         authAsymIds: ['G'],
       },
     },
-  };
+  } satisfies StructureCandidate;
 
   return {
     source: 'protein_sequence' as const,
@@ -914,7 +884,7 @@ function metadataPoorAtpGCandidateResult() {
     structure: candidate3oaa.structure,
     recommendedCandidateId: candidate3oaa.id,
     candidates: [candidate3oaa],
-  };
+  } satisfies ResolverResult;
 }
 
 function ffhProteinRnaCandidateResult() {
@@ -1171,7 +1141,7 @@ async function drawerRenderTransactionSummary(
       (representation) => representation.visible && polymerRoles.has(representation.role)
     );
     const sourceDefaultRepresentations = diagnostic.transaction.molstar.representations.filter(
-      (representation) => representation.colorMode === 'source-default'
+      (representation) => (representation.colorMode as string) === 'source-default'
     );
 
     return {

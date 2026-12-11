@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, openSequenceDocument, testWithWorkspace } from '../electron-fixtures';
-import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { type TestWorkspace } from '../fixtures/git-workspace';
 import { showStructureSequence } from '../helpers/expect-scientific-molstar-draw';
 import {
@@ -72,22 +71,6 @@ declare global {
     __WAYPOINT_E2E_FETCH_LOG__?: FetchLogEntry[];
     __structureLoadLegTimings?: StructureLoadLegTimings;
     __structureLoadTelemetry?: StructureLoadTelemetryEvent[];
-    __test?: Pick<
-      RendererTestApi,
-      | 'openFile'
-      | 'setStructureDrawerResolverResultForTest'
-      | 'openStructureDrawer'
-      | 'getStructureDrawerState'
-    > &
-      Partial<
-        Pick<
-          RendererTestApi,
-          | 'openFileAndGetDocument'
-          | 'closeAllTabs'
-          | 'clearStructureBytesCacheForTest'
-          | 'handleStructureDrawerSlowForTest'
-        >
-      >;
     __clearStructureCache?: () => void;
   }
 }
@@ -360,8 +343,7 @@ largeComplexTest.describe('large-complex structure drawer', () => {
                 const state = window.__test!.getStructureDrawerState();
                 return {
                   status: state.status,
-                  errorCode: state.error?.code ?? null,
-                  errorMessage: state.error?.message ?? null,
+                  error: state.error,
                   fetchLog: (window.__WAYPOINT_E2E_FETCH_LOG__ ?? []).filter((entry) =>
                     entry.url.includes('/external/structure/bytes')
                   ),
@@ -373,8 +355,7 @@ largeComplexTest.describe('large-complex structure drawer', () => {
           .toEqual(
             expect.objectContaining({
               status: 'ready',
-              errorCode: null,
-              errorMessage: null,
+              error: null,
             })
           );
 

@@ -2,15 +2,6 @@ import { test, expect } from './scenario-fixtures';
 import type { DesktopAuthState } from '../../apps/desktop/src/shared/auth-types';
 import type { SequenceDesign } from '../../apps/desktop/src/features/design/types';
 
-declare global {
-  interface Window {
-    __test?: {
-      setAuthState?: (state: DesktopAuthState) => void;
-      getAuthState?: () => DesktopAuthState;
-    };
-  }
-}
-
 const SIGNED_IN: DesktopAuthState = {
   status: 'signed-in',
   session: {

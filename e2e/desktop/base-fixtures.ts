@@ -1,3 +1,4 @@
+import type {} from './types/window';
 import {
   test as base,
   expect,
