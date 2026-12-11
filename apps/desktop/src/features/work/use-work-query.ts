@@ -28,19 +28,10 @@ export function observeWorkChanges(refresh: () => void) {
     if (!document.hidden) refresh();
   }, 60_000);
   document.addEventListener('visibilitychange', refresh);
-  let unsubscribe: (() => void) | undefined;
-  try {
-    unsubscribe = platform().workspaceMutations?.onLifecycle((event) => {
-      if (event.phase === 'applied') refresh();
-    });
-  } catch {
-    unsubscribe = undefined;
-  }
   return () => {
     for (const name of events) window.removeEventListener(name, refresh);
     document.removeEventListener('visibilitychange', refresh);
     clearInterval(timer);
-    unsubscribe?.();
   };
 }
 export function useWorkQuery(input: WorkTaskQuery) {
