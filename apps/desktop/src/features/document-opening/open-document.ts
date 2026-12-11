@@ -1,3 +1,4 @@
+import { canvasTabIds, readTabPresentation } from '../canvas/tab-location';
 import { isSourceDocumentMarkerPath } from '../../shared/source-document-package';
 import { isFastaSource, isPreservedFasta } from '../../shared/preserved-fasta';
 import {
@@ -100,11 +101,7 @@ async function openTrackViewTarget(
   request: TrackViewOpenRequest
 ): Promise<DocumentOpenResult> {
   if (request.signal?.aborted) return cancelledDocumentOpen();
-  const previousIds = new Set(
-    Object.values(useCanvasStore.getState().panels).flatMap((panel) =>
-      panel.tabs.map((tab) => tab.id)
-    )
-  );
+  const previousIds = canvasTabIds(useCanvasStore.getState().panels);
   return awaitTrackViewPresentation(
     requestGenomeViewFileOpen(id, request.placement, request.signal, request.label),
     previousIds
@@ -117,19 +114,8 @@ export async function awaitTrackViewPresentation(
 ): Promise<DocumentOpenResult> {
   const tabId = await opening;
   if (!tabId) return cancelledDocumentOpen();
-  const panel = Object.values(useCanvasStore.getState().panels).find((candidate) =>
-    candidate.tabs.some((tab) => tab.id === tabId)
-  );
-  return panel
-    ? {
-        status: 'presented',
-        tabId,
-        panelId: panel.id,
-        tabType: 'sequence',
-        disposition: previousIds.has(tabId) ? 'reused' : 'created',
-        content: 'loading',
-      }
-    : cancelledDocumentOpen();
+  const panels = useCanvasStore.getState().panels;
+  return readTabPresentation(panels, previousIds, tabId, 'sequence', 'loading') ?? cancelledDocumentOpen();
 }
 
 const openSequence: FileHandler = async (request) =>

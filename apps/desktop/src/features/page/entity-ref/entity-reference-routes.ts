@@ -1,3 +1,4 @@
+import { canvasTabIds, readTabPresentation } from '../../canvas/tab-location';
 import {
   userEntityLabel,
   userMessage,
@@ -149,11 +150,7 @@ async function presentRegistryEntity(
   entityId: string,
   label: string
 ): Promise<void> {
-  const previousIds = new Set(
-    Object.values(useCanvasStore.getState().panels).flatMap((panel) =>
-      panel.tabs.map((tab) => tab.id)
-    )
-  );
+  const previousIds = canvasTabIds(useCanvasStore.getState().panels);
   const result = await openLimsEntity({
     entityId,
     strategy: intent.placement ?? { kind: 'focused' },
@@ -164,29 +161,15 @@ async function presentRegistryEntity(
       ctx.refuse(intent, 'target_mismatch', userMessage('reference.recordWrongTarget'));
       return;
     }
-    const panel = Object.values(useCanvasStore.getState().panels).find((item) =>
-      item.tabs.some((tab) => tab.id === result.tabId)
-    );
-    const tab = panel?.tabs.find((item) => item.id === result.tabId);
-    if (!tab || !panel) {
+    const panels = useCanvasStore.getState().panels;
+    const presentation = readTabPresentation(panels, previousIds, result.tabId);
+    if (!presentation) {
       ctx.refuse(intent, 'target_mismatch', userMessage('reference.recordNotPresented'));
       return;
     }
     ctx.documentResult(
       intent,
-      {
-        status: 'presented',
-        tabId: tab.id,
-        panelId: panel.id,
-        tabType: tab.type,
-        disposition: previousIds.has(tab.id) ? 'reused' : 'created',
-        content:
-          tab.loadStatus === 'missing'
-            ? 'missing'
-            : tab.loadStatus === 'error' || tab.loadStatus === 'indexed-error'
-              ? 'error'
-              : 'loading',
-      },
+      presentation,
       result.status === 'opened_protein'
         ? { type: 'protein', entityId: result.target.entityId }
         : result.status === 'opened_notebook'

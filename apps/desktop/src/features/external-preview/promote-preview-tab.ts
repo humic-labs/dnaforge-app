@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../canvas/tab-location';
 import { isSourceDocumentMarkerPath } from '../../shared/source-document-package';
 import type {
   ExternalPreviewReceipt,
@@ -15,11 +16,9 @@ export async function promotePreviewTab(
   result: PromoteQuickLookPackageResult,
   tabId: string
 ): Promise<void> {
-  const panel = Object.values(useCanvasStore.getState().panels).find((p) =>
-    p.tabs.some((t) => t.id === tabId)
-  );
-  const tab = panel?.tabs.find((t) => t.id === tabId);
-  if (!panel || !tab) return;
+  const location = findCanvasTab(useCanvasStore.getState().panels, tabId);
+  if (!location) return;
+  const { tab } = location;
   if (
     tab.sourceFileView?.receipt?.packageId !== receipt.packageId &&
     !(

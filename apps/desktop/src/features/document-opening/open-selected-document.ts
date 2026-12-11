@@ -1,3 +1,4 @@
+import { canvasTabIds } from '../canvas/tab-location';
 import { isFastaSource } from '../../shared/preserved-fasta';
 import {
   toUserMessage,
@@ -57,7 +58,7 @@ export async function openSelectedDocument(
   const superseded = () => latestOpenByPlacement.get(placementOwner) !== openId;
   let sessionPath: string | null = null;
   let pendingTrackView: ReturnType<typeof pendingGenomeViewFileOpen> = null;
-  let trackViewOpening: { promise: Promise<string | null>; previousIds: Set<string> } | null = null;
+  let trackViewOpening: { promise: Promise<string | null>; previousIds: ReadonlySet<string> } | null = null;
   let acceptedTabType: TabType = path.endsWith(TRACK_VIEW_SUFFIX) ? 'sequence' : tabType;
   let legacyFasta = false;
   const name = userMessageValue(label || path.split(/[\\/]/).at(-1) || 'This file');
@@ -74,11 +75,7 @@ export async function openSelectedDocument(
     }
     if (signal?.aborted) return cancelledDocumentOpen();
     if (acceptedTabType === 'sequence' && path.endsWith(TRACK_VIEW_SUFFIX)) {
-      const previousIds = new Set(
-        Object.values(useCanvasStore.getState().panels).flatMap((panel) =>
-          panel.tabs.map((tab) => tab.id)
-        )
-      );
+      const previousIds = canvasTabIds(useCanvasStore.getState().panels);
       trackViewOpening = {
         promise: requestGenomeViewFileOpen(path, placement, signal, label, 'pending'),
         previousIds,

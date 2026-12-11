@@ -1,3 +1,4 @@
+import { findCanvasTab } from '../features/canvas/tab-location';
 import { useCanvasStore } from '../features/canvas/store';
 import { observeWorkflowAction } from './workflow-telemetry';
 import {
@@ -90,9 +91,7 @@ export function beginReadableContentOwner(input: {
   contentKey: string;
 }): ReadableContentOwner | null {
   if (!input.tabId) return null;
-  const tab = Object.values(useCanvasStore.getState().panels)
-    .flatMap((panel) => panel.tabs)
-    .find((candidate) => candidate.id === input.tabId);
+  const tab = findCanvasTab(useCanvasStore.getState().panels, input.tabId)?.tab;
   if (!tab || tab.entityId !== input.contentKey) return null;
   let generationId: string;
   try {
