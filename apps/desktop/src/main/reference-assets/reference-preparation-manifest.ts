@@ -28,6 +28,7 @@ import {
   requireSafeId,
   requireText,
   resolveInputPath,
+  readReferenceProvenanceFields,
 } from './reference-preparation-validation';
 import {
   PREPARED_REFERENCE_DEFINITION_V1,
@@ -180,17 +181,7 @@ export function parseReferencePreparationManifestV1(
     fastaSha256: requireDigest(fasta.sha256, SHA256, 'manifest.sources.fasta.sha256'),
     gffSha256: requireDigest(annotations.sha256, SHA256, 'manifest.sources.annotations.sha256'),
   };
-  const provenance: ReferencePreparationProvenanceV1 = {
-    provider: requireText(annotations.provider, 'manifest.sources.annotations.provider'),
-    datasetId: requireText(annotations.datasetId, 'manifest.sources.annotations.datasetId'),
-    datasetVersion: requireText(
-      annotations.datasetVersion,
-      'manifest.sources.annotations.datasetVersion'
-    ),
-    sourceUrl: optionalText(annotations.sourceUrl, 'manifest.sources.annotations.sourceUrl'),
-    license: optionalText(annotations.license, 'manifest.sources.annotations.license'),
-    attribution: optionalText(annotations.attribution, 'manifest.sources.annotations.attribution'),
-  };
+  const provenance = readReferenceProvenanceFields(annotations, 'manifest.sources.annotations');
 
   if (!Array.isArray(root.contigs) || root.contigs.length === 0) {
     throw new Error('manifest.contigs must contain at least one contig.');

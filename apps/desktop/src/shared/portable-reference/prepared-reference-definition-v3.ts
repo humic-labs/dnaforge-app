@@ -38,6 +38,7 @@ import {
   requireRecord,
   requireSafeId,
   requireText,
+  readPreparedDefinitionHeader,
 } from './reference-preparation-validation';
 
 export const PREPARED_REFERENCE_DEFINITION_V3 =
@@ -115,38 +116,12 @@ export function parsePreparedReferenceDefinitionV3(
   value: unknown,
   expectedAssetCacheKey?: string
 ): PreparedReferenceDefinitionV3 {
-  const root = requireRecord(value, 'prepared reference definition');
-  assertOnlyKeys(
-    root,
-    [
-      'contract',
-      'pipelineRevision',
-      'id',
-      'name',
-      'organism',
-      'taxId',
-      'assembly',
-      'description',
-      'assetCacheKey',
-      'assemblyIdentity',
-      'source',
-      'provenance',
-      'members',
-      'semanticDigestSha256',
-      'semantics',
-    ],
-    'prepared reference definition'
+  const root = readPreparedDefinitionHeader(
+    value,
+    PREPARED_REFERENCE_DEFINITION_V3,
+    REFERENCE_PREPARATION_PIPELINE_REVISION_V3,
+    ['assemblyIdentity', 'semanticDigestSha256', 'semantics']
   );
-  if (root.contract !== PREPARED_REFERENCE_DEFINITION_V3) {
-    throw new Error(
-      `prepared reference definition.contract must be "${PREPARED_REFERENCE_DEFINITION_V3}".`
-    );
-  }
-  if (root.pipelineRevision !== REFERENCE_PREPARATION_PIPELINE_REVISION_V3) {
-    throw new Error(
-      `prepared reference definition.pipelineRevision must be ${REFERENCE_PREPARATION_PIPELINE_REVISION_V3}.`
-    );
-  }
   if (root.semantics === undefined) {
     throw new Error('prepared reference definition.semantics is required.');
   }
