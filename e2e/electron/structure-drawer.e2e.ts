@@ -6,8 +6,8 @@ import {
   elementScreenshotPaintDiagnostic,
   presentedElementScreenshotPaintDiagnostic,
 } from '../helpers/element-screenshot-paint-diagnostic';
-import { ELECTRON_E2E_API_PORT, expect, test } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { ELECTRON_E2E_API_PORT, expect, test, testWithWorkspace } from './electron-fixtures';
+import { createTestWorkspace } from './fixtures/git-workspace';
 import { shouldSkipMolstarLiveWebglOnThisRunner } from './fixtures/molstar-live-webgl';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import {
@@ -678,28 +678,14 @@ declare global {
   }
 }
 
-const thrLTest = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
-      name: 'e2e-structure-drawer',
-      fixture: 'multiXrefThrL',
-      additionalFiles: ['structureSynechococcusA0A0H3JZA8', 'structureInternalStop'],
-    });
-    await use(ws);
-    ws.cleanup();
-  },
+const thrLTest = testWithWorkspace({
+  name: 'e2e-structure-drawer',
+  fixture: 'multiXrefThrL',
+  additionalFiles: ['structureSynechococcusA0A0H3JZA8', 'structureInternalStop'],
 });
-const mg1655Test = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
-      name: 'e2e-structure-drawer-rna',
-      fixture: 'mg1655Complete',
-    });
-    await use(ws);
-    ws.cleanup();
-  },
+const mg1655Test = testWithWorkspace({
+  name: 'e2e-structure-drawer-rna',
+  fixture: 'mg1655Complete',
 });
 const liveMolstarThrLTest = shouldSkipMolstarLiveWebglOnThisRunner() ? thrLTest.skip : thrLTest;
 const liveMolstarMg1655Test = shouldSkipMolstarLiveWebglOnThisRunner()

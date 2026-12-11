@@ -1,7 +1,6 @@
 // @electron-lane linux
-import { test as base } from './electron-fixtures';
+import { testWithWorkspace } from './electron-fixtures';
 import { expect } from '@playwright/test';
-import { createTestWorkspace } from './fixtures/git-workspace';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -26,43 +25,37 @@ const CONTENT = [
   'sequences/kits/moclo-cidar/DVA_AE',
 ];
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'notebook-mention' });
-    for (const rel of CONTENT) {
-      const dest = join(ws.dir, rel);
-      mkdirSync(dirname(dest), { recursive: true });
-      cpSync(join(BUNDLE, rel), dest, { recursive: true });
-    }
+const test = testWithWorkspace({ name: 'notebook-mention' }, (ws) => {
+  for (const rel of CONTENT) {
+    const dest = join(ws.dir, rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    cpSync(join(BUNDLE, rel), dest, { recursive: true });
+  }
 
-    const nbPath = join(ws.dir, NOTEBOOK_JSON);
-    const notebook = JSON.parse(readFileSync(nbPath, 'utf8')) as {
-      content: { content: unknown[] };
-    };
-    notebook.content.content.push({
-      type: 'paragraph',
-      content: [
-        { type: 'text', text: 'Assembled construct — ' },
-        {
-          type: 'mention',
-          attrs: {
-            id: DESIGN_REL,
-            label: 'EGFP expression cassette (Golden Gate)',
-            entityType: 'design',
-            entityId: DESIGN_REL,
-          },
+  const nbPath = join(ws.dir, NOTEBOOK_JSON);
+  const notebook = JSON.parse(readFileSync(nbPath, 'utf8')) as {
+    content: { content: unknown[] };
+  };
+  notebook.content.content.push({
+    type: 'paragraph',
+    content: [
+      { type: 'text', text: 'Assembled construct — ' },
+      {
+        type: 'mention',
+        attrs: {
+          id: DESIGN_REL,
+          label: 'EGFP expression cassette (Golden Gate)',
+          entityType: 'design',
+          entityId: DESIGN_REL,
         },
-        { type: 'text', text: '.' },
-      ],
-    });
-    writeFileSync(nbPath, JSON.stringify(notebook, null, 2));
+      },
+      { type: 'text', text: '.' },
+    ],
+  });
+  writeFileSync(nbPath, JSON.stringify(notebook, null, 2));
 
-    ws.git('add .');
-    ws.git('commit -m "add notebook, design, sequences"');
-    await use(ws);
-    ws.cleanup();
-  },
+  ws.git('add .');
+  ws.git('commit -m "add notebook, design, sequences"');
 });
 
 test('notebook @-mention click opens the sequence and the design', async ({ page }) => {

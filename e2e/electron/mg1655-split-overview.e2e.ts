@@ -1,23 +1,13 @@
 // @electron-lane macos-gpu
 import type { Page, TestInfo } from '@playwright/test';
-import { test as base, expect } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import {
   sequenceFixtureTreeItem,
   waitForPackagedSequence,
 } from './helpers/workspace-file-tree-readiness';
 import { measureAnnotationRings, type GenomeCircle } from './helpers/annotation-ring-pixels';
 
-const test = base.extend({
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ fixture: 'mg1655Complete' });
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
-});
+const test = testWithWorkspace({ fixture: 'mg1655Complete' });
 
 async function verifyRings(page: Page, info: TestInfo, name: string) {
   const canvas = page.locator('[data-testid="sequence-minimap"] canvas');

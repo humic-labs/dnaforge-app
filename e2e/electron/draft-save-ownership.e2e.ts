@@ -1,51 +1,44 @@
 // @electron-lane linux
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 
 const DOCUMENT = 'Protocols/Save ownership/.forge/protocol.json';
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'draft-save-ownership' });
-    const rich = (text: string) => ({
-      type: 'doc',
-      content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
-    });
-    const filePath = join(workspace.dir, DOCUMENT);
-    mkdirSync(dirname(filePath), { recursive: true });
-    writeFileSync(
-      filePath,
-      JSON.stringify({
-        schema: 'dnaforge.protocol.v1',
-        kind: 'protocol',
-        id: 'save-ownership',
-        title: 'Save ownership',
-        editable: true,
-        overview: rich('Original overview'),
-        steps: [{ id: 'step-a', ordinal: 1, title: 'Prepare', content: rich('Original step') }],
-        inputs: [],
-        outputs: [],
-        links: [],
-        version: {
-          sourceVersionId: 'local-v1',
-          pinnedVersionHash: `sha256:${'a'.repeat(64)}`,
-          immutable: false,
-          importedAt: '2026-11-02T00:00:00.000Z',
-        },
-        provenance: {
-          immutableSource: false,
-          provider: 'dnaforge',
-          capturedAt: '2026-11-02T00:00:00.000Z',
-        },
-      })
-    );
-    workspace.git('add .');
-    workspace.git('commit -m "draft save ownership fixture"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'draft-save-ownership' }, (workspace) => {
+  const rich = (text: string) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  });
+  const filePath = join(workspace.dir, DOCUMENT);
+  mkdirSync(dirname(filePath), { recursive: true });
+  writeFileSync(
+    filePath,
+    JSON.stringify({
+      schema: 'dnaforge.protocol.v1',
+      kind: 'protocol',
+      id: 'save-ownership',
+      title: 'Save ownership',
+      editable: true,
+      overview: rich('Original overview'),
+      steps: [{ id: 'step-a', ordinal: 1, title: 'Prepare', content: rich('Original step') }],
+      inputs: [],
+      outputs: [],
+      links: [],
+      version: {
+        sourceVersionId: 'local-v1',
+        pinnedVersionHash: `sha256:${'a'.repeat(64)}`,
+        immutable: false,
+        importedAt: '2026-11-02T00:00:00.000Z',
+      },
+      provenance: {
+        immutableSource: false,
+        provider: 'dnaforge',
+        capturedAt: '2026-11-02T00:00:00.000Z',
+      },
+    })
+  );
+  workspace.git('add .');
+  workspace.git('commit -m "draft save ownership fixture"');
 });
 
 test('edits made during a native protocol save remain unsaved until the next save', async ({

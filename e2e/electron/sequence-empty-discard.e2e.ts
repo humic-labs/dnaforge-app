@@ -8,8 +8,12 @@ import { getRuntimeSourceFingerprint } from '../../apps/desktop/src/main/build-s
 import { currentFixtureSequenceBinding } from './helpers/sequence-save-fixture';
 import { gitDiffSha256 } from './helpers/git-diff-sha256';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
-import { test as electronTest, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import {
+  test as electronTest,
+  expect,
+  fileTreeItemByName,
+  testWithWorkspace,
+} from './electron-fixtures';
 
 const EMPTY_GENBANK = `LOCUS       empty_sequence               0 bp    DNA     linear
 DEFINITION  Empty sequence editing regression.
@@ -18,19 +22,10 @@ ORIGIN
 //
 `;
 
-const test = electronTest.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'empty-sequence-discard' });
-    writeFileSync(workspace.gbFile, EMPTY_GENBANK);
-    workspace.git('add .');
-    workspace.git('commit -m "Empty sequence fixture"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'empty-sequence-discard' }, (workspace) => {
+  writeFileSync(workspace.gbFile, EMPTY_GENBANK);
+  workspace.git('add .');
+  workspace.git('commit -m "Empty sequence fixture"');
 });
 
 test('failed Save retains an empty-sequence draft; dirty close prompts and Discard restores a clean empty entry', async ({

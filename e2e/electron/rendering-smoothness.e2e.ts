@@ -6,23 +6,13 @@ import { basename, join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
-import { expect, fileTreeItemByName, test as base } from './electron-fixtures';
-import { createTestWorkspace, FIXTURE_FILES } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import { FIXTURE_FILES } from './fixtures/git-workspace';
 
 const recordingDir = join(homedir(), '.waypoint-test', 'e2e-4135-video');
 const inheritedRecordingDir = process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR;
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'rendering-smoothness' });
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
-});
+const test = testWithWorkspace({ name: 'rendering-smoothness' });
 
 test.use({ sidecarOwnership: 'electron' });
 

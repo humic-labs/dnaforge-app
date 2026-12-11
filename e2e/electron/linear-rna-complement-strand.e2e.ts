@@ -1,7 +1,6 @@
 // @electron-lane linux
-import { test as base, expect } from './electron-fixtures';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import type { Page } from '@playwright/test';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 
 type LinearStrandRenderer = {
   genome?: { name?: string; nucleicAcid?: string };
@@ -22,14 +21,7 @@ type LinearStrandWindow = {
   __webglRenderer?: LinearStrandRenderer;
 };
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use: (ws: TestWorkspace) => Promise<void>) => {
-    const ws = createTestWorkspace({ name: 'linear-rna-complement-strand', fixture: 'sfgfpMrna' });
-    await use(ws);
-    ws.cleanup();
-  },
-});
+const test = testWithWorkspace({ name: 'linear-rna-complement-strand', fixture: 'sfgfpMrna' });
 
 async function linearStrands(page: Page) {
   return page.evaluate(() => {

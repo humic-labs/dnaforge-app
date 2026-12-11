@@ -3,24 +3,17 @@ import { readFileSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { Page } from '@playwright/test';
 
-import { expect, fileTreeItemByName, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 
 const READ_BASES = 'ACGT'.repeat(25);
 const TEN_MB = 10 * 1024 * 1024;
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'large-text-file-viewer' });
-    const reads = makeFastqAtLeastBytes(TEN_MB);
-    writeFileSync(join(ws.dir, 'reads.txt'), reads, 'utf-8');
-    writeFileSync(join(ws.dir, 'reads.fastq'), reads, 'utf-8');
-    ws.git('add reads.txt reads.fastq');
-    ws.git('commit -m "Add large text and FASTQ fixtures"');
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({ name: 'large-text-file-viewer' }, (ws) => {
+  const reads = makeFastqAtLeastBytes(TEN_MB);
+  writeFileSync(join(ws.dir, 'reads.txt'), reads, 'utf-8');
+  writeFileSync(join(ws.dir, 'reads.fastq'), reads, 'utf-8');
+  ws.git('add reads.txt reads.fastq');
+  ws.git('commit -m "Add large text and FASTQ fixtures"');
 });
 
 function makeFastqAtLeastBytes(targetBytes: number): string {

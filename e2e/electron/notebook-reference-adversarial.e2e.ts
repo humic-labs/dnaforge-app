@@ -6,7 +6,7 @@ import {
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
 import { errors, expect } from '@playwright/test';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { resolveSequenceDocumentId } from './electron-fixtures';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
 import {
@@ -36,17 +36,13 @@ const DECOY_GB = [
 ].join('\n');
 
 const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'adversarial-refs' });
+  workspace: workspaceFixture({ name: 'adversarial-refs' }, (ws) => {
     const dest = join(ws.dir, PART);
     mkdirSync(dirname(dest), { recursive: true });
     cpSync(join(SAMPLES, PART), dest);
     ws.git('add .');
     ws.git('commit -m "a real part"');
-    await use(ws);
-    ws.cleanup();
-  },
+  }),
 });
 
 async function openReference(

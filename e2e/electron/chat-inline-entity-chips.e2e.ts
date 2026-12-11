@@ -11,6 +11,7 @@ import {
   test,
   expect,
   type ElectronTestFixtures,
+  testWithWorkspace,
 } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import {
@@ -23,7 +24,7 @@ import {
   setupCapturingToolLLM,
 } from './helpers/ai-tool-call-mock';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { type TestWorkspace } from './fixtures/git-workspace';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
 import { sequencePackageFixtureDocument } from '../../apps/desktop/src/test/scenarios/sequence-package-fixture';
@@ -32,21 +33,15 @@ import { prepareEntityReferenceRow } from '../../apps/desktop/src/shared/entity-
 
 type ElectronPage = ElectronTestFixtures['page'];
 
-const structureWorkspaceTest = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'e2e2302-structure',
-      fixture: 'structure1fs0Pdb',
-    });
-    try {
-      declareStandaloneCoordinateFiles(workspace, [basename(workspace.gbFile)]);
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
+const structureWorkspaceTest = testWithWorkspace(
+  {
+    name: 'e2e2302-structure',
+    fixture: 'structure1fs0Pdb',
   },
-});
+  (workspace) => {
+    declareStandaloneCoordinateFiles(workspace, [basename(workspace.gbFile)]);
+  }
+);
 
 interface WorkspaceStateForTest {
   folders: Array<{ name: string; path: string; pinned?: boolean }>;

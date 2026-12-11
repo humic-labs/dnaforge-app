@@ -1,30 +1,20 @@
 // @electron-lane linux
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 
 const sequence = 'ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT';
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'tabular-column-width-controls' });
-    for (const [extension, delimiter] of [
-      ['csv', ','],
-      ['tsv', '\t'],
-    ])
-      writeFileSync(
-        join(workspace.dir, `primers.${extension}`),
-        `Name${delimiter}Sequence\nprimer-1${delimiter}${sequence}\n`
-      );
-    workspace.git('add .');
-    workspace.git('commit -m "Seed primer table widths"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'tabular-column-width-controls' }, (workspace) => {
+  for (const [extension, delimiter] of [
+    ['csv', ','],
+    ['tsv', '\t'],
+  ])
+    writeFileSync(
+      join(workspace.dir, `primers.${extension}`),
+      `Name${delimiter}Sequence\nprimer-1${delimiter}${sequence}\n`
+    );
+  workspace.git('add .');
+  workspace.git('commit -m "Seed primer table widths"');
 });
 
 for (const extension of ['csv', 'tsv']) {

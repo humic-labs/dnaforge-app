@@ -8,7 +8,7 @@ import {
 } from '@playwright/test';
 import { copyFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { createTestWorkspace, fixturePath, type TestWorkspace } from './fixtures/git-workspace';
+import { fixturePath, type TestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
 import {
@@ -27,18 +27,11 @@ const test = base.extend<{
   page: Page;
   linearFixture: string;
 }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'sync-lock-linear', empty: true });
+  workspace: workspaceFixture({ name: 'sync-lock-linear', empty: true }, (workspace) => {
     copyFileSync(LINEAR_FIXTURE, join(workspace.dir, basename(LINEAR_FIXTURE)));
     workspace.git('add .');
     workspace.git('commit -m "Add linear fixture"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+  }),
   electronApp: async ({ workspace }, use, testInfo) => {
     const userData = createWebGLUserData(
       `electron-userdata-sync-lock-${process.pid}-${testInfo.workerIndex}`
