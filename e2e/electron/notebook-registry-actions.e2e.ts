@@ -1,6 +1,7 @@
 // @electron-lane linux
+import { createNotebookFromRootButton } from './helpers/notebook-creation';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { expect, test } from './electron-fixtures';
@@ -28,18 +29,7 @@ test('file-backed notebooks hide Undo while Archive and Restore preserve their s
 }, info) => {
   const name = 'E2E4946 notebook';
   const content = 'Notebook content must survive Registry Archive and Restore.';
-  await page
-    .getByRole('button', { name: `Create in ${basename(workspace.dir)}`, exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Notebook Entry', exact: true }).click();
-  await page
-    .getByRole('menu', { name: 'Notebook Entry actions', exact: true })
-    .getByRole('menuitem', { name: 'Create', exact: true })
-    .click();
-  const filename = page.getByTestId('file-tree-rename-input');
-  await filename.fill(name);
-  await filename.press('Enter');
-  await expect(filename).toHaveCount(0);
+  await createNotebookFromRootButton(page, workspace.dir, name);
   const editor = page.getByTestId('notebook-editor-body').locator('[contenteditable="true"]');
   await editor.fill(content);
   await editor.press('ControlOrMeta+s');

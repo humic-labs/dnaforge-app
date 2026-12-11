@@ -1,7 +1,8 @@
 // @electron-lane linux
+import { createNotebookFromRootMenu } from './helpers/notebook-creation';
 
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
 import type { Page } from '@playwright/test';
 import {
@@ -12,25 +13,7 @@ import { expect, test } from './electron-fixtures';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 async function createNotebook(page: Page, workspaceRoot: string, title: string) {
-  const root = page.locator(
-    `button[role="treeitem"][data-entry-path=${JSON.stringify(workspaceRoot)}]`
-  );
-  await expect(root).toBeVisible({ timeout: 15_000 });
-  await root.click({ button: 'right' });
-  const menu = page.getByRole('menu', {
-    name: new RegExp(`File actions for ${basename(workspaceRoot)}`),
-  });
-  await menu.getByRole('menuitem', { name: 'New…' }).click();
-  const picker = page.getByTestId('explorer-add-picker');
-  await picker.getByRole('menuitem', { name: 'Notebook Entry' }).click();
-  await page
-    .getByRole('menu', { name: 'Notebook Entry actions' })
-    .getByRole('menuitem', { name: 'Create' })
-    .click();
-  const name = page.locator('[data-testid="file-tree-item"] input');
-  await expect(name).toHaveValue('Untitled');
-  await name.fill(title);
-  await name.press('Enter');
+  await createNotebookFromRootMenu(page, workspaceRoot, title);
   await expect(page.locator('.ProseMirror[contenteditable="true"]')).toBeVisible({
     timeout: 15_000,
   });
