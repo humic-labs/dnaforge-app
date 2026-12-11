@@ -283,8 +283,13 @@ describe('PdfTab rendering', () => {
     act(() => usePaperProtocolReviewStore.getState().selectStep(selected));
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
     await waitFor(() => expect(screen.getByLabelText('Current PDF page')).toHaveValue(2));
+    state.sourceBytes = new Uint8Array([...PDF_INPUT, 0x0a]);
     act(() => state.changed?.('/workspace/paper.pdf'));
-    await waitFor(() => expect(state.readPaths).toHaveLength(3));
+    await waitFor(() => expect(state.getDocumentInputs).toHaveLength(2));
+    state.sourceBytes = new Uint8Array(PDF_INPUT);
+    act(() => state.changed?.('/workspace/paper.pdf'));
+    await waitFor(() => expect(state.getDocumentInputs).toHaveLength(3));
+    expect(state.readPaths).toHaveLength(4);
     await screen.findByTestId('pdf-tab');
     expect(screen.getByLabelText('Current PDF page')).toHaveValue(2);
     expect(screen.getByText('120%')).toBeInTheDocument();
@@ -292,6 +297,24 @@ describe('PdfTab rendering', () => {
     expect(
       await screen.findByRole('button', { name: 'Step 1: Controlled step' })
     ).toBeInTheDocument();
+  });
+
+  it('keeps the open document when a source change leaves its bytes identical', async () => {
+    const path = '/workspace/paper.pdf';
+    render(<PdfTab filePath={path} />);
+    await screen.findByTestId('pdf-tab');
+    expect(state.getDocumentInputs).toEqual([{ data: PDF_INPUT }]);
+
+    act(() => state.changed?.(path));
+    await waitFor(() => expect(state.readPaths).toEqual([path, path]));
+    const changed = new Uint8Array([...PDF_INPUT, 0x0a]);
+    state.sourceBytes = changed;
+    act(() => state.changed?.(path));
+    await waitFor(() => expect(state.getDocumentInputs).toHaveLength(2));
+    await screen.findByTestId('pdf-tab');
+
+    expect(state.getDocumentInputs).toEqual([{ data: PDF_INPUT }, { data: changed }]);
+    expect(state.readPaths).toEqual([path, path, path]);
   });
 
   it('refuses equal-page-count replacement evidence using the exact transferred PDF.js bytes', async () => {
