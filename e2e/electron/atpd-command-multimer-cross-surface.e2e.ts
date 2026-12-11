@@ -8,7 +8,8 @@ import {
   createTestWorkspace,
   expect,
   expectTopDrawerResidueSelected,
-  liveStructureResiduesForResidueIndex,
+  expectAtpDInteractionSelection,
+  resetAtpDMultimerSelection,
   mockAtpGStructureByteFetches,
   openSequenceDocument,
   resetSelectedCodonOutlineDiagnostics,
@@ -129,100 +130,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
           { timeout: 30_000 }
         );
 
-        await expect
-          .poll(
-            async () => {
-              const targets = await Promise.all(
-                [0, 1, 2].map((residueIndex) =>
-                  liveStructureResiduesForResidueIndex(
-                    page,
-                    ATPD_6OQR_MULTIMER_STRUCTURE_ID,
-                    residueIndex,
-                    ['D', 'E', 'F']
-                  )
-                )
-              );
-              return targets.map((entries) =>
-                entries
-                  .map((entry) => ({
-                    authAsymId: entry.authAsymId,
-                    labelAsymId: entry.labelAsymId,
-                    position: entry.position,
-                  }))
-                  .sort((left, right) => left.authAsymId.localeCompare(right.authAsymId))
-              );
-            },
-            { timeout: 10_000, intervals: [100, 250, 500] }
-          )
-          .toEqual([
-            [
-              { authAsymId: 'D', labelAsymId: 'J', position: 0 },
-              { authAsymId: 'E', labelAsymId: 'I', position: 0 },
-            ],
-            [
-              { authAsymId: 'D', labelAsymId: 'J', position: 1 },
-              { authAsymId: 'E', labelAsymId: 'I', position: 1 },
-            ],
-            [
-              { authAsymId: 'D', labelAsymId: 'J', position: 2 },
-              { authAsymId: 'E', labelAsymId: 'I', position: 2 },
-              { authAsymId: 'F', labelAsymId: 'H', position: 2 },
-            ],
-          ]);
-
-        await page.evaluate(
-          (path) => window.__test!.setSequenceResidueSelections(path, []),
-          documentId
-        );
-        await page.evaluate(() => {
-          delete (window as unknown as DesktopTestWindow)
-            .__WAYPOINT_STRUCTURE_SELECTION_HIGHLIGHT__;
-        });
-        await expect
-          .poll(
-            async () =>
-              page.evaluate((path) => window.__test!.getSequenceSelectedCodons(path), documentId),
-            { timeout: 10_000, intervals: [100, 250, 500] }
-          )
-          .toEqual([]);
-        await expect
-          .poll(
-            async () => {
-              const state = await page.evaluate(
-                (structureId) => window.__test!.getStructureInteractionState(structureId),
-                ATPD_6OQR_MULTIMER_STRUCTURE_ID
-              );
-              return state
-                ? { selectedCount: state.selectedCount, selected: state.selected }
-                : { selectedCount: 0, selected: [] };
-            },
-            { timeout: 10_000, intervals: [100, 250, 500] }
-          )
-          .toEqual({ selectedCount: 0, selected: [] });
-        await expect
-          .poll(
-            async () =>
-              page.evaluate(
-                (structureId) =>
-                  window.__test!.getStructureDrawerSelectedResidueDomForTest(structureId),
-                ATPD_6OQR_MULTIMER_STRUCTURE_ID
-              ),
-            { timeout: 10_000, intervals: [100, 250, 500] }
-          )
-          .toEqual([]);
-        await expect
-          .poll(
-            async () => {
-              const readback = await page.evaluate(
-                (key) => window.__test!.getActiveMolstarSelectedResiduesForTest(key),
-                ATPD_6OQR_MULTIMER_STRUCTURE_KEY
-              );
-              if (!readback.ok) return readback;
-              return readback.residues;
-            },
-            { timeout: 10_000, intervals: [100, 250, 500] }
-          )
-          .toEqual([]);
+        await resetAtpDMultimerSelection(page, documentId);
         await resetSelectedCodonOutlineDiagnostics(page);
 
         for (const codon of targetCodons) {
@@ -284,46 +192,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
         for (const codon of targetCodons) {
           await waitForSelectedCodonOutlineDraw(page, codon, '2d');
         }
-        await expect
-          .poll(
-            async () => {
-              const state = await page.evaluate(
-                (structureId) => window.__test!.getStructureInteractionState(structureId),
-                ATPD_6OQR_MULTIMER_STRUCTURE_ID
-              );
-              return (
-                state?.selected
-                  .map((residue) => ({
-                    chain: residue.chain,
-                    authAsymId: residue.authAsymId,
-                    labelAsymId: residue.labelAsymId,
-                    entityId: residue.entityId,
-                    position: residue.position,
-                  }))
-                  .sort(
-                    (left, right) =>
-                      String(left.authAsymId ?? '').localeCompare(String(right.authAsymId ?? '')) ||
-                      left.position - right.position
-                  ) ?? null
-              );
-            },
-            { timeout: 10_000, intervals: [100, 250, 500] }
-          )
-          .toEqual(
-            expectedSelectedResidues
-              .map((residue) => ({
-                chain: residue.chain,
-                authAsymId: residue.authAsymId,
-                labelAsymId: residue.labelAsymId,
-                entityId: residue.entityId,
-                position: residue.position,
-              }))
-              .sort(
-                (left, right) =>
-                  String(left.authAsymId ?? '').localeCompare(String(right.authAsymId ?? '')) ||
-                  left.position - right.position
-              )
-          );
+        await expectAtpDInteractionSelection(page, expectedSelectedResidues);
 
         for (const chain of expectedChains) {
           await scrollTopDrawerResidueIntoView(page, {

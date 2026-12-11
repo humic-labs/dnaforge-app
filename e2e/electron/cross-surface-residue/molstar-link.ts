@@ -1,6 +1,12 @@
 import { expect } from '../electron-fixtures';
-import type { CodingDnaSelectionSnapshot } from './bridge';
-import { MG1655_ATPD_CDS_END, MG1655_ATPG_CDS_END } from './fixtures';
+import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
+import type { CodingDnaSelectionSnapshot, StructureHoverResidue } from './bridge';
+import {
+  ATPD_6OQR_MULTIMER_STRUCTURE_ID,
+  ATPD_6OQR_MULTIMER_STRUCTURE_KEY,
+  MG1655_ATPD_CDS_END,
+  MG1655_ATPG_CDS_END,
+} from './fixtures';
 
 export function atpGReverseCodonForResidueIndex(residueIndex: number): CodingDnaSelectionSnapshot {
   return {
@@ -140,4 +146,147 @@ export function residueIndexForCodingDnaCodon(
 ): number {
   if (link.strand === 1) return Math.floor((codon.start - link.cdsStart) / 3);
   return Math.floor((link.cdsEnd - codon.end) / 3);
+}
+
+export async function resetAtpDMultimerSelection(page: import('playwright').Page, documentId: string) {
+  await expect
+    .poll(
+      async () => {
+        const targets = await Promise.all(
+          [0, 1, 2].map((residueIndex) =>
+            liveStructureResiduesForResidueIndex(
+              page,
+              ATPD_6OQR_MULTIMER_STRUCTURE_ID,
+              residueIndex,
+              ['D', 'E', 'F']
+            )
+          )
+        );
+        return targets.map((entries) =>
+          entries
+            .map((entry) => ({
+              authAsymId: entry.authAsymId,
+              labelAsymId: entry.labelAsymId,
+              position: entry.position,
+            }))
+            .sort((left, right) => left.authAsymId.localeCompare(right.authAsymId))
+        );
+      },
+      { timeout: 10_000, intervals: [100, 250, 500] }
+    )
+    .toEqual([
+      [
+        { authAsymId: 'D', labelAsymId: 'J', position: 0 },
+        { authAsymId: 'E', labelAsymId: 'I', position: 0 },
+      ],
+      [
+        { authAsymId: 'D', labelAsymId: 'J', position: 1 },
+        { authAsymId: 'E', labelAsymId: 'I', position: 1 },
+      ],
+      [
+        { authAsymId: 'D', labelAsymId: 'J', position: 2 },
+        { authAsymId: 'E', labelAsymId: 'I', position: 2 },
+        { authAsymId: 'F', labelAsymId: 'H', position: 2 },
+      ],
+    ]);
+
+  await page.evaluate(
+    (path) => window.__test!.setSequenceResidueSelections(path, []),
+    documentId
+  );
+  await page.evaluate(() => {
+    delete (window as unknown as DesktopTestWindow)
+      .__WAYPOINT_STRUCTURE_SELECTION_HIGHLIGHT__;
+  });
+  await expect
+    .poll(
+      async () =>
+        page.evaluate((path) => window.__test!.getSequenceSelectedCodons(path), documentId),
+      { timeout: 10_000, intervals: [100, 250, 500] }
+    )
+    .toEqual([]);
+  await expect
+    .poll(
+      async () => {
+        const state = await page.evaluate(
+          (structureId) => window.__test!.getStructureInteractionState(structureId),
+          ATPD_6OQR_MULTIMER_STRUCTURE_ID
+        );
+        return state
+          ? { selectedCount: state.selectedCount, selected: state.selected }
+          : { selectedCount: 0, selected: [] };
+      },
+      { timeout: 10_000, intervals: [100, 250, 500] }
+    )
+    .toEqual({ selectedCount: 0, selected: [] });
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(
+          (structureId) =>
+            window.__test!.getStructureDrawerSelectedResidueDomForTest(structureId),
+          ATPD_6OQR_MULTIMER_STRUCTURE_ID
+        ),
+      { timeout: 10_000, intervals: [100, 250, 500] }
+    )
+    .toEqual([]);
+  await expect
+    .poll(
+      async () => {
+        const readback = await page.evaluate(
+          (key) => window.__test!.getActiveMolstarSelectedResiduesForTest(key),
+          ATPD_6OQR_MULTIMER_STRUCTURE_KEY
+        );
+        if (!readback.ok) return readback;
+        return readback.residues;
+      },
+      { timeout: 10_000, intervals: [100, 250, 500] }
+    )
+    .toEqual([]);
+}
+
+export async function expectAtpDInteractionSelection(
+  page: import('playwright').Page,
+  residues: NonNullable<StructureHoverResidue>[]
+) {
+  await expect
+    .poll(
+      async () => {
+        const state = await page.evaluate(
+          (structureId) => window.__test!.getStructureInteractionState(structureId),
+          ATPD_6OQR_MULTIMER_STRUCTURE_ID
+        );
+        return (
+          state?.selected
+            .map((residue) => ({
+              chain: residue.chain,
+              authAsymId: residue.authAsymId,
+              labelAsymId: residue.labelAsymId,
+              entityId: residue.entityId,
+              position: residue.position,
+            }))
+            .sort(
+              (left, right) =>
+                String(left.authAsymId ?? '').localeCompare(String(right.authAsymId ?? '')) ||
+                left.position - right.position
+            ) ?? null
+        );
+      },
+      { timeout: 10_000, intervals: [100, 250, 500] }
+    )
+    .toEqual(
+      residues
+        .map((residue) => ({
+          chain: residue.chain,
+          authAsymId: residue.authAsymId,
+          labelAsymId: residue.labelAsymId,
+          entityId: residue.entityId,
+          position: residue.position,
+        }))
+        .sort(
+          (left, right) =>
+            String(left.authAsymId ?? '').localeCompare(String(right.authAsymId ?? '')) ||
+            left.position - right.position
+        )
+    );
 }
