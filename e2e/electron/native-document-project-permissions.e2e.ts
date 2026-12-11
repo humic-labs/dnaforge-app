@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -49,9 +50,7 @@ test('native annotation owner keeps viewer inspection readable and honors curren
     .poll(
       () =>
         electronApp.evaluate(() => {
-          const bridge = globalThis as typeof globalThis & {
-            __waypointTest: { getSidecarSessionState(): { state: string } };
-          };
+          const bridge = globalThis as InstalledMainTestGlobals;
           return bridge.__waypointTest.getSidecarSessionState().state;
         }),
       { timeout: 45_000 }

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { execFile } from 'node:child_process';
 import { chmod, open, readFile, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
@@ -116,11 +117,7 @@ async function stageUpdate(electronApp: ElectronApplication, page: Page) {
   const handoffPath = test.info().outputPath('installer-handoff.txt');
   await electronApp.evaluate(({ app }, path) => {
     const fs = process.getBuiltinModule('node:fs');
-    const bridge = (
-      globalThis as unknown as {
-        __waypointTest: { stubQuitAndInstall(onInstall: () => void): void };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
     process.env.WAYPOINT_TEST = '0';
     bridge.stubQuitAndInstall(() => {
       fs.appendFileSync(path, 'installer handoff\n');

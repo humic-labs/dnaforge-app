@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { constants, mkdirSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -1588,11 +1589,7 @@ async function connectMcp(
   const apiUrl = await page.evaluate(() => window.electronAPI?.config?.getApiUrl?.());
   const sessionToken = await withElectronMainContextRetry(() =>
     electronApp.evaluate(() => {
-      const bridge = (
-        globalThis as typeof globalThis & {
-          __waypointTest?: { getSidecarSessionState(): { token: string } };
-        }
-      ).__waypointTest;
+      const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
       return bridge?.getSidecarSessionState().token ?? null;
     })
   );
@@ -1635,11 +1632,7 @@ async function waitForSidecarReady(electronApp: ElectronApplication): Promise<vo
       () =>
         withElectronMainContextRetry(() =>
           electronApp.evaluate(() => {
-            const bridge = (
-              globalThis as typeof globalThis & {
-                __waypointTest?: { getSidecarSessionState(): { state: string } };
-              }
-            ).__waypointTest;
+            const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
             return bridge?.getSidecarSessionState().state ?? 'unavailable';
           })
         ),

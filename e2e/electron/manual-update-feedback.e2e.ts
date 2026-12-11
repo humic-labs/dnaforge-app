@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import type { ElectronApplication } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
@@ -83,11 +84,9 @@ test('manual checks show current status, live progress, retry, and restart-ready
   const ready = page.locator('[data-toast-definition="update-ready"]');
   const bar = page.getByRole('progressbar', { name: 'Update download progress' });
   await electronApp.evaluate(({ app }) => {
-    (
-      globalThis as unknown as {
-        __waypointTest: { stubQuitAndInstall(onInstall: () => void): void };
-      }
-    ).__waypointTest.stubQuitAndInstall(() => app.quit());
+    (globalThis as unknown as InstalledMainTestGlobals).__waypointTest.stubQuitAndInstall(() =>
+      app.quit()
+    );
   });
 
   await configureProvider(electronApp, 'current');

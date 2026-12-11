@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import {
   existsSync,
   mkdirSync,
@@ -276,11 +277,7 @@ async function sidecarConnection(
 ): Promise<{ apiUrl: string; sessionToken: string }> {
   const apiUrl = await page.evaluate(() => window.electronAPI?.config?.getApiUrl?.());
   const sessionToken = await electronApp.evaluate(() => {
-    const bridge = (
-      globalThis as typeof globalThis & {
-        __waypointTest?: { getSidecarSessionState(): { token: string } };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
     return bridge?.getSidecarSessionState().token ?? null;
   });
   if (!apiUrl || !sessionToken) throw new Error('E2E-2242 sidecar connection is unavailable.');

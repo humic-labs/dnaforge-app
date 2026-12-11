@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -154,9 +155,7 @@ test('closing and reopening an indexing tab rejoins one durable Jobs operation',
         electronApp.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         ),
       { timeout: 45_000 }

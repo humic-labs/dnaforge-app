@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
@@ -110,11 +111,7 @@ for (const scenario of [
           return { response, checkboxChecked: false };
         }) as typeof dialog.showMessageBox;
         if (restarting) {
-          const bridge = (
-            globalThis as unknown as {
-              __waypointTest: { stubQuitAndInstall(onInstall: () => void): void };
-            }
-          ).__waypointTest;
+          const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
           bridge.stubQuitAndInstall(() => {
             record({ kind: 'installer-handoff' });
             app.quit();

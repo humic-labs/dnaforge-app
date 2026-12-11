@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -1266,9 +1267,7 @@ test('agent attachment Preview and Apply use the real bridge and package publish
         const state = await electronApp.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         );
         if (state !== 'ready') return { state, healthy: false };
@@ -1288,11 +1287,7 @@ test('agent attachment Preview and Apply use the real bridge and package publish
   const call = (toolName: string, args: unknown) =>
     electronApp.evaluate(
       async (_electron, request) => {
-        const bridge = (
-          globalThis as unknown as {
-            __waypointTest: { callRendererToolForTest(input: typeof request): Promise<unknown> };
-          }
-        ).__waypointTest;
+        const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
         return bridge.callRendererToolForTest(request);
       },
       {

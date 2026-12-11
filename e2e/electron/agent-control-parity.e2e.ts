@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { createMcpTestClient } from './helpers/mcp-client-lifecycle';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -61,9 +62,7 @@ test('an agent creates, renames, closes, archives, restores and reopens a native
           electronApp.evaluate(
             () =>
               (
-                globalThis as unknown as {
-                  __waypointTest: { getSidecarSessionState(): { state: string } };
-                }
+                globalThis as unknown as InstalledMainTestGlobals
               ).__waypointTest.getSidecarSessionState().state
           ),
         { timeout: 45_000 }
@@ -295,9 +294,7 @@ test('an agent edits the human draft and saves a reopenable sequence with native
         electronApp.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         ),
       { timeout: 45_000 }
@@ -540,9 +537,7 @@ test('an agent curates native alignment history with revision conflicts and dura
         electronApp.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         ),
       { timeout: 45_000 }
@@ -641,9 +636,7 @@ test('an agent creates, edits, archives and relocates a native Registry record w
         electronApp.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         ),
       { timeout: 45_000 }
@@ -793,9 +786,7 @@ test('an agent and a person edit the same native notebook, table and saved packa
         electronApp.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         ),
       { timeout: 45_000 }

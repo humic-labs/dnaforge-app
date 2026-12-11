@@ -1,13 +1,10 @@
+import type { InstalledMainTestGlobals } from '../../../apps/desktop/src/main/test-bridge';
 import type { ElectronApplication } from '@playwright/test';
 
 export const updateIPC = {
   async clearDownloaded(electronApp: ElectronApplication) {
     await electronApp.evaluate(() => {
-      const bridge = (
-        globalThis as unknown as {
-          __waypointTest?: { setUpdateDownloaded(value: boolean): void };
-        }
-      ).__waypointTest;
+      const bridge = (globalThis as unknown as Partial<InstalledMainTestGlobals>).__waypointTest;
       if (!bridge) throw new Error('Main-process update test bridge is unavailable');
       bridge.setUpdateDownloaded(false);
     });
@@ -23,11 +20,8 @@ export const updateIPC = {
 
   async sendDownloaded(electronApp: ElectronApplication, version = '2.0.0') {
     await electronApp.evaluate(({ BrowserWindow }, v) => {
-      const testBridge = (
-        globalThis as unknown as {
-          __waypointTest?: { setUpdateDownloaded: (value: boolean, version: string) => void };
-        }
-      ).__waypointTest;
+      const testBridge = (globalThis as unknown as Partial<InstalledMainTestGlobals>)
+        .__waypointTest;
       if (!testBridge) {
         throw new Error('Main-process update test bridge is unavailable');
       }

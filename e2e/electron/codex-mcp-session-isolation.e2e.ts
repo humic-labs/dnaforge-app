@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { writeFileSync } from 'node:fs';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 import { expect, test } from './electron-fixtures';
@@ -41,9 +42,7 @@ test.describe('Codex app tool-session isolation', () => {
           electronApp.evaluate(
             () =>
               (
-                globalThis as unknown as {
-                  __waypointTest: { getSidecarSessionState(): { state: string } };
-                }
+                globalThis as unknown as InstalledMainTestGlobals
               ).__waypointTest.getSidecarSessionState().state
           ),
         { timeout: 45_000, message: 'The native compute session must be ready before chat.' }

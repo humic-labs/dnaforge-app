@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -99,9 +100,7 @@ test('CLI and Jobs share one durable MSA identity, cancellation owner and retain
         electronApp.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         ),
       { timeout: 45_000 }

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { test, expect } from './electron-fixtures';
 import { updateIPC } from './helpers/update-ipc';
 import {
@@ -181,11 +182,7 @@ test.describe('Update toast IPC pipeline', () => {
         .poll(
           async () =>
             electronApp.evaluate(async () => {
-              const g = globalThis as unknown as {
-                __waypointTest?: {
-                  getDirtyState: () => { hasDirtyWork: boolean; details: string };
-                };
-              };
+              const g = globalThis as unknown as Partial<InstalledMainTestGlobals>;
               return g.__waypointTest?.getDirtyState()?.hasDirtyWork ?? false;
             }),
           { timeout: 5_000 }
@@ -310,9 +307,7 @@ test.describe('Preload allowlist', () => {
       .poll(
         async () =>
           electronApp.evaluate(async () => {
-            const g = globalThis as unknown as {
-              __waypointTest?: { getDirtyState: () => { hasDirtyWork: boolean; details: string } };
-            };
+            const g = globalThis as unknown as Partial<InstalledMainTestGlobals>;
             return g.__waypointTest?.getDirtyState() ?? null;
           }),
         { timeout: 5_000 }
@@ -331,12 +326,7 @@ test.describe('Migration safety in a real process', () => {
     await isolatedElectronApp.firstWindow();
 
     const backups = await isolatedElectronApp.evaluate(async () => {
-      const g = globalThis as unknown as {
-        __waypointTest?: {
-          listBackups: (dir: string) => string[];
-          getUserDataPath: () => string;
-        };
-      };
+      const g = globalThis as unknown as Partial<InstalledMainTestGlobals>;
       if (!g.__waypointTest) return null;
       return g.__waypointTest.listBackups(g.__waypointTest.getUserDataPath());
     });
@@ -350,14 +340,7 @@ test.describe('Migration safety in a real process', () => {
     await isolatedElectronApp.firstWindow();
 
     const info = await isolatedElectronApp.evaluate(async () => {
-      const g = globalThis as unknown as {
-        __waypointTest?: {
-          listBackups: (dir: string) => string[];
-          getUserDataPath: () => string;
-          joinPath: (...parts: string[]) => string;
-          readBackupTables: (path: string) => string[];
-        };
-      };
+      const g = globalThis as unknown as Partial<InstalledMainTestGlobals>;
       if (!g.__waypointTest) return { hadBackup: false, tables: [] as string[] };
       const dir = g.__waypointTest.getUserDataPath();
       const backups = g.__waypointTest.listBackups(dir);
@@ -409,9 +392,7 @@ test.describe('Unsaved-work guard', () => {
       .poll(
         async () =>
           electronApp.evaluate(async () => {
-            const g = globalThis as unknown as {
-              __waypointTest?: { getDirtyState: () => { hasDirtyWork: boolean; details: string } };
-            };
+            const g = globalThis as unknown as Partial<InstalledMainTestGlobals>;
             return g.__waypointTest?.getDirtyState() ?? null;
           }),
         { timeout: 5_000 }
@@ -438,11 +419,7 @@ test.describe('Unsaved-work guard', () => {
         .poll(
           async () =>
             electronApp.evaluate(async () => {
-              const g = globalThis as unknown as {
-                __waypointTest?: {
-                  getDirtyState: () => { hasDirtyWork: boolean; details: string };
-                };
-              };
+              const g = globalThis as unknown as Partial<InstalledMainTestGlobals>;
               return g.__waypointTest?.getDirtyState()?.hasDirtyWork ?? false;
             }),
           { timeout: 5_000 }
@@ -471,16 +448,7 @@ test.describe('Unsaved-work guard', () => {
     page,
   }) => {
     const outcome = await electronApp.evaluate(async () => {
-      const g = globalThis as unknown as {
-        __waypointTest?: {
-          probeFailedSidecarUpdateHandoff: () => Promise<{
-            cancelled: boolean;
-            nativeInstallerRequested: boolean;
-            relaunchRequested: boolean;
-            quitRequested: boolean;
-          }>;
-        };
-      };
+      const g = globalThis as unknown as Partial<InstalledMainTestGlobals>;
       if (!g.__waypointTest) throw new Error('Main-process test bridge unavailable');
       return g.__waypointTest.probeFailedSidecarUpdateHandoff();
     });
@@ -508,11 +476,7 @@ test.describe('Unsaved-work guard', () => {
         .poll(
           async () =>
             electronApp.evaluate(async () => {
-              const g = globalThis as unknown as {
-                __waypointTest?: {
-                  getDirtyState: () => { hasDirtyWork: boolean; details: string };
-                };
-              };
+              const g = globalThis as unknown as Partial<InstalledMainTestGlobals>;
               return g.__waypointTest?.getDirtyState()?.hasDirtyWork ?? true;
             }),
           { timeout: 5_000 }
@@ -520,14 +484,7 @@ test.describe('Unsaved-work guard', () => {
         .toBe(false);
 
       const quitCalled = await electronApp.evaluate(async () => {
-        const g = globalThis as unknown as {
-          __waypointTest?: {
-            installUpdate: () => Promise<void>;
-            stubQuitAndInstall: () => void;
-            restoreQuitAndInstall: () => void;
-            getQuitAndInstallCalled: () => boolean;
-          };
-        };
+        const g = globalThis as unknown as Partial<InstalledMainTestGlobals>;
         if (!g.__waypointTest) return false;
         g.__waypointTest.stubQuitAndInstall();
         try {

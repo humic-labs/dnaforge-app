@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import {
   existsSync,
   mkdirSync,
@@ -162,11 +163,7 @@ async function awaitFinalizeSettled(
   } catch (stuck) {
     const held = await electronApp
       .evaluate((_electron, root) => {
-        const bridge = (
-          globalThis as typeof globalThis & {
-            __waypointTest?: { workspaceMutationWaiterCountForTest?: (r: string) => number };
-          }
-        ).__waypointTest;
+        const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
 
         const handles: Record<string, number> = {};
         for (const kind of process.getActiveResourcesInfo()) {

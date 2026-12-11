@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { existsSync, readdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -169,11 +170,7 @@ async function replayPendingDelivery(
   return electronApp.evaluate(
     (_electron, id) =>
       (
-        globalThis as unknown as {
-          __waypointTest: {
-            replayPendingRendererRefreshForTest(workspaceId: number): Promise<ReplayResult>;
-          };
-        }
+        globalThis as unknown as InstalledMainTestGlobals
       ).__waypointTest.replayPendingRendererRefreshForTest(id),
     workspaceId
   );

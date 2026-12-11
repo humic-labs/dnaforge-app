@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -35,9 +36,7 @@ for (const windowless of [false, true]) {
             electronApp.evaluate(
               () =>
                 (
-                  globalThis as unknown as {
-                    __waypointTest: { getSidecarSessionState(): { state: string } };
-                  }
+                  globalThis as unknown as InstalledMainTestGlobals
                 ).__waypointTest.getSidecarSessionState().state
             ),
           { timeout: 45_000 }

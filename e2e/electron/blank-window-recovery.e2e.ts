@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,11 +19,7 @@ const test = testWithWorkspace({ name: 'blank-window-recovery' });
 
 async function dirty(app: ElectronApplication): Promise<boolean> {
   return app.evaluate(() => {
-    const bridge = (
-      globalThis as unknown as {
-        __waypointTest?: { getDirtyState(): { hasDirtyWork: boolean } };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as unknown as Partial<InstalledMainTestGlobals>).__waypointTest;
     if (!bridge) throw new Error('Main-process test bridge is missing');
     return bridge.getDirtyState().hasDirtyWork;
   });

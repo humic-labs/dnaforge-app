@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -22,9 +23,7 @@ for (const lostReceipt of [null, 'before-send', 'after-response'] as const) {
           electronApp.evaluate(
             () =>
               (
-                globalThis as unknown as {
-                  __waypointTest: { getSidecarSessionState(): { state: string } };
-                }
+                globalThis as unknown as InstalledMainTestGlobals
               ).__waypointTest.getSidecarSessionState().state
           ),
         { timeout: 45_000 }
@@ -83,11 +82,7 @@ for (const lostReceipt of [null, 'before-send', 'after-response'] as const) {
         await electronApp.evaluate(
           (_electron, mode) =>
             (
-              globalThis as unknown as {
-                __waypointTest: {
-                  failNativeDocumentSettlementForTest(mode: 'before-send' | 'after-response'): void;
-                };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.failNativeDocumentSettlementForTest(mode),
           lostReceipt
         );
@@ -118,9 +113,7 @@ for (const lostReceipt of [null, 'before-send', 'after-response'] as const) {
       expect(
         await electronApp.evaluate(() =>
           (
-            globalThis as unknown as {
-              __waypointTest: { getNativeDocumentSettlementAttemptsForTest(): number };
-            }
+            globalThis as unknown as InstalledMainTestGlobals
           ).__waypointTest.getNativeDocumentSettlementAttemptsForTest()
         )
       ).toBe(lostReceipt ? 2 : 1);

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -72,12 +73,7 @@ test('closing an assembly whose save is failing asks first and discarding restor
     expect(await page.locator('[data-testid="toast"]').count()).toBe(baselineToasts);
     expect(
       await electronApp.evaluate(
-        () =>
-          (
-            globalThis as typeof globalThis & {
-              __waypointTest: { getDirtyState: () => { hasDirtyWork: boolean } };
-            }
-          ).__waypointTest.getDirtyState().hasDirtyWork
+        () => (globalThis as InstalledMainTestGlobals).__waypointTest.getDirtyState().hasDirtyWork
       )
     ).toBe(false);
 
@@ -311,12 +307,7 @@ test('failed local recovery shows one unsaved status without throwing away the i
     expect(await draftName(page, id)).toBe('Memory B');
     expect(
       await electronApp.evaluate(
-        () =>
-          (
-            globalThis as typeof globalThis & {
-              __waypointTest: { getDirtyState: () => { hasDirtyWork: boolean } };
-            }
-          ).__waypointTest.getDirtyState().hasDirtyWork
+        () => (globalThis as InstalledMainTestGlobals).__waypointTest.getDirtyState().hasDirtyWork
       )
     ).toBe(true);
     expect(JSON.parse(readFileSync(path, 'utf8')).design.name).toBe('Memory A');
