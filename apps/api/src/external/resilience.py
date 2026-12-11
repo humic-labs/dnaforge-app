@@ -176,16 +176,6 @@ def _backoff_wait(attempt: int, opts: FetchOptions) -> float:
     return random.uniform(0, capped)  # noqa: S311 — jitter, not crypto
 
 
-def _retry_after_seconds(value: str | None) -> float | None:
-    if value is None:
-        return None
-    try:
-        parsed = float(value)
-    except ValueError:
-        return None
-    return parsed if parsed >= 0 else None
-
-
 def _is_non_retryable_client_error(exc: ProviderError) -> bool:
     return exc.status_code is not None and 400 <= exc.status_code < 500
 

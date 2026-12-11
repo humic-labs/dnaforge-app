@@ -30,6 +30,7 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 import ijson
 
+from ...http_retry_after import numeric_retry_after_seconds
 from ..async_single_flight import AsyncSingleFlight
 from ..contract import (
     Capability,
@@ -1131,7 +1132,7 @@ class UcscProvider:
                 if response.status_code == 429:
                     raise ProviderRateLimitError(
                         "UCSC rate-limited the request",
-                        retry_after_s=_parse_retry_after(
+                        retry_after_s=numeric_retry_after_seconds(
                             response.headers.get("Retry-After")
                         ),
                     )
@@ -1620,12 +1621,3 @@ def _extract_accession(
         if match is not None:
             return match.group(0)
     return None
-
-
-def _parse_retry_after(header: str | None) -> float | None:
-    if not header:
-        return None
-    try:
-        return float(header)
-    except ValueError:
-        return None

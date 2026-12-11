@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 
+from ...http_retry_after import numeric_retry_after_seconds
 from ..contract import (
     Capability,
     FetchOptions,
@@ -243,7 +244,7 @@ class RCSBProvider:
             ) from exc
 
         if response.status_code == 429:
-            retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+            retry_after = numeric_retry_after_seconds(response.headers.get("Retry-After"))
             raise ProviderRateLimitError(
                 f"RCSB rate-limited {resource_name} fetch for {pdb_id}",
                 retry_after_s=retry_after,
@@ -293,15 +294,6 @@ class RCSBProvider:
             Capability.EXTERNAL_FETCH_ANNOTATION,
             Capability.EXTERNAL_FETCH_HOMOLOGY,
         ]
-
-
-def _parse_retry_after(header: str | None) -> float | None:
-    if not header:
-        return None
-    try:
-        return float(header)
-    except ValueError:
-        return None
 
 
 def _extract_entry_metadata(

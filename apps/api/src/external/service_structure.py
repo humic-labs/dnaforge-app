@@ -7,6 +7,7 @@ import time
 
 import httpx
 
+from ..http_retry_after import numeric_retry_after_seconds
 from .afdb import DEFAULT_AFDB_BASE_URL, AfdbHit
 from .afdb import validate_afdb_exists as _afdb_validate
 from .alphafold_poster import (
@@ -281,11 +282,9 @@ class StructureDomainService:
                             },
                         )
                     if response.status_code == 429:
-                        from .providers.uniprot import _parse_retry_after
-
                         raise ProviderRateLimitError(
                             f"AlphaFold poster rate-limited for {canonical}:{canonical_fragment}:v{version_int}",
-                            retry_after_s=_parse_retry_after(
+                            retry_after_s=numeric_retry_after_seconds(
                                 response.headers.get("Retry-After")
                             ),
                         )
@@ -520,11 +519,9 @@ class StructureDomainService:
                             ):
                                 raise StructureTooLarge(content_length, max_bytes)
                             if response.status_code == 429:
-                                from .providers.uniprot import _parse_retry_after
-
                                 raise ProviderRateLimitError(
                                     f"{provider} structure bytes rate-limited for {identity.provider_identity_key}",
-                                    retry_after_s=_parse_retry_after(
+                                    retry_after_s=numeric_retry_after_seconds(
                                         response.headers.get("Retry-After")
                                     ),
                                 )

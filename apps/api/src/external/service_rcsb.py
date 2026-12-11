@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 
+from ..http_retry_after import nonnegative_retry_after_seconds, numeric_retry_after_seconds
 from .contract import (
     Capability,
     FetchOptions,
@@ -22,7 +23,6 @@ from .providers.rcsb import RCSBProvider
 from .resilience import (
     _backoff_wait,
     _is_non_retryable_client_error,
-    _retry_after_seconds,
     _should_record_breaker_failure,
 )
 from .service_runtime import ExternalServiceRuntime
@@ -164,7 +164,7 @@ class RcsbDomainService:
             if response.status_code == 429:
                 raise ProviderRateLimitError(
                     "RCSB sequence search rate-limited",
-                    retry_after_s=_retry_after_seconds(
+                    retry_after_s=nonnegative_retry_after_seconds(
                         response.headers.get("Retry-After")
                     ),
                 )
@@ -266,11 +266,9 @@ class RcsbDomainService:
                             },
                         )
                     if response.status_code == 429:
-                        from .providers.uniprot import _parse_retry_after
-
                         raise ProviderRateLimitError(
                             f"RCSB poster rate-limited for {pdb_id}:{poster_kind}",
-                            retry_after_s=_parse_retry_after(
+                            retry_after_s=numeric_retry_after_seconds(
                                 response.headers.get("Retry-After")
                             ),
                         )

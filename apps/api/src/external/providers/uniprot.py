@@ -29,6 +29,7 @@ from typing import Any
 
 import httpx
 
+from ...http_retry_after import numeric_retry_after_seconds
 from ..contract import (
     Capability,
     FetchOptions,
@@ -193,7 +194,7 @@ class UniProtProvider:
             ) from exc
 
         if response.status_code == 429:
-            retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+            retry_after = numeric_retry_after_seconds(response.headers.get("Retry-After"))
             raise ProviderRateLimitError(
                 f"UniProt rate-limited fetch for {url_id}",
                 retry_after_s=retry_after,
@@ -340,7 +341,7 @@ class UniProtProvider:
             ) from exc
 
         if response.status_code == 429:
-            retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+            retry_after = numeric_retry_after_seconds(response.headers.get("Retry-After"))
             raise ProviderRateLimitError(
                 "UniProt search rate-limited",
                 retry_after_s=retry_after,
@@ -435,17 +436,6 @@ _XREF_TYPE_FOR: dict[str, str] = {
     "refseq": "codes_for_protein",
     "ncbi-gene": "codes_for_protein",
 }
-
-
-def _parse_retry_after(header: str | None) -> float | None:
-    """Parse a Retry-After header. UniProt sends seconds-as-int; some servers
-    send an HTTP-date. We accept seconds-only for v1."""
-    if not header:
-        return None
-    try:
-        return float(header)
-    except ValueError:
-        return None
 
 
 def _extract_pdb_xrefs(xrefs: Any) -> tuple[UniProtPdbXref, ...]:
