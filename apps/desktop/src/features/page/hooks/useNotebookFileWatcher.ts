@@ -17,7 +17,10 @@ import { usePageStore } from '../store';
 import { withNotebookAuthorityOperation } from '../notebook-authority-queue';
 import { trackRendererEvent } from '../../../lib/analytics';
 import { notebookReloadResultProperties } from './notebook-reload-result';
-import { isExternalConflictError } from '../notebook-external-conflict';
+import {
+  isExternalConflictError,
+  isSourceChangedDuringReadError,
+} from '../notebook-external-conflict';
 import type { NOTEBOOK_RELOAD_STAGES } from '../../../shared/desktop-failure-telemetry';
 
 interface NotebookWatchTarget {
@@ -35,6 +38,8 @@ interface UseNotebookFileWatcherInput {
 }
 
 export type NotebookSyncState = 'current' | 'conflict' | 'reload-unavailable';
+
+const MAX_CHANGED_READ_RETRIES = 3;
 
 function notebookConflictState(current: NotebookSyncState): NotebookSyncState {
   return current === 'reload-unavailable' ? current : 'conflict';
@@ -296,6 +301,7 @@ export function useNotebookFileWatcher({
     const onPageHide = (event: PageTransitionEvent) => {
       if (!event.persisted) dispose();
     };
+    let changedReadRetries = 0;
     const notifyFailure = (error: unknown, stage: 'watch' | 'reload' | 'external-change') => {
       if (!isCurrent()) return;
       if (isExternalConflictError(error)) {
@@ -304,6 +310,11 @@ export function useNotebookFileWatcher({
           conflictFingerprintRef.current = fingerprint;
           setState(notebookConflictState);
         });
+        return;
+      }
+      if (isSourceChangedDuringReadError(error) && changedReadRetries < MAX_CHANGED_READ_RETRIES) {
+        changedReadRetries++;
+        retryChangedRead();
         return;
       }
       console.warn(`[useNotebookFileWatcher] Notebook ${stage} failed:`, error);
@@ -324,6 +335,20 @@ export function useNotebookFileWatcher({
     };
     const reinspectPendingExternalChange = () => {
       if (pendingInspections > 0) inspectExternalChange();
+    };
+    // The package changed outside DNAForge while a reload read it. A clean editor reads it again;
+    // a dirty one is offered the outside version.
+    const retryChangedRead = () => {
+      if (isDirtyRef.current) {
+        inspectExternalChange();
+        return;
+      }
+      void reloadFromDisk().then(
+        () => {
+          changedReadRetries = 0;
+        },
+        (error) => notifyFailure(error, 'reload')
+      );
     };
     void (async () => {
       const prefetched =

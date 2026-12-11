@@ -244,6 +244,58 @@ describe('useNotebookFileWatcher', () => {
     });
   });
 
+  const changedDuringRead = () =>
+    new Error(
+      "Error invoking remote method 'db:bindCatalogEntityFile': Error: SAVED_SOURCE_CHANGED_DURING_CAPTURE: Package members changed while retaining the saved source."
+    );
+  const editOutsideDuringRead = () => {
+    markdown = 'external markdown';
+    resolveArtifactFile.mockResolvedValue(
+      resolvedNotebook('external markdown', 'external markdown')
+    );
+    throw changedDuringRead();
+  };
+
+  it('reloads a clean notebook again when its package changed while the reload read it', async () => {
+    withWorkspaceArtifactOpen.mockImplementationOnce(async () => editOutsideDuringRead());
+    const onReload = vi.fn();
+    const { result } = renderCleanNotebookWatcher(onReload);
+
+    await waitFor(() =>
+      expect(onReload).toHaveBeenCalledWith(notebookContent('external markdown'))
+    );
+    expect(result.current.state).toBe('current');
+  });
+
+  it('offers the outside version to a dirty editor when its package changed while a reload read it', async () => {
+    const read = Promise.withResolvers<void>();
+    withWorkspaceArtifactOpen.mockImplementationOnce(async () => {
+      await read.promise;
+      editOutsideDuringRead();
+    });
+    const { result, rerender } = renderHook(
+      ({ isDirty }: { isDirty: boolean }) =>
+        useNotebookFileWatcher({ pageId: 'page-1', workspaceRoot: '/workspace', isDirty }),
+      { initialProps: { isDirty: false } }
+    );
+    await waitFor(() => expect(withWorkspaceArtifactOpen).toHaveBeenCalledOnce());
+    rerender({ isDirty: true });
+    upsertPageFromArtifact.mockClear();
+    read.resolve();
+
+    await waitFor(() => expect(result.current.state).toBe('conflict'));
+    expect(result.current.showExternalChangeToast).toBe(true);
+    expect(upsertPageFromArtifact).not.toHaveBeenCalled();
+  });
+
+  it('reports the reload unavailable when its package keeps changing while it is read', async () => {
+    withWorkspaceArtifactOpen.mockImplementation(async () => editOutsideDuringRead());
+    const { result } = renderCleanNotebookWatcher(vi.fn());
+
+    await waitFor(() => expect(result.current.state).toBe('reload-unavailable'));
+    expect(withWorkspaceArtifactOpen).toHaveBeenCalledTimes(4);
+  });
+
   it('keeps a restored competing application version visible until Reload is explicitly chosen', async () => {
     withWorkspaceArtifactOpen.mockRejectedValueOnce(
       Object.assign(new Error('Saved and app revisions differ'), {

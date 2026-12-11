@@ -10,3 +10,9 @@ export function isExternalConflictError(error: unknown): boolean {
       ))
   );
 }
+
+// Main refuses to retain a package whose members changed while it was reading them.
+export function isSourceChangedDuringReadError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return message.includes('SAVED_SOURCE_CHANGED_DURING_CAPTURE');
+}
