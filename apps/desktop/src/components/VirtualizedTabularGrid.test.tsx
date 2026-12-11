@@ -52,6 +52,27 @@ function makeInitialSourceRows(count: number, totalColumns = 3): string[][] {
   return rows;
 }
 
+function closedSearch(totalRows: number) {
+  return {
+    searchActive: false,
+    searchQuery: '',
+    searchMatchCount: 0,
+    searchTotalVisibleCount: totalRows,
+    searchId: null,
+    searchComplete: true,
+    isFindOpen: false,
+    onOpenFind: vi.fn(),
+    onCloseFind: vi.fn(),
+    onSearchQueryChange: vi.fn(),
+  };
+}
+
+function mockClipboardWrite() {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  return writeText;
+}
+
 describe('VirtualizedTabularGrid', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -84,16 +105,7 @@ describe('VirtualizedTabularGrid', () => {
         firstRowAsHeader={true}
         columnLabels={['symbol', 'chrom', 'col_2']}
         initialSourceRows={initialSourceRows}
-        searchActive={false}
-        searchQuery=""
-        searchMatchCount={0}
-        searchTotalVisibleCount={totalRows}
-        searchId={null}
-        searchComplete={true}
-        isFindOpen={false}
-        onOpenFind={vi.fn()}
-        onCloseFind={vi.fn()}
-        onSearchQueryChange={vi.fn()}
+        {...closedSearch(totalRows)}
         readRows={readRows}
       />
     );
@@ -213,16 +225,7 @@ describe('VirtualizedTabularGrid', () => {
         firstRowAsHeader={true}
         columnLabels={['symbol', 'chrom', 'col_2', 'col_3']}
         initialSourceRows={makeInitialSourceRows(256, 4)}
-        searchActive={false}
-        searchQuery=""
-        searchMatchCount={0}
-        searchTotalVisibleCount={totalRows}
-        searchId={null}
-        searchComplete={true}
-        isFindOpen={false}
-        onOpenFind={vi.fn()}
-        onCloseFind={vi.fn()}
-        onSearchQueryChange={vi.fn()}
+        {...closedSearch(totalRows)}
         readRows={readRows}
       />
     );
@@ -259,12 +262,7 @@ describe('VirtualizedTabularGrid', () => {
   });
 
   it('copies selected cells as TSV via Cmd+C', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    });
-
+    const writeText = mockClipboardWrite();
     const readRows = createMockReadRows(50, 3);
     render(
       <VirtualizedTabularGrid
@@ -274,16 +272,7 @@ describe('VirtualizedTabularGrid', () => {
         firstRowAsHeader={true}
         columnLabels={['symbol', 'chrom', 'col_2']}
         initialSourceRows={makeInitialSourceRows(50, 3)}
-        searchActive={false}
-        searchQuery=""
-        searchMatchCount={0}
-        searchTotalVisibleCount={50}
-        searchId={null}
-        searchComplete={true}
-        isFindOpen={false}
-        onOpenFind={vi.fn()}
-        onCloseFind={vi.fn()}
-        onSearchQueryChange={vi.fn()}
+        {...closedSearch(50)}
         readRows={readRows}
       />
     );
@@ -301,6 +290,39 @@ describe('VirtualizedTabularGrid', () => {
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('gene-0\tchr1\ngene-1\tchr2');
     });
+  });
+
+  it('copies from the selected file when another file opens during the row read', async () => {
+    const writeText = mockClipboardWrite();
+    const readRows = createMockReadRows(3, 1);
+    const props = {
+      ...closedSearch(3),
+      totalRows: 3,
+      totalColumns: 1,
+      firstRowAsHeader: true,
+      readRows,
+    };
+    const view = render(
+      <VirtualizedTabularGrid
+        {...props}
+        sessionId="first"
+        initialSourceRows={[['title'], ['gene-0']]}
+      />
+    );
+    fireEvent.mouseDown(screen.getByTestId('table-column-header-A'), { button: 0 });
+    fireEvent.keyDown(screen.getByLabelText('Table keyboard navigation'), {
+      key: 'c',
+      ctrlKey: true,
+    });
+    expect(readRows).toHaveBeenCalledWith({ startRow: 0, count: 3, firstRowAsHeader: true });
+    view.rerender(
+      <VirtualizedTabularGrid
+        {...props}
+        sessionId="second"
+        initialSourceRows={[['title'], ['one'], ['two'], ['three']]}
+      />
+    );
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('gene-0\ngene-1\ngene-2'));
   });
 
   it('drags to resize columns and double-clicks to auto-fit column width', async () => {
@@ -326,16 +348,7 @@ describe('VirtualizedTabularGrid', () => {
         firstRowAsHeader={true}
         columnLabels={['name', 'sequence']}
         initialSourceRows={initialSourceRows}
-        searchActive={false}
-        searchQuery=""
-        searchMatchCount={0}
-        searchTotalVisibleCount={1}
-        searchId={null}
-        searchComplete={true}
-        isFindOpen={false}
-        onOpenFind={vi.fn()}
-        onCloseFind={vi.fn()}
-        onSearchQueryChange={vi.fn()}
+        {...closedSearch(1)}
         readRows={readRows}
       />
     );
