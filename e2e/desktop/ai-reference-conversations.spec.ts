@@ -1,18 +1,15 @@
+import { sendReferenceTurn } from './helpers/reference-tool-turn';
 import {
   test,
   expect,
-  createMockToolResponse,
   createMockTextResponse,
   sendAIMessage,
   waitForAtLeastAssistantMessages,
-  expandAIPanel,
-  approvePendingToolMutation,
   getReferencesFromDB,
   assertSequenceTabLoaded,
   API_TIMEOUT,
 } from './fixtures';
 import { seedSequenceDocument } from './helpers/sequence-documents';
-import { readCreateReferenceApprovalPolicy } from './helpers/reference-approval-policy';
 
 test.describe('Layer 4: Multi-Turn Conversations', () => {
   test.beforeEach(async ({ canvas }) => {
@@ -33,67 +30,30 @@ test.describe('Layer 4: Multi-Turn Conversations', () => {
       '/mock/test/workspace/plasmids/pUC19-copy.gb'
     );
 
-    mockLLM.setNextResponses([
-      createMockToolResponse(
-        [
-          {
-            name: 'create_reference',
-            input: {
-              entityType: 'sequence',
-              displayLabel: 'pUC19',
-              documentId: documentA,
-            },
-          },
-        ],
-        'Creating pUC19 reference...'
-      ),
-    ]);
-
-    await expandAIPanel(desktopPage);
-    const referenceApproval1 = await readCreateReferenceApprovalPolicy(desktopPage);
-    await sendAIMessage(desktopPage, 'Create a reference to pUC19');
-    if (referenceApproval1) {
-      await approvePendingToolMutation(desktopPage, 'create_reference');
-    } else {
-      await expect(desktopPage.getByTestId('confirm-dialog')).toHaveCount(0);
-    }
-    await mockLLM.waitForIdle();
-    if (!referenceApproval1) {
-      await expect(desktopPage.getByTestId('confirm-dialog')).toHaveCount(0);
-    }
+    await sendReferenceTurn(desktopPage, mockLLM, {
+      prompt: 'Create a reference to pUC19',
+      reply: 'Creating pUC19 reference...',
+      reference: {
+        entityType: 'sequence',
+        displayLabel: 'pUC19',
+        documentId: documentA,
+      },
+    });
 
     const refs1 = await getReferencesFromDB(desktopPage);
     const refA = refs1.find((r) => r.locator === documentA);
     expect(refA).toBeTruthy();
     const uuidA = refA!.id;
 
-    mockLLM.setNextResponses([
-      createMockToolResponse(
-        [
-          {
-            name: 'create_reference',
-            input: {
-              entityType: 'sequence',
-              displayLabel: 'pUC19 copy',
-              documentId: documentB,
-            },
-          },
-        ],
-        'Creating a reference to the pUC19 copy...'
-      ),
-    ]);
-
-    const referenceApproval2 = await readCreateReferenceApprovalPolicy(desktopPage);
-    await sendAIMessage(desktopPage, 'Now reference the pUC19 copy and show me the original again');
-    if (referenceApproval2) {
-      await approvePendingToolMutation(desktopPage, 'create_reference');
-    } else {
-      await expect(desktopPage.getByTestId('confirm-dialog')).toHaveCount(0);
-    }
-    await mockLLM.waitForIdle();
-    if (!referenceApproval2) {
-      await expect(desktopPage.getByTestId('confirm-dialog')).toHaveCount(0);
-    }
+    await sendReferenceTurn(desktopPage, mockLLM, {
+      prompt: 'Now reference the pUC19 copy and show me the original again',
+      reply: 'Creating a reference to the pUC19 copy...',
+      reference: {
+        entityType: 'sequence',
+        displayLabel: 'pUC19 copy',
+        documentId: documentB,
+      },
+    });
 
     const refs2 = await getReferencesFromDB(desktopPage);
     const refB = refs2.find((r) => r.locator === documentB);
