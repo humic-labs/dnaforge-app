@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { sidecarTripleForPlatform } from '../src/main/sidecar-binary.ts';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -57,7 +58,7 @@ function packageTarget(installer, platform = process.platform, arch = hostArch()
     return {
       platform,
       arch,
-      triple: arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin',
+      triple: sidecarTripleForPlatform(platform, arch),
       helpers: ['dna-indexer'],
       builder: [
         '--mac',
@@ -72,7 +73,7 @@ function packageTarget(installer, platform = process.platform, arch = hostArch()
     return {
       platform,
       arch,
-      triple: 'x86_64-pc-windows-msvc',
+      triple: sidecarTripleForPlatform(platform, arch),
       helpers: ['dna-indexer', 'dna-process-guardian'],
       builder: ['--win', 'nsis', '-c.forceCodeSigning=false', '-c.win.signExecutable=false'],
       builderEnv: { DNAFORGE_BUILD_TAG: 'unsigned', DNAFORGE_RELEASE_CHANNEL: 'unsigned' },
