@@ -121,9 +121,9 @@ export function installPdfTabRenderFixture(numPages: number) {
       selectedStep: null,
       hoveredStep: null,
     });
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      {} as CanvasRenderingContext2D
-    );
+    const canvas: { getContext(id: '2d'): CanvasRenderingContext2D | null } =
+      HTMLCanvasElement.prototype;
+    vi.spyOn(canvas, 'getContext').mockReturnValue({} as CanvasRenderingContext2D);
   });
   afterEach(() => {
     resetPdfTestControls();
