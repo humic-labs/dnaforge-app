@@ -212,6 +212,26 @@ export function createThrowawayMacSigningIdentity({
   }
 }
 
+const TRUST_RIGHT = 'com.apple.trust-settings.admin';
+
+// Adding admin trust works non-interactively on the runner, but removing it asks for
+// the trust-settings right. Allow that right only for the removal, then restore it.
+function removeAdminTrust(certificate, run) {
+  const security = (...args) => run('/usr/bin/sudo', ['-n', '/usr/bin/security', ...args]);
+  const original = security('authorizationdb', 'read', TRUST_RIGHT);
+  if (!String(original).includes('<plist')) {
+    throw new Error(`could not read the ${TRUST_RIGHT} rule`);
+  }
+  security('authorizationdb', 'write', TRUST_RIGHT, 'allow');
+  try {
+    security('remove-trusted-cert', '-d', certificate);
+  } finally {
+    run('/usr/bin/sudo', ['-n', '/usr/bin/security', 'authorizationdb', 'write', TRUST_RIGHT], {
+      input: original,
+    });
+  }
+}
+
 export function deleteThrowawayMacSigningIdentity(identity, { run = defaultRun } = {}) {
   const failures = [];
   const attempt = (operation) => {
@@ -222,15 +242,7 @@ export function deleteThrowawayMacSigningIdentity(identity, { run = defaultRun }
     }
   };
   if (identity.trusted) {
-    attempt(() =>
-      run('/usr/bin/sudo', [
-        '-n',
-        '/usr/bin/security',
-        'remove-trusted-cert',
-        '-d',
-        identity.certificate,
-      ])
-    );
+    attempt(() => removeAdminTrust(identity.certificate, run));
   }
   if (identity.searchList) {
     attempt(() =>
