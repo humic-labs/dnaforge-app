@@ -70,42 +70,38 @@ async function fixture() {
 
 it('restores the exact admitted contact matrix after publication of its Track view and working source loss', async () => {
   const f = await fixture();
-  const db = createFileTestDb('retained-contact-view');
-  try {
-    ensureSchema(db.db, db.dbPath);
-    const lib = new TrackViewLibrary(join(db.tmpDir, 'library'), {
-      db: () => db.db,
-      contacts: f.commands,
-    });
-    const original = parseTrackViewDocument(JSON.stringify(trackViewFixture()));
-    const axis = f.request.source.xReference;
-    const document = {
-      ...original,
-      reference: {
-        ...original.reference,
-        chromosomes: [{ chrom: axis.chrom, length: axis.length }],
-      },
-      viewport: { start0: 0, end0: axis.length },
-      contactProjection: {
-        kind: 'contact-matrix' as const,
-        project: f.root,
-        source: f.request.source,
-      },
-    };
-    await lib.save({ document, expectedRevision: null });
-    const owner = {
-      workspaceId: savedFileWorkspace(db.db, f.root)!.id,
-      entityId: 'contact:' + f.request.source.sha256,
-    };
-    const [revision] = listSavedFileVersions(db.db, { ...owner, offset: 0, limit: 1 }).versions;
-    expect(revision).toBeDefined();
-    await rm(f.path);
-    await restoreSavedFileSource(db.db, { ...owner, revisionId: revision.id, destination: f.path });
-    expect(await readFile(f.path, 'utf8')).toBe(f.content);
-    expect((await f.commands.read(f.request)).revision).toBe(f.request.source.sha256);
-  } finally {
-    db.cleanup();
-  }
+  using db = createFileTestDb('retained-contact-view');
+  ensureSchema(db.db, db.dbPath);
+  const lib = new TrackViewLibrary(join(db.tmpDir, 'library'), {
+    db: () => db.db,
+    contacts: f.commands,
+  });
+  const original = parseTrackViewDocument(JSON.stringify(trackViewFixture()));
+  const axis = f.request.source.xReference;
+  const document = {
+    ...original,
+    reference: {
+      ...original.reference,
+      chromosomes: [{ chrom: axis.chrom, length: axis.length }],
+    },
+    viewport: { start0: 0, end0: axis.length },
+    contactProjection: {
+      kind: 'contact-matrix' as const,
+      project: f.root,
+      source: f.request.source,
+    },
+  };
+  await lib.save({ document, expectedRevision: null });
+  const owner = {
+    workspaceId: savedFileWorkspace(db.db, f.root)!.id,
+    entityId: 'contact:' + f.request.source.sha256,
+  };
+  const [revision] = listSavedFileVersions(db.db, { ...owner, offset: 0, limit: 1 }).versions;
+  expect(revision).toBeDefined();
+  await rm(f.path);
+  await restoreSavedFileSource(db.db, { ...owner, revisionId: revision.id, destination: f.path });
+  expect(await readFile(f.path, 'utf8')).toBe(f.content);
+  expect((await f.commands.read(f.request)).revision).toBe(f.request.source.sha256);
 });
 
 describe('native contact sources', () => {

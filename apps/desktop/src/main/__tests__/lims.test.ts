@@ -216,59 +216,49 @@ describe('LIMS main-process operations', () => {
   });
 
   it('adds sequence v2 and v3 to an existing v1 Registry', () => {
-    const fixture = createFileTestDb('legacy-sequence-schema');
-    try {
-      ensureSchema(fixture.db, fixture.dbPath);
-      seedOriginalProjectFixture(fixture.db, originalProject);
-      seedLimsBuiltinsInDb(fixture.db);
-      const v1 = fixture.db
-        .prepare(`SELECT fields FROM lims_schema_revision WHERE id = 'schema-entity-sequence-v1'`)
-        .get() as { fields: string };
-      fixture.db
-        .prepare(
-          `UPDATE lims_schema SET current_revision_id = 'schema-entity-sequence-v1',
+    using fixture = createFileTestDb('legacy-sequence-schema');
+    ensureSchema(fixture.db, fixture.dbPath);
+    seedOriginalProjectFixture(fixture.db, originalProject);
+    seedLimsBuiltinsInDb(fixture.db);
+    const v1 = fixture.db
+      .prepare(`SELECT fields FROM lims_schema_revision WHERE id = 'schema-entity-sequence-v1'`)
+      .get() as { fields: string };
+    fixture.db
+      .prepare(
+        `UPDATE lims_schema SET current_revision_id = 'schema-entity-sequence-v1',
              version = 1, fields = ? WHERE id = 'schema-entity-sequence'`
-        )
-        .run(v1.fields);
-      fixture.db
-        .prepare(
-          `DELETE FROM lims_schema_revision WHERE id IN ('schema-entity-sequence-v2', 'schema-entity-sequence-v3')`
-        )
-        .run();
-      fixture.db.close();
+      )
+      .run(v1.fields);
+    fixture.db
+      .prepare(
+        `DELETE FROM lims_schema_revision WHERE id IN ('schema-entity-sequence-v2', 'schema-entity-sequence-v3')`
+      )
+      .run();
+    fixture.db.close();
 
-      const reopened = openFileTestDb(fixture.dbPath);
-      try {
-        seedLimsBuiltinsInDb(reopened);
-        const sequence = listLimsEntitySchemasInDb(reopened).find(
-          (schema) => schema.entityKind === 'sequence'
-        );
-        expect(sequence?.currentRevisionId).toBe('schema-entity-sequence-v3');
-        expect(
-          (
-            reopened
-              .prepare(
-                `SELECT fields FROM lims_schema_revision WHERE id = 'schema-entity-sequence-v1'`
-              )
-              .get() as { fields: string }
-          ).fields
-        ).toBe(v1.fields);
-        expect(() =>
-          registerLimsEntityInDb(reopened, {
-            id: 'legacy-accepted-product',
-            kind: 'sequence',
-            name: 'Accepted assembly',
-            fields: { locus: 'pBR322' },
-            schemaRevisionId: BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT.schemaRevisionId,
-            schemaSnapshot: BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT,
-          })
-        ).not.toThrow();
-      } finally {
-        reopened.close();
-      }
-    } finally {
-      fixture.cleanup();
-    }
+    using reopened = openFileTestDb(fixture.dbPath);
+    seedLimsBuiltinsInDb(reopened);
+    const sequence = listLimsEntitySchemasInDb(reopened).find(
+      (schema) => schema.entityKind === 'sequence'
+    );
+    expect(sequence?.currentRevisionId).toBe('schema-entity-sequence-v3');
+    expect(
+      (
+        reopened
+          .prepare(`SELECT fields FROM lims_schema_revision WHERE id = 'schema-entity-sequence-v1'`)
+          .get() as { fields: string }
+      ).fields
+    ).toBe(v1.fields);
+    expect(() =>
+      registerLimsEntityInDb(reopened, {
+        id: 'legacy-accepted-product',
+        kind: 'sequence',
+        name: 'Accepted assembly',
+        fields: { locus: 'pBR322' },
+        schemaRevisionId: BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT.schemaRevisionId,
+        schemaSnapshot: BUILTIN_SEQUENCE_SCHEMA_SNAPSHOT,
+      })
+    ).not.toThrow();
   });
 
   it.each([
@@ -645,43 +635,31 @@ describe('LIMS main-process operations', () => {
   );
 
   it(': lists entity schemas, reflects a builtin refine, and the edit SURVIVES a reboot re-seed', () => {
-    const fixture = createFileTestDb('schema-configurator');
-    try {
-      ensureSchema(fixture.db, fixture.dbPath);
-      seedOriginalProjectFixture(fixture.db, originalProject);
-      seedLimsBuiltinsInDb(fixture.db);
+    using fixture = createFileTestDb('schema-configurator');
+    ensureSchema(fixture.db, fixture.dbPath);
+    seedOriginalProjectFixture(fixture.db, originalProject);
+    seedLimsBuiltinsInDb(fixture.db);
 
-      const strain = listLimsEntitySchemasInDb(fixture.db).find((s) => s.entityKind === 'strain');
-      expect(strain).toBeDefined();
-      expect(strain!.fields.some((f) => f.key === 'genotypeCanonical')).toBe(true);
-      expect(strain!.fields.some((f) => f.key === 'externalId')).toBe(false);
+    const strain = listLimsEntitySchemasInDb(fixture.db).find((s) => s.entityKind === 'strain');
+    expect(strain).toBeDefined();
+    expect(strain!.fields.some((f) => f.key === 'genotypeCanonical')).toBe(true);
+    expect(strain!.fields.some((f) => f.key === 'externalId')).toBe(false);
 
-      refineLimsSchemaInDb(fixture.db, {
-        schemaId: strain!.schemaId,
-        fields: [...strain!.fields, { key: 'externalId', label: 'External ID', type: 'text' }],
-      });
-      const afterEdit = listLimsEntitySchemasInDb(fixture.db).find(
-        (s) => s.entityKind === 'strain'
-      )!;
-      expect(afterEdit.fields.some((f) => f.key === 'externalId')).toBe(true);
-      expect(afterEdit.version).toBe(2);
-      fixture.db.close();
+    refineLimsSchemaInDb(fixture.db, {
+      schemaId: strain!.schemaId,
+      fields: [...strain!.fields, { key: 'externalId', label: 'External ID', type: 'text' }],
+    });
+    const afterEdit = listLimsEntitySchemasInDb(fixture.db).find((s) => s.entityKind === 'strain')!;
+    expect(afterEdit.fields.some((f) => f.key === 'externalId')).toBe(true);
+    expect(afterEdit.version).toBe(2);
+    fixture.db.close();
 
-      const reopened = openFileTestDb(fixture.dbPath);
-      try {
-        ensureSchema(reopened, fixture.dbPath);
-        seedLimsBuiltinsInDb(reopened);
-        const afterReboot = listLimsEntitySchemasInDb(reopened).find(
-          (s) => s.entityKind === 'strain'
-        )!;
-        expect(afterReboot.fields.some((f) => f.key === 'externalId')).toBe(true);
-        expect(afterReboot.version).toBe(2);
-      } finally {
-        reopened.close();
-      }
-    } finally {
-      fixture.cleanup();
-    }
+    using reopened = openFileTestDb(fixture.dbPath);
+    ensureSchema(reopened, fixture.dbPath);
+    seedLimsBuiltinsInDb(reopened);
+    const afterReboot = listLimsEntitySchemasInDb(reopened).find((s) => s.entityKind === 'strain')!;
+    expect(afterReboot.fields.some((f) => f.key === 'externalId')).toBe(true);
+    expect(afterReboot.version).toBe(2);
   });
 
   it('seeds built-in entity and relationship schemas as data rows', () => {
@@ -1105,63 +1083,100 @@ describe('LIMS main-process operations', () => {
   });
 
   it('ALLOWS a sequence match at apply time but still refuses a whole-file re-drop ', () => {
-    const ctx = createFileTestDb('lims-import-stale-duplicate');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      const existingPath = join(ctx.tmpDir, 'existing.gb');
-      const incomingPath = join(ctx.tmpDir, 'incoming.gb');
-      writeFileSync(
-        existingPath,
-        'LOCUS       EXISTING                  20 bp    DNA     linear\n//\n'
-      );
-      writeFileSync(
-        incomingPath,
-        'LOCUS       INCOMING                  20 bp    DNA     linear\n//\n'
-      );
-      const normalizedSequenceHash =
-        'sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+    using ctx = createFileTestDb('lims-import-stale-duplicate');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    const existingPath = join(ctx.tmpDir, 'existing.gb');
+    const incomingPath = join(ctx.tmpDir, 'incoming.gb');
+    writeFileSync(
+      existingPath,
+      'LOCUS       EXISTING                  20 bp    DNA     linear\n//\n'
+    );
+    writeFileSync(
+      incomingPath,
+      'LOCUS       INCOMING                  20 bp    DNA     linear\n//\n'
+    );
+    const normalizedSequenceHash =
+      'sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
 
-      registerLimsEntityInDb(ctx.db, {
-        kind: 'genome',
-        name: 'Existing normalized source',
-        fields: {
-          sequence: {
-            mode: 'file',
-            relPath: existingPath,
-            topology: 'linear',
-            length: 20,
-            contentHash: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-            fileContentHash:
-              'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-            normalizedSequenceHash,
-            sourceFormat: 'gb',
-          },
-          source: 'reference',
+    registerLimsEntityInDb(ctx.db, {
+      kind: 'genome',
+      name: 'Existing normalized source',
+      fields: {
+        sequence: {
+          mode: 'file',
+          relPath: existingPath,
+          topology: 'linear',
+          length: 20,
+          contentHash: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          fileContentHash:
+            'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+          normalizedSequenceHash,
+          sourceFormat: 'gb',
         },
-      });
+        source: 'reference',
+      },
+    });
 
+    applyLimsImportBatchInDb(ctx.db, {
+      sourceName: 'incoming.gb',
+      sourceKind: 'genbank',
+      records: [
+        {
+          id: 'row-1',
+          action: 'register_entity',
+          accepted: true,
+          entity: {
+            kind: 'genome',
+            name: 'Incoming normalized duplicate',
+            fields: {
+              sequence: {
+                mode: 'file',
+                relPath: incomingPath,
+                topology: 'linear',
+                length: 20,
+                contentHash:
+                  'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                fileContentHash:
+                  'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                normalizedSequenceHash,
+                sourceFormat: 'gb',
+              },
+              source: 'other',
+            },
+          },
+          links: [],
+          unresolvedLinks: [],
+          source: { file: incomingPath },
+        },
+      ],
+    });
+    expect(
+      queryLimsEntitiesInDb(ctx.db, { kind: 'genome', nameLike: 'Incoming normalized duplicate' })
+    ).toHaveLength(1);
+
+    expect(() =>
       applyLimsImportBatchInDb(ctx.db, {
-        sourceName: 'incoming.gb',
+        sourceName: 'existing-redrop.gb',
         sourceKind: 'genbank',
         records: [
           {
-            id: 'row-1',
+            id: 'row-redrop',
             action: 'register_entity',
             accepted: true,
             entity: {
               kind: 'genome',
-              name: 'Incoming normalized duplicate',
+              name: 'A re-dropped identical file',
               fields: {
                 sequence: {
                   mode: 'file',
-                  relPath: incomingPath,
+                  relPath: existingPath,
                   topology: 'linear',
                   length: 20,
                   contentHash:
-                    'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                    'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
                   fileContentHash:
-                    'sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+                    'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
                   normalizedSequenceHash,
                   sourceFormat: 'gb',
                 },
@@ -1170,52 +1185,11 @@ describe('LIMS main-process operations', () => {
             },
             links: [],
             unresolvedLinks: [],
-            source: { file: incomingPath },
+            source: { file: existingPath },
           },
         ],
-      });
-      expect(
-        queryLimsEntitiesInDb(ctx.db, { kind: 'genome', nameLike: 'Incoming normalized duplicate' })
-      ).toHaveLength(1);
-
-      expect(() =>
-        applyLimsImportBatchInDb(ctx.db, {
-          sourceName: 'existing-redrop.gb',
-          sourceKind: 'genbank',
-          records: [
-            {
-              id: 'row-redrop',
-              action: 'register_entity',
-              accepted: true,
-              entity: {
-                kind: 'genome',
-                name: 'A re-dropped identical file',
-                fields: {
-                  sequence: {
-                    mode: 'file',
-                    relPath: existingPath,
-                    topology: 'linear',
-                    length: 20,
-                    contentHash:
-                      'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-                    fileContentHash:
-                      'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-                    normalizedSequenceHash,
-                    sourceFormat: 'gb',
-                  },
-                  source: 'other',
-                },
-              },
-              links: [],
-              unresolvedLinks: [],
-              source: { file: existingPath },
-            },
-          ],
-        })
-      ).toThrow(/file-byte hash/);
-    } finally {
-      ctx.cleanup();
-    }
+      })
+    ).toThrow(/file-byte hash/);
   });
 
   it('undoes an import batch by tombstoning only records created by that batch', () => {
@@ -1981,523 +1955,493 @@ describe('LIMS main-process operations', () => {
   });
 
   it('records parent and supplied genome hypothesis evidence, then surfaces WGS disagreement', () => {
-    const ctx = createFileTestDb('lims-genome-evidence');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      const parentPath = join(ctx.tmpDir, 'ecoli-mg1655-region.gb');
-      const hypothesisPath = join(ctx.tmpDir, 'dna509-genome-hypothesis.gb');
-      const verifiedPath = join(ctx.tmpDir, 'dna509-verified.gb');
-      copyFileSync(ECOLI_REGION, parentPath);
-      const parentSequence = parseGenBankFull(readFileSync(parentPath, 'utf8'));
-      const hypothesisBases = deleteRange(parentSequence.sequence, 5320, 6324);
-      const hypothesisSequence = {
-        ...parentSequence,
-        id: 'hypothesis-dna509',
-        name: 'Demo supplied genome hypothesis',
-        sequence: hypothesisBases,
-        length: hypothesisBases.length,
-        annotations: [],
-      };
-      writeFileSync(hypothesisPath, serializeGenBank(hypothesisSequence), 'utf8');
+    using ctx = createFileTestDb('lims-genome-evidence');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    const parentPath = join(ctx.tmpDir, 'ecoli-mg1655-region.gb');
+    const hypothesisPath = join(ctx.tmpDir, 'dna509-genome-hypothesis.gb');
+    const verifiedPath = join(ctx.tmpDir, 'dna509-verified.gb');
+    copyFileSync(ECOLI_REGION, parentPath);
+    const parentSequence = parseGenBankFull(readFileSync(parentPath, 'utf8'));
+    const hypothesisBases = deleteRange(parentSequence.sequence, 5320, 6324);
+    const hypothesisSequence = {
+      ...parentSequence,
+      id: 'hypothesis-dna509',
+      name: 'Demo supplied genome hypothesis',
+      sequence: hypothesisBases,
+      length: hypothesisBases.length,
+      annotations: [],
+    };
+    writeFileSync(hypothesisPath, serializeGenBank(hypothesisSequence), 'utf8');
 
-      const parent = registerLimsEntityInDb(ctx.db, {
-        kind: 'genome',
-        name: 'E. coli K-12 MG1655 region',
-        fields: {
-          sequence: fileSequenceRef(parentPath),
-          source: 'reference',
-          assemblyLevel: 'contig',
-        },
-      });
-      const strain = registerLimsEntityInDb(ctx.db, {
-        kind: 'strain',
-        name: 'Demo argF deletion strain',
-        fields: {
-          genotypeCanonical: 'argFΔ; g.1414A>T',
-          source: 'fixture',
-        },
-      });
-      const hypothesis = registerLimsEntityInDb(ctx.db, {
-        kind: 'genome',
-        name: 'Demo supplied genome hypothesis',
-        fields: {
-          sequence: fileSequenceRef(hypothesisPath),
-          source: 'other',
-          assemblyLevel: 'contig',
-          notes: 'Externally supplied genome hypothesis fixture, not WGS verified.',
-        },
-      });
+    const parent = registerLimsEntityInDb(ctx.db, {
+      kind: 'genome',
+      name: 'E. coli K-12 MG1655 region',
+      fields: {
+        sequence: fileSequenceRef(parentPath),
+        source: 'reference',
+        assemblyLevel: 'contig',
+      },
+    });
+    const strain = registerLimsEntityInDb(ctx.db, {
+      kind: 'strain',
+      name: 'Demo argF deletion strain',
+      fields: {
+        genotypeCanonical: 'argFΔ; g.1414A>T',
+        source: 'fixture',
+      },
+    });
+    const hypothesis = registerLimsEntityInDb(ctx.db, {
+      kind: 'genome',
+      name: 'Demo supplied genome hypothesis',
+      fields: {
+        sequence: fileSequenceRef(hypothesisPath),
+        source: 'other',
+        assemblyLevel: 'contig',
+        notes: 'Externally supplied genome hypothesis fixture, not WGS verified.',
+      },
+    });
 
-      const parentEvidence = recordLimsStrainParentGenomeInDb(ctx.db, {
-        strainEntityId: strain.id,
-        parentGenomeEntityId: parent.id,
-      });
-      expect(parentEvidence.link).toMatchObject({
-        fromEntityId: strain.id,
-        toEntityId: parent.id,
-        type: 'references',
-      });
-      expect(parentEvidence.link.payload).toMatchObject({
-        role: 'parent_genome',
-        confidence: 'genotype_parent_reference',
-        genotype: 'argFΔ; g.1414A>T',
-      });
+    const parentEvidence = recordLimsStrainParentGenomeInDb(ctx.db, {
+      strainEntityId: strain.id,
+      parentGenomeEntityId: parent.id,
+    });
+    expect(parentEvidence.link).toMatchObject({
+      fromEntityId: strain.id,
+      toEntityId: parent.id,
+      type: 'references',
+    });
+    expect(parentEvidence.link.payload).toMatchObject({
+      role: 'parent_genome',
+      confidence: 'genotype_parent_reference',
+      genotype: 'argFΔ; g.1414A>T',
+    });
 
-      const attachedHypothesis = attachGenomeHypothesisInDb(ctx.db, {
-        strainEntityId: strain.id,
-        hypothesisGenomeEntityId: hypothesis.id,
-        parentGenomeEntityId: parent.id,
-        method: 'supplied_genome_hypothesis',
-      });
-      expect(attachedHypothesis.hasGenomeLink.payload).toMatchObject({
-        confidence: 'hypothesis_supplied',
-        method: 'supplied_genome_hypothesis',
-      });
-      expect(attachedHypothesis.derivesFromLink).toMatchObject({
-        fromEntityId: hypothesis.id,
-        toEntityId: parent.id,
-        type: 'derives_from',
-      });
-      expect(attachedHypothesis.gap).toMatchObject({
-        status: 'no_verified',
-        hypothesisGenomeId: hypothesis.id,
-      });
+    const attachedHypothesis = attachGenomeHypothesisInDb(ctx.db, {
+      strainEntityId: strain.id,
+      hypothesisGenomeEntityId: hypothesis.id,
+      parentGenomeEntityId: parent.id,
+      method: 'supplied_genome_hypothesis',
+    });
+    expect(attachedHypothesis.hasGenomeLink.payload).toMatchObject({
+      confidence: 'hypothesis_supplied',
+      method: 'supplied_genome_hypothesis',
+    });
+    expect(attachedHypothesis.derivesFromLink).toMatchObject({
+      fromEntityId: hypothesis.id,
+      toEntityId: parent.id,
+      type: 'derives_from',
+    });
+    expect(attachedHypothesis.gap).toMatchObject({
+      status: 'no_verified',
+      hypothesisGenomeId: hypothesis.id,
+    });
 
-      const verifiedSequence = {
-        ...hypothesisSequence,
-        id: 'verified-dna509',
-        name: 'Demo verified WGS',
-        sequence: replaceBase(hypothesisSequence.sequence, 10, 'A'),
-      };
-      writeFileSync(verifiedPath, serializeGenBank(verifiedSequence), 'utf8');
-      const verified = registerLimsEntityInDb(ctx.db, {
-        kind: 'genome',
-        name: 'Demo verified WGS',
-        fields: {
-          sequence: fileSequenceRef(verifiedPath),
-          source: 'WGS',
-          assemblyLevel: 'contig',
-        },
-      });
+    const verifiedSequence = {
+      ...hypothesisSequence,
+      id: 'verified-dna509',
+      name: 'Demo verified WGS',
+      sequence: replaceBase(hypothesisSequence.sequence, 10, 'A'),
+    };
+    writeFileSync(verifiedPath, serializeGenBank(verifiedSequence), 'utf8');
+    const verified = registerLimsEntityInDb(ctx.db, {
+      kind: 'genome',
+      name: 'Demo verified WGS',
+      fields: {
+        sequence: fileSequenceRef(verifiedPath),
+        source: 'WGS',
+        assemblyLevel: 'contig',
+      },
+    });
 
-      const attached = attachVerifiedLimsGenomeInDb(ctx.db, {
-        strainEntityId: strain.id,
-        hypothesisGenomeEntityId: hypothesis.id,
-        verifiedGenomeEntityId: verified.id,
-        method: 'WGS',
-        coverage: 94,
-      });
+    const attached = attachVerifiedLimsGenomeInDb(ctx.db, {
+      strainEntityId: strain.id,
+      hypothesisGenomeEntityId: hypothesis.id,
+      verifiedGenomeEntityId: verified.id,
+      method: 'WGS',
+      coverage: 94,
+    });
 
-      expect(attached.hasGenomeLink.payload).toMatchObject({
-        confidence: 'WGS_verified',
-        method: 'WGS',
-        coverage: 94,
-      });
-      expect(attached.verifiedByLink?.type).toBe('verified_by');
-      expect(attached.gap).toMatchObject({
-        status: 'mismatch',
-        hypothesisGenomeId: hypothesis.id,
-        verifiedGenomeId: verified.id,
-        mismatchCount: 1,
-        lengthDelta: 0,
-      });
-      expect(attached.gap.firstDifferences?.[0]).toMatchObject({
-        position: 10,
-        hypothesisBase: expect.any(String),
-        verifiedBase: expect.any(String),
-      });
+    expect(attached.hasGenomeLink.payload).toMatchObject({
+      confidence: 'WGS_verified',
+      method: 'WGS',
+      coverage: 94,
+    });
+    expect(attached.verifiedByLink?.type).toBe('verified_by');
+    expect(attached.gap).toMatchObject({
+      status: 'mismatch',
+      hypothesisGenomeId: hypothesis.id,
+      verifiedGenomeId: verified.id,
+      mismatchCount: 1,
+      lengthDelta: 0,
+    });
+    expect(attached.gap.firstDifferences?.[0]).toMatchObject({
+      position: 10,
+      hypothesisBase: expect.any(String),
+      verifiedBase: expect.any(String),
+    });
 
-      const summary = getLimsStrainGenomeSummaryInDb(ctx.db, { strainEntityId: strain.id });
-      expect(summary.parentGenome?.id).toBe(parent.id);
-      expect(summary.hypothesisGenome?.id).toBe(hypothesis.id);
-      expect(summary.verifiedGenome?.id).toBe(verified.id);
-      expect(summary.gap.status).toBe('mismatch');
-    } finally {
-      ctx.cleanup();
-    }
+    const summary = getLimsStrainGenomeSummaryInDb(ctx.db, { strainEntityId: strain.id });
+    expect(summary.parentGenome?.id).toBe(parent.id);
+    expect(summary.hypothesisGenome?.id).toBe(hypothesis.id);
+    expect(summary.verifiedGenome?.id).toBe(verified.id);
+    expect(summary.gap.status).toBe('mismatch');
   });
 
   it('reports clean WGS verification when the supplied hypothesis and verified genome match', () => {
-    const ctx = createFileTestDb('lims-genome-evidence-match');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      const parentPath = join(ctx.tmpDir, 'ecoli-mg1655-region.gb');
-      const hypothesisPath = join(ctx.tmpDir, 'dna509-genome-hypothesis.gb');
-      const verifiedPath = join(ctx.tmpDir, 'dna509-verified-match.gb');
-      copyFileSync(ECOLI_REGION, parentPath);
-      const parentSequence = parseGenBankFull(readFileSync(parentPath, 'utf8'));
-      const hypothesisBases = deleteRange(parentSequence.sequence, 5320, 6324);
-      const hypothesisSequence = {
-        ...parentSequence,
-        id: 'hypothesis-dna509-match',
-        name: 'Demo supplied genome hypothesis',
-        sequence: hypothesisBases,
-        length: hypothesisBases.length,
-        annotations: [],
-      };
-      writeFileSync(hypothesisPath, serializeGenBank(hypothesisSequence), 'utf8');
-      writeFileSync(
-        verifiedPath,
-        serializeGenBank({
-          ...hypothesisSequence,
-          id: 'verified-dna509-match',
-          name: 'Demo verified WGS',
-        }),
-        'utf8'
-      );
-
-      const parent = registerLimsEntityInDb(ctx.db, {
-        kind: 'genome',
-        name: 'E. coli K-12 MG1655 region',
-        fields: {
-          sequence: fileSequenceRef(parentPath),
-          source: 'reference',
-          assemblyLevel: 'contig',
-        },
-      });
-      const strain = registerLimsEntityInDb(ctx.db, {
-        kind: 'strain',
-        name: 'Demo exact-match strain',
-        fields: {
-          genotypeCanonical: 'argFΔ',
-          source: 'fixture',
-        },
-      });
-      const hypothesis = registerLimsEntityInDb(ctx.db, {
-        kind: 'genome',
-        name: 'Demo supplied genome hypothesis',
-        fields: {
-          sequence: fileSequenceRef(hypothesisPath),
-          source: 'other',
-          assemblyLevel: 'contig',
-        },
-      });
-      const verified = registerLimsEntityInDb(ctx.db, {
-        kind: 'genome',
+    using ctx = createFileTestDb('lims-genome-evidence-match');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    const parentPath = join(ctx.tmpDir, 'ecoli-mg1655-region.gb');
+    const hypothesisPath = join(ctx.tmpDir, 'dna509-genome-hypothesis.gb');
+    const verifiedPath = join(ctx.tmpDir, 'dna509-verified-match.gb');
+    copyFileSync(ECOLI_REGION, parentPath);
+    const parentSequence = parseGenBankFull(readFileSync(parentPath, 'utf8'));
+    const hypothesisBases = deleteRange(parentSequence.sequence, 5320, 6324);
+    const hypothesisSequence = {
+      ...parentSequence,
+      id: 'hypothesis-dna509-match',
+      name: 'Demo supplied genome hypothesis',
+      sequence: hypothesisBases,
+      length: hypothesisBases.length,
+      annotations: [],
+    };
+    writeFileSync(hypothesisPath, serializeGenBank(hypothesisSequence), 'utf8');
+    writeFileSync(
+      verifiedPath,
+      serializeGenBank({
+        ...hypothesisSequence,
+        id: 'verified-dna509-match',
         name: 'Demo verified WGS',
-        fields: {
-          sequence: fileSequenceRef(verifiedPath),
-          source: 'WGS',
-          assemblyLevel: 'contig',
-        },
-      });
+      }),
+      'utf8'
+    );
 
-      recordLimsStrainParentGenomeInDb(ctx.db, {
-        strainEntityId: strain.id,
-        parentGenomeEntityId: parent.id,
-      });
-      attachGenomeHypothesisInDb(ctx.db, {
-        strainEntityId: strain.id,
-        hypothesisGenomeEntityId: hypothesis.id,
-        parentGenomeEntityId: parent.id,
-        method: 'supplied_genome_hypothesis',
-      });
-      const attached = attachVerifiedLimsGenomeInDb(ctx.db, {
-        strainEntityId: strain.id,
-        hypothesisGenomeEntityId: hypothesis.id,
-        verifiedGenomeEntityId: verified.id,
-        method: 'WGS',
-        coverage: 98,
-      });
+    const parent = registerLimsEntityInDb(ctx.db, {
+      kind: 'genome',
+      name: 'E. coli K-12 MG1655 region',
+      fields: {
+        sequence: fileSequenceRef(parentPath),
+        source: 'reference',
+        assemblyLevel: 'contig',
+      },
+    });
+    const strain = registerLimsEntityInDb(ctx.db, {
+      kind: 'strain',
+      name: 'Demo exact-match strain',
+      fields: {
+        genotypeCanonical: 'argFΔ',
+        source: 'fixture',
+      },
+    });
+    const hypothesis = registerLimsEntityInDb(ctx.db, {
+      kind: 'genome',
+      name: 'Demo supplied genome hypothesis',
+      fields: {
+        sequence: fileSequenceRef(hypothesisPath),
+        source: 'other',
+        assemblyLevel: 'contig',
+      },
+    });
+    const verified = registerLimsEntityInDb(ctx.db, {
+      kind: 'genome',
+      name: 'Demo verified WGS',
+      fields: {
+        sequence: fileSequenceRef(verifiedPath),
+        source: 'WGS',
+        assemblyLevel: 'contig',
+      },
+    });
 
-      expect(attached.gap).toMatchObject({
-        status: 'match',
-        hypothesisGenomeId: hypothesis.id,
-        verifiedGenomeId: verified.id,
-        mismatchCount: 0,
-        lengthDelta: 0,
-        firstDifferences: [],
-        message: 'Genome hypothesis matches the WGS-verified genome exactly.',
-      });
+    recordLimsStrainParentGenomeInDb(ctx.db, {
+      strainEntityId: strain.id,
+      parentGenomeEntityId: parent.id,
+    });
+    attachGenomeHypothesisInDb(ctx.db, {
+      strainEntityId: strain.id,
+      hypothesisGenomeEntityId: hypothesis.id,
+      parentGenomeEntityId: parent.id,
+      method: 'supplied_genome_hypothesis',
+    });
+    const attached = attachVerifiedLimsGenomeInDb(ctx.db, {
+      strainEntityId: strain.id,
+      hypothesisGenomeEntityId: hypothesis.id,
+      verifiedGenomeEntityId: verified.id,
+      method: 'WGS',
+      coverage: 98,
+    });
 
-      const summary = getLimsStrainGenomeSummaryInDb(ctx.db, { strainEntityId: strain.id });
-      expect(summary.parentGenome?.id).toBe(parent.id);
-      expect(summary.hypothesisGenome?.id).toBe(hypothesis.id);
-      expect(summary.verifiedGenome?.id).toBe(verified.id);
-      expect(summary.gap).toMatchObject({
-        status: 'match',
-        mismatchCount: 0,
-        lengthDelta: 0,
-      });
-      expect(summary.gap.message).not.toContain('disagrees');
-    } finally {
-      ctx.cleanup();
-    }
+    expect(attached.gap).toMatchObject({
+      status: 'match',
+      hypothesisGenomeId: hypothesis.id,
+      verifiedGenomeId: verified.id,
+      mismatchCount: 0,
+      lengthDelta: 0,
+      firstDifferences: [],
+      message: 'Genome hypothesis matches the WGS-verified genome exactly.',
+    });
+
+    const summary = getLimsStrainGenomeSummaryInDb(ctx.db, { strainEntityId: strain.id });
+    expect(summary.parentGenome?.id).toBe(parent.id);
+    expect(summary.hypothesisGenome?.id).toBe(hypothesis.id);
+    expect(summary.verifiedGenome?.id).toBe(verified.id);
+    expect(summary.gap).toMatchObject({
+      status: 'match',
+      mismatchCount: 0,
+      lengthDelta: 0,
+    });
+    expect(summary.gap.message).not.toContain('disagrees');
   });
 
   it('seeds an idempotent Demo demo dataset from real fixtures and surfaces the WGS gap', () => {
-    const ctx = createFileTestDb('lims-demo-dataset');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      const outputDir = join(ctx.tmpDir, 'demo-output');
+    using ctx = createFileTestDb('lims-demo-dataset');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    const outputDir = join(ctx.tmpDir, 'demo-output');
 
-      const seeded = seedLimsDemoDatasetInDb(ctx.db, { outputDir, actor: 'test' });
+    const seeded = seedLimsDemoDatasetInDb(ctx.db, { outputDir, actor: 'test' });
 
-      expect(seeded).toMatchObject({
-        insertedEntities: 10,
-        existingEntities: 0,
-        insertedLinks: 8,
-        existingLinks: 0,
-      });
-      expect(seeded.assetSources).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ role: 'parent genome', used: true }),
-          expect.objectContaining({ role: 'plasmid', used: true }),
-          expect.objectContaining({ role: 'primer table' }),
-        ])
-      );
-      expect(seeded.strainSummary.strain.name).toBe('Demo argF deletion strain');
-      expect(seeded.strainSummary.parentGenome?.name).toBe('MG1655 parent region');
-      expect(seeded.strainSummary.hypothesisGenome?.name).toBe(
-        'Demo supplied genome hypothesis'
-      );
-      expect(seeded.strainSummary.verifiedGenome?.name).toBe('Demo verified WGS');
-      expect(seeded.strainSummary.gap).toMatchObject({
-        status: 'mismatch',
-        mismatchCount: 1,
-        lengthDelta: 0,
-      });
-      expect(seeded.strainSummary.gap.firstDifferences?.[0]).toMatchObject({
-        position: 10,
-        hypothesisBase: expect.any(String),
-        verifiedBase: expect.any(String),
-      });
+    expect(seeded).toMatchObject({
+      insertedEntities: 10,
+      existingEntities: 0,
+      insertedLinks: 8,
+      existingLinks: 0,
+    });
+    expect(seeded.assetSources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ role: 'parent genome', used: true }),
+        expect.objectContaining({ role: 'plasmid', used: true }),
+        expect.objectContaining({ role: 'primer table' }),
+      ])
+    );
+    expect(seeded.strainSummary.strain.name).toBe('Demo argF deletion strain');
+    expect(seeded.strainSummary.parentGenome?.name).toBe('MG1655 parent region');
+    expect(seeded.strainSummary.hypothesisGenome?.name).toBe('Demo supplied genome hypothesis');
+    expect(seeded.strainSummary.verifiedGenome?.name).toBe('Demo verified WGS');
+    expect(seeded.strainSummary.gap).toMatchObject({
+      status: 'mismatch',
+      mismatchCount: 1,
+      lengthDelta: 0,
+    });
+    expect(seeded.strainSummary.gap.firstDifferences?.[0]).toMatchObject({
+      position: 10,
+      hypothesisBase: expect.any(String),
+      verifiedBase: expect.any(String),
+    });
 
-      const genomes = queryLimsEntitiesInDb(ctx.db, { kind: 'genome', limit: 20 });
-      expect(genomes.map((genome) => genome.name).sort()).toEqual([
-        'Demo supplied genome hypothesis',
-        'Demo verified WGS',
-        'MG1655 parent region',
-      ]);
-      const oligos = queryLimsEntitiesInDb(ctx.db, { kind: 'oligo', limit: 20 });
-      expect(oligos.map((oligo) => oligo.name).sort()).toEqual([
-        'M13-Forward',
-        'M13-Reverse',
-        'SP6-Promoter',
-        'T7-Promoter',
-      ]);
-      const hypothesisSequence = seeded.strainSummary.hypothesisGenome?.fields.sequence as {
-        mode?: string;
-        relPath?: string;
-      };
-      const verifiedSequence = seeded.strainSummary.verifiedGenome?.fields.sequence as {
-        mode?: string;
-        relPath?: string;
-      };
-      expect(hypothesisSequence).toMatchObject({ mode: 'file' });
-      expect(verifiedSequence).toMatchObject({ mode: 'file' });
-      expect(readFileSync(hypothesisSequence.relPath ?? '', 'utf8')).toContain('LOCUS');
-      expect(readFileSync(verifiedSequence.relPath ?? '', 'utf8')).toContain('LOCUS');
+    const genomes = queryLimsEntitiesInDb(ctx.db, { kind: 'genome', limit: 20 });
+    expect(genomes.map((genome) => genome.name).sort()).toEqual([
+      'Demo supplied genome hypothesis',
+      'Demo verified WGS',
+      'MG1655 parent region',
+    ]);
+    const oligos = queryLimsEntitiesInDb(ctx.db, { kind: 'oligo', limit: 20 });
+    expect(oligos.map((oligo) => oligo.name).sort()).toEqual([
+      'M13-Forward',
+      'M13-Reverse',
+      'SP6-Promoter',
+      'T7-Promoter',
+    ]);
+    const hypothesisSequence = seeded.strainSummary.hypothesisGenome?.fields.sequence as {
+      mode?: string;
+      relPath?: string;
+    };
+    const verifiedSequence = seeded.strainSummary.verifiedGenome?.fields.sequence as {
+      mode?: string;
+      relPath?: string;
+    };
+    expect(hypothesisSequence).toMatchObject({ mode: 'file' });
+    expect(verifiedSequence).toMatchObject({ mode: 'file' });
+    expect(readFileSync(hypothesisSequence.relPath ?? '', 'utf8')).toContain('LOCUS');
+    expect(readFileSync(verifiedSequence.relPath ?? '', 'utf8')).toContain('LOCUS');
 
-      const seededAgain = seedLimsDemoDatasetInDb(ctx.db, { outputDir, actor: 'test' });
-      expect(seededAgain).toMatchObject({
-        insertedEntities: 0,
-        existingEntities: 10,
-        insertedLinks: 0,
-        existingLinks: 8,
-      });
-      const activeEntityCount = ctx.db
-        .prepare(`SELECT COUNT(*) as count FROM lims_entity WHERE tombstone = 0`)
-        .get() as { count: number };
-      const activeLinkCount = ctx.db
-        .prepare(`SELECT COUNT(*) as count FROM lims_link WHERE tombstone = 0`)
-        .get() as { count: number };
-      expect(activeEntityCount.count).toBe(10);
-      expect(activeLinkCount.count).toBe(8);
-    } finally {
-      ctx.cleanup();
-    }
+    const seededAgain = seedLimsDemoDatasetInDb(ctx.db, { outputDir, actor: 'test' });
+    expect(seededAgain).toMatchObject({
+      insertedEntities: 0,
+      existingEntities: 10,
+      insertedLinks: 0,
+      existingLinks: 8,
+    });
+    const activeEntityCount = ctx.db
+      .prepare(`SELECT COUNT(*) as count FROM lims_entity WHERE tombstone = 0`)
+      .get() as { count: number };
+    const activeLinkCount = ctx.db
+      .prepare(`SELECT COUNT(*) as count FROM lims_link WHERE tombstone = 0`)
+      .get() as { count: number };
+    expect(activeEntityCount.count).toBe(10);
+    expect(activeLinkCount.count).toBe(8);
   });
 
   it('returns registry summaries for direct pUC19 search without promoting linked primers into rows', () => {
-    const ctx = createFileTestDb('lims-registry-summary-search');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      seedLimsDemoDatasetInDb(ctx.db, { outputDir: join(ctx.tmpDir, 'demo-output') });
+    using ctx = createFileTestDb('lims-registry-summary-search');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    seedLimsDemoDatasetInDb(ctx.db, { outputDir: join(ctx.tmpDir, 'demo-output') });
 
-      const page = queryLimsRegistrySummariesInDb(ctx.db, {
-        search: 'pUC19',
-        limit: 20,
-        offset: 0,
-        sort: 'name_asc',
-      });
+    const page = queryLimsRegistrySummariesInDb(ctx.db, {
+      search: 'pUC19',
+      limit: 20,
+      offset: 0,
+      sort: 'name_asc',
+    });
 
-      expect(page).toMatchObject({
-        totalCount: 1,
-        limit: 20,
-        offset: 0,
-      });
-      expect(page.summaries.map((summary) => summary.id)).toEqual(['demo-dna509-plasmid-puc19']);
-      const pUc19 = page.summaries[0];
-      expect(pUc19).toMatchObject({
-        id: 'demo-dna509-plasmid-puc19',
-        kind: 'plasmid',
-        name: 'pUC19',
-        registrationStatus: 'registered',
-        representation: {
-          kind: 'file_sequence',
-          canOpen: true,
-          openTarget: {
-            kind: 'sequence_file',
-            entityId: 'demo-dna509-plasmid-puc19',
-            entityKind: 'plasmid',
-            label: 'pUC19',
-            registrationStatus: 'registered',
-          },
+    expect(page).toMatchObject({
+      totalCount: 1,
+      limit: 20,
+      offset: 0,
+    });
+    expect(page.summaries.map((summary) => summary.id)).toEqual(['demo-dna509-plasmid-puc19']);
+    const pUc19 = page.summaries[0];
+    expect(pUc19).toMatchObject({
+      id: 'demo-dna509-plasmid-puc19',
+      kind: 'plasmid',
+      name: 'pUC19',
+      registrationStatus: 'registered',
+      representation: {
+        kind: 'file_sequence',
+        canOpen: true,
+        openTarget: {
+          kind: 'sequence_file',
+          entityId: 'demo-dna509-plasmid-puc19',
+          entityKind: 'plasmid',
+          label: 'pUC19',
+          registrationStatus: 'registered',
         },
-        sequenceSummary: {
-          topology: 'circular',
-          length: 2686,
-          sourceFormat: 'gb',
-        },
+      },
+      sequenceSummary: {
+        topology: 'circular',
+        length: 2686,
+        sourceFormat: 'gb',
+      },
+    });
+    const pUc19OpenTarget = pUc19.representation.openTarget;
+    expect(pUc19OpenTarget?.kind).toBe('sequence_file');
+    if (pUc19OpenTarget?.kind === 'sequence_file') {
+      expect(pUc19OpenTarget.sequence).toMatchObject({
+        topology: 'circular',
+        length: 2686,
+        sourceFormat: 'gb',
       });
-      const pUc19OpenTarget = pUc19.representation.openTarget;
-      expect(pUc19OpenTarget?.kind).toBe('sequence_file');
-      if (pUc19OpenTarget?.kind === 'sequence_file') {
-        expect(pUc19OpenTarget.sequence).toMatchObject({
-          topology: 'circular',
-          length: 2686,
-          sourceFormat: 'gb',
-        });
-      }
-      expect(pUc19.linkSummary.notable).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ type: 'associated_with', label: 'M13-Forward' }),
-          expect.objectContaining({ type: 'associated_with', label: 'M13-Reverse' }),
-        ])
-      );
-      expect(page.summaries.some((summary) => summary.kind === 'oligo')).toBe(false);
-    } finally {
-      ctx.cleanup();
     }
+    expect(pUc19.linkSummary.notable).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'associated_with', label: 'M13-Forward' }),
+        expect.objectContaining({ type: 'associated_with', label: 'M13-Reverse' }),
+      ])
+    );
+    expect(page.summaries.some((summary) => summary.kind === 'oligo')).toBe(false);
   });
 
   it('returns inline oligo bases in registry summaries for primer rows', () => {
-    const ctx = createFileTestDb('lims-registry-summary-oligo-bases');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      seedLimsDemoDatasetInDb(ctx.db, { outputDir: join(ctx.tmpDir, 'demo-output') });
+    using ctx = createFileTestDb('lims-registry-summary-oligo-bases');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    seedLimsDemoDatasetInDb(ctx.db, { outputDir: join(ctx.tmpDir, 'demo-output') });
 
-      const page = queryLimsRegistrySummariesInDb(ctx.db, {
-        kind: 'oligo',
-        search: 'M13-Forward',
-        limit: 20,
-        offset: 0,
-        sort: 'name_asc',
-      });
+    const page = queryLimsRegistrySummariesInDb(ctx.db, {
+      kind: 'oligo',
+      search: 'M13-Forward',
+      limit: 20,
+      offset: 0,
+      sort: 'name_asc',
+    });
 
-      expect(page).toMatchObject({ totalCount: 1 });
-      expect(page.summaries[0]).toMatchObject({
-        id: 'demo-dna509-oligo-m13-forward',
-        kind: 'oligo',
-        name: 'M13-Forward',
-        representation: {
-          kind: 'inline_sequence',
-          label: 'Oligo sequence',
-          canOpen: false,
-        },
-        sequenceSummary: {
-          topology: 'linear',
-          length: 17,
-          inlineBases: 'GTAAAACGACGGCCAGT',
-        },
-      });
-    } finally {
-      ctx.cleanup();
-    }
+    expect(page).toMatchObject({ totalCount: 1 });
+    expect(page.summaries[0]).toMatchObject({
+      id: 'demo-dna509-oligo-m13-forward',
+      kind: 'oligo',
+      name: 'M13-Forward',
+      representation: {
+        kind: 'inline_sequence',
+        label: 'Oligo sequence',
+        canOpen: false,
+      },
+      sequenceSummary: {
+        topology: 'linear',
+        length: 17,
+        inlineBases: 'GTAAAACGACGGCCAGT',
+      },
+    });
   });
 
   it('summarizes Demo strain evidence through the registry read model and batched API', () => {
-    const ctx = createFileTestDb('lims-registry-summary-strain');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      seedLimsDemoDatasetInDb(ctx.db, { outputDir: join(ctx.tmpDir, 'demo-output') });
+    using ctx = createFileTestDb('lims-registry-summary-strain');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    seedLimsDemoDatasetInDb(ctx.db, { outputDir: join(ctx.tmpDir, 'demo-output') });
 
-      const page = queryLimsRegistrySummariesInDb(ctx.db, {
-        kind: 'strain',
-        limit: 10,
-        offset: 0,
-      });
-      const strain = page.summaries.find((summary) => summary.id === 'demo-dna509-strain-argf');
+    const page = queryLimsRegistrySummariesInDb(ctx.db, {
+      kind: 'strain',
+      limit: 10,
+      offset: 0,
+    });
+    const strain = page.summaries.find((summary) => summary.id === 'demo-dna509-strain-argf');
 
-      expect(strain).toMatchObject({
-        id: 'demo-dna509-strain-argf',
-        kind: 'strain',
-        name: 'Demo argF deletion strain',
-        representation: {
-          kind: 'strain_evidence',
-          canOpen: false,
-        },
-        evidenceSummary: {
-          confidenceLabel: 'WGS verified with mismatch',
-          gapStatus: 'mismatch',
-          parentGenomeName: 'MG1655 parent region',
-          hypothesisGenomeName: 'Demo supplied genome hypothesis',
-          verifiedGenomeName: 'Demo verified WGS',
-        },
-      });
-      expect(strain?.summary).toContain('argF');
+    expect(strain).toMatchObject({
+      id: 'demo-dna509-strain-argf',
+      kind: 'strain',
+      name: 'Demo argF deletion strain',
+      representation: {
+        kind: 'strain_evidence',
+        canOpen: false,
+      },
+      evidenceSummary: {
+        confidenceLabel: 'WGS verified with mismatch',
+        gapStatus: 'mismatch',
+        parentGenomeName: 'MG1655 parent region',
+        hypothesisGenomeName: 'Demo supplied genome hypothesis',
+        verifiedGenomeName: 'Demo verified WGS',
+      },
+    });
+    expect(strain?.summary).toContain('argF');
 
-      const batched = getLimsStrainGenomeSummariesInDb(ctx.db, {
-        strainEntityIds: ['demo-dna509-strain-argf'],
-      });
-      expect(batched.summaries['demo-dna509-strain-argf']).toMatchObject({
-        parentGenome: { name: 'MG1655 parent region' },
-        hypothesisGenome: { name: 'Demo supplied genome hypothesis' },
-        verifiedGenome: { name: 'Demo verified WGS' },
-        gap: { status: 'mismatch' },
-      });
-    } finally {
-      ctx.cleanup();
-    }
+    const batched = getLimsStrainGenomeSummariesInDb(ctx.db, {
+      strainEntityIds: ['demo-dna509-strain-argf'],
+    });
+    expect(batched.summaries['demo-dna509-strain-argf']).toMatchObject({
+      parentGenome: { name: 'MG1655 parent region' },
+      hypothesisGenome: { name: 'Demo supplied genome hypothesis' },
+      verifiedGenome: { name: 'Demo verified WGS' },
+      gap: { status: 'mismatch' },
+    });
   });
 
   it('paginates, filters, and sorts registry summaries with stable counts', () => {
-    const ctx = createFileTestDb('lims-registry-summary-pagination');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      seedLimsDemoDatasetInDb(ctx.db, { outputDir: join(ctx.tmpDir, 'demo-output') });
+    using ctx = createFileTestDb('lims-registry-summary-pagination');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    seedLimsDemoDatasetInDb(ctx.db, { outputDir: join(ctx.tmpDir, 'demo-output') });
 
-      const firstPage = queryLimsRegistrySummariesInDb(ctx.db, {
-        limit: 3,
-        offset: 0,
-        sort: 'name_asc',
-      });
-      const secondPage = queryLimsRegistrySummariesInDb(ctx.db, {
-        limit: 3,
-        offset: 3,
-        sort: 'name_asc',
-      });
-      const fileBacked = queryLimsRegistrySummariesInDb(ctx.db, {
-        representationKind: 'file_sequence',
-        sort: 'name_asc',
-        limit: 20,
-      });
+    const firstPage = queryLimsRegistrySummariesInDb(ctx.db, {
+      limit: 3,
+      offset: 0,
+      sort: 'name_asc',
+    });
+    const secondPage = queryLimsRegistrySummariesInDb(ctx.db, {
+      limit: 3,
+      offset: 3,
+      sort: 'name_asc',
+    });
+    const fileBacked = queryLimsRegistrySummariesInDb(ctx.db, {
+      representationKind: 'file_sequence',
+      sort: 'name_asc',
+      limit: 20,
+    });
 
-      expect(firstPage.totalCount).toBe(10);
-      expect(secondPage.totalCount).toBe(10);
-      expect(new Set(firstPage.summaries.map((summary) => summary.id)).size).toBe(3);
-      expect(
-        firstPage.summaries.some((summary) =>
-          secondPage.summaries.map((second) => second.id).includes(summary.id)
-        )
-      ).toBe(false);
-      expect(fileBacked.summaries.map((summary) => summary.id).sort()).toEqual([
-        'demo-dna509-genome-mg1655-region',
-        'demo-dna509-genome-supplied-hypothesis',
-        'demo-dna509-genome-wgs',
-        'demo-dna509-plasmid-puc19',
-      ]);
-    } finally {
-      ctx.cleanup();
-    }
+    expect(firstPage.totalCount).toBe(10);
+    expect(secondPage.totalCount).toBe(10);
+    expect(new Set(firstPage.summaries.map((summary) => summary.id)).size).toBe(3);
+    expect(
+      firstPage.summaries.some((summary) =>
+        secondPage.summaries.map((second) => second.id).includes(summary.id)
+      )
+    ).toBe(false);
+    expect(fileBacked.summaries.map((summary) => summary.id).sort()).toEqual([
+      'demo-dna509-genome-mg1655-region',
+      'demo-dna509-genome-supplied-hypothesis',
+      'demo-dna509-genome-wgs',
+      'demo-dna509-plasmid-puc19',
+    ]);
   });
 
   it('projects a registered file sequence using its saved genetic code', () => {
@@ -2530,165 +2474,153 @@ describe('LIMS main-process operations', () => {
   });
 
   it('returns registry preview data with linked entity labels for pUC19', () => {
-    const ctx = createFileTestDb('lims-registry-preview');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      seedLimsDemoDatasetInDb(ctx.db, { outputDir: join(ctx.tmpDir, 'demo-output') });
+    using ctx = createFileTestDb('lims-registry-preview');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    seedLimsDemoDatasetInDb(ctx.db, { outputDir: join(ctx.tmpDir, 'demo-output') });
 
-      const preview = getLimsRegistryPreviewInDb(ctx.db, {
-        entityId: 'demo-dna509-plasmid-puc19',
-      });
+    const preview = getLimsRegistryPreviewInDb(ctx.db, {
+      entityId: 'demo-dna509-plasmid-puc19',
+    });
 
-      expect(preview.entity.id).toBe('demo-dna509-plasmid-puc19');
-      expect(preview.summary.representation).toMatchObject({
-        kind: 'file_sequence',
-        canOpen: true,
-      });
-      expect(preview.summary.sequenceSummary).toMatchObject({
-        contentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
-        fileContentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
-        normalizedSequenceHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
-      });
-      expect(preview.summary.sequenceSummary?.fileContentHash).toBe(
-        preview.summary.sequenceSummary?.contentHash
-      );
-      expect(preview.incomingLinks).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            link: expect.objectContaining({ type: 'associated_with' }),
-            entity: expect.objectContaining({ name: 'M13-Forward' }),
-            summary: expect.objectContaining({
-              representation: expect.objectContaining({
-                kind: 'inline_sequence',
-                canOpen: false,
-              }),
+    expect(preview.entity.id).toBe('demo-dna509-plasmid-puc19');
+    expect(preview.summary.representation).toMatchObject({
+      kind: 'file_sequence',
+      canOpen: true,
+    });
+    expect(preview.summary.sequenceSummary).toMatchObject({
+      contentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+      fileContentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+      normalizedSequenceHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+    });
+    expect(preview.summary.sequenceSummary?.fileContentHash).toBe(
+      preview.summary.sequenceSummary?.contentHash
+    );
+    expect(preview.incomingLinks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          link: expect.objectContaining({ type: 'associated_with' }),
+          entity: expect.objectContaining({ name: 'M13-Forward' }),
+          summary: expect.objectContaining({
+            representation: expect.objectContaining({
+              kind: 'inline_sequence',
+              canOpen: false,
             }),
           }),
-          expect.objectContaining({
-            link: expect.objectContaining({ type: 'associated_with' }),
-            entity: expect.objectContaining({ name: 'M13-Reverse' }),
-            summary: expect.objectContaining({
-              representation: expect.objectContaining({
-                kind: 'inline_sequence',
-                canOpen: false,
-              }),
+        }),
+        expect.objectContaining({
+          link: expect.objectContaining({ type: 'associated_with' }),
+          entity: expect.objectContaining({ name: 'M13-Reverse' }),
+          summary: expect.objectContaining({
+            representation: expect.objectContaining({
+              kind: 'inline_sequence',
+              canOpen: false,
             }),
           }),
-        ])
-      );
+        }),
+      ])
+    );
 
-      const primerPreview = getLimsRegistryPreviewInDb(ctx.db, {
-        entityId: 'demo-dna509-oligo-m13-forward',
-      });
-      expect(primerPreview.entity).toMatchObject({
-        id: 'demo-dna509-oligo-m13-forward',
-        kind: 'oligo',
-        name: 'M13-Forward',
-      });
-      expect(primerPreview.entity.fields.sequence).toMatchObject({
-        mode: 'inline',
-        bases: 'GTAAAACGACGGCCAGT',
-        topology: 'linear',
-        length: 17,
-        contentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
-      });
-      expect(primerPreview.summary.representation).toMatchObject({
-        kind: 'inline_sequence',
-        label: 'Oligo sequence',
-        canOpen: false,
-      });
-      expect(primerPreview.summary.summary).toBe('Oligo sequence');
-      expect(primerPreview.outgoingLinks).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            link: expect.objectContaining({ type: 'associated_with' }),
-            entity: expect.objectContaining({ id: 'demo-dna509-plasmid-puc19', name: 'pUC19' }),
-          }),
-        ])
-      );
-    } finally {
-      ctx.cleanup();
-    }
+    const primerPreview = getLimsRegistryPreviewInDb(ctx.db, {
+      entityId: 'demo-dna509-oligo-m13-forward',
+    });
+    expect(primerPreview.entity).toMatchObject({
+      id: 'demo-dna509-oligo-m13-forward',
+      kind: 'oligo',
+      name: 'M13-Forward',
+    });
+    expect(primerPreview.entity.fields.sequence).toMatchObject({
+      mode: 'inline',
+      bases: 'GTAAAACGACGGCCAGT',
+      topology: 'linear',
+      length: 17,
+      contentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+    });
+    expect(primerPreview.summary.representation).toMatchObject({
+      kind: 'inline_sequence',
+      label: 'Oligo sequence',
+      canOpen: false,
+    });
+    expect(primerPreview.summary.summary).toBe('Oligo sequence');
+    expect(primerPreview.outgoingLinks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          link: expect.objectContaining({ type: 'associated_with' }),
+          entity: expect.objectContaining({ id: 'demo-dna509-plasmid-puc19', name: 'pUC19' }),
+        }),
+      ])
+    );
   });
 
   it('seeds the mock primer demo with hero links to BOTH a plasmid and a chromosome, carrying binding coordinates', () => {
-    const ctx = createFileTestDb('lims-mock-demo');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      const result = seedLimsMockDemoInDb(ctx.db, { actor: 'test' });
+    using ctx = createFileTestDb('lims-mock-demo');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    const result = seedLimsMockDemoInDb(ctx.db, { actor: 'test' });
 
-      expect(result.insertedOligos).toBeGreaterThanOrEqual(1000);
-      expect(result.plasmidId).toBe('mock-dna509-plasmid-puc19');
-      expect(result.genomeId).toBe('mock-dna509-genome-scerevisiae-chr4');
-      expect(result.heroOligoIds.length).toBeGreaterThanOrEqual(2);
+    expect(result.insertedOligos).toBeGreaterThanOrEqual(1000);
+    expect(result.plasmidId).toBe('mock-dna509-plasmid-puc19');
+    expect(result.genomeId).toBe('mock-dna509-genome-scerevisiae-chr4');
+    expect(result.heroOligoIds.length).toBeGreaterThanOrEqual(2);
 
-      expect(result.insertedLinks).toBe(result.heroOligoIds.length);
+    expect(result.insertedLinks).toBe(result.heroOligoIds.length);
 
-      for (const targetId of [result.plasmidId, result.genomeId]) {
-        const preview = getLimsRegistryPreviewInDb(ctx.db, { entityId: targetId });
-        expect(preview.summary.representation, `${targetId} must be openable`).toMatchObject({
-          kind: 'file_sequence',
-          canOpen: true,
-        });
-        const catalogBinding = ctx.db
-          .prepare(
-            `SELECT catalog_entity_files.path, catalog_entity_files.status
+    for (const targetId of [result.plasmidId, result.genomeId]) {
+      const preview = getLimsRegistryPreviewInDb(ctx.db, { entityId: targetId });
+      expect(preview.summary.representation, `${targetId} must be openable`).toMatchObject({
+        kind: 'file_sequence',
+        canOpen: true,
+      });
+      const catalogBinding = ctx.db
+        .prepare(
+          `SELECT catalog_entity_files.path, catalog_entity_files.status
              FROM catalog_entity_files
              WHERE catalog_entity_files.entity_id = ?`
-          )
-          .get(targetId) as { path: string; status: string } | undefined;
-        expect(
-          catalogBinding,
-          `${targetId} must resolve its logical document id to a current file binding`
-        ).toMatchObject({ status: 'current' });
-        expect(catalogBinding?.path).toBeTruthy();
-      }
-
-      const genomePreview = getLimsRegistryPreviewInDb(ctx.db, { entityId: result.genomeId });
-      expect(genomePreview.entity.kind).toBe('chromosome');
-      expect(genomePreview.entity.fields.species).toBe('Saccharomyces cerevisiae');
-      expect(queryLimsEntitiesInDb(ctx.db, { kind: 'organism', nameLike: 'cerevisiae' })).toEqual(
-        []
-      );
-
-      const TARGET_LENGTHS: Record<string, number> = {
-        [result.plasmidId]: 2686,
-        [result.genomeId]: 1531933,
-      };
-      const linkedTargets = new Set<string>();
-      for (const heroId of result.heroOligoIds) {
-        const preview = getLimsRegistryPreviewInDb(ctx.db, { entityId: heroId });
-        const link = preview.outgoingLinks.find((entry) => entry.link.type === 'amplifies');
-        expect(link, `hero ${heroId} must have an amplifies link`).toBeTruthy();
-        const targetId = link!.entity.id;
-        expect(TARGET_LENGTHS[targetId], `hero ${heroId} links to a known target`).toBeTruthy();
-        linkedTargets.add(targetId);
-        const payload = link!.link.payload as {
-          bindingStart?: number;
-          bindingEnd?: number;
-          orientation?: string;
-        };
-        expect(typeof payload.bindingStart).toBe('number');
-        expect(typeof payload.bindingEnd).toBe('number');
-        expect(payload.bindingStart!).toBeGreaterThanOrEqual(1);
-        expect(payload.bindingEnd!).toBeLessThanOrEqual(TARGET_LENGTHS[targetId]);
-        expect(payload.bindingStart!).toBeLessThanOrEqual(payload.bindingEnd!);
-        expect(['forward', 'reverse']).toContain(payload.orientation);
-      }
-
-      expect(linkedTargets.has(result.genomeId), 'a hero must bind the yeast chromosome').toBe(
-        true
-      );
-      expect(linkedTargets.has(result.plasmidId), 'a hero must bind pUC19').toBe(true);
-
-      const again = seedLimsMockDemoInDb(ctx.db, { actor: 'test' });
-      expect(again.insertedOligos).toBe(0);
-      expect(again.insertedLinks).toBe(0);
-    } finally {
-      ctx.cleanup();
+        )
+        .get(targetId) as { path: string; status: string } | undefined;
+      expect(
+        catalogBinding,
+        `${targetId} must resolve its logical document id to a current file binding`
+      ).toMatchObject({ status: 'current' });
+      expect(catalogBinding?.path).toBeTruthy();
     }
+
+    const genomePreview = getLimsRegistryPreviewInDb(ctx.db, { entityId: result.genomeId });
+    expect(genomePreview.entity.kind).toBe('chromosome');
+    expect(genomePreview.entity.fields.species).toBe('Saccharomyces cerevisiae');
+    expect(queryLimsEntitiesInDb(ctx.db, { kind: 'organism', nameLike: 'cerevisiae' })).toEqual([]);
+
+    const TARGET_LENGTHS: Record<string, number> = {
+      [result.plasmidId]: 2686,
+      [result.genomeId]: 1531933,
+    };
+    const linkedTargets = new Set<string>();
+    for (const heroId of result.heroOligoIds) {
+      const preview = getLimsRegistryPreviewInDb(ctx.db, { entityId: heroId });
+      const link = preview.outgoingLinks.find((entry) => entry.link.type === 'amplifies');
+      expect(link, `hero ${heroId} must have an amplifies link`).toBeTruthy();
+      const targetId = link!.entity.id;
+      expect(TARGET_LENGTHS[targetId], `hero ${heroId} links to a known target`).toBeTruthy();
+      linkedTargets.add(targetId);
+      const payload = link!.link.payload as {
+        bindingStart?: number;
+        bindingEnd?: number;
+        orientation?: string;
+      };
+      expect(typeof payload.bindingStart).toBe('number');
+      expect(typeof payload.bindingEnd).toBe('number');
+      expect(payload.bindingStart!).toBeGreaterThanOrEqual(1);
+      expect(payload.bindingEnd!).toBeLessThanOrEqual(TARGET_LENGTHS[targetId]);
+      expect(payload.bindingStart!).toBeLessThanOrEqual(payload.bindingEnd!);
+      expect(['forward', 'reverse']).toContain(payload.orientation);
+    }
+
+    expect(linkedTargets.has(result.genomeId), 'a hero must bind the yeast chromosome').toBe(true);
+    expect(linkedTargets.has(result.plasmidId), 'a hero must bind pUC19').toBe(true);
+
+    const again = seedLimsMockDemoInDb(ctx.db, { actor: 'test' });
+    expect(again.insertedOligos).toBe(0);
+    expect(again.insertedLinks).toBe(0);
   });
 
   it('weaveProportional interleaves two lists in proportion (not concatenated)', () => {
@@ -2704,244 +2636,228 @@ describe('LIMS main-process operations', () => {
   });
 
   it('seeds the practice registry: 500 file-backed circular synthetic plasmids + primers, interleaved by time', () => {
-    const ctx = createFileTestDb('lims-practice-demo');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      const result = seedLimsPracticeDemoInDb(ctx.db, { actor: 'test', reset: true });
+    using ctx = createFileTestDb('lims-practice-demo');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    const result = seedLimsPracticeDemoInDb(ctx.db, { actor: 'test', reset: true });
 
-      expect(result.insertedPlasmids).toBe(500);
-      expect(result.insertedOligos).toBeGreaterThanOrEqual(500);
+    expect(result.insertedPlasmids).toBe(500);
+    expect(result.insertedOligos).toBeGreaterThanOrEqual(500);
 
-      const plasmids = queryLimsEntitiesInDb(ctx.db, { kind: 'plasmid', limit: 1000 });
-      expect(plasmids).toHaveLength(500);
-      for (const p of plasmids) {
-        const seq = p.fields.sequence as { mode?: string; topology?: string; relPath?: string };
-        expect(seq.mode, `${p.name} must be file-backed`).toBe('file');
-        expect(seq.topology).toBe('circular');
-        expect(p.registrationStatus).toBe('registered');
-        expect(p.name).toMatch(/^pSYN-\d{4}$/);
-        expect(String(p.fields.notes)).toMatch(/^Synthetic practice plasmid: /);
-        expect(JSON.stringify(p)).not.toMatch(/addgene/i);
-      }
-
-      const all = queryLimsEntitiesInDb(ctx.db, { limit: 5000 }).sort(
-        (a, b) => a.createdAt - b.createdAt
-      );
-      const firstFifty = all.slice(0, 50).map((e) => e.kind);
-      expect(firstFifty).toContain('plasmid');
-      expect(firstFifty).toContain('oligo');
-      const spanMs = all[all.length - 1].createdAt - all[0].createdAt;
-      expect(spanMs).toBeGreaterThan(60 * 24 * 60 * 60 * 1000);
-
-      expect(result.insertedGenomeEntities).toBe(10);
-      const strains = queryLimsEntitiesInDb(ctx.db, { kind: 'strain', limit: 100 });
-      expect(strains).toHaveLength(3);
-      expect(strains.map((s) => s.fields.speciesTaxid).sort()).toEqual(['562', '562', '666']);
-      const chromosomes = queryLimsEntitiesInDb(ctx.db, { kind: 'chromosome', limit: 100 });
-      expect(chromosomes).toHaveLength(4);
-      for (const chr of chromosomes) {
-        const seq = chr.fields.sequence as { mode?: string; topology?: string };
-        expect(seq.mode, `${chr.name} chromosome must be file-backed`).toBe('file');
-        expect(seq.topology).toBe('circular');
-        expect(chr.registrationStatus).toBe('registered');
-      }
-
-      const vc = strains.find((s) => s.id === 'practice-dna509-strain-vcholerae-n16961');
-      expect(vc).toBeTruthy();
-      const strainPreview = getLimsRegistryPreviewInDb(ctx.db, { entityId: vc!.id });
-      const hasGenome = strainPreview.outgoingLinks.find((l) => l.link.type === 'has_genome');
-      expect(hasGenome, 'V. cholerae strain must have a has_genome link').toBeTruthy();
-      const genomePreview = getLimsRegistryPreviewInDb(ctx.db, { entityId: hasGenome!.entity.id });
-
-      expect((genomePreview.entity.fields.sequence as { mode?: string }).mode).toBe('unresolved');
-      const parts = genomePreview.outgoingLinks.filter((l) => l.link.type === 'has_part');
-      expect(parts).toHaveLength(2);
-
-      const mg1655Preview = getLimsRegistryPreviewInDb(ctx.db, {
-        entityId: 'practice-dna509-strain-ecoli-mg1655',
-      });
-      const harbored = mg1655Preview.outgoingLinks.find(
-        (l) => l.link.type === 'has_part' && l.entity.kind === 'plasmid'
-      );
-      expect(harbored, 'MG1655 strain must harbor a pGEX-4T-1 practice plasmid').toBeTruthy();
-      expect(plasmids.find((p) => p.id === harbored!.entity.id)?.fields.type).toBe('pGEX-4T-1');
-      expect(harbored!.summary.representation.canOpen).toBe(true);
-
-      const chr2 = parseGenBankFull(
-        readFileSync(
-          join(REPO_ROOT, 'test-fixtures/genomes/vibrio-cholerae-N16961/NC_002506.1.gb'),
-          'utf8'
-        )
-      );
-      expect(chr2.sequence.length).toBe(1072315);
-      expect(chr2.circular).toBe(true);
-      expect(chr2.annotations.length).toBeGreaterThan(500);
-
-      const again = seedLimsPracticeDemoInDb(ctx.db, { actor: 'test', reset: true });
-      expect(again.insertedPlasmids).toBe(500);
-      expect(again.insertedGenomeEntities).toBe(10);
-      expect(queryLimsEntitiesInDb(ctx.db, { kind: 'plasmid', limit: 1000 })).toHaveLength(500);
-    } finally {
-      ctx.cleanup();
+    const plasmids = queryLimsEntitiesInDb(ctx.db, { kind: 'plasmid', limit: 1000 });
+    expect(plasmids).toHaveLength(500);
+    for (const p of plasmids) {
+      const seq = p.fields.sequence as { mode?: string; topology?: string; relPath?: string };
+      expect(seq.mode, `${p.name} must be file-backed`).toBe('file');
+      expect(seq.topology).toBe('circular');
+      expect(p.registrationStatus).toBe('registered');
+      expect(p.name).toMatch(/^pSYN-\d{4}$/);
+      expect(String(p.fields.notes)).toMatch(/^Synthetic practice plasmid: /);
+      expect(JSON.stringify(p)).not.toMatch(/addgene/i);
     }
+
+    const all = queryLimsEntitiesInDb(ctx.db, { limit: 5000 }).sort(
+      (a, b) => a.createdAt - b.createdAt
+    );
+    const firstFifty = all.slice(0, 50).map((e) => e.kind);
+    expect(firstFifty).toContain('plasmid');
+    expect(firstFifty).toContain('oligo');
+    const spanMs = all[all.length - 1].createdAt - all[0].createdAt;
+    expect(spanMs).toBeGreaterThan(60 * 24 * 60 * 60 * 1000);
+
+    expect(result.insertedGenomeEntities).toBe(10);
+    const strains = queryLimsEntitiesInDb(ctx.db, { kind: 'strain', limit: 100 });
+    expect(strains).toHaveLength(3);
+    expect(strains.map((s) => s.fields.speciesTaxid).sort()).toEqual(['562', '562', '666']);
+    const chromosomes = queryLimsEntitiesInDb(ctx.db, { kind: 'chromosome', limit: 100 });
+    expect(chromosomes).toHaveLength(4);
+    for (const chr of chromosomes) {
+      const seq = chr.fields.sequence as { mode?: string; topology?: string };
+      expect(seq.mode, `${chr.name} chromosome must be file-backed`).toBe('file');
+      expect(seq.topology).toBe('circular');
+      expect(chr.registrationStatus).toBe('registered');
+    }
+
+    const vc = strains.find((s) => s.id === 'practice-dna509-strain-vcholerae-n16961');
+    expect(vc).toBeTruthy();
+    const strainPreview = getLimsRegistryPreviewInDb(ctx.db, { entityId: vc!.id });
+    const hasGenome = strainPreview.outgoingLinks.find((l) => l.link.type === 'has_genome');
+    expect(hasGenome, 'V. cholerae strain must have a has_genome link').toBeTruthy();
+    const genomePreview = getLimsRegistryPreviewInDb(ctx.db, { entityId: hasGenome!.entity.id });
+
+    expect((genomePreview.entity.fields.sequence as { mode?: string }).mode).toBe('unresolved');
+    const parts = genomePreview.outgoingLinks.filter((l) => l.link.type === 'has_part');
+    expect(parts).toHaveLength(2);
+
+    const mg1655Preview = getLimsRegistryPreviewInDb(ctx.db, {
+      entityId: 'practice-dna509-strain-ecoli-mg1655',
+    });
+    const harbored = mg1655Preview.outgoingLinks.find(
+      (l) => l.link.type === 'has_part' && l.entity.kind === 'plasmid'
+    );
+    expect(harbored, 'MG1655 strain must harbor a pGEX-4T-1 practice plasmid').toBeTruthy();
+    expect(plasmids.find((p) => p.id === harbored!.entity.id)?.fields.type).toBe('pGEX-4T-1');
+    expect(harbored!.summary.representation.canOpen).toBe(true);
+
+    const chr2 = parseGenBankFull(
+      readFileSync(
+        join(REPO_ROOT, 'test-fixtures/genomes/vibrio-cholerae-N16961/NC_002506.1.gb'),
+        'utf8'
+      )
+    );
+    expect(chr2.sequence.length).toBe(1072315);
+    expect(chr2.circular).toBe(true);
+    expect(chr2.annotations.length).toBeGreaterThan(500);
+
+    const again = seedLimsPracticeDemoInDb(ctx.db, { actor: 'test', reset: true });
+    expect(again.insertedPlasmids).toBe(500);
+    expect(again.insertedGenomeEntities).toBe(10);
+    expect(queryLimsEntitiesInDb(ctx.db, { kind: 'plasmid', limit: 1000 })).toHaveLength(500);
   }, 30000);
 
   it('seeds the starter registry as a strain → genome assembly → chromosome graph with lineage (Model A)', () => {
-    const ctx = createFileTestDb('lims-starter-registry');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      const result = seedLimsStarterRegistryInDb(ctx.db, { actor: 'test' });
+    using ctx = createFileTestDb('lims-starter-registry');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    const result = seedLimsStarterRegistryInDb(ctx.db, { actor: 'test' });
 
-      expect(result.strainIds.length).toBeGreaterThanOrEqual(6);
-      expect(result.genomeIds.length).toBeGreaterThanOrEqual(2);
+    expect(result.strainIds.length).toBeGreaterThanOrEqual(6);
+    expect(result.genomeIds.length).toBeGreaterThanOrEqual(2);
 
-      expect(result.oligoIds.length).toBeGreaterThanOrEqual(60);
+    expect(result.oligoIds.length).toBeGreaterThanOrEqual(60);
 
-      const thrBFwd = getLimsRegistryPreviewInDb(ctx.db, {
-        entityId: 'starter-oligo-eco-thrb-f',
-      });
-      expect(thrBFwd.entity.kind).toBe('oligo');
-      const thrBBases = (thrBFwd.entity.fields.sequence as { bases: string }).bases;
-      expect(thrBBases).toMatch(/^[ACGT]{18,28}$/);
-      const ampLink = thrBFwd.outgoingLinks.find((e) => e.link.type === 'amplifies');
-      expect(ampLink?.entity.id).toBe('starter-chr-ecoli-mg1655');
-      expect(ampLink?.link.payload).toMatchObject({
-        orientation: 'forward',
-        coordsOrigin: 'reference_genome',
-        gene: 'thrB',
-      });
+    const thrBFwd = getLimsRegistryPreviewInDb(ctx.db, {
+      entityId: 'starter-oligo-eco-thrb-f',
+    });
+    expect(thrBFwd.entity.kind).toBe('oligo');
+    const thrBBases = (thrBFwd.entity.fields.sequence as { bases: string }).bases;
+    expect(thrBBases).toMatch(/^[ACGT]{18,28}$/);
+    const ampLink = thrBFwd.outgoingLinks.find((e) => e.link.type === 'amplifies');
+    expect(ampLink?.entity.id).toBe('starter-chr-ecoli-mg1655');
+    expect(ampLink?.link.payload).toMatchObject({
+      orientation: 'forward',
+      coordsOrigin: 'reference_genome',
+      gene: 'thrB',
+    });
 
-      expect(ampLink?.link.payload).toMatchObject({ bindingStart: 2801 });
+    expect(ampLink?.link.payload).toMatchObject({ bindingStart: 2801 });
 
-      const payload = ampLink?.link.payload as { bindingStart: number; bindingEnd: number };
-      expect(payload.bindingEnd - payload.bindingStart + 1).toBe(thrBBases.length);
-      const mg1655Seq = readFileSync(ECOLI_COMPLETE, 'utf8')
-        .split(/^ORIGIN/m)[1]
-        .replace(/[^acgtACGT]/g, '')
-        .toUpperCase();
-      expect(
-        mg1655Seq.slice(payload.bindingStart - 1, payload.bindingStart - 1 + thrBBases.length)
-      ).toBe(thrBBases);
+    const payload = ampLink?.link.payload as { bindingStart: number; bindingEnd: number };
+    expect(payload.bindingEnd - payload.bindingStart + 1).toBe(thrBBases.length);
+    const mg1655Seq = readFileSync(ECOLI_COMPLETE, 'utf8')
+      .split(/^ORIGIN/m)[1]
+      .replace(/[^acgtACGT]/g, '')
+      .toUpperCase();
+    expect(
+      mg1655Seq.slice(payload.bindingStart - 1, payload.bindingStart - 1 + thrBBases.length)
+    ).toBe(thrBBases);
 
-      const oligoEntities = result.oligoIds
-        .map((id) => queryLimsEntitiesInDb(ctx.db, { id })[0])
-        .filter((e): e is NonNullable<typeof e> => Boolean(e));
-      const lengths = oligoEntities.map((e) => (e.fields.sequence as { length: number }).length);
-      expect(new Set(lengths).size).toBeGreaterThan(6);
-      expect(Math.max(...lengths)).toBeGreaterThanOrEqual(80);
-      const uses = new Set(oligoEntities.map((e) => e.fields.use));
+    const oligoEntities = result.oligoIds
+      .map((id) => queryLimsEntitiesInDb(ctx.db, { id })[0])
+      .filter((e): e is NonNullable<typeof e> => Boolean(e));
+    const lengths = oligoEntities.map((e) => (e.fields.sequence as { length: number }).length);
+    expect(new Set(lengths).size).toBeGreaterThan(6);
+    expect(Math.max(...lengths)).toBeGreaterThanOrEqual(80);
+    const uses = new Set(oligoEntities.map((e) => e.fields.use));
 
-      expect(uses.has('mutagenesis')).toBe(true);
-      expect(uses.has('gBlock')).toBe(true);
-      expect(uses.has('sequencing')).toBe(true);
+    expect(uses.has('mutagenesis')).toBe(true);
+    expect(uses.has('gBlock')).toBe(true);
+    expect(uses.has('sequencing')).toBe(true);
 
-      const gibF = queryLimsEntitiesInDb(ctx.db, { id: 'starter-oligo-eco-thra-gib-f' })[0];
-      expect((gibF?.fields.sequence as { length: number }).length).toBeGreaterThanOrEqual(45);
+    const gibF = queryLimsEntitiesInDb(ctx.db, { id: 'starter-oligo-eco-thra-gib-f' })[0];
+    expect((gibF?.fields.sequence as { length: number }).length).toBeGreaterThanOrEqual(45);
 
-      expect(queryLimsEntitiesInDb(ctx.db, { kind: 'organism', nameLike: 'Escherichia' })).toEqual(
-        []
-      );
+    expect(queryLimsEntitiesInDb(ctx.db, { kind: 'organism', nameLike: 'Escherichia' })).toEqual(
+      []
+    );
 
-      const mg1655 = getLimsRegistryPreviewInDb(ctx.db, {
-        entityId: 'starter-strain-ecoli-mg1655',
-      });
-      expect(mg1655.entity.kind).toBe('strain');
-      expect(mg1655.entity.fields.species).toBe('Escherichia coli');
-      expect(mg1655.outgoingLinks.some((e) => e.link.type === 'strain_of')).toBe(false);
-      const hasGenome = mg1655.outgoingLinks.find((e) => e.link.type === 'has_genome');
-      expect(hasGenome?.entity.id).toBe('starter-genome-ecoli-mg1655');
-      const ecoliGenome = getLimsRegistryPreviewInDb(ctx.db, {
-        entityId: 'starter-genome-ecoli-mg1655',
-      });
-      expect(ecoliGenome.entity.kind).toBe('genome');
-      expect(ecoliGenome.summary.representation).toMatchObject({
-        kind: 'genome_assembly',
-        canOpen: false,
-      });
+    const mg1655 = getLimsRegistryPreviewInDb(ctx.db, {
+      entityId: 'starter-strain-ecoli-mg1655',
+    });
+    expect(mg1655.entity.kind).toBe('strain');
+    expect(mg1655.entity.fields.species).toBe('Escherichia coli');
+    expect(mg1655.outgoingLinks.some((e) => e.link.type === 'strain_of')).toBe(false);
+    const hasGenome = mg1655.outgoingLinks.find((e) => e.link.type === 'has_genome');
+    expect(hasGenome?.entity.id).toBe('starter-genome-ecoli-mg1655');
+    const ecoliGenome = getLimsRegistryPreviewInDb(ctx.db, {
+      entityId: 'starter-genome-ecoli-mg1655',
+    });
+    expect(ecoliGenome.entity.kind).toBe('genome');
+    expect(ecoliGenome.summary.representation).toMatchObject({
+      kind: 'genome_assembly',
+      canOpen: false,
+    });
 
-      const ecoliChrLink = ecoliGenome.outgoingLinks.find((e) => e.link.type === 'has_part');
-      expect(ecoliChrLink?.entity.kind).toBe('chromosome');
-      const ecoliChr = getLimsRegistryPreviewInDb(ctx.db, { entityId: 'starter-chr-ecoli-mg1655' });
-      expect(ecoliChr.summary.representation).toMatchObject({
-        kind: 'file_sequence',
-        canOpen: true,
-      });
+    const ecoliChrLink = ecoliGenome.outgoingLinks.find((e) => e.link.type === 'has_part');
+    expect(ecoliChrLink?.entity.kind).toBe('chromosome');
+    const ecoliChr = getLimsRegistryPreviewInDb(ctx.db, { entityId: 'starter-chr-ecoli-mg1655' });
+    expect(ecoliChr.summary.representation).toMatchObject({
+      kind: 'file_sequence',
+      canOpen: true,
+    });
 
-      const s288cGenome = getLimsRegistryPreviewInDb(ctx.db, {
-        entityId: 'starter-genome-scerevisiae-s288c',
-      });
-      const chromosomeParts = s288cGenome.outgoingLinks.filter((e) => e.link.type === 'has_part');
-      expect(chromosomeParts.length).toBe(16);
-      expect(chromosomeParts.every((e) => e.entity.kind === 'chromosome')).toBe(true);
+    const s288cGenome = getLimsRegistryPreviewInDb(ctx.db, {
+      entityId: 'starter-genome-scerevisiae-s288c',
+    });
+    const chromosomeParts = s288cGenome.outgoingLinks.filter((e) => e.link.type === 'has_part');
+    expect(chromosomeParts.length).toBe(16);
+    expect(chromosomeParts.every((e) => e.entity.kind === 'chromosome')).toBe(true);
 
-      expect(chromosomeParts.every((e) => e.summary.representation.canOpen === true)).toBe(true);
-      const chrIV = getLimsRegistryPreviewInDb(ctx.db, { entityId: 'starter-chr-scerevisiae-iv' });
-      expect(chrIV.entity.kind).toBe('chromosome');
-      expect(chrIV.summary.representation).toMatchObject({ kind: 'file_sequence', canOpen: true });
+    expect(chromosomeParts.every((e) => e.summary.representation.canOpen === true)).toBe(true);
+    const chrIV = getLimsRegistryPreviewInDb(ctx.db, { entityId: 'starter-chr-scerevisiae-iv' });
+    expect(chrIV.entity.kind).toBe('chromosome');
+    expect(chrIV.summary.representation).toMatchObject({ kind: 'file_sequence', canOpen: true });
 
-      const by4741 = getLimsRegistryPreviewInDb(ctx.db, {
-        entityId: 'starter-strain-scerevisiae-by4741',
-      });
-      const derivesFrom = by4741.outgoingLinks.find((e) => e.link.type === 'derives_from');
-      expect(derivesFrom?.entity.id).toBe('starter-strain-scerevisiae-s288c');
-      expect(derivesFrom?.link.payload).toMatchObject({
-        provenance: 'literature',
-        sequenceDiff: 'not_computed',
-      });
-      expect(String(derivesFrom?.link.payload.reference)).toContain('Brachmann');
+    const by4741 = getLimsRegistryPreviewInDb(ctx.db, {
+      entityId: 'starter-strain-scerevisiae-by4741',
+    });
+    const derivesFrom = by4741.outgoingLinks.find((e) => e.link.type === 'derives_from');
+    expect(derivesFrom?.entity.id).toBe('starter-strain-scerevisiae-s288c');
+    expect(derivesFrom?.link.payload).toMatchObject({
+      provenance: 'literature',
+      sequenceDiff: 'not_computed',
+    });
+    expect(String(derivesFrom?.link.payload.reference)).toContain('Brachmann');
 
-      const w3110 = getLimsRegistryPreviewInDb(ctx.db, { entityId: 'starter-strain-ecoli-w3110' });
-      const w3110Parent = w3110.outgoingLinks.find((e) => e.link.type === 'derives_from');
-      expect(w3110Parent?.entity.id).toBe('starter-strain-ecoli-w1485');
+    const w3110 = getLimsRegistryPreviewInDb(ctx.db, { entityId: 'starter-strain-ecoli-w3110' });
+    const w3110Parent = w3110.outgoingLinks.find((e) => e.link.type === 'derives_from');
+    expect(w3110Parent?.entity.id).toBe('starter-strain-ecoli-w1485');
 
-      const bl21 = getLimsRegistryPreviewInDb(ctx.db, { entityId: 'starter-strain-ecoli-bl21' });
-      expect(bl21.outgoingLinks.some((e) => e.link.type === 'derives_from')).toBe(false);
+    const bl21 = getLimsRegistryPreviewInDb(ctx.db, { entityId: 'starter-strain-ecoli-bl21' });
+    expect(bl21.outgoingLinks.some((e) => e.link.type === 'derives_from')).toBe(false);
 
-      const again = seedLimsStarterRegistryInDb(ctx.db, { actor: 'test' });
-      expect(again.insertedEntities).toBe(0);
-      expect(again.insertedLinks).toBe(0);
-    } finally {
-      ctx.cleanup();
-    }
+    const again = seedLimsStarterRegistryInDb(ctx.db, { actor: 'test' });
+    expect(again.insertedEntities).toBe(0);
+    expect(again.insertedLinks).toBe(0);
   }, 30000);
 
   it('persists registered LIMS entities and audit events across database reopen', () => {
-    const ctx = createFileTestDb('lims-persistence');
-    try {
-      ensureSchema(ctx.db, ctx.dbPath);
-      seedOriginalProjectFixture(ctx.db, originalProject);
-      const entity = registerLimsEntityInDb(ctx.db, {
-        kind: 'genome',
-        name: 'persisted genome',
-        fields: { sequence: { mode: 'unresolved' } },
-        registrationStatus: 'unresolved',
-      });
-      ctx.db.close();
+    using ctx = createFileTestDb('lims-persistence');
+    ensureSchema(ctx.db, ctx.dbPath);
+    seedOriginalProjectFixture(ctx.db, originalProject);
+    const entity = registerLimsEntityInDb(ctx.db, {
+      kind: 'genome',
+      name: 'persisted genome',
+      fields: { sequence: { mode: 'unresolved' } },
+      registrationStatus: 'unresolved',
+    });
+    ctx.db.close();
 
-      const reopened = openFileTestDb(ctx.dbPath);
-      try {
-        ensureSchema(reopened, ctx.dbPath);
-        const rows = queryLimsEntitiesInDb(reopened, { kind: 'genome', nameLike: 'persisted' });
-        expect(rows).toHaveLength(1);
-        expect(rows[0]).toMatchObject({
-          id: entity.id,
-          name: 'persisted genome',
-          registrationStatus: 'unresolved',
-        });
-        const audit = reopened
-          .prepare(
-            `SELECT event_type, subject_id FROM lims_audit WHERE event_type = 'entity_registered' AND subject_id = ?`
-          )
-          .get(entity.id) as { event_type: string; subject_id: string } | undefined;
-        expect(audit).toEqual({ event_type: 'entity_registered', subject_id: entity.id });
-      } finally {
-        reopened.close();
-      }
-    } finally {
-      ctx.cleanup();
-    }
+    using reopened = openFileTestDb(ctx.dbPath);
+    ensureSchema(reopened, ctx.dbPath);
+    const rows = queryLimsEntitiesInDb(reopened, { kind: 'genome', nameLike: 'persisted' });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: entity.id,
+      name: 'persisted genome',
+      registrationStatus: 'unresolved',
+    });
+    const audit = reopened
+      .prepare(
+        `SELECT event_type, subject_id FROM lims_audit WHERE event_type = 'entity_registered' AND subject_id = ?`
+      )
+      .get(entity.id) as { event_type: string; subject_id: string } | undefined;
+    expect(audit).toEqual({ event_type: 'entity_registered', subject_id: entity.id });
   });
 
   it('records badge-consult telemetry in the LIMS audit log', () => {

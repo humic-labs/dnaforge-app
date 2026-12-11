@@ -162,98 +162,94 @@ describe('native Benchling migration materialization', () => {
         { key: 'parent', type: 'record_relationship', required: true },
       ],
     });
-    const db = createTestDb();
-    try {
-      ensureSchema(db, ':memory:');
-      const materialized = db.transaction(() =>
-        materializeNativeWorkspaceInsideTx(db, {
-          workspace: {
-            name: 'Registry fidelity',
-            path: workspacePath,
-            repoUuid: run.workspaceId,
-            createdAt: 1,
-            lastOpenedAt: 1,
-          },
-          plan,
-        })
-      )();
-      const firstRawId = receipts[0]?.destinationObjectId;
-      const secondRawId = receipts[1]?.destinationObjectId;
-      if (!firstRawId || !secondRawId) throw new Error('Fixture lost a record.');
-      const firstId = materialized.entityIdsByRawId[firstRawId];
-      const row = db
-        .prepare('SELECT fields, schema_revision_id FROM lims_entity WHERE id = ?')
-        .get(firstId) as { fields: string; schema_revision_id: string };
-      expect(JSON.parse(row.fields)).toMatchObject({
-        amount: 0,
-        verified: false,
-        parent: {
-          destinationEntityId: materialized.entityIdsByRawId[secondRawId],
-          resolution: 'exact',
+    using db = createTestDb();
+    ensureSchema(db, ':memory:');
+    const materialized = db.transaction(() =>
+      materializeNativeWorkspaceInsideTx(db, {
+        workspace: {
+          name: 'Registry fidelity',
+          path: workspacePath,
+          repoUuid: run.workspaceId,
+          createdAt: 1,
+          lastOpenedAt: 1,
         },
-      });
-      expect(row.schema_revision_id).toBe(manifest.entities[0]?.lims?.schemaRevisionId);
-      expect(
-        db
-          .prepare('SELECT presentation_kind FROM catalog_workspace_placements ORDER BY entity_id')
-          .all()
-      ).toEqual([{ presentation_kind: 'record' }, { presentation_kind: 'record' }]);
-      expect(db.prepare('SELECT * FROM catalog_entity_files').all()).toEqual([]);
-      expect(db.prepare('SELECT COUNT(*) AS count FROM lims_link').get()).toEqual({ count: 1 });
-      expect(db.pragma('foreign_key_check')).toEqual([]);
-      const inventory = await buildDestinationInventory({
-        db,
-        workspaceDbId: materialized.workspaceId,
-        workspacePath,
-        sourceObjects,
-        assertMutationLeaseHeld: () => undefined,
-      });
-      expect(inventory.providerMatches).toHaveLength(2);
-      expect(inventory.providerMatches).toEqual(
-        expect.arrayContaining(
-          sourceObjects.map((source) =>
-            expect.objectContaining({
-              sourceObjectId: source.id,
-              state: 'matched',
-              scientificComparison: 'equal',
-              destination: expect.objectContaining({
-                kind: 'catalog-record',
-                catalogType: 'record',
-              }),
-            })
-          )
+        plan,
+      })
+    )();
+    const firstRawId = receipts[0]?.destinationObjectId;
+    const secondRawId = receipts[1]?.destinationObjectId;
+    if (!firstRawId || !secondRawId) throw new Error('Fixture lost a record.');
+    const firstId = materialized.entityIdsByRawId[firstRawId];
+    const row = db
+      .prepare('SELECT fields, schema_revision_id FROM lims_entity WHERE id = ?')
+      .get(firstId) as { fields: string; schema_revision_id: string };
+    expect(JSON.parse(row.fields)).toMatchObject({
+      amount: 0,
+      verified: false,
+      parent: {
+        destinationEntityId: materialized.entityIdsByRawId[secondRawId],
+        resolution: 'exact',
+      },
+    });
+    expect(row.schema_revision_id).toBe(manifest.entities[0]?.lims?.schemaRevisionId);
+    expect(
+      db
+        .prepare('SELECT presentation_kind FROM catalog_workspace_placements ORDER BY entity_id')
+        .all()
+    ).toEqual([{ presentation_kind: 'record' }, { presentation_kind: 'record' }]);
+    expect(db.prepare('SELECT * FROM catalog_entity_files').all()).toEqual([]);
+    expect(db.prepare('SELECT COUNT(*) AS count FROM lims_link').get()).toEqual({ count: 1 });
+    expect(db.pragma('foreign_key_check')).toEqual([]);
+    const inventory = await buildDestinationInventory({
+      db,
+      workspaceDbId: materialized.workspaceId,
+      workspacePath,
+      sourceObjects,
+      assertMutationLeaseHeld: () => undefined,
+    });
+    expect(inventory.providerMatches).toHaveLength(2);
+    expect(inventory.providerMatches).toEqual(
+      expect.arrayContaining(
+        sourceObjects.map((source) =>
+          expect.objectContaining({
+            sourceObjectId: source.id,
+            state: 'matched',
+            scientificComparison: 'equal',
+            destination: expect.objectContaining({
+              kind: 'catalog-record',
+              catalogType: 'record',
+            }),
+          })
         )
-      );
-      const changedRevision = structuredClone(sourceObjects);
-      for (const source of changedRevision) {
-        const registry = source.metadata.benchlingRegistry;
-        if (
-          !registry ||
-          typeof registry !== 'object' ||
-          !('schemaRevision' in registry) ||
-          !registry.schemaRevision ||
-          typeof registry.schemaRevision !== 'object'
-        )
-          throw new Error('Fixture schema missing.');
-        Object.assign(registry.schemaRevision, { sourceRevisionId: 'new-revision-same-fields' });
-      }
-      const revisedInventory = await buildDestinationInventory({
-        db,
-        workspaceDbId: materialized.workspaceId,
-        workspacePath,
-        sourceObjects: changedRevision,
-        assertMutationLeaseHeld: () => undefined,
-      });
-      expect(revisedInventory.providerMatches).toEqual(
-        expect.arrayContaining(
-          changedRevision.map((source) =>
-            expect.objectContaining({ sourceObjectId: source.id, scientificComparison: 'changed' })
-          )
-        )
-      );
-    } finally {
-      db.close();
+      )
+    );
+    const changedRevision = structuredClone(sourceObjects);
+    for (const source of changedRevision) {
+      const registry = source.metadata.benchlingRegistry;
+      if (
+        !registry ||
+        typeof registry !== 'object' ||
+        !('schemaRevision' in registry) ||
+        !registry.schemaRevision ||
+        typeof registry.schemaRevision !== 'object'
+      )
+        throw new Error('Fixture schema missing.');
+      Object.assign(registry.schemaRevision, { sourceRevisionId: 'new-revision-same-fields' });
     }
+    const revisedInventory = await buildDestinationInventory({
+      db,
+      workspaceDbId: materialized.workspaceId,
+      workspacePath,
+      sourceObjects: changedRevision,
+      assertMutationLeaseHeld: () => undefined,
+    });
+    expect(revisedInventory.providerMatches).toEqual(
+      expect.arrayContaining(
+        changedRevision.map((source) =>
+          expect.objectContaining({ sourceObjectId: source.id, scientificComparison: 'changed' })
+        )
+      )
+    );
   });
 
   it('records honest LIMS applicability without inferring unsupported biological kinds', async () => {

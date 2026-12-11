@@ -232,7 +232,7 @@ describe('AgentSessionManager', () => {
   );
 
   it('does not acquire MCP authority for an explicit tool-free auxiliary session', async () => {
-    const db = createSchemaTestDb();
+    using db = createSchemaTestDb();
     const provide = vi.fn(() => {
       throw new Error('Auxiliary turn acquired MCP authority');
     });
@@ -243,28 +243,24 @@ describe('AgentSessionManager', () => {
       cliMcpBridgeProvider: provide,
       queryCodex,
     });
-    try {
-      await expect(
-        manager.startSession({
-          sessionId: 'startup_auxiliary',
-          provider: 'codex-sdk',
-          authorityProfileId: 'codex-sdk:app-supervised',
-          prompt: 'name the conversation',
-          cwd: '/workspace',
-          workspaceGrounding: 'not-required',
-          toolExposure: 'none',
-        })
-      ).resolves.toMatchObject({ ok: true, lastTraceSequence: -1 });
-      expect(provide).not.toHaveBeenCalled();
-      expect(queryCodex).toHaveBeenCalledWith(
-        'name the conversation',
-        expect.objectContaining({
-          cliMcpBridge: null,
-        })
-      );
-    } finally {
-      db.close();
-    }
+    await expect(
+      manager.startSession({
+        sessionId: 'startup_auxiliary',
+        provider: 'codex-sdk',
+        authorityProfileId: 'codex-sdk:app-supervised',
+        prompt: 'name the conversation',
+        cwd: '/workspace',
+        workspaceGrounding: 'not-required',
+        toolExposure: 'none',
+      })
+    ).resolves.toMatchObject({ ok: true, lastTraceSequence: -1 });
+    expect(provide).not.toHaveBeenCalled();
+    expect(queryCodex).toHaveBeenCalledWith(
+      'name the conversation',
+      expect.objectContaining({
+        cliMcpBridge: null,
+      })
+    );
   });
 
   it('derives fresh author isolation from the private main binding without automatic skills or resume', async () => {
@@ -342,7 +338,7 @@ describe('AgentSessionManager', () => {
   ] as const)(
     'preserves the %s admission failure across duplicate starts and restart',
     async (provider, auth, reason) => {
-      const db = createSchemaTestDb();
+      using db = createSchemaTestDb();
       const execute = vi.fn();
       const manager = new AgentSessionManager({
         db,
@@ -388,7 +384,6 @@ describe('AgentSessionManager', () => {
         stage: 'admission',
       });
       expect(events[0]!.properties_json).not.toMatch(/fixture-private-prompt|fixture-workspace/);
-      db.close();
     }
   );
 
@@ -409,7 +404,7 @@ describe('AgentSessionManager', () => {
       userMessage('assistant.nativeAdmissionRejected'),
     ],
   ])('shows and saves one admission message for %s', async (_case, providerError, expected) => {
-    const db = createSchemaTestDb();
+    using db = createSchemaTestDb();
     const queryCodex = vi.fn(async () => ({
       ok: false,
       text: '',
@@ -449,7 +444,6 @@ describe('AgentSessionManager', () => {
       terminal_reason: 'native:admission:admission_rejected',
       error: expected,
     });
-    db.close();
   });
 
   it('rejects a turn that does not belong to the supplied conversation before provider launch', async () => {
@@ -1595,7 +1589,7 @@ describe('AgentSessionManager', () => {
     'settles a legacy %s chat once from its final reply after restart',
     async (provider) => {
       for (const complete of [true, false]) {
-        const db = createSchemaTestDb();
+        using db = createSchemaTestDb();
         const turn = 'chat';
         const conversation = 'conversation_chat';
         const answer = 'The final answer';
@@ -1709,7 +1703,6 @@ describe('AgentSessionManager', () => {
           expect(events()[0].properties_json).not.toContain(answer);
           expect(query).toHaveBeenCalledTimes(1);
         }
-        db.close();
       }
     }
   );
@@ -1725,7 +1718,7 @@ describe('AgentSessionManager', () => {
   ] as const)(
     'recovers %s output according to provider confirmation across two restarts (case %#)',
     async (provider, answer, confirmed) => {
-      const db = createSchemaTestDb();
+      using db = createSchemaTestDb();
       const query = vi.fn(async () => ({
         ok: true,
         text: answer,
@@ -1771,7 +1764,6 @@ describe('AgentSessionManager', () => {
         expect(query).toHaveBeenCalledTimes(1);
       }
       expect(db.prepare('SELECT COUNT(*) FROM pending_native_chat_replies').pluck().get()).toBe(0);
-      db.close();
     }
   );
 

@@ -15,68 +15,56 @@ import { CURRENT_SCHEMA_VERSION, ensureSchema } from './schema';
 
 describe('native administration persistence', () => {
   it('migrates an existing profile through the normal versioned schema without changing its old settings', () => {
-    const db = createTestDb();
-    try {
-      ensureSchema(db, ':memory:');
-      db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-        'display_zoom',
-        '1.25',
-        100
-      );
-      db.exec(
-        'DROP TABLE administration_actions; DROP TABLE administration_preferences; PRAGMA user_version = 41'
-      );
-      ensureSchema(db, ':memory:');
-      expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
-      expect(createAdministrationStorage(() => db).readSettings()).toMatchObject({
-        displayZoom: 1.25,
-      });
-      expect(db.prepare('SELECT value FROM settings WHERE key = ?').get('display_zoom')).toEqual({
-        value: '1.25',
-      });
-    } finally {
-      db.close();
-    }
+    using db = createTestDb();
+    ensureSchema(db, ':memory:');
+    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
+      'display_zoom',
+      '1.25',
+      100
+    );
+    db.exec(
+      'DROP TABLE administration_actions; DROP TABLE administration_preferences; PRAGMA user_version = 41'
+    );
+    ensureSchema(db, ':memory:');
+    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
+    expect(createAdministrationStorage(() => db).readSettings()).toMatchObject({
+      displayZoom: 1.25,
+    });
+    expect(db.prepare('SELECT value FROM settings WHERE key = ?').get('display_zoom')).toEqual({
+      value: '1.25',
+    });
   });
 
   it('never creates tables while inspecting preferences or a retained action', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const storage = createAdministrationStorage(() => db);
-    try {
-      expect(() => storage.readSettings()).toThrow('no such table');
-      expect(() => storage.readAction('missing')).toThrow('no such table');
-      expect(
-        db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'administration_%'").all()
-      ).toEqual([]);
-    } finally {
-      db.close();
-    }
+    expect(() => storage.readSettings()).toThrow('no such table');
+    expect(() => storage.readAction('missing')).toThrow('no such table');
+    expect(
+      db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'administration_%'").all()
+    ).toEqual([]);
   });
 
   it('keeps canonical native values authoritative after compatibility settings change', () => {
-    const db = createSettingsTestDb();
+    using db = createSettingsTestDb();
     createAdministrationTables(db);
     const storage = createAdministrationStorage(() => db);
-    try {
-      storage.writeSettings(
-        {
-          theme: 'dark',
-          displayZoom: 1.25,
-          assemblyColorScheme: 'carbon',
-          webglPerformance: 'stability',
-        },
-        ['theme', 'displayZoom', 'assemblyColorScheme', 'webglPerformance']
-      );
-      db.prepare('UPDATE settings SET value = ? WHERE key = ?').run('2', 'display_zoom');
-      expect(createAdministrationStorage(() => db).readSettings()).toEqual({
+    storage.writeSettings(
+      {
         theme: 'dark',
         displayZoom: 1.25,
         assemblyColorScheme: 'carbon',
         webglPerformance: 'stability',
-      });
-    } finally {
-      db.close();
-    }
+      },
+      ['theme', 'displayZoom', 'assemblyColorScheme', 'webglPerformance']
+    );
+    db.prepare('UPDATE settings SET value = ? WHERE key = ?').run('2', 'display_zoom');
+    expect(createAdministrationStorage(() => db).readSettings()).toEqual({
+      theme: 'dark',
+      displayZoom: 1.25,
+      assemblyColorScheme: 'carbon',
+      webglPerformance: 'stability',
+    });
   });
 
   it.each([

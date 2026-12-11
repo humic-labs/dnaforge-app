@@ -336,19 +336,15 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
     const before = Buffer.from(f.db.serialize());
     const result = await recover(f);
     expect(Buffer.from(f.db.serialize()).equals(before)).toBe(true);
-    const recovered = openFileTestDb(join(result.profilePath, 'dnaforge.db'));
-    try {
-      expect(recovered.pragma('user_version', { simple: true })).toBe(41);
-      expect(recovered.prepare('SELECT * FROM administration_actions').all()).toEqual([]);
-      expect(recovered.prepare('SELECT * FROM administration_preferences').all()).toEqual([]);
-      expect(recovered.prepare('SELECT * FROM agent_sessions').all()).toEqual([]);
-      expect(recovered.pragma('foreign_key_check')).toEqual([]);
-      expect(await readFile(join(result.projectPath, 'contents/template.fasta'), 'utf8')).toBe(
-        '>baseline\nACGTACGT\n'
-      );
-    } finally {
-      recovered.close();
-    }
+    using recovered = openFileTestDb(join(result.profilePath, 'dnaforge.db'));
+    expect(recovered.pragma('user_version', { simple: true })).toBe(41);
+    expect(recovered.prepare('SELECT * FROM administration_actions').all()).toEqual([]);
+    expect(recovered.prepare('SELECT * FROM administration_preferences').all()).toEqual([]);
+    expect(recovered.prepare('SELECT * FROM agent_sessions').all()).toEqual([]);
+    expect(recovered.pragma('foreign_key_check')).toEqual([]);
+    expect(await readFile(join(result.projectPath, 'contents/template.fasta'), 'utf8')).toBe(
+      '>baseline\nACGTACGT\n'
+    );
   });
 
   it.each([47, 48])(
@@ -436,16 +432,12 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
     const before = Buffer.from(f.db.serialize());
     const result = await recover(f);
     expect(Buffer.from(f.db.serialize()).equals(before)).toBe(true);
-    const recovered = openFileTestDb(join(result.profilePath, 'dnaforge.db'));
-    try {
-      expect(recovered.pragma('user_version', { simple: true })).toBe(41);
-      expect(recovered.pragma('foreign_key_check')).toEqual([]);
-      expect(await readFile(join(result.projectPath, 'contents/template.fasta'), 'utf8')).toBe(
-        '>baseline\nACGTACGT\n'
-      );
-    } finally {
-      recovered.close();
-    }
+    using recovered = openFileTestDb(join(result.profilePath, 'dnaforge.db'));
+    expect(recovered.pragma('user_version', { simple: true })).toBe(41);
+    expect(recovered.pragma('foreign_key_check')).toEqual([]);
+    expect(await readFile(join(result.projectPath, 'contents/template.fasta'), 'utf8')).toBe(
+      '>baseline\nACGTACGT\n'
+    );
   });
 
   it('creates one complete baseline before enrollment, then retains it without recapturing newer work', async () => {
@@ -522,18 +514,14 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
     expect(f.store.read().head).not.toBeNull();
     const [baseline] = await checkpoints(f);
     expect(baseline.acceptedHead).toBeNull();
-    const archived = openFileTestDb(
+    using archived = openFileTestDb(
       join(scientificRecoveryDirectory(f.db), baseline.id, 'database.db')
     );
-    try {
-      expect(
-        archived
-          .prepare('SELECT provider_state,poll_count FROM compute_jobs WHERE id=?')
-          .get('real-provider-job')
-      ).toEqual({ provider_state: 'running', poll_count: 1 });
-    } finally {
-      archived.close();
-    }
+    expect(
+      archived
+        .prepare('SELECT provider_state,poll_count FROM compute_jobs WHERE id=?')
+        .get('real-provider-job')
+    ).toEqual({ provider_state: 'running', poll_count: 1 });
   });
 
   it('captures legacy disk state while the initiating Save is dirty and still refuses retained cloud bindings', async () => {
@@ -1236,22 +1224,18 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
       const [baseline] = await checkpoints(f),
         clone = join(f.tmpDir, 'clone.db');
       await copyFile(join(scientificRecoveryDirectory(f.db), baseline.id, 'database.db'), clone);
-      const db = openFileTestDb(clone);
-      try {
-        db.pragma(`user_version = ${version}`);
-        expect(() =>
-          prepareScientificLegacyDatabase({
-            db,
-            workspaceId: f.workspaceId,
-            sourceRoot: f.root,
-            projectPath: join(f.tmpDir, 'legacy'),
-            recoveryDirectory: join(f.tmpDir, 'output'),
-          })
-        ).toThrow('qualified scientific schema 42 or 43 to 41');
-        expect(db.pragma('user_version', { simple: true })).toBe(version);
-      } finally {
-        db.close();
-      }
+      using db = openFileTestDb(clone);
+      db.pragma(`user_version = ${version}`);
+      expect(() =>
+        prepareScientificLegacyDatabase({
+          db,
+          workspaceId: f.workspaceId,
+          sourceRoot: f.root,
+          projectPath: join(f.tmpDir, 'legacy'),
+          recoveryDirectory: join(f.tmpDir, 'output'),
+        })
+      ).toThrow('qualified scientific schema 42 or 43 to 41');
+      expect(db.pragma('user_version', { simple: true })).toBe(version);
     }
   );
 
@@ -1305,16 +1289,12 @@ describe('scientific enrollment and isolated legacy recovery pressure', { timeou
       await hashScientificRecoveryFile(join(result.profilePath, 'dnaforge.db'))
     );
     f.db.close();
-    const reopened = openFileTestDb(f.dbPath);
-    try {
-      const archived = await verifyScientificRecoveryCheckpoint(
-        join(scientificRecoveryDirectory(reopened), result.preservedCurrentCheckpointId),
-        { db: reopened, workspaceId: f.workspaceId, deps }
-      );
-      expect(archived.acceptedHead).not.toBeNull();
-      expect(reopened.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
-    } finally {
-      reopened.close();
-    }
+    using reopened = openFileTestDb(f.dbPath);
+    const archived = await verifyScientificRecoveryCheckpoint(
+      join(scientificRecoveryDirectory(reopened), result.preservedCurrentCheckpointId),
+      { db: reopened, workspaceId: f.workspaceId, deps }
+    );
+    expect(archived.acceptedHead).not.toBeNull();
+    expect(reopened.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
   });
 });

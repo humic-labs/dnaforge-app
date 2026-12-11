@@ -21,10 +21,9 @@ import { ensureSchema } from './schema';
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 it('resolves the same type and icon in Registry, catalog, facet and role queries when projections disagree', () => {
-  const db = createTestDb();
-  try {
-    ensureSchema(db, ':memory:');
-    db.exec(`
+  using db = createTestDb();
+  ensureSchema(db, ':memory:');
+  db.exec(`
       INSERT INTO workspaces(id,name,path,repo_uuid,created_at) VALUES(1,'Project','/project','project',1);
       INSERT INTO lims_schema(id,kind,name,display_name,fields,builtin,created_at,updated_at) VALUES
         ('dna-oligo','entity','oligo','DNA Oligo','[]',1,1,1),
@@ -44,48 +43,44 @@ it('resolves the same type and icon in Registry, catalog, facet and role queries
         ('binding2','csv',1,'/project/data','csv',1,1),
         ('binding3','txt',1,'/project/data.csv','file',1,1);
     `);
-    const rows = searchEntitiesInDb(db, { query: '' }).items;
-    expect(
-      rows.map(({ id, namedTypeKey, iconKind }) => [id, namedTypeKey, iconKind]).sort()
-    ).toEqual([
+  const rows = searchEntitiesInDb(db, { query: '' }).items;
+  expect(rows.map(({ id, namedTypeKey, iconKind }) => [id, namedTypeKey, iconKind]).sort()).toEqual(
+    [
       ['actual-primer', 'type:oligo', 'primer'],
       ['conflict', 'type:protein', 'protein'],
       ['csv', 'type:table', 'table'],
       ['custom-id', 'schema:custom', 'record'],
       ['txt', 'type:file', 'text'],
-    ]);
-    expect(resolveEntitiesInDb(db, { ids: rows.map((row) => row.id) }).items).toEqual(
-      rows.map((entity) => ({
-        id: entity.id,
-        status: 'available',
-        entity,
-      }))
+    ]
+  );
+  expect(resolveEntitiesInDb(db, { ids: rows.map((row) => row.id) }).items).toEqual(
+    rows.map((entity) => ({
+      id: entity.id,
+      status: 'available',
+      entity,
+    }))
+  );
+  const facets = entityDiscoveryTypesInDb(db).items;
+  for (const row of rows) {
+    expect(facets).toContainEqual(
+      expect.objectContaining({ key: row.namedTypeKey, iconKind: row.iconKind, count: 1 })
     );
-    const facets = entityDiscoveryTypesInDb(db).items;
-    for (const row of rows) {
-      expect(facets).toContainEqual(
-        expect.objectContaining({ key: row.namedTypeKey, iconKind: row.iconKind, count: 1 })
-      );
-    }
-    expect(
-      searchEntitiesInDb(db, { query: '', filter: { role: 'primer' } }).items.map((row) => row.id)
-    ).toEqual(['actual-primer']);
-    expect(facets.find((facet) => facet.key === 'role:primer')?.count).toBe(1);
-    expect(
-      searchEntitiesInDb(db, { query: '', filter: { category: 'tables' } })
-        .items.map((row) => row.id)
-        .sort()
-    ).toEqual(['csv', 'txt']);
-  } finally {
-    db.close();
   }
+  expect(
+    searchEntitiesInDb(db, { query: '', filter: { role: 'primer' } }).items.map((row) => row.id)
+  ).toEqual(['actual-primer']);
+  expect(facets.find((facet) => facet.key === 'role:primer')?.count).toBe(1);
+  expect(
+    searchEntitiesInDb(db, { query: '', filter: { category: 'tables' } })
+      .items.map((row) => row.id)
+      .sort()
+  ).toEqual(['csv', 'txt']);
 });
 
 it('omits an unopenable Registry detail with the wrong revision kind and preserves independent catalog and document owners', () => {
-  const db = createTestDb();
-  try {
-    ensureSchema(db, ':memory:');
-    db.exec(`
+  using db = createTestDb();
+  ensureSchema(db, ':memory:');
+  db.exec(`
       INSERT INTO workspaces(id,name,path,created_at) VALUES(1,'Project','/project',1);
       INSERT INTO lims_schema(id,kind,name,display_name,fields,builtin,created_at,updated_at)
         VALUES('rel','relationship_type','link','Relation','[]',0,1,1);
@@ -99,33 +94,30 @@ it('omits an unopenable Registry detail with the wrong revision kind and preserv
       INSERT INTO catalog_entity_files(id,entity_id,workspace_id,path,file_kind,created_at,updated_at)
         VALUES('f','bound',1,'/project/protein.json','file',1,1);
     `);
-    expect(() => getLimsRegistryPreviewInDb(db, { entityId: 'detail' })).toThrow(
-      'Schema revision rev not found'
-    );
-    expect(resolveEntitiesInDb(db, { ids: ['detail', 'bound', 'note'] }).items).toEqual([
-      { id: 'detail', status: 'unavailable' },
-      {
-        id: 'bound',
-        status: 'available',
-        entity: expect.objectContaining({
-          namedTypeKey: 'type:protein',
-          source: 'project',
-          path: 'protein.json',
-        }),
-      },
-      {
-        id: 'note',
-        status: 'available',
-        entity: expect.objectContaining({
-          namedTypeKey: 'type:notebook',
-          source: 'registry',
-          schemaId: null,
-        }),
-      },
-    ]);
-  } finally {
-    db.close();
-  }
+  expect(() => getLimsRegistryPreviewInDb(db, { entityId: 'detail' })).toThrow(
+    'Schema revision rev not found'
+  );
+  expect(resolveEntitiesInDb(db, { ids: ['detail', 'bound', 'note'] }).items).toEqual([
+    { id: 'detail', status: 'unavailable' },
+    {
+      id: 'bound',
+      status: 'available',
+      entity: expect.objectContaining({
+        namedTypeKey: 'type:protein',
+        source: 'project',
+        path: 'protein.json',
+      }),
+    },
+    {
+      id: 'note',
+      status: 'available',
+      entity: expect.objectContaining({
+        namedTypeKey: 'type:notebook',
+        source: 'registry',
+        schemaId: null,
+      }),
+    },
+  ]);
 });
 
 async function withPrimerInventory(

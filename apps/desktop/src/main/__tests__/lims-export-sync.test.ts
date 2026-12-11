@@ -10,35 +10,27 @@ afterEach(() => {
 });
 
 it('keeps ordinary exports best-effort while relocation observes a failed delivery', () => {
-  const db = createTestDb();
+  using db = createTestDb();
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  try {
-    materialize.mockImplementationOnce(() => {
-      throw new Error('write denied');
-    });
-    expect(() => materializeLimsGitExportForWorkspaceIds(db, [1])).not.toThrow();
-    materialize.mockImplementationOnce(() => {
-      throw new Error('write denied');
-    });
-    expect(() =>
-      materializeLimsGitExportForWorkspaceIds(db, [1], { throwOnFailure: true })
-    ).toThrow('write denied');
-  } finally {
-    db.close();
-  }
+  materialize.mockImplementationOnce(() => {
+    throw new Error('write denied');
+  });
+  expect(() => materializeLimsGitExportForWorkspaceIds(db, [1])).not.toThrow();
+  materialize.mockImplementationOnce(() => {
+    throw new Error('write denied');
+  });
+  expect(() => materializeLimsGitExportForWorkspaceIds(db, [1], { throwOnFailure: true })).toThrow(
+    'write denied'
+  );
 });
 
 it('retries a deduplicated workspace set without inventing a workspace for null input', () => {
-  const db = createTestDb();
-  try {
-    materializeLimsGitExportForWorkspaceIds(db, [1, 1, null, undefined, 2], {
-      throwOnFailure: true,
-    });
-    expect(materialize.mock.calls.map((call) => call[1])).toEqual([
-      { workspaceId: 1 },
-      { workspaceId: 2 },
-    ]);
-  } finally {
-    db.close();
-  }
+  using db = createTestDb();
+  materializeLimsGitExportForWorkspaceIds(db, [1, 1, null, undefined, 2], {
+    throwOnFailure: true,
+  });
+  expect(materialize.mock.calls.map((call) => call[1])).toEqual([
+    { workspaceId: 1 },
+    { workspaceId: 2 },
+  ]);
 });

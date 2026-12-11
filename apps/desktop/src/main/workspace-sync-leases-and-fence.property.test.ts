@@ -355,9 +355,7 @@ describe('workspace-sync mutation leases, database fence, and write admission pr
       .map(([r, k]) => acquireLease(r, k)),
     root.map(releaseActiveLease),
     root.map(doubleReleaseStaleLease),
-    fc
-      .tuple(root, fc.integer({ min: 0, max: 10 }))
-      .map(([r, seed]) => abortQueuedWaiter(r, seed)),
+    fc.tuple(root, fc.integer({ min: 0, max: 10 })).map(([r, seed]) => abortQueuedWaiter(r, seed)),
     fc.constant(toggleDatabaseFence()),
     fc.boolean().map(trackRendererMutation),
     fc.constantFrom<1 | 2>(1, 2).map(rendererTransaction),
@@ -437,60 +435,56 @@ describe('workspace-sync mutation leases, database fence, and write admission pr
 
   it('assertWorkspaceWriteAllowed fails closed for reference, archived, and trashed workspaces while permitting writable and outside paths', () => {
     const segmentArb = fc.stringMatching(/^[a-z0-9][a-z0-9_-]{1,10}$/);
-    const db = createTestDb();
-    try {
-      ensureSchema(db, ':memory:');
-      const wsRoot = '/tmp/dnaforge-admission-ws';
-      insertWorkspaceRow(db, 'WS', wsRoot, 1, {
-        id: 1,
-        access_mode: 'writable',
-        archived_at: null,
-        trashed_at: null,
-      });
+    using db = createTestDb();
+    ensureSchema(db, ':memory:');
+    const wsRoot = '/tmp/dnaforge-admission-ws';
+    insertWorkspaceRow(db, 'WS', wsRoot, 1, {
+      id: 1,
+      access_mode: 'writable',
+      archived_at: null,
+      trashed_at: null,
+    });
 
-      fc.assert(
-        fc.property(
-          fc.constantFrom<'writable' | 'reference'>('writable', 'reference'),
-          fc.option(fc.integer({ min: 1, max: 1_000_000 }), { nil: null }),
-          fc.option(fc.integer({ min: 1, max: 1_000_000 }), { nil: null }),
-          fc.array(segmentArb, { minLength: 1, maxLength: 3 }),
-          (accessMode, archivedAt, trashedAt, subSegments) => {
-            db.prepare(
-              `UPDATE workspaces SET access_mode = ?, archived_at = ?, trashed_at = ? WHERE id = 1`
-            ).run(accessMode, archivedAt, trashedAt);
+    fc.assert(
+      fc.property(
+        fc.constantFrom<'writable' | 'reference'>('writable', 'reference'),
+        fc.option(fc.integer({ min: 1, max: 1_000_000 }), { nil: null }),
+        fc.option(fc.integer({ min: 1, max: 1_000_000 }), { nil: null }),
+        fc.array(segmentArb, { minLength: 1, maxLength: 3 }),
+        (accessMode, archivedAt, trashedAt, subSegments) => {
+          db.prepare(
+            `UPDATE workspaces SET access_mode = ?, archived_at = ?, trashed_at = ? WHERE id = 1`
+          ).run(accessMode, archivedAt, trashedAt);
 
-            const insidePath = `${wsRoot}/${subSegments.join('/')}`;
-            const siblingPath = `${wsRoot}-sibling/${subSegments.join('/')}`;
+          const insidePath = `${wsRoot}/${subSegments.join('/')}`;
+          const siblingPath = `${wsRoot}-sibling/${subSegments.join('/')}`;
 
-            expect(() => assertWorkspaceWriteAllowed(db, [siblingPath])).not.toThrow();
+          expect(() => assertWorkspaceWriteAllowed(db, [siblingPath])).not.toThrow();
 
-            if (accessMode !== 'writable') {
-              expect(() => assertWorkspaceWriteAllowed(db, [insidePath])).toThrowError(
-                WorkspaceWriteAdmissionError
-              );
-              try {
-                assertWorkspaceWriteAllowed(db, [insidePath]);
-              } catch (err) {
-                expect((err as WorkspaceWriteAdmissionError).code).toBe('WORKSPACE_READ_ONLY');
-              }
-            } else if (archivedAt !== null || trashedAt !== null) {
-              expect(() => assertWorkspaceWriteAllowed(db, [insidePath])).toThrowError(
-                WorkspaceWriteAdmissionError
-              );
-              try {
-                assertWorkspaceWriteAllowed(db, [insidePath]);
-              } catch (err) {
-                expect((err as WorkspaceWriteAdmissionError).code).toBe('WORKSPACE_INACTIVE');
-              }
-            } else {
-              expect(() => assertWorkspaceWriteAllowed(db, [insidePath])).not.toThrow();
+          if (accessMode !== 'writable') {
+            expect(() => assertWorkspaceWriteAllowed(db, [insidePath])).toThrowError(
+              WorkspaceWriteAdmissionError
+            );
+            try {
+              assertWorkspaceWriteAllowed(db, [insidePath]);
+            } catch (err) {
+              expect((err as WorkspaceWriteAdmissionError).code).toBe('WORKSPACE_READ_ONLY');
             }
+          } else if (archivedAt !== null || trashedAt !== null) {
+            expect(() => assertWorkspaceWriteAllowed(db, [insidePath])).toThrowError(
+              WorkspaceWriteAdmissionError
+            );
+            try {
+              assertWorkspaceWriteAllowed(db, [insidePath]);
+            } catch (err) {
+              expect((err as WorkspaceWriteAdmissionError).code).toBe('WORKSPACE_INACTIVE');
+            }
+          } else {
+            expect(() => assertWorkspaceWriteAllowed(db, [insidePath])).not.toThrow();
           }
-        ),
-        { numRuns: 80 }
-      );
-    } finally {
-      db.close();
-    }
+        }
+      ),
+      { numRuns: 80 }
+    );
   });
 });

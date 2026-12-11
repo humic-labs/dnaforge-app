@@ -61,17 +61,13 @@ it('retains the original bytes of a database-only notebook on first save and on 
     updatedAt: 2,
     expectedProjectionFingerprint: notebookProjectionFingerprint(first.title, first.content),
   })!;
-  const fresh = openFileTestDb(fixture.dbPath);
-  try {
-    const versions = fresh
-      .prepare(
-        "SELECT json_extract(payload,'$.content') AS content FROM saved_entity_row_versions WHERE source_table='pages' AND identity=? ORDER BY version"
-      )
-      .all(JSON.stringify([first.id]));
-    expect(versions).toEqual([{ content: first.content }, { content: second.content }]);
-  } finally {
-    fresh.close();
-  }
+  using fresh = openFileTestDb(fixture.dbPath);
+  const versions = fresh
+    .prepare(
+      "SELECT json_extract(payload,'$.content') AS content FROM saved_entity_row_versions WHERE source_table='pages' AND identity=? ORDER BY version"
+    )
+    .all(JSON.stringify([first.id]));
+  expect(versions).toEqual([{ content: first.content }, { content: second.content }]);
 });
 
 function restored(source: SavedEntityRowSource, revisionId: string, generation?: string) {
@@ -81,15 +77,11 @@ function restored(source: SavedEntityRowSource, revisionId: string, generation?:
     fixture.tmpDir,
     openFileTestDb
   );
-  const db = openFileTestDb(path);
-  try {
-    return db
-      .prepare('SELECT * FROM "' + source + '"')
-      .safeIntegers()
-      .get();
-  } finally {
-    db.close();
-  }
+  using db = openFileTestDb(path);
+  return db
+    .prepare('SELECT * FROM "' + source + '"')
+    .safeIntegers()
+    .get();
 }
 
 it('recovers custom schema definitions and original fields after a real Registry edit and rebuild', () => {

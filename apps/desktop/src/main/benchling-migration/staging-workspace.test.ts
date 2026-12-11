@@ -969,7 +969,7 @@ describe('migration staging workspace', () => {
   it.each(['head', 'marker', 'commit'] as const)(
     'rolls back global workspace and LIMS state when %s finalization fails',
     async (failurePoint) => {
-      const globalDb = createSchemaTestDb();
+      using globalDb = createSchemaTestDb();
       const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
         root,
         globalDb,
@@ -1022,12 +1022,11 @@ describe('migration staging workspace', () => {
       expect(globalUnlockCounts(globalDb)).toMatchObject({ workspaces: 1, entities: 1 });
 
       migrationDb.close();
-      globalDb.close();
     }
   );
 
   it('never mutates globalDb busy_timeout or holds a SQLite transaction across async Git commits', async () => {
-    const fileDb = createFileTestDb('benchling-unlock-contention');
+    using fileDb = createFileTestDb('benchling-unlock-contention');
     const globalDb = fileDb.db;
     ensureSchema(globalDb, fileDb.dbPath);
     globalDb.exec('CREATE TABLE unlock_contention_probe (value TEXT NOT NULL)');
@@ -1077,11 +1076,10 @@ describe('migration staging workspace', () => {
     expect(await commitAllIfDirty(run.workspacePath, 'Verify clean unlock repository')).toBeNull();
 
     migrationDb.close();
-    fileDb.cleanup();
   });
 
   it('preserves globalDb busy_timeout and recovers idempotently after async finalization fails', async () => {
-    const fileDb = createFileTestDb('benchling-unlock-contention-failure');
+    using fileDb = createFileTestDb('benchling-unlock-contention-failure');
     const globalDb = fileDb.db;
     ensureSchema(globalDb, fileDb.dbPath);
     globalDb.exec('CREATE TABLE unlock_contention_probe (value TEXT NOT NULL)');
@@ -1104,9 +1102,7 @@ describe('migration staging workspace', () => {
           openTransactionDb: () => openFileBackedUnlockTransactionDb(fileDb.dbPath),
           commitAllIfDirty: async () => {
             expect(globalDb.pragma('busy_timeout', { simple: true })).toBe(4200);
-            globalDb
-              .prepare('INSERT INTO unlock_contention_probe (value) VALUES (?)')
-              .run('poll');
+            globalDb.prepare('INSERT INTO unlock_contention_probe (value) VALUES (?)').run('poll');
             competingWriteSucceeded = true;
             await new Promise<void>((resolve) => setImmediate(resolve));
             throw failure;
@@ -1139,11 +1135,10 @@ describe('migration staging workspace', () => {
     expect(globalUnlockCounts(globalDb)).toMatchObject({ workspaces: 1, entities: 1 });
 
     migrationDb.close();
-    fileDb.cleanup();
   });
 
   it('idempotently reconciles missing globalDb workspace registration when run state is already unlocked', async () => {
-    const fileDb = createFileTestDb('benchling-unlock-reconcile');
+    using fileDb = createFileTestDb('benchling-unlock-reconcile');
     const globalDb = fileDb.db;
     ensureSchema(globalDb, fileDb.dbPath);
     const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
@@ -1174,11 +1169,10 @@ describe('migration staging workspace', () => {
 
     freshDb.close();
     migrationDb.close();
-    fileDb.cleanup();
   });
 
   it('rolls back a post-Git COMMIT failure and retries with a clean complete repository', async () => {
-    const fileDb = createFileTestDb('benchling-unlock-commit-failure');
+    using fileDb = createFileTestDb('benchling-unlock-commit-failure');
     const globalDb = fileDb.db;
     ensureSchema(globalDb, fileDb.dbPath);
     globalDb.pragma('busy_timeout = 4200');
@@ -1246,11 +1240,10 @@ describe('migration staging workspace', () => {
     expect(await commitAllIfDirty(run.workspacePath, 'Verify clean retry repository')).toBeNull();
 
     migrationDb.close();
-    fileDb.cleanup();
   });
 
   it('keeps unlock locked and retryable when global database registration fails', async () => {
-    const globalDb = createSchemaTestDb();
+    using globalDb = createSchemaTestDb();
     const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
       root,
       globalDb,
@@ -1295,13 +1288,12 @@ describe('migration staging workspace', () => {
     expect(globalUnlockCounts(globalDb)).toMatchObject({ workspaces: 1, entities: 1 });
 
     migrationDb.close();
-    globalDb.close();
   });
 
   it.each(['manifest entry', 'snapshot part'] as const)(
     'rehashes the immutable source %s before the first unlock mutation',
     async (corruptionTarget) => {
-      const globalDb = createSchemaTestDb();
+      using globalDb = createSchemaTestDb();
       const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
         root,
         globalDb,
@@ -1345,7 +1337,6 @@ describe('migration staging workspace', () => {
       expect(existsSync(join(run.workspacePath, '.waypoint', 'lims'))).toBe(false);
 
       migrationDb.close();
-      globalDb.close();
     }
   );
 
@@ -1456,7 +1447,7 @@ describe('migration staging workspace', () => {
   );
 
   it('rehashes a shared registry document before unlock and leaves no global state on mismatch', async () => {
-    const globalDb = createSchemaTestDb();
+    using globalDb = createSchemaTestDb();
     const { run, store, migrationDb } = await createReadyRegistryUnlockFixture({
       root,
       globalDb,
@@ -1497,7 +1488,6 @@ describe('migration staging workspace', () => {
     ).toMatchObject({ status: 'locked' });
 
     migrationDb.close();
-    globalDb.close();
   });
 
   it('writes native and machine-readable reports, commits, and registers only on explicit unlock', async () => {
@@ -1597,7 +1587,7 @@ describe('migration staging workspace', () => {
   });
 
   it('materializes persisted registry projections as native editable LIMS data during unlock', async () => {
-    const globalDb = createSchemaTestDb();
+    using globalDb = createSchemaTestDb();
     const initialStore = new MigrationStore(createTestDb());
     let run = await createMigrationStagingWorkspace({
       scope: {
@@ -1694,6 +1684,5 @@ describe('migration staging workspace', () => {
     expect(existsSync(join(run.workspacePath, '.waypoint/lims/manifest.json'))).toBe(true);
 
     readyDb.close();
-    globalDb.close();
   });
 });

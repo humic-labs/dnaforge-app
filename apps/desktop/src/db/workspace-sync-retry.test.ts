@@ -12,7 +12,7 @@ afterEach(() => vi.useRealTimers());
 describe('renderer database statements during cloud finalization', () => {
   it('waits for consecutive replica fences and inserts the imported project once', async () => {
     vi.useFakeTimers();
-    const db = createTestDb();
+    using db = createTestDb();
     db.exec('CREATE TABLE imported_project (path TEXT PRIMARY KEY)');
     const releaseFirst = await acquireWorkspaceSyncDatabaseFence(db);
     const secondFence = acquireWorkspaceSyncDatabaseFence(db);
@@ -35,11 +35,10 @@ describe('renderer database statements during cloud finalization', () => {
     expect(db.prepare('SELECT path FROM imported_project').all()).toEqual([
       { path: '/project-two' },
     ]);
-    db.close();
   });
 
   it('does not retry a real database failure', async () => {
-    const db = createTestDb();
+    using db = createTestDb();
     db.exec('CREATE TABLE imported_project (path TEXT PRIMARY KEY)');
     db.prepare('INSERT INTO imported_project VALUES (?)').run('/existing-project');
     let executed = 0;
@@ -51,12 +50,11 @@ describe('renderer database statements during cloud finalization', () => {
       })
     ).rejects.toThrow('UNIQUE constraint failed');
     expect(executed).toBe(1);
-    db.close();
   });
 
   it('reports an unreleased fence within the bounded wait without executing SQL', async () => {
     vi.useFakeTimers();
-    const db = createTestDb();
+    using db = createTestDb();
     const release = await acquireWorkspaceSyncDatabaseFence(db);
     let executed = 0;
     const insert = waitForWorkspaceSyncDatabase(async () => {
@@ -68,11 +66,10 @@ describe('renderer database statements during cloud finalization', () => {
     await failed;
     expect(executed).toBe(0);
     release();
-    db.close();
   });
 
   it('preserves another renderer transaction and rejects its ownership error immediately', async () => {
-    const db = createTestDb();
+    using db = createTestDb();
     db.exec('BEGIN');
     notifyRendererDatabaseStatementSettled(db, { senderId: 41, wasInTransaction: false });
     let attempted = 0;
@@ -85,6 +82,5 @@ describe('renderer database statements during cloud finalization', () => {
     expect(attempted).toBe(1);
     expect(db.inTransaction).toBe(true);
     db.exec('ROLLBACK');
-    db.close();
   });
 });

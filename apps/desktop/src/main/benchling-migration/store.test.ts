@@ -395,7 +395,7 @@ describe('MigrationStore', () => {
   });
 
   it('uses stable indexed keys between bounded batches while preserving durable order', async () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const run = makeReadyLocalRecoveryRun();
     store.saveRun(run);
@@ -422,11 +422,10 @@ describe('MigrationStore', () => {
     await expect(store.listSourceObjectsCooperatively(run.id, { batchSize: 0 })).rejects.toThrow(
       'positive safe integer'
     );
-    db.close();
   });
 
   it('reopens only a preserved local ZIP invariant failure for retry', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const failedRun = makeReadyLocalRecoveryRun();
     const failed: MigrationRun = {
@@ -452,11 +451,10 @@ describe('MigrationStore', () => {
     expect(() =>
       store.recoverRun(failed, { type: 'retry_preserved_local_zip', now: retry.updatedAt })
     ).toThrow('compare-and-set');
-    db.close();
   });
 
   it('rejects private provider locators embedded inside arbitrary persisted issue text', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     for (const message of [
       '{"providerTaskId":"123e4567-e89b-12d3-a456-426614174000"}',
@@ -477,11 +475,10 @@ describe('MigrationStore', () => {
       ).toThrow(/provider task|provider-task|provider locator|provider/i);
     }
     expect(store.getRun()).toBeNull();
-    db.close();
   });
 
   it('atomically replaces a complete offline resolution set without changing another run', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const resolution = (id: string): RelationshipResolution => ({
       relationshipId: id,
@@ -518,11 +515,10 @@ describe('MigrationStore', () => {
     store.commitLocalOfflineResolution({ runId: 'run-1', resolutions: [], runs: [] });
     expect(store.listRelationshipResolutions('run-1')).toEqual([]);
     expect(store.listRelationshipResolutions('run-2')).toEqual([resolution('other')]);
-    db.close();
   });
 
   it('rejects private provider locators in relationship resolution evidence and reason', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const statusPath = '/1/api/tasks/123e4567-e89b-12d3-a456-426614174000';
     const resolution: RelationshipResolution = {
@@ -552,11 +548,10 @@ describe('MigrationStore', () => {
       );
     }
     expect(store.listRelationshipResolutions('run-1')).toEqual([]);
-    db.close();
   });
 
   it('rejects private provider locators in projection receipt warnings and exceptions', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const statusPath = '/1/api/tasks/123e4567-e89b-12d3-a456-426614174000';
 
@@ -569,11 +564,10 @@ describe('MigrationStore', () => {
       );
     }
     expect(store.listProjectionReceipts('run-1')).toEqual([]);
-    db.close();
   });
 
   it('persists one run and enforces legal durable transitions', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const run = makeRun();
     store.saveRun(run);
@@ -587,13 +581,12 @@ describe('MigrationStore', () => {
       /illegal run transition/i
     );
     expect(() => store.saveRun({ ...confirmed, id: 'run-2' })).toThrow(/exactly one run/i);
-    db.close();
   });
 
   it.each(['draft', 'ready_to_unlock'] as const)(
     'persists only projection-contract action-required recovery from %s',
     (state) => {
-      const db = createTestDb();
+      using db = createTestDb();
       const store = new MigrationStore(db);
       const run = makeRun({ state });
       store.saveRun(run);
@@ -619,12 +612,11 @@ describe('MigrationStore', () => {
       });
       store.saveRun(recovery);
       expect(store.getRun()).toEqual(recovery);
-      db.close();
     }
   );
 
   it('makes scope and the complete confirmed source binding immutable', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const run = makeRun({
       binding: {
@@ -659,11 +651,10 @@ describe('MigrationStore', () => {
       expect(() => store.saveRun({ ...run, binding })).toThrow(/binding.*immutable/i);
     }
     expect(store.getRun()).toEqual(run);
-    db.close();
   });
 
   it('makes provisional local intake authority immutable and erases it on terminal failure', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const scope = {
       version: 1,
@@ -710,11 +701,10 @@ describe('MigrationStore', () => {
     store.saveRun(failed);
     expect(store.getRun()).toEqual(failed);
     expect(JSON.stringify(store.getRun())).not.toContain('/Users/secret/Downloads');
-    db.close();
   });
 
   it('CASes one selected Folder ZIP descriptor to one immutable artifact without changing scope', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const scope = {
       version: 1,
@@ -785,11 +775,10 @@ describe('MigrationStore', () => {
       /restart authority/iu
     );
     expect(store.getRun()).toEqual(accepted);
-    db.close();
   });
 
   it('CASes one selected Folder ZIP descriptor to immutable external source evidence', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const scope: MigrationScope = {
       version: 1,
@@ -861,11 +850,10 @@ describe('MigrationStore', () => {
     expect(() => store.saveRun({ ...accepted, externalZipEntries: [] })).toThrow(
       /external ZIP source evidence is immutable/iu
     );
-    db.close();
   });
 
   it('appends immutable snapshot parts idempotently', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const part: SourceSnapshotPart = {
       id: 'part-1',
@@ -883,11 +871,10 @@ describe('MigrationStore', () => {
     expect(() => store.appendSnapshotPart('run-1', { ...part, sizeBytes: 11 })).toThrow(
       /immutable migration record/i
     );
-    db.close();
   });
 
   it('records a deterministic, non-forking snapshot supersession chain', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const original: SourceSnapshotPart = {
       id: 'target-v1',
@@ -926,7 +913,6 @@ describe('MigrationStore', () => {
         sha256: 'd'.repeat(64),
       })
     ).toThrow(/already superseded/i);
-    db.close();
   });
 
   it.each([
@@ -946,7 +932,7 @@ describe('MigrationStore', () => {
       error: /must be captured after/i,
     },
   ])('rejects supersession with $name', ({ replacement, error }) => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const original: SourceSnapshotPart = {
       id: 'target-v1',
@@ -969,11 +955,10 @@ describe('MigrationStore', () => {
         ...replacement,
       })
     ).toThrow(error);
-    db.close();
   });
 
   it('rejects cross-kind supersession and malformed snapshot parts', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const original: SourceSnapshotPart = {
       id: 'export-v1',
@@ -1008,11 +993,10 @@ describe('MigrationStore', () => {
         sourceObjectId: 'seq_1',
       })
     ).toThrow(/one source job and no source object/i);
-    db.close();
   });
 
   it('persists immutable source snapshot metadata and appends durable parts', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     store.saveRun(makeBoundRun());
     const firstPart: SourceSnapshotPart = {
@@ -1072,11 +1056,10 @@ describe('MigrationStore', () => {
     expect(() => store.saveSourceSnapshot({ ...snapshot, localExportWarnings: [''] })).toThrow(
       /local export warnings are invalid/i
     );
-    db.close();
   });
 
   it('upgrades an intact schema-v2 database to v3 and creates recovery tables', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const original = new MigrationStore(db);
     const run = makeRun();
     original.saveRun(run);
@@ -1117,7 +1100,6 @@ describe('MigrationStore', () => {
       { name: 'projection_receipt_revision' },
       { name: 'workspace_append_hierarchy_capture' },
     ]);
-    db.close();
   });
 
   it('reads an attempt written before append existed as a linked-item recovery', () => {
@@ -1160,7 +1142,7 @@ describe('MigrationStore', () => {
   });
 
   it('persists restartable multi-file recovery attempts with rejected files counted as processed', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     store.saveRun(makeReadyLocalRecoveryRun());
     const initial = makeRecoveryAttempt();
@@ -1266,7 +1248,6 @@ describe('MigrationStore', () => {
         updatedAt: '2026-08-13T10:01:07.000Z',
       })
     ).toThrow(/terminal.*immutable/iu);
-    db.close();
   });
 
   it('round-trips one immutable append hierarchy tied to its accepted artifact', () => {
@@ -1601,7 +1582,7 @@ describe('MigrationStore', () => {
   );
 
   it('completes only an unresolved zero-base sequence and rejects every other changed source', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const run = makeReadyLocalRecoveryRun();
     store.saveRun(run);
@@ -1648,11 +1629,10 @@ describe('MigrationStore', () => {
         }
       )
     ).toThrow(RecoveredSourceObjectContentConflictError);
-    db.close();
   });
 
   it('pins each receipt to its original source through replacement and restart', () => {
-    const file = createFileTestDb('projection-source-snapshots');
+    using file = createFileTestDb('projection-source-snapshots');
     let db = file.db;
     let store = new MigrationStore(db);
     store.saveRun(makeRun());
@@ -1678,11 +1658,10 @@ describe('MigrationStore', () => {
     expect(store.getProjectionReceiptSource('other-run', receipt.id)).toBeNull();
     store.close();
     db.close();
-    file.cleanup();
   });
 
   it('upgrades only exact available legacy receipt sources and preserves existing pins', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const first = makeRecoveredSourceObject({ id: 'seq_1' });
     const second = { ...first, content: { bases: 'TTTT' } };
@@ -1715,11 +1694,10 @@ describe('MigrationStore', () => {
       count: 2,
     });
     store.close();
-    db.close();
   });
 
   it('rejects a source pin reassigned to a different valid generation', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const first = makeRecoveredSourceObject({ id: 'seq_1' });
     const receipt = makeReceipt({ sourceHash: projectionSourceHash(first) });
@@ -1741,11 +1719,10 @@ describe('MigrationStore', () => {
       /snapshot.*integrity/i
     );
     expect(store.getProjectionReceiptSource(receipt.runId, revision.id)).toEqual(second);
-    db.close();
   });
 
   it('rejects corrupted shared source bytes before committing a second receipt', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const source = makeRecoveredSourceObject({ id: 'seq_1' });
     const receipt = makeReceipt({ sourceHash: projectionSourceHash(source) });
@@ -1771,11 +1748,10 @@ describe('MigrationStore', () => {
     expect(db.prepare('SELECT count(*) AS count FROM projection_receipt_source').get()).toEqual({
       count: 1,
     });
-    db.close();
   });
 
   it('rolls back a receipt and revision when their source snapshot does not match', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const source = makeRecoveredSourceObject({ id: 'seq_1' });
     store.putSourceObject('run-1', source);
@@ -1791,11 +1767,10 @@ describe('MigrationStore', () => {
     expect(db.prepare('SELECT count(*) AS count FROM projection_source_blob').get()).toEqual({
       count: 1,
     });
-    db.close();
   });
 
   it('keeps projection revisions append-only while returning only active receipts', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const base = makeReceipt();
     const other = makeReceipt({
@@ -1862,11 +1837,10 @@ describe('MigrationStore', () => {
     store.close();
     const reopened = new MigrationStore(db);
     expect(reopened.listProjectionReceipts('run-1')).toEqual([revision, other]);
-    db.close();
   });
 
   it('enforces one immutable base projection receipt per source object', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const receipt = makeReceipt();
     store.appendProjectionReceipt(receipt);
@@ -1877,11 +1851,10 @@ describe('MigrationStore', () => {
         makeReceipt({ id: 'receipt-2', destinationObjectId: 'different' })
       )
     ).toThrow(/different projection receipt/i);
-    db.close();
   });
 
   it('allows only a Needs sequence receipt to advance to native DNA at the same identity', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     const unresolved = makeReceipt({
       id: 'receipt-unresolved',
@@ -1916,21 +1889,19 @@ describe('MigrationStore', () => {
         supersedesReceiptId: complete.id,
       })
     ).toThrow(/destination ID, and destination path/iu);
-    db.close();
   });
 
   it('persists validation reports', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     store.saveRun(makeRun());
     const report = makeReport();
     store.saveValidationReport(report);
     expect(store.getValidationReport('run-1')).toEqual(report);
-    db.close();
   });
 
   it('rejects main-only paths on validation-report write and reopen boundaries', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     store.saveRun(makeRun());
     const sentinel = '/Users/private/must-not-cross-validation-report-store/export.html';
@@ -1954,7 +1925,6 @@ describe('MigrationStore', () => {
       report.runId
     );
     expect(() => store.getValidationReport(report.runId)).toThrow('renderer privacy boundary');
-    db.close();
   });
 
   it('keeps a version-choice checkpoint active and makes its policy immutable', () => {
@@ -2054,7 +2024,7 @@ describe('MigrationStore', () => {
   });
 
   it('reads a persisted legacy v1 validation report unchanged', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db);
     store.saveRun(makeRun());
     const legacy = makeReport();
@@ -2064,6 +2034,5 @@ describe('MigrationStore', () => {
     const restored = store.getValidationReport('run-1');
     expect(restored).toEqual(legacy);
     expect(isValidationReportV2(restored!)).toBe(false);
-    db.close();
   });
 });
