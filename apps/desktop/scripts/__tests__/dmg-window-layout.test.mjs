@@ -36,7 +36,7 @@ describe('macOS disk image window', () => {
     assert.match(source, /dmg:\s*\{[\s\S]*\.\.\.productionConfig\.dmg/);
   });
 
-  it('morphs the theme green into the theme yellow and draws one arrow', () => {
+  it('morphs the theme green into the theme yellow and draws one arrow', async () => {
     const svg = readFileSync(path.join(desktopRoot, 'resources', 'dmg-background.svg'), 'utf8');
     const theme = readDesktopTheme(path.join(desktopRoot, layout.themeStylesheet));
     const faintGreen = mix(theme.background, theme.green, layout.backgroundTint);
@@ -53,7 +53,7 @@ describe('macOS disk image window', () => {
       ['dmg-background.png', 1],
       ['dmg-background@2x.png', 2],
     ]) {
-      const image = readPng(readFileSync(path.join(desktopRoot, 'resources', file)));
+      const image = await readPng(readFileSync(path.join(desktopRoot, 'resources', file)));
       assert.equal(image.width, layout.windowSize.width * scale);
       assert.equal(image.height, layout.windowSize.height * scale);
       const midX = Math.round(((layout.app.x + layout.applications.x) / 2) * scale);
