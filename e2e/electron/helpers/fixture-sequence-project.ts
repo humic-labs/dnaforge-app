@@ -13,8 +13,7 @@ export function createFixtureSequenceProject(
   const project = createTestWorkspace({ name, empty: true });
   try {
     for (const source of sources) copyFileSync(source, join(project.dir, basename(source)));
-    project.git('add .');
-    project.git('commit -m "Add fixture sequences"');
+    project.commit('Add fixture sequences');
     return project;
   } catch (error) {
     project.cleanup();

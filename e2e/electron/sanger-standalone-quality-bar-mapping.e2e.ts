@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseAb1 } from '@waypoint/sequence-utils';
 import { captureQualityBarRaster, measureQualityBars } from './helpers/sanger-quality-bar-raster';
-import { fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
   test as base,
@@ -141,8 +141,7 @@ test('standalone Sanger low and high qualities paint frozen colors and bar heigh
     'SANGER_BAR_PRECONDITION_SOURCE_BLOB'
   ).toBe(sourceBlob);
   const referenceBlob = workspace.git(`rev-parse "HEAD:${referencePath}"`);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const expectPreparedSourceUnchanged = () => {
     expect(workspace.git('rev-parse HEAD'), 'SANGER_BAR_RESULT_PRELAUNCH_HEAD').toBe(sourceHead);
     expect(

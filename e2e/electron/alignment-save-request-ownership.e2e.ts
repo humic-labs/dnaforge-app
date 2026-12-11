@@ -6,7 +6,7 @@ import {
   resolveMigratedFixtureSequence,
   sequenceFixtureTreeItem,
 } from './helpers/workspace-file-tree-readiness';
-import { expect, testWithWorkspace } from './electron-fixtures';
+import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
 import {
   installOpenDialogQueue,
   restoreOpenDialog,
@@ -15,8 +15,7 @@ import {
 const test = testWithWorkspace({ name: 'alignment-save-request-ownership' }, (workspace) => {
   const sequence = parseGenBankFull(readFileSync(workspace.gbFile, 'utf8')).sequence;
   writeFileSync(join(workspace.dir, 'matching-clone.fasta'), `>matching-clone\n${sequence}\n`);
-  workspace.git('add .');
-  workspace.git('commit -m "Add matching alignment input"');
+  workspace.commit('Add matching alignment input');
 });
 
 type SavedHistory = {
@@ -41,8 +40,7 @@ test('a newer session name survives a delayed native save hash and application r
   workspace,
 }, testInfo) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const clonePath = resolveMigratedFixtureSequence(
     workspace.dir,
     join(workspace.dir, 'matching-clone.fasta')

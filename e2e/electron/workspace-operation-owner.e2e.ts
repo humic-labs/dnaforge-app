@@ -9,7 +9,7 @@ import type {
   workspaceOperationFailureState,
 } from '../../apps/desktop/src/services/workspace-operation-test-injection';
 import type { WorkspaceSyncRuntime } from '../../apps/desktop/src/main/workspace-sync-runtime';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { injectReadyAssembly } from './helpers/ready-assembly';
 import { runNativeFixtureStatements } from './helpers/native-fixture-sql';
 import { openLimsRegistry, registryRow } from './lims-shared';
@@ -188,8 +188,7 @@ test.describe('workspace operation owner', () => {
     workspace,
   }) => {
     test.setTimeout(240_000);
-    const rendererErrors: string[] = [];
-    page.on('pageerror', (error) => rendererErrors.push(error.message));
+    const rendererErrors = collectPageErrors(page);
 
     const owner = ownerBridge(page);
     const baseline = await owner.participantCount();
@@ -327,8 +326,7 @@ test.describe('workspace operation owner', () => {
   }) => {
     test.setTimeout(180_000);
     const owner = ownerBridge(page);
-    const rendererErrors: string[] = [];
-    page.on('pageerror', (error) => rendererErrors.push(error.message));
+    const rendererErrors = collectPageErrors(page);
     const baseline = await owner.participantCount();
     await openLimsRegistry(page);
     await expect.poll(() => owner.participantCount()).toBe(baseline + 1);

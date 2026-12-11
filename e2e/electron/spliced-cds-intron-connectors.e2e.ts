@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { basename } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { scrollWrapToPosition, wrapNucleotidePoints } from '../helpers/wrap-viewer';
 import type { CanvasTestBridge } from '../../packages/core/workspace-editor/src/canvas-test-bridge';
@@ -24,8 +24,7 @@ const test = base.extend<{ strand: 1 | -1; workspace: TestWorkspace }>({
             `     CDS             ${location}\n                     /gene="OriginSpanGene"`
         )
     );
-    workspace.git('add .');
-    workspace.git('commit -m "Set up the complete gene, transcript and CDS stack"');
+    workspace.commit('Set up the complete gene, transcript and CDS stack');
     try {
       await use(workspace);
     } finally {
@@ -166,8 +165,7 @@ for (const strand of [1, -1] as const) {
       page,
       workspace,
     }, info) => {
-      const errors: string[] = [];
-      page.on('pageerror', (error) => errors.push(error.message));
+      const errors = collectPageErrors(page);
       await openFixture(page, workspace);
       await assertOneLowerConnection(page, info, {
         start: 36,
@@ -196,8 +194,7 @@ genomeTest(
   'real MG1655 insN keeps one lower connection at maximum and fractional detail zoom after scrolling',
   async ({ page, workspace }, info) => {
     info.setTimeout(120_000);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     await openFixture(page, workspace);
     const gap = { start: 270540, end: 271763, bp: 271000, name: 'insN' };
     await assertOneLowerConnection(page, info, gap);

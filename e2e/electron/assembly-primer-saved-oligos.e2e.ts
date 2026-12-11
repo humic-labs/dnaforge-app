@@ -4,7 +4,7 @@ import { copyFileSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool, callStdioToolExpectingRejection } from './helpers/accepted-assembly-mcp';
 
@@ -251,8 +251,7 @@ test('assembly primers stay linked to their saved oligos from the design and fro
   userDataProfile,
 }, testInfo) => {
   test.setTimeout(300_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const project = await openAuthoringProject(page);
   const client = new Client({ name: 'assembly-primer-saved-oligos', version: '1.0.0' });
   await withLocalMcpGrant(
@@ -541,8 +540,7 @@ test('opening an assembly links its primers to identical saved oligos with no pr
   userDataProfile,
 }, testInfo) => {
   test.setTimeout(300_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const project = await openAuthoringProject(page);
   const client = new Client({ name: 'assembly-primer-saved-oligos-on-open', version: '1.0.0' });
   await withLocalMcpGrant(
@@ -657,8 +655,7 @@ test('a saved oligo keeps its assembly link after the assembly is finalized', as
   userDataProfile,
 }, testInfo) => {
   test.setTimeout(300_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const project = await openAuthoringProject(page);
   const client = new Client({ name: 'assembly-primer-accepted-oligos', version: '1.0.0' });
   await withLocalMcpGrant(

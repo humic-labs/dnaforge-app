@@ -3,15 +3,14 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import { collectPageErrors, expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { fixturePath } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 
 const fileName = 'Agent annotation tracks.gb';
 const test = testWithWorkspace({ name: 'agent-annotation-tracks' }, (workspace) => {
   copyFileSync(fixturePath('mg1655Complete'), join(workspace.dir, fileName));
-  workspace.git('add .');
-  workspace.git('commit -m "Annotation track workflow fixture"');
+  workspace.commit('Annotation track workflow fixture');
 });
 
 type TrackState = {
@@ -24,8 +23,7 @@ test('human and agent annotation-track edits share revisions and survive reopeni
   page,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('response', (response) => {
     if (response.url().includes('/mcp/') && response.status() >= 400)
       errors.push(`${response.status()} ${response.url()}`);

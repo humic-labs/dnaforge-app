@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import type { Page } from '@playwright/test';
 
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 
 async function createNotebook(page: Page, workspaceRoot: string, name: string) {
   await page.evaluate(
@@ -113,8 +113,7 @@ test('reopening a notebook via the file tree keeps pages.id === catalog_entities
   page,
   workspace,
 }) => {
-  const failures: string[] = [];
-  page.on('pageerror', (error) => failures.push(error.message));
+  const failures = collectPageErrors(page);
   page.on('console', (message) => {
     if (
       message.type() === 'error' &&

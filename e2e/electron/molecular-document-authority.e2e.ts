@@ -22,8 +22,7 @@ const test = testWithWorkspace({ name: 'molecular-document-authority' }, (worksp
     join(__dirname, '../../test-fixtures/molecular-data/1D3Z.cif'),
     join(workspace.dir, '1D3Z.cif')
   );
-  workspace.git('add .');
-  workspace.git('commit -m "Pin unchanged deposited coordinates for document ownership"');
+  workspace.commit('Pin unchanged deposited coordinates for document ownership');
   declareStandaloneCoordinateFiles(workspace, ['1D3Z.cif']);
 });
 

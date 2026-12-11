@@ -3,6 +3,7 @@ import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-
 import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
+  collectPageErrors,
   assertFixtureLaunchCustody,
   closeAndVerifyExited,
   launchFixtureElectron,
@@ -121,8 +122,7 @@ test('Remote hosts can be managed without a project, genome or file picker', asy
     app = await launchRemoteHostsApp(userData);
     const page = await app.firstWindow();
     await prepareWebGLPage(page);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     await page.getByRole('button', { name: 'Remote hosts', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Remote hosts' })).toBeVisible();
     await page.getByLabel('SSH host', { exact: true }).fill('dnaforge-native-no-login.invalid');
@@ -271,8 +271,7 @@ test('real OpenSSH Terminal login survives navigation and closing the file brows
     app = await launchRemoteHostsApp(userData, { DNAFORGE_SSH_PATH: sshPath! });
     const page = await app.firstWindow();
     await prepareWebGLPage(page);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     await page.getByRole('button', { name: 'Remote hosts', exact: true }).click();
     await page.getByLabel('SSH host', { exact: true }).fill(target!);
     await page.getByLabel('Host name', { exact: true }).fill('Real OpenSSH cluster');

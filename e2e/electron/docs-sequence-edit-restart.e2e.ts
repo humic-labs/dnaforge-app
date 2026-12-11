@@ -24,8 +24,7 @@ const test = testWithWorkspace({ name: 'docs-sequence-edit-restart' }, (workspac
       '',
     ].join('\n')
   );
-  workspace.git('add -A');
-  workspace.git('commit -m "add sequence edit guide fixture"');
+  workspace.commit('add sequence edit guide fixture', '-A');
 });
 
 async function openSequence(page: Page): Promise<void> {

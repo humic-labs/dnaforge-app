@@ -1,7 +1,7 @@
 // @electron-lane macos-gpu
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, fileTreeItemByName } from './electron-fixtures';
 import { parseAb1 } from '@waypoint/sequence-utils';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
@@ -289,8 +289,7 @@ test('a genuine AB1 without quality records preserves unavailable quality while 
   const readPath = join(workspace.dir, READ_NAME);
   const input = syntheticAb1WithoutQuality();
   const referenceBefore = readFileSync(workspace.gbFile);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   registerNativeWorkflowPrivacyValues(workflowCollector, [workspace.gbFile]);
   await workflowConsent(page);
   expect(readFileSync(readPath)).toEqual(Buffer.from(input));

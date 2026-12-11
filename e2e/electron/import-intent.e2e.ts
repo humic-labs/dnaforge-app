@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, join, resolve } from 'node:path';
 import type { ElectronApplication, Page, TestInfo } from '@playwright/test';
 import { waitForWorkspaceSyncDatabase } from '../../apps/desktop/src/db/workspace-sync-retry';
-import { expect, fileTreeItemByName, test } from './electron-fixtures';
+import { collectPageErrors, expect, fileTreeItemByName, test } from './electron-fixtures';
 import {
   installOpenDialogQueue,
   readOpenDialogCalls,
@@ -103,8 +103,7 @@ test('general import keeps a scientific spreadsheet in the chosen project withou
   const sourcePath = join(sourceDirectory, 'scientific-strains.csv');
   writeFileSync(sourcePath, strainSource);
   const destination = join(workspace.dir, basename(sourcePath));
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const initialEntities = entityFiles(workspace.dir);
   const registeredStrains = () =>
     page.evaluate(() =>
@@ -174,8 +173,7 @@ test('creating records from a spreadsheet uses the selected nested folder and re
   const target = join(workspace.dir, 'scientific-imports');
   mkdirSync(target);
   const destination = join(target, basename(sourcePath));
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await installOpenDialogQueue(electronApp, [[sourcePath]]);
   try {
     await importFiles(electronApp);

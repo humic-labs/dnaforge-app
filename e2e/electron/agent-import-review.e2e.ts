@@ -5,7 +5,7 @@ import { userMessage } from '../../packages/core/user-messages/src/index';
 import { parseImportSetManifest } from '../../apps/desktop/src/shared/registry-artifacts/import-set-core';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { dropSequenceFile, openImportWizard } from './lims-shared';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import type { ImportReviewInspection } from '../../apps/desktop/src/shared/import-review';
@@ -17,8 +17,7 @@ test('a saved native protein import closes its review when Registry refresh fail
   electronApp,
   workspace,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const source = 'Name,Sequence,Organism\nRefresh-safe protein,ACDEFGHIK,Escherichia coli';
   await openImportWizard(page, 'protein');
   await dropSequenceFile(page, {
@@ -124,8 +123,7 @@ test('human and agent share retained import decisions and canonical apply withou
   workspace,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const client = new Client({ name: 'e2e3215-import-review-proof', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   const request = (operation: Record<string, unknown>) =>

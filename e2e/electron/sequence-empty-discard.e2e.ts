@@ -24,8 +24,7 @@ ORIGIN
 
 const test = testWithWorkspace({ name: 'empty-sequence-discard' }, (workspace) => {
   writeFileSync(workspace.gbFile, EMPTY_GENBANK);
-  workspace.git('add .');
-  workspace.git('commit -m "Empty sequence fixture"');
+  workspace.commit('Empty sequence fixture');
 });
 
 test('failed Save retains an empty-sequence draft; dirty close prompts and Discard restores a clean empty entry', async ({

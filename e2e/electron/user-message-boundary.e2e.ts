@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { userMessage } from '../../packages/core/user-messages/src/index';
 
 const faults = [
@@ -19,8 +19,7 @@ for (const fault of faults) {
     page,
     electronApp,
   }, testInfo) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await testInfo.attach('before-opening-references', {
       body: await page.screenshot(),
       contentType: 'image/png',

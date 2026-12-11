@@ -1,6 +1,6 @@
 // @electron-lane linux
 import type { Page } from '@playwright/test';
-import { test, expect, testWithWorkspace } from './electron-fixtures';
+import { collectPageErrors, test, expect, testWithWorkspace } from './electron-fixtures';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
 import { reverseComplement } from '@waypoint/sequence-utils';
 import {
@@ -454,8 +454,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     page,
     electronApp,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
@@ -1038,8 +1037,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   mocloCatalogTest(
     'keeps the CIDAR schema in the drawer while searching real kit parts',
     async ({ page, electronApp, workspace }) => {
-      const pageErrors: string[] = [];
-      page.on('pageerror', (error) => pageErrors.push(error.message));
+      const pageErrors = collectPageErrors(page);
       await electronApp.evaluate(async ({ BrowserWindow }) => {
         BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
       });
@@ -1233,8 +1231,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   ytkFactoryTest(
     'populates every real YTK picker from the owning workspace in a multi-root project',
     async ({ page, electronApp, workspace, ytkWorkspace }) => {
-      const pageErrors: string[] = [];
-      page.on('pageerror', (error) => pageErrors.push(error.message));
+      const pageErrors = collectPageErrors(page);
       await electronApp.evaluate(async ({ BrowserWindow }) => {
         BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
       });
@@ -1393,8 +1390,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     page,
     electronApp,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
@@ -1685,8 +1681,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     page,
     electronApp,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
@@ -1929,8 +1924,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     page,
     electronApp,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
@@ -2155,8 +2149,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     page,
     electronApp,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });
@@ -2649,8 +2642,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   test('keeps editable parts and junction workbench cards in separate drawer steps', async ({
     page,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
 
     await page.waitForFunction(
       () =>
@@ -2739,8 +2731,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   test('names the actual paste target without exposing paths or decorating empty parts as errors', async ({
     page,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
 
     await page.waitForFunction(
       () =>
@@ -2865,8 +2856,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   test('restores primer annealing settings and the active design to canonical defaults', async ({
     page,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
 
     await page.waitForFunction(
       () =>
@@ -2925,8 +2915,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   });
 
   test('opens a digest fragment in the real materialized pUC19 source', async ({ page }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
 
     await page.waitForFunction(
       () =>
@@ -3004,8 +2993,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
   test('renders one scar grammar across a valid mixed PCR and digest Golden Gate assembly', async ({
     page,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
 
     await page.waitForFunction(
       () =>
@@ -3131,8 +3119,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     electronApp,
     page,
   }) => {
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
     await electronApp.evaluate(async ({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setSize(1800, 1000);
     });

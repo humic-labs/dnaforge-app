@@ -4,7 +4,7 @@ import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-te
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { HOSTED_REFERENCE_CATALOG_V1 } from '../../apps/desktop/src/main/reference-assets/hosted-reference-catalog';
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 
 const DIRECT_BIGWIG_URL = 'https://hgdownload.soe.ucsc.edu/gbdb/hg38/bbi/gc5BaseBw/gc5Base.bw';
@@ -50,8 +50,7 @@ test.describe('indexed BigWig URL over real MCP', () => {
     electronApp,
   }) => {
     test.setTimeout(180_000);
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
 
     const connection = await sidecarConnection(page, electronApp);
     await waitForElectronMcpBridge(page, connection.apiUrl);

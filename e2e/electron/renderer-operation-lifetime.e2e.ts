@@ -2,7 +2,7 @@
 import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 
 let previousDeadline: string | undefined;
 test.beforeAll(() => {
@@ -60,8 +60,7 @@ test('retains noncancelable sidecar work and reconciles a committed document aft
   workspace,
 }) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.evaluate(() => window.__test!.rebindRendererAgentBridgeForTest());
   const apiUrl = await page.evaluate(() => window.electronAPI!.config.getApiUrl());
   const token = await electronApp.evaluate(

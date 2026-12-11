@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { expectScientificMolstarDraw } from './helpers/expect-scientific-molstar-draw';
 import { readActiveStructureCameraSnapshot } from './cross-surface-residue/bridge';
 import { buildDefaultMolecularDocument } from '../../apps/desktop/src/shared/default-molecular-view';
@@ -14,8 +14,7 @@ test('Settings and Reference Genomes hide a saved chat protein and restore the s
   workspace,
 }, info) => {
   test.setTimeout(120_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const snapshot = getCurrentMolecularSnapshot(
     await buildDefaultMolecularDocument({
       name: 'Settings protein visibility',

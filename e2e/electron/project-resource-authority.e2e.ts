@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
 import type { Page } from '@playwright/test';
 import type { TrackViewCommandResult } from '@waypoint/domain-services';
-import { test as base, expect } from './electron-fixtures';
+import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { serializeNotebookMarkdown } from '../../apps/desktop/src/db/notebook-markdown-codec';
@@ -135,8 +135,7 @@ test('the same native agent grant survives adding and hiding a registered projec
   workspace,
 }) => {
   test.setTimeout(150_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const client = await connect(page);
   try {
     await call(client, 'get_workspace', {});

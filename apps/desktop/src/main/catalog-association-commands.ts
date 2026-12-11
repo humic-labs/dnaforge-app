@@ -10,6 +10,7 @@ import { basename, extname, join } from 'node:path';
 import { lstatSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import {
+  prepareCatalogEventRow,
   catalogJsonObject,
   requireCatalogText,
   type CatalogEntityLinkInput,
@@ -135,18 +136,8 @@ export function recordCatalogEventInDb(
     throw new Error(
       'FASTA_KIND_HISTORY_PROTECTED: Native kind history requires the classification owner.'
     );
-  const id = input.id === undefined ? randomUUID() : requireCatalogText(input.id, 'event identity');
-  const row: CatalogEventRow = {
-    id,
-    entity_id: requireCatalogText(input.entityId, 'entity identity'),
-    event_type: requireCatalogText(input.eventType, 'event type'),
-    actor: input.actor === undefined ? 'user' : requireCatalogText(input.actor, 'event actor'),
-    summary: input.summary == null ? null : requireCatalogText(input.summary, 'event summary'),
-    payload: json(input.payload, 'event payload'),
-    created_at: input.createdAt ?? Date.now(),
-  };
-  if (!Number.isSafeInteger(row.created_at) || row.created_at < 0)
-    throw new Error('Catalog event creation time is invalid.');
+  const row = prepareCatalogEventRow(input, randomUUID);
+  const id = row.id;
   return db.transaction(() => {
     const entity = requireCatalogEntity(db, row.entity_id);
     const existing = db.prepare('SELECT * FROM catalog_entity_events WHERE id=?').get(id) as

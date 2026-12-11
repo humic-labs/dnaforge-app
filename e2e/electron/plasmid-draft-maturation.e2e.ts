@@ -349,8 +349,7 @@ test.describe('plasmid draft maturation', () => {
         { timeout: 30_000 }
       )
       .toBe(true);
-    workspace.git('add .');
-    workspace.git('commit -m "Add assembly design draft"');
+    workspace.commit('Add assembly design draft');
     expect(workspace.git('status --porcelain')).toBe('');
     await reconcileAndWait(page, workspace.dir);
     const headBefore = workspace.git('rev-parse HEAD');
@@ -522,8 +521,7 @@ test.describe('plasmid draft maturation', () => {
         2
       )}\n`
     );
-    workspace.git('add .');
-    workspace.git('commit -m "Add curated plasmid asset"');
+    workspace.commit('Add curated plasmid asset');
     const headBeforeRefinalize = workspace.git('rev-parse HEAD');
 
     const panel = page.locator(`[data-panel-content="${draft.panelId}"]`);
@@ -737,8 +735,7 @@ test.describe('plasmid draft maturation', () => {
         newRoot: legacyPackageRoot,
       }
     );
-    workspace.git('add -A');
-    workspace.git('commit -m "Recreate legacy design-bound package"');
+    workspace.commit('Recreate legacy design-bound package', '-A');
     await reconcileAndWait(page, workspace.dir);
     expect(await currentBinding(page, constructId as string)).toEqual({
       path: legacyPackageRoot,

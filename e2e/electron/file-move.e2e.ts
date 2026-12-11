@@ -33,8 +33,7 @@ async function intersectsViewport(item: Locator, container: Locator): Promise<bo
 const moveToTest = testWithWorkspace({ name: 'file-move-picker' }, (ws) => {
   writeFileSync(join(ws.dir, 'move-me.txt'), 'move me\n');
   mkdirSync(join(ws.dir, 'target-box'));
-  ws.git('add .');
-  ws.git('commit -m "move picker fixtures"');
+  ws.commit('move picker fixtures');
 });
 
 moveToTest.describe('File move — "Move to…" picker', () => {
@@ -98,8 +97,7 @@ const dragTest = testWithWorkspace({ name: 'file-move-drag' }, (ws) => {
     mkdirSync(join(ws.dir, `filler-${String(i).padStart(2, '0')}`));
   }
   mkdirSync(join(ws.dir, 'zzzz-dest'));
-  ws.git('add .');
-  ws.git('commit -m "move drag fixtures"');
+  ws.commit('move drag fixtures');
 });
 
 async function centerOf(loc: Locator): Promise<{ x: number; y: number }> {
@@ -143,8 +141,7 @@ const test = testWithWorkspace({ name: 'file-move-resolve' }, (ws) => {
   writeFileSync(join(ws.dir, 'dup-dst', 'report.txt'), 'dst\n');
   mkdirSync(join(ws.dir, 'selfparent', 'child'), { recursive: true });
   writeFileSync(join(ws.dir, 'selfparent', 'child', 'keep.txt'), 'keep\n');
-  ws.git('add .');
-  ws.git('commit -m "resolve fixtures"');
+  ws.commit('resolve fixtures');
 });
 
 test.describe('File move — destination resolution + group highlight', () => {

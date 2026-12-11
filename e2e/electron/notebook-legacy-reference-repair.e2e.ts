@@ -21,8 +21,7 @@ const test = testWithWorkspace({ name: 'legacy-reference-repair' }, (ws) => {
   const dest = join(ws.dir, ORIGINAL_REL);
   mkdirSync(dirname(dest), { recursive: true });
   cpSync(FIXTURE, dest);
-  ws.git('add .');
-  ws.git('commit -m "a sequence referenced by an old notebook"');
+  ws.commit('a sequence referenced by an old notebook');
 });
 
 function mentionAttrsOf(content: unknown): Record<string, unknown>[] {

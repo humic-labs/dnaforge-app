@@ -20,7 +20,7 @@ import {
 } from '../../apps/desktop/src/db/sequence-package';
 import { prepareSequencePackageRevision } from '../../apps/desktop/src/db/sequence-package-versioning';
 import type { AppendSequenceEvidenceStateRequest } from '../../apps/desktop/src/shared/sequence-package-evidence';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
@@ -65,8 +65,7 @@ test('saved assembly opens in the sequence tab without drafting, and history ope
   page,
 }) => {
   test.setTimeout(90_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.waitForFunction(() => Boolean(window.__scenarios?.applyDevScenarioPreset));
   const root = (await applySequenceMetadataScenario(page, true)).path;
   const drawer = await closePreparedScenarioMetadata(page);

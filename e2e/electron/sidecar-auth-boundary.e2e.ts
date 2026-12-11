@@ -1,6 +1,6 @@
 // @electron-lane linux
 import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -131,8 +131,7 @@ test.describe('sidecar authentication boundary (real app, real sidecar)', () => 
     const unselectedPath = join(workspace.dir, 'unselected-genes.bed');
     writeFileSync(selectedPath, 'chrI\t10\t50\tselected-gene\n');
     writeFileSync(unselectedPath, 'chrI\t60\t90\tunselected-gene\n');
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
 
     await installOpenDialogQueue(electronApp, [[selectedPath]]);
     try {

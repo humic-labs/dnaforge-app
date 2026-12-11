@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, readdirSync, realpathSync } from 'fs';
 import { join } from 'path';
 import type { ConsoleMessage, ElectronApplication, Page, Route } from '@playwright/test';
 import ncbiReplay from '../../apps/api/tests/fixtures/external/replay/ncbi-nuccore-nc000000.json';
-import { ELECTRON_E2E_API_PORT, test, expect } from './electron-fixtures';
+import { collectPageErrors, ELECTRON_E2E_API_PORT, test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 const TEST_API_PORT = ELECTRON_E2E_API_PORT;
@@ -193,8 +193,7 @@ test.describe('Stop before a sequence import writes or opens', () => {
   }) => {
     await waitForSidecar(electronApp);
 
-    const pageErrors: string[] = [];
-    page.on('pageerror', (error) => pageErrors.push(error.message));
+    const pageErrors = collectPageErrors(page);
 
     const auditRecords: RendererAuditRecord[] = [];
     const captureAudit = async (msg: ConsoleMessage): Promise<void> => {

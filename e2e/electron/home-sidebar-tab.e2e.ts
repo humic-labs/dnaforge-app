@@ -202,8 +202,7 @@ test('Recently Edited surfaces a raw (never catalog-registered) file from git hi
   const fileName = 'e2e-recent-edit.txt';
   const displayName = 'e2e-recent-edit';
   writeFileSync(join(workspace.dir, fileName), 'recently edited content');
-  workspace.git('add -A');
-  workspace.git('commit -m "e2e: recently edited file"');
+  workspace.commit('e2e: recently edited file', '-A');
 
   await page.locator('[data-testid="home-button"]').click();
   const homeView = page.locator('[data-testid="home-panel"]');
@@ -281,8 +280,7 @@ test('Recently Edited list scrolls in place instead of growing the page when it 
   for (let i = 0; i < 12; i++) {
     writeFileSync(join(workspace.dir, `e2e-scroll-${i}.txt`), `content ${i}`);
   }
-  workspace.git('add -A');
-  workspace.git('commit -m "e2e: seed 12 recently edited files"');
+  workspace.commit('e2e: seed 12 recently edited files', '-A');
 
   await page.locator('[data-testid="home-button"]').click();
   const list = page.locator('[data-testid="home-recently-edited-list"]');
@@ -386,8 +384,7 @@ test('Open tabs and Recently edited sit side-by-side, and Ask AI is pinned flush
   await expect(page.locator('[data-testid="sequence-loaded"]')).toBeVisible({ timeout: 15000 });
 
   writeFileSync(join(workspace.dir, 'e2e-layout-check.txt'), 'content');
-  workspace.git('add -A');
-  workspace.git('commit -m "e2e: seed a recently edited file"');
+  workspace.commit('e2e: seed a recently edited file', '-A');
 
   await page.locator('[data-testid="home-button"]').click();
   const homeView = page.locator('[data-testid="home-panel"]');
