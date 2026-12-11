@@ -12,6 +12,7 @@ import {
 } from '../shared/entity-reference-ipc';
 import {
   normalizeCatalogPlacement,
+  upsertMemoryCatalogLink,
   type CatalogEntityLinkInput,
   type CatalogEntityLinkRow,
   type CatalogEventInput,
@@ -46,6 +47,7 @@ import {
 } from '../shared/catalog-registration';
 
 import {
+  findCatalogMemoryBindingOwner,
   planCatalogMemoryFileBinding,
   type CatalogFileBindingRequest,
   type CatalogFileBindingRow,
@@ -193,26 +195,11 @@ export const browserMemoryDatabase = {
     )
       throw new Error('Catalog link endpoint does not exist.');
     const links = mockStorage.get('catalog_entity_links') as CatalogEntityLinkRow[];
-    const existing = links.find(
-      (row) =>
-        row.source_entity_id === input.sourceEntityId &&
-        row.target_entity_id === input.targetEntityId &&
-        row.relation === input.relation
+    return upsertMemoryCatalogLink(
+      links,
+      input,
+      input.evidence == null ? null : JSON.stringify(input.evidence)
     );
-    const now = Date.now();
-    const row = {
-      id: existing?.id ?? crypto.randomUUID(),
-      source_entity_id: input.sourceEntityId,
-      target_entity_id: input.targetEntityId,
-      relation: input.relation,
-      confidence: input.confidence ?? 'suggested',
-      evidence: input.evidence == null ? null : JSON.stringify(input.evidence),
-      created_at: existing?.created_at ?? now,
-      updated_at: now,
-    };
-    if (existing) Object.assign(existing, row);
-    else links.push(row);
-    return row;
   },
 
   async recordCatalogEvent(input: CatalogEventInput): Promise<CatalogEventRow> {
@@ -785,33 +772,16 @@ export const browserMemoryDatabase = {
   },
 
   async bindCatalogEntityFile(input: CatalogFileBindingRequest): Promise<CatalogFileBindingRow> {
-    const entities = mockStorage.get('catalog_entities') as Array<{
-      id: string;
-      workspace_id?: number | null;
-    }>;
-    const entity = entities.find((entity) => entity.id === input.entityId);
-    if (!entity) {
-      throw new Error('Catalog file binding entity does not exist.');
-    }
-    const workspaces = mockStorage.get('workspaces') as Array<{
-      id: number;
-      path: string;
-      archived_at?: number | null;
-      trashed_at?: number | null;
-    }>;
-    const workspace = input.workspaceRoot
-      ? workspaces.find(
-          (row) =>
-            row.path === input.workspaceRoot && row.archived_at == null && row.trashed_at == null
-        )
-      : undefined;
-    if (input.workspaceRoot && !workspace)
-      throw new Error('Catalog file binding workspace is not registered.');
-    if ((entity.workspace_id ?? null) !== (workspace?.id ?? null))
+    const { entity, workspace } = findCatalogMemoryBindingOwner(
+      input,
+      (name) => mockStorage.get(name) as Record<string, unknown>[]
+    );
+    const workspaceId = (workspace?.id as number | undefined) ?? null;
+    if ((entity.workspace_id ?? null) !== workspaceId)
       throw new Error('Catalog file binding must use its entity workspace owner.');
     const plan = planCatalogMemoryFileBinding(
       input,
-      workspace?.id ?? null,
+      workspaceId,
       mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[],
       Date.now(),
       () => crypto.randomUUID()
