@@ -15,13 +15,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
-    name: Complement checks for ${{ matrix.base }}
+    name: Complement checks for ${{ matrix.base }} variant ${{ matrix.alternative }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         base: [A, C, G, T]
+        alternative: [0, 1, 2]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -32,13 +33,14 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: node scripts/ci/sequence-utils/check-complements.mjs "$BASE" "$RUNNER_TEMP/complements.json"
+      - run: node scripts/ci/sequence-utils/check-complements.mjs "$BASE" "$ALTERNATIVE" "$RUNNER_TEMP/complements.json"
         env:
           BASE: ${{ matrix.base }}
+          ALTERNATIVE: ${{ matrix.alternative }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: complements-${{ matrix.base }}
+          name: complements-${{ matrix.base }}-${{ matrix.alternative }}
           path: ${{ runner.temp }}/complements.json
           if-no-files-found: error
           retention-days: 14

@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { selectPreflightWork, workspaceProjects } from '../preflight.mjs';
 
 const alphabet = ['A', 'C', 'G', 'T'];
 const packageRoot = 'packages/core/sequence-utils';
@@ -32,43 +33,61 @@ export function complementVariants(source, base) {
     }));
 }
 
-function runSuite(root, scratch, phase, source, label) {
-  writeFileSync(join(root, implementation), source);
-  const reportPath = join(scratch, label + '.json');
+function runPackage(root, scratch, project, label) {
+  const reportPath = join(scratch, project.name.replaceAll('/', '-') + '-' + label + '.json');
   const command = [
     '--dir',
-    packageRoot,
-    'exec',
-    'vitest',
+    project.path,
     'run',
+    'test',
     '--reporter=json',
     '--outputFile=' + reportPath,
   ];
-  const result = spawnSync('pnpm', command, { cwd: root, stdio: 'inherit', timeout: 5 * 60_000 });
+  const result = spawnSync('pnpm', command, { cwd: root, stdio: 'inherit', timeout: 10 * 60_000 });
   if (result.error) throw result.error;
   assert.equal(result.signal, null);
   const report = JSON.parse(readFileSync(reportPath, 'utf8'));
   const files = report.testResults.map((suite) => ({
     path: suite.name.slice(root.length + 1),
-    failures: suite.assertionResults
-      .filter((test) => test.status === 'failed')
-      .map((test) => test.fullName),
-    assertions: suite.assertionResults.filter((test) => ['failed', 'passed'].includes(test.status))
-      .length,
+    cases: suite.assertionResults.map((test) => ({ name: test.fullName, status: test.status })),
   }));
-  assert.ok(files.length && files.every((file) => file.path.startsWith(packageRoot + '/')));
+  assert.ok(files.length && files.every((file) => file.path.startsWith(project.path + '/')));
+  const cases = files.flatMap((file) =>
+    file.cases.map((value) => ({ ...value, name: file.path + ' > ' + value.name }))
+  );
   return {
-    phase,
-    sourceDigest: digest(source),
-    exitCode: result.status,
+    project: project.name,
+    path: project.path,
     command: command.slice(0, -1),
+    exitCode: result.status,
     fileRoster: files.map((file) => file.path).sort(),
-    executed: files.reduce((n, file) => n + file.assertions, 0),
-    failures: files.flatMap((file) => file.failures.map((name) => file.path + ' > ' + name)).sort(),
+    executed: cases.filter(({ status }) => ['passed', 'failed'].includes(status)).length,
+    skipped: cases
+      .filter(({ status }) => !['passed', 'failed'].includes(status))
+      .map(({ name }) => name)
+      .sort(),
+    failures: cases
+      .filter(({ status }) => status === 'failed')
+      .map(({ name }) => name)
+      .sort(),
   };
 }
 
-export function validateVariant(observations) {
+function runSuite(root, scratch, phase, source, projects) {
+  writeFileSync(join(root, implementation), source);
+  const packages = projects.map((project) => runPackage(root, scratch, project, phase));
+  return {
+    phase,
+    sourceDigest: digest(source),
+    packages,
+    exitCode: Math.max(...packages.map((entry) => entry.exitCode)),
+    fileRoster: packages.flatMap((entry) => entry.fileRoster),
+    executed: packages.reduce((total, entry) => total + entry.executed, 0),
+    failures: packages.flatMap((entry) => entry.failures),
+  };
+}
+
+export function validateVariant(observations, variant) {
   assert.deepEqual(
     observations.map((observation) => observation.phase),
     ['baseline', 'control', 'fault', 'reverted', 'repeated-fault']
@@ -90,14 +109,21 @@ export function validateVariant(observations) {
     assert.equal(red.exitCode, 1, red.phase + ' did not fail against the changed mapping');
     assert.ok(red.failures.length, 'The changed mapping produced no failing assertion');
   }
-  assert.deepEqual(
-    repeated.failures,
-    fault.failures,
-    'The same mapping produced different failures'
-  );
+  const mappingAssertion =
+    packageRoot +
+    '/src/iupac.test.ts > IUPAC complement table complements ' +
+    variant.base +
+    ' to ' +
+    variant.expected;
+  for (const red of [fault, repeated]) {
+    assert.ok(
+      red.failures.includes(mappingAssertion),
+      'Missing named failure: ' + mappingAssertion
+    );
+  }
 }
 
-function main(root, base, out) {
+function main(root, base, alternativeIndex, out) {
   assert.equal(process.env.GITHUB_REPOSITORY, 'humic-labs/dnaforge-app');
   assert.equal(process.env.GITHUB_ACTIONS, 'true');
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -105,40 +131,42 @@ function main(root, base, out) {
   assert.equal(sha, process.env.GITHUB_SHA);
   assert.equal(git('status', '--porcelain', '--', implementation), '');
   const original = readFileSync(join(root, implementation), 'utf8');
-  const variants = complementVariants(original, base);
+  const variant = complementVariants(original, base)[alternativeIndex];
+  assert.ok(variant, 'Missing complement alternative');
+  const inventory = workspaceProjects(root);
+  const selected = selectPreflightWork([implementation], inventory).packagesRequired;
+  const projects = selected.map((path) => inventory.find((project) => project.path === path));
+  assert.ok(projects.some((project) => project.path === packageRoot));
   const scratch = mkdtempSync(join(tmpdir(), 'sequence-complements-'));
   const result = {
-    schema: 'sequence-complement-suite.v1',
+    schema: 'sequence-complement-suite.v2',
     repository: process.env.GITHUB_REPOSITORY,
     sha,
     run: process.env.GITHUB_RUN_ID,
     attempt: process.env.GITHUB_RUN_ATTEMPT,
     implementation,
-    package: packageRoot,
+    projects: projects.map(({ name, path }) => ({ name, path })),
     base,
     variants: [],
   };
   try {
-    const baseline = runSuite(root, scratch, 'baseline', original, 'baseline');
-    const control = runSuite(root, scratch, 'control', original + '\n', 'control');
-    for (const variant of variants) {
-      const observations = [baseline, control];
-      const receipt = {
-        base,
-        expected: variant.expected,
-        alternative: variant.alternative,
-        observations,
-      };
-      result.variants.push(receipt);
-      for (const [name, content] of [
-        ['fault', variant.source],
-        ['reverted', original],
-        ['repeated-fault', variant.source],
-      ]) {
-        observations.push(runSuite(root, scratch, name, content, variant.alternative + '-' + name));
-      }
-      validateVariant(observations);
+    const observations = [];
+    result.variants.push({
+      base,
+      expected: variant.expected,
+      alternative: variant.alternative,
+      observations,
+    });
+    for (const [phase, content] of [
+      ['baseline', original],
+      ['control', original + '\n'],
+      ['fault', variant.source],
+      ['reverted', original],
+      ['repeated-fault', variant.source],
+    ]) {
+      observations.push(runSuite(root, scratch, phase, content, projects));
     }
+    validateVariant(observations, variant);
   } finally {
     writeFileSync(join(root, implementation), original);
     rmSync(scratch, { recursive: true, force: true });
@@ -147,5 +175,5 @@ function main(root, base, out) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main(process.cwd(), process.argv[2], process.argv[3]);
+  main(process.cwd(), process.argv[2], Number(process.argv[3]), process.argv[4]);
 }
