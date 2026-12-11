@@ -2,6 +2,7 @@ import {
   usePresentationOverlay,
   PresentationScopeContext,
   usePresentationListener,
+  listenForDialogDismissal,
 } from '../presentation/PresentationSurface';
 import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
@@ -48,23 +49,12 @@ export function SafeAgentApprovalDialog({
 
   useEffect(() => {
     safeFocus(denyRef.current);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || event.key === 'Enter') {
+    return listenForDialogDismissal(presentationEvents, dialogRef, onDeny, (event) => {
+      if (event.key === 'Enter') {
         event.preventDefault();
         onDeny();
       }
-    };
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dialogRef.current && !dialogRef.current.contains(event.target as Node)) onDeny();
-    };
-
-    presentationEvents.add(window, 'keydown', handleKeyDown);
-    const timer = setTimeout(() => document.addEventListener('mousedown', handleClickOutside), 0);
-    return () => {
-      presentationEvents.remove(window, 'keydown', handleKeyDown);
-      clearTimeout(timer);
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
+    });
   }, [onDeny, presentationEvents]);
 
   return (
