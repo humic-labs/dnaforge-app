@@ -3,8 +3,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, openSequenceDocument, test as base } from '../electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from '../fixtures/git-workspace';
+import { expect, openSequenceDocument, testWithWorkspace } from '../electron-fixtures';
+import { type TestWorkspace } from '../fixtures/git-workspace';
 import { showStructureSequence } from '../helpers/expect-scientific-molstar-draw';
 import {
   REAL_GPU_ONLY_SKIP_REASON,
@@ -151,16 +151,9 @@ async function ensureSidecarHttpReady(page: Page): Promise<SidecarHealthProbe> {
   return last;
 }
 
-const largeComplexTest = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
-      name: 'e2e-large-complex-structure',
-      fixture: 'smallCircular',
-    });
-    await use(ws);
-    ws.cleanup();
-  },
+const largeComplexTest = testWithWorkspace({
+  name: 'e2e-large-complex-structure',
+  fixture: 'smallCircular',
 });
 
 function flicScaleCandidateResult(options?: { pdbId?: string; label?: string }) {

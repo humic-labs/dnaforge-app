@@ -6,27 +6,17 @@ import {
   resolveMigratedFixtureSequence,
   sequenceFixtureTreeItem,
 } from './helpers/workspace-file-tree-readiness';
-import { test as base, expect } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import {
   installOpenDialogQueue,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'alignment-save-request-ownership' });
-    const sequence = parseGenBankFull(readFileSync(workspace.gbFile, 'utf8')).sequence;
-    writeFileSync(join(workspace.dir, 'matching-clone.fasta'), `>matching-clone\n${sequence}\n`);
-    workspace.git('add .');
-    workspace.git('commit -m "Add matching alignment input"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'alignment-save-request-ownership' }, (workspace) => {
+  const sequence = parseGenBankFull(readFileSync(workspace.gbFile, 'utf8')).sequence;
+  writeFileSync(join(workspace.dir, 'matching-clone.fasta'), `>matching-clone\n${sequence}\n`);
+  workspace.git('add .');
+  workspace.git('commit -m "Add matching alignment input"');
 });
 
 type SavedHistory = {

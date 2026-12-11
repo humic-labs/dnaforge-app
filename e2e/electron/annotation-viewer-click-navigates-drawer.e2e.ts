@@ -1,16 +1,11 @@
 // @electron-lane linux
-import { expect, test } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import { waitForAnimationWindow } from '../helpers/wait-for-settled';
 
-const largeFixtureTest = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'e2e-anno-viewer-click', fixture: 'linearReference' });
-    await use(ws);
-    ws.cleanup();
-  },
+const largeFixtureTest = testWithWorkspace({
+  name: 'e2e-anno-viewer-click',
+  fixture: 'linearReference',
 });
 
 largeFixtureTest.describe('Viewer annotation click navigates the drawer', () => {

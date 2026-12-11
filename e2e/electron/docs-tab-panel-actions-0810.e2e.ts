@@ -4,21 +4,16 @@ import { join } from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, fileTreeItemByName } from './electron-fixtures';
 import { test as base, workflowConsent, workflowRows } from './helpers/native-workflow-telemetry';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { workspaceFixture } from './fixtures/git-workspace';
 import { TextEditorTab } from '../page-objects/components/TextEditorTab';
 import { holdImageRead, imageReadControl } from './helpers/native-image-read-boundary';
 
 const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'native-panel-documents',
-      fixture: 'sampleImagePng',
-      additionalFiles: ['sampleImageJpg', 'sampleImageSvg', 'smallCircular', 'codePlaintext'],
-    });
-    await use(workspace);
-    workspace.cleanup();
-  },
+  workspace: workspaceFixture({
+    name: 'native-panel-documents',
+    fixture: 'sampleImagePng',
+    additionalFiles: ['sampleImageJpg', 'sampleImageSvg', 'smallCircular', 'codePlaintext'],
+  }),
 });
 
 test('tab menu splits down, guards one-tab panes, and closes only other tabs in its pane', async ({

@@ -2,40 +2,30 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { expect, test as base } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 
 const bases = 'ATGGCTGAATTTCCGAAAGGTTCTTATTAA';
 const expectedTranslation = 'MAEFPKGSY*';
 const clipboardControl = 'e2e3366-owned-translation-clipboard-control';
 
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'translation-native-clipboard' });
-    const file = join(workspace.dir, 'NativeTranslationClipboard.gb');
-    renameSync(workspace.gbFile, file);
-    workspace.gbFile = file;
-    writeFileSync(
-      file,
-      [
-        'LOCUS       NativeTranslationClipboard 30 bp DNA linear SYN 01-JAN-2026',
-        'FEATURES             Location/Qualifiers',
-        'ORIGIN',
-        `        1 ${bases.toLowerCase()}`,
-        '//',
-        '',
-      ].join('\n')
-    );
-    workspace.git('add -A');
-    workspace.git('commit -m "Add native translation clipboard fixture"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'translation-native-clipboard' }, (workspace) => {
+  const file = join(workspace.dir, 'NativeTranslationClipboard.gb');
+  renameSync(workspace.gbFile, file);
+  workspace.gbFile = file;
+  writeFileSync(
+    file,
+    [
+      'LOCUS       NativeTranslationClipboard 30 bp DNA linear SYN 01-JAN-2026',
+      'FEATURES             Location/Qualifiers',
+      'ORIGIN',
+      `        1 ${bases.toLowerCase()}`,
+      '//',
+      '',
+    ].join('\n')
+  );
+  workspace.git('add -A');
+  workspace.git('commit -m "Add native translation clipboard fixture"');
 });
 
 test.use({ sidecarOwnership: 'electron' });

@@ -1,16 +1,11 @@
 // @electron-lane linux
-import { expect, test, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { basename } from 'path';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
-const largeFixtureTest = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'e2e-anno-autoscroll', fixture: 'linearReference' });
-    await use(ws);
-    ws.cleanup();
-  },
+const largeFixtureTest = testWithWorkspace({
+  name: 'e2e-anno-autoscroll',
+  fixture: 'linearReference',
 });
 
 largeFixtureTest.describe('Annotation drawer autoscroll', () => {

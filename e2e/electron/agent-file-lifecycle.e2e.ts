@@ -3,23 +3,16 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as base, expect } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 
 const fileName = 'Recover this.txt';
 const bytes = 'Native recovery α\r\nExact second line\r\n';
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'agent-file-lifecycle' });
-    writeFileSync(join(workspace.dir, fileName), bytes);
-    writeFileSync(join(workspace.dir, 'Unrelated.txt'), 'Leave this unchanged');
-    workspace.git('add .');
-    workspace.git('commit -m "Individual file lifecycle fixtures"');
-    await use(workspace);
-    workspace.cleanup();
-  },
+const test = testWithWorkspace({ name: 'agent-file-lifecycle' }, (workspace) => {
+  writeFileSync(join(workspace.dir, fileName), bytes);
+  writeFileSync(join(workspace.dir, 'Unrelated.txt'), 'Leave this unchanged');
+  workspace.git('add .');
+  workspace.git('commit -m "Individual file lifecycle fixtures"');
 });
 
 test('human Trash, agent restore and confirmed permanent deletion share exact native entries', async ({

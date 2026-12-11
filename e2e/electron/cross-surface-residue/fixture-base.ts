@@ -1,17 +1,9 @@
-import { test } from '../electron-fixtures';
-import { createTestWorkspace } from '../fixtures/git-workspace';
+import { testWithWorkspace } from '../electron-fixtures';
 import type { TestWorkspace } from '../fixtures/git-workspace';
 
-export const thrLTest = test.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({
-      name: 'e2e-cross-surface-residue',
-      fixture: 'multiXrefThrL',
-    });
-    await use(ws);
-    ws.cleanup();
-  },
+export const thrLTest = testWithWorkspace({
+  name: 'e2e-cross-surface-residue',
+  fixture: 'multiXrefThrL',
 });
 
 export const FORWARD_LINK = {

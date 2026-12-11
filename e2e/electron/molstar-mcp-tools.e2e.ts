@@ -27,7 +27,7 @@ import {
   MOLSTAR_LIVE_WEBGL_LINUX_CI_SKIP_REASON,
   shouldSkipMolstarLiveWebglOnThisRunner,
 } from './fixtures/molstar-live-webgl';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { collectMolViewSpecObservation } from './helpers/ai-chat-live-model-molviewspec';
 import { parseMolecularDocument } from '../../apps/desktop/src/shared/molecular-document';
@@ -411,19 +411,11 @@ const test = base.extend<{
     await prepareAgentWorkspace(page, workspace.dir);
     await use(page);
   },
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'molstar-mcp-durable-selection',
-      fixture: 'smallCircular',
-      additionalFiles: ['structure1fs0Pdb'],
-    });
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+  workspace: workspaceFixture({
+    name: 'molstar-mcp-durable-selection',
+    fixture: 'smallCircular',
+    additionalFiles: ['structure1fs0Pdb'],
+  }),
 });
 
 test.skip(shouldSkipMolstarLiveWebglOnThisRunner(), MOLSTAR_LIVE_WEBGL_LINUX_CI_SKIP_REASON);

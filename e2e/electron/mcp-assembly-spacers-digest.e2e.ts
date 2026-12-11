@@ -16,7 +16,7 @@ import {
   printWebGLElectronDiagnostics,
   prepareWebGLElectron,
 } from './fixtures/webgl-electron';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { useStdioClient } from './helpers/mcp-client-lifecycle';
 import { resolveSequenceDocumentId } from './electron-fixtures';
@@ -147,18 +147,10 @@ const test = base.extend<{
     await prepareWebGLPage(page);
     await use(page);
   },
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({
-      name: 'e2e1687-mcp-assembly',
-      fixture: 'smallCircular',
-    });
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+  workspace: workspaceFixture({
+    name: 'e2e1687-mcp-assembly',
+    fixture: 'smallCircular',
+  }),
 });
 
 test.describe('assembly spacers + virtual digest over real MCP', () => {

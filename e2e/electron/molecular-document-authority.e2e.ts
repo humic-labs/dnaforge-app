@@ -8,8 +8,7 @@ import {
 import { copyFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { expectScientificMolstarDraw } from './helpers/expect-scientific-molstar-draw';
 import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinate-fixture';
@@ -18,23 +17,14 @@ import { shouldSkipWithoutRealGpu, REAL_GPU_ONLY_SKIP_REASON } from './fixtures/
 import type { Page } from '@playwright/test';
 
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-const test = base.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'molecular-document-authority' });
-    copyFileSync(
-      join(__dirname, '../../test-fixtures/molecular-data/1D3Z.cif'),
-      join(workspace.dir, '1D3Z.cif')
-    );
-    workspace.git('add .');
-    workspace.git('commit -m "Pin unchanged deposited coordinates for document ownership"');
-    try {
-      declareStandaloneCoordinateFiles(workspace, ['1D3Z.cif']);
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+const test = testWithWorkspace({ name: 'molecular-document-authority' }, (workspace) => {
+  copyFileSync(
+    join(__dirname, '../../test-fixtures/molecular-data/1D3Z.cif'),
+    join(workspace.dir, '1D3Z.cif')
+  );
+  workspace.git('add .');
+  workspace.git('commit -m "Pin unchanged deposited coordinates for document ownership"');
+  declareStandaloneCoordinateFiles(workspace, ['1D3Z.cif']);
 });
 
 test('MCP data and discovered document parameters survive native save, restart and notebook chip opening', async ({

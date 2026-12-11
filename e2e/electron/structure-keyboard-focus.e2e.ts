@@ -8,8 +8,8 @@ import {
   expect,
   fileTreeItemByName,
   resolveSequenceDocumentId,
+  testWithWorkspace,
 } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
 import { showStructureSequence } from './helpers/structure-viewer-controls';
 import {
@@ -19,14 +19,7 @@ import {
 
 const repo = resolve(__dirname, '../..');
 const cif = readFileSync(join(repo, 'test-fixtures/structure-complexes/rcsb/6MX1.cif'), 'utf8');
-const test = electronTest.extend<{ workspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'e2e819-focus', fixture: 'mg1655Complete' });
-    await use(workspace);
-    workspace.cleanup();
-  },
-});
+const test = testWithWorkspace({ name: 'e2e819-focus', fixture: 'mg1655Complete' });
 
 test('structure canvas and chain table own shortcuts; DNA controls pass @tripwire', async ({
   page,

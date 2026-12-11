@@ -2,24 +2,21 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test as base, expect } from './electron-fixtures';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import {
+  createTestWorkspace,
+  type TestWorkspace,
+  workspaceFixture,
+} from './fixtures/git-workspace';
 
 const test = base.extend<{ workspace: TestWorkspace; otherProject: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'collapse-others' });
+  workspace: workspaceFixture({ name: 'collapse-others' }, (workspace) => {
     for (const folder of ['alpha/nested/deep', 'alphabet', 'beta']) {
       mkdirSync(join(workspace.dir, folder), { recursive: true });
       writeFileSync(join(workspace.dir, folder, 'notes.txt'), `${folder}\n`);
     }
     workspace.git('add .');
     workspace.git('commit -m "Seed collapse branches"');
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+  }),
   // eslint-disable-next-line no-empty-pattern
   otherProject: async ({}, use) => {
     const workspace = createTestWorkspace({ name: 'collapse-others-second' });

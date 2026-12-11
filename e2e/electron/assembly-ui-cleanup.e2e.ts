@@ -1,31 +1,24 @@
 // @electron-lane linux
 import type { Page } from '@playwright/test';
-import { test, expect } from './electron-fixtures';
+import { test, expect, testWithWorkspace } from './electron-fixtures';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
 import { reverseComplement } from '@waypoint/sequence-utils';
 import {
   seedMocloNotebookWorkspace,
   seedYtkMocloFactoryWorkspace,
 } from './fixtures/moclo-notebook';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import {
+  createTestWorkspace,
+  type TestWorkspace,
+  workspaceFixture,
+} from './fixtures/git-workspace';
 
-const mocloCatalogTest = test.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'moclo-schema' });
-    seedMocloNotebookWorkspace(workspace);
-    await use(workspace);
-    workspace.cleanup();
-  },
+const mocloCatalogTest = testWithWorkspace({ name: 'moclo-schema' }, (workspace) => {
+  seedMocloNotebookWorkspace(workspace);
 });
 
 const ytkFactoryTest = test.extend<{ ytkWorkspace: TestWorkspace }>({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'unrelated-first-workspace' });
-    await use(workspace);
-    workspace.cleanup();
-  },
+  workspace: workspaceFixture({ name: 'unrelated-first-workspace' }),
   // eslint-disable-next-line no-empty-pattern
   ytkWorkspace: async ({}, use) => {
     const workspace = createTestWorkspace({ name: 'moclo-ytk-factory' });

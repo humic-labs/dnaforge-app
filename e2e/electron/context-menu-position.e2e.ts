@@ -1,6 +1,6 @@
 // @electron-lane linux
 import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
+import { type TestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { mountWorkspaceSequence } from './helpers/openable-workspace-sequence';
 import { waitForCanvasContent, waitForPaintFlush } from '../helpers/wait-for-settled';
 import { webglElectronFixture, webglPageFixture } from './fixtures/webgl-electron';
@@ -11,15 +11,8 @@ const test = base.extend<{
   workspace: TestWorkspace;
 }>({
   electronApp: webglElectronFixture('ctxmenu-pos'),
-  page: webglPageFixture, // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const workspace = createTestWorkspace({ name: 'ctxmenu-pos', fixture: 'smallCircular' });
-    try {
-      await use(workspace);
-    } finally {
-      workspace.cleanup();
-    }
-  },
+  page: webglPageFixture,
+  workspace: workspaceFixture({ name: 'ctxmenu-pos', fixture: 'smallCircular' }),
 });
 
 const MENU = '[data-testid="sequence-context-menu"]';

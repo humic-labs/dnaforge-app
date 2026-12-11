@@ -1,20 +1,13 @@
 // @electron-lane linux
 import type { Page } from '@playwright/test';
 
-import { test as base, expect } from './electron-fixtures';
-import { createTestWorkspace } from './fixtures/git-workspace';
+import { expect, testWithWorkspace } from './electron-fixtures';
 import { MOCLO_NOTEBOOK_TITLE, seedMocloNotebookWorkspace } from './fixtures/moclo-notebook';
 import { mockMocloStructureBytes } from './helpers/mock-moclo-structure-bytes';
 import { readScrollportAudit } from './perf/helpers/notebook-seed';
 
-const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  workspace: async ({}, use) => {
-    const ws = createTestWorkspace({ name: 'moclo-scrollport' });
-    seedMocloNotebookWorkspace(ws);
-    await use(ws);
-    ws.cleanup();
-  },
+const test = testWithWorkspace({ name: 'moclo-scrollport' }, (ws) => {
+  seedMocloNotebookWorkspace(ws);
 });
 
 async function openMoclo(page: Page): Promise<void> {
