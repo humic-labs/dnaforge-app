@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, relative, sep } from 'node:path';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { test, expect, fileTreeItemByName, finishElectronBrowserTrace } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 
@@ -117,6 +117,8 @@ test('restarting the same profile observes a saved native action after writer de
       channel: 'desktop_ui',
       outcome: 'document_writing',
     });
+    // A killed app has no browser context left to stop its trace in.
+    await finishElectronBrowserTrace(electronApp, true);
     expect(electronApp.process().kill('SIGKILL')).toBe(true);
     await clients[0].close();
     const restarted = await relaunchElectron();
