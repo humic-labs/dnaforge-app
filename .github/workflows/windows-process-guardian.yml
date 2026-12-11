@@ -1,0 +1,83 @@
+name: DNA process guardian CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-process-guardian.yml'
+      - 'tools/dna-process-guardian/**'
+      - 'e2e/electron/helpers/native-windows-process-ownership.test.ts'
+      - 'e2e/electron/helpers/e2e-owned-processes.ts'
+permissions:
+  contents: read
+
+concurrency:
+  group: dna-process-guardian-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows Job Object containment
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - name: Enable long paths before checkout
+        run: git config --global core.longpaths true
+
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare installed Electron runtime
+        run: node node_modules/electron/install.js
+
+      - name: Build Windows process guardian
+        run: cargo build --release --bin dna-process-guardian
+
+      - name: Test guardian argument routing
+        run: cargo test --locked -p dna-process-guardian
+
+      - name: Verify descendant containment at guardian settlement
+        run: node apps/desktop/scripts/verify-windows-process-guardian.cjs target/release/dna-process-guardian.exe --prove-playwright-prefix
+
+      - name: Verify listener, guardian, shell and Electron ownership and release
+        env:
+          DNAFORGE_E2E_WINDOWS_GUARDIAN: ${{ github.workspace }}/target/release/dna-process-guardian.exe
+        run: pnpm exec vitest run e2e/electron/helpers/native-windows-process-ownership.test.ts --maxWorkers 1
+
+      - name: Install desktop test SQLite binding
+        run: node apps/desktop/scripts/install-test-sqlite.cjs
+
+      - name: Verify Windows app ownership, cancellation, and queue settlement
+        working-directory: apps/desktop
+        run: >-
+          pnpm exec vitest run
+          src/main/__tests__/dev-single-instance-guard.test.ts
+          src/main/process-guardian.test.ts
+          src/main/sidecar-process-launch.test.ts
+          src/main/sidecar-process-tree.test.ts
+          src/main/sidecar-process-tree-ownership.test.ts
+          src/main/ipc/git-read-path-canonicalizer.test.ts
+          src/main/ipc/git-read-policy.test.ts
+          src/main/ipc/git-read-process-guardian.test.ts
+          src/main/ipc/git-read-request-owner.test.ts
+          src/main/ipc/shell.test.ts
+          --reporter=dot
