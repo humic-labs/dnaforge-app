@@ -159,36 +159,22 @@ function runCommandAsync(command, args, { cwd, env, maxBuffer }) {
       env,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const stdoutChunks = [];
-    const stderrChunks = [];
-    let stdoutBytes = 0;
-    let stderrBytes = 0;
+    const output = { stdout: [], stderr: [] };
     let settled = false;
-
-    const fail = (error) => {
-      if (settled) return;
-      settled = true;
-      child.kill('SIGTERM');
-      reject(error);
-    };
-
-    child.stdout.on('data', (chunk) => {
-      stdoutBytes += chunk.length;
-      if (maxBuffer && stdoutBytes > maxBuffer) {
-        fail(new Error(`${command} stdout exceeded maxBuffer (${maxBuffer} bytes)`));
-        return;
-      }
-      stdoutChunks.push(chunk);
-    });
-
-    child.stderr.on('data', (chunk) => {
-      stderrBytes += chunk.length;
-      if (maxBuffer && stderrBytes > maxBuffer) {
-        fail(new Error(`${command} stderr exceeded maxBuffer (${maxBuffer} bytes)`));
-        return;
-      }
-      stderrChunks.push(chunk);
-    });
+    for (const stream of ['stdout', 'stderr']) {
+      let bytes = 0;
+      child[stream].on('data', (chunk) => {
+        if (settled) return;
+        bytes += chunk.length;
+        if (maxBuffer && bytes > maxBuffer) {
+          settled = true;
+          child.kill('SIGTERM');
+          reject(new Error(`${command} ${stream} exceeded maxBuffer (${maxBuffer} bytes)`));
+        } else {
+          output[stream].push(chunk);
+        }
+      });
+    }
 
     child.on('error', (error) => {
       if (settled) return;
@@ -202,8 +188,8 @@ function runCommandAsync(command, args, { cwd, env, maxBuffer }) {
       resolve({
         status,
         signal,
-        stdout: Buffer.concat(stdoutChunks).toString('utf8'),
-        stderr: Buffer.concat(stderrChunks).toString('utf8'),
+        stdout: Buffer.concat(output.stdout).toString('utf8'),
+        stderr: Buffer.concat(output.stderr).toString('utf8'),
       });
     });
   });
@@ -740,6 +726,21 @@ export function readPinnedRuffVersion(repoRoot) {
   return match[1];
 }
 
+async function runJsonAnalyzer(
+  name,
+  command,
+  args,
+  { cwd, env = process.env, maxBuffer = 64 * 1024 * 1024 }
+) {
+  const result = await runCommandAsync(command, args, { cwd, env, maxBuffer });
+  if (result.status !== 0 && result.status !== 1) {
+    throw new Error(
+      `${name} failed with status ${result.status ?? result.signal}: ${result.stderr.trim()}`
+    );
+  }
+  return parseJsonOutput(name.toLowerCase(), result.stdout, result.stderr);
+}
+
 export async function runEslint(repoRoot, { base } = {}) {
   const trackedRaw = execFileSync(
     'git',
@@ -798,19 +799,9 @@ export async function runEslint(repoRoot, { base } = {}) {
     .join(' ');
   const env = { ...process.env, NODE_OPTIONS: nodeOptions };
 
-  const chunkResults = await runWithConcurrency(chunks, concurrency, async (chunk) => {
-    const result = await runCommandAsync(eslintBin, ['--format', 'json', ...chunk], {
-      cwd: repoRoot,
-      env,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    if (result.status !== 0 && result.status !== 1) {
-      throw new Error(
-        `ESLint failed with status ${result.status ?? result.signal}: ${result.stderr.trim()}`
-      );
-    }
-    return parseJsonOutput('eslint', result.stdout, result.stderr);
-  });
+  const chunkResults = await runWithConcurrency(chunks, concurrency, (chunk) =>
+    runJsonAnalyzer('ESLint', eslintBin, ['--format', 'json', ...chunk], { cwd: repoRoot, env })
+  );
 
   const findings = extractEslintFindings(chunkResults.flat(), repoRoot);
   return { ...findings, lintedFiles: files };
@@ -818,7 +809,8 @@ export async function runEslint(repoRoot, { base } = {}) {
 
 export async function runDependencies(repoRoot) {
   const binPath = path.join(repoRoot, 'node_modules/dependency-cruiser/bin/dependency-cruise.mjs');
-  const result = await runCommandAsync(
+  const parsed = await runJsonAnalyzer(
+    'dependency-cruiser',
     process.execPath,
     [
       '--max-old-space-size=6144',
@@ -834,38 +826,19 @@ export async function runDependencies(repoRoot) {
       '--output-type',
       'json',
     ],
-    {
-      cwd: repoRoot,
-      env: process.env,
-      maxBuffer: 256 * 1024 * 1024,
-    }
+    { cwd: repoRoot, maxBuffer: 256 * 1024 * 1024 }
   );
-  if (result.status !== 0 && result.status !== 1) {
-    throw new Error(
-      `dependency-cruiser failed with status ${result.status ?? result.signal}: ${result.stderr.trim()}`
-    );
-  }
-  const parsed = parseJsonOutput('dependency-cruiser', result.stdout, result.stderr);
   return extractDependencyFindings(parsed);
 }
 
 export async function runKnip(repoRoot) {
   const binPath = path.join(repoRoot, 'node_modules/knip/bin/knip.js');
-  const result = await runCommandAsync(
+  const parsed = await runJsonAnalyzer(
+    'knip',
     process.execPath,
     ['--max-old-space-size=6144', binPath, '--config', 'knip.json', '--reporter', 'json'],
-    {
-      cwd: repoRoot,
-      env: process.env,
-      maxBuffer: 64 * 1024 * 1024,
-    }
+    { cwd: repoRoot }
   );
-  if (result.status !== 0 && result.status !== 1) {
-    throw new Error(
-      `knip failed with status ${result.status ?? result.signal}: ${result.stderr.trim()}`
-    );
-  }
-  const parsed = parseJsonOutput('knip', result.stdout, result.stderr);
   return extractKnipFindings(parsed);
 }
 
@@ -885,21 +858,12 @@ function resolveRuffCommand(repoRoot, env = process.env) {
 
 export async function runRuff(repoRoot) {
   const { command, prefixArgs } = resolveRuffCommand(repoRoot);
-  const result = await runCommandAsync(
+  const parsed = await runJsonAnalyzer(
+    'ruff',
     command,
     [...prefixArgs, 'check', 'apps/api', 'packages/annotation', '--output-format', 'json'],
-    {
-      cwd: repoRoot,
-      env: process.env,
-      maxBuffer: 64 * 1024 * 1024,
-    }
+    { cwd: repoRoot }
   );
-  if (result.status !== 0 && result.status !== 1) {
-    throw new Error(
-      `ruff failed with status ${result.status ?? result.signal}: ${result.stderr.trim()}`
-    );
-  }
-  const parsed = parseJsonOutput('ruff', result.stdout, result.stderr);
   return extractRuffFindings(parsed, repoRoot);
 }
 
