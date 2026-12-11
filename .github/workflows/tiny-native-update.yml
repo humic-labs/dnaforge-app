@@ -4,7 +4,19 @@ name: Tiny native update proof
 # Windows x64. A tiny Electron app bundles the shipping startup-update, boot-log and
 # update-status modules, so the proof needs no full product build. It uses no secrets:
 # each macOS run signs both versions with a throwaway identity it creates and deletes.
+# It runs nightly, on demand and on pull requests that change the proof.
 on:
+  # A pull request that changes the proof itself runs every lane before it merges.
+  pull_request:
+    branches: [dev]
+    paths:
+      - .github/workflows/tiny-native-update.yml
+      - tools/devops/fixtures/tiny-native-updater/**
+      - tools/devops/scripts/tiny-native-updater-test.mjs
+      - tools/devops/scripts/lib/tiny-updater-signing.mjs
+      - scripts/lib/tiny-native-updater-proof.mjs
+      - scripts/lib/updater-predecessor-policy.mjs
+      - scripts/updater-network-probe.mjs
   schedule:
     - cron: '17 9 * * *'
   workflow_dispatch:
@@ -19,7 +31,7 @@ permissions:
   actions: read
 concurrency:
   group: tiny-native-update-${{ github.ref }}-${{ github.event_name }}-${{ inputs.lane || 'all' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   plan:
     name: Plan

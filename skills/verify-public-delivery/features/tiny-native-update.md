@@ -23,6 +23,9 @@
 - A Linux job first drives real Chromium transport failures (refused, reset,
   HTTP 503, unresolvable host) through the production updater fallback.
 - A night whose `dev` head already passed this proof runs nothing.
+- Pull requests into `dev` that change the proof's own files (the workflow,
+  fixture, driver, signing helper, receipt checks and network probe) run every
+  lane.
 
 ## How to get to it (user POV)
 
