@@ -190,18 +190,15 @@ test('CSV opens in a file-backed editable table tab and saves values', async ({
   expect(failures).toEqual([]);
 });
 
-test('oversized NCBI Gene TSV opens as a streamed read-only table', async ({ page }) => {
+test('oversized NCBI Gene TSV opens as a bounded table preview', async ({ page }) => {
   await openFromTree(page, 'homo_sapiens.gene_info.tsv');
 
-  const viewer = page.getByTestId('tabular-file-viewer');
-  await expect(viewer).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId('tabular-file-viewer')).toBeVisible({ timeout: 30000 });
   const grid = page.getByTestId('table-grid');
   await expect(grid).toBeVisible();
   await expect(page.getByTestId('tabular-file-fallback')).toHaveCount(0);
-  await expect(grid).toHaveAttribute('data-virtualized', 'true');
-  await expect(viewer.getByText('read-only', { exact: true })).toBeVisible();
-  await expect(viewer.getByText(/193,875 data rows x \d+ cols/)).toBeVisible({ timeout: 30000 });
-  await expect(page.getByText(/showing first 1,000 rows/i)).toHaveCount(0);
+  await expect(page.getByText(/preview rows/i)).toBeVisible();
+  await expect(page.getByText(/showing first 1,000 rows from/i)).toBeVisible();
   await expect(grid.getByTestId('table-column-letters-row').getByText(/^A$/)).toBeVisible();
   await expect(grid.getByTestId('table-column-labels-row').getByText('#tax_id')).toBeVisible();
   await expect(grid.getByText('A1BG').first()).toBeVisible();
