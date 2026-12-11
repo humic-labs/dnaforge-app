@@ -414,15 +414,18 @@ describe('hosted memory db', () => {
   });
 
   it.each(['IGNORE', 'REPLACE'] as const)(
-    'preserves INSERT OR %s with literal values',
+    'keeps later rows in an INSERT OR %s batch after a conflict',
     async (mode) => {
       const db = createHostedMemoryDb();
-      const sql = `INSERT OR ${mode} INTO settings (key, value, updated_at) VALUES ('theme', ?, NULL)`;
-      await db.execute(sql, ['light']);
-      const updated = await db.execute(sql, ['dark']);
-      expect(updated.changes).toBe(mode === 'IGNORE' ? 0 : 1);
+      await db.execute("INSERT INTO settings (key, value, updated_at) VALUES ('theme', 'light', NULL)");
+      const result = await db.execute(
+        `INSERT OR ${mode} INTO settings (key, value, updated_at) VALUES ('theme', ?, NULL), ('layout', 'wide', NULL)`,
+        ['dark']
+      );
+      expect(result.changes).toBe(mode === 'IGNORE' ? 1 : 2);
       await expect(db.select('SELECT key, value, updated_at FROM settings')).resolves.toEqual([
         { key: 'theme', value: mode === 'IGNORE' ? 'light' : 'dark', updated_at: null },
+        { key: 'layout', value: 'wide', updated_at: null },
       ]);
     }
   );
