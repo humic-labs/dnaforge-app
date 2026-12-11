@@ -12,7 +12,6 @@ import { scopedProjectionId, workspaceScopeKey } from './workspace-scoped-identi
 import {
   findContainingPathBoundary,
   pathIsAtOrUnder,
-  isSafeWorkspaceRelativePath,
 } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { isTextSequenceFileKind, TEXT_SEQUENCE_FILE_KINDS } from './catalog-file-kind';
 import { SEQUENCE_PACKAGE_FILE_KIND_ALIASES } from './sequence-package-contract';
@@ -463,12 +462,6 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
     return matching;
   }
 
-  function normalizeCatalogSiblingName(displayName: string): string {
-    const normalized = normalizeCatalogDisplayName(displayName).toLowerCase();
-    if (!normalized) throw new Error('Catalog workspace placement display name is required.');
-    return normalized;
-  }
-
   async function writeCatalogWorkspacePlacement(
     input: WriteCatalogWorkspacePlacementInput
   ): Promise<DBCatalogWorkspacePlacement> {
@@ -487,75 +480,13 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
     return rows[0] ?? null;
   }
 
-  async function getCatalogWorkspacePlacementsForParent(input: {
-    workspaceId: number;
-    parentRelativePath: string;
-  }): Promise<DBCatalogWorkspacePlacement[]> {
-    const workspaceId = requireWorkspaceId(input.workspaceId);
-    const parentRelativePath = normalizeCatalogParentRelativePath(input.parentRelativePath);
-    const sqlite = getConnection();
-    return sqlite.select<DBCatalogWorkspacePlacement[]>(
-      `SELECT * FROM catalog_workspace_placements
-     WHERE workspace_id = ? AND parent_relative_path = ? AND status = 'active'
-     ORDER BY normalized_sibling_name ASC, entity_id ASC`,
-      [workspaceId, parentRelativePath]
-    );
-  }
-
-  async function moveCatalogWorkspacePlacement(input: {
-    entityId: string;
-    workspaceId: number;
-    parentRelativePath: string;
-    displayName: string;
-  }): Promise<DBCatalogWorkspacePlacement> {
-    const existing = await getCatalogWorkspacePlacement(input.entityId);
-    if (!existing) throw new Error(`Catalog workspace placement does not exist: ${input.entityId}`);
-    return writeCatalogWorkspacePlacement({
-      ...input,
-      presentationKind: existing.presentation_kind,
-      status: existing.status,
-    });
-  }
-
-  async function deactivateCatalogWorkspacePlacement(entityId: string): Promise<boolean> {
-    return getConnection().removeCatalogWorkspacePlacement(entityId, 'hide');
-  }
-
   async function deleteCatalogWorkspacePlacement(entityId: string): Promise<boolean> {
     return getConnection().removeCatalogWorkspacePlacement(entityId, 'delete');
-  }
-
-  function normalizeCatalogDisplayName(value: string): string {
-    if (typeof value !== 'string') throw new Error('Catalog workspace placement name is invalid.');
-    const normalized = value.trim().normalize('NFC');
-    if (!normalized) throw new Error('Catalog workspace placement display name is required.');
-    return normalized;
-  }
-
-  function normalizeCatalogParentRelativePath(value: string): string {
-    if (typeof value !== 'string') throw new Error('Catalog workspace parent path is invalid.');
-    const normalized = value.normalize('NFC').replace(/\\/g, '/');
-    if (normalized === '') return normalized;
-    if (!isSafeWorkspaceRelativePath(normalized)) {
-      throw new Error('Catalog workspace parent path is unsafe.');
-    }
-    const topLevel = normalized.split('/')[0]?.toLowerCase();
-    if (topLevel && ['.git', '.dnaforge', '.forge', '.waypoint'].includes(topLevel)) {
-      throw new Error('Catalog workspace parent path uses a protected root.');
-    }
-    return normalized;
   }
 
   function requireCatalogEntityId(value: string): string {
     if (typeof value !== 'string' || !value.trim()) {
       throw new Error('Catalog workspace placement entity ID is required.');
-    }
-    return value;
-  }
-
-  function requireWorkspaceId(value: number): number {
-    if (!Number.isSafeInteger(value) || value <= 0) {
-      throw new Error('Catalog workspace placement workspace ID is invalid.');
     }
     return value;
   }
@@ -946,12 +877,8 @@ export function createCatalogRepository(dependencies: CatalogRepositoryDependenc
     getCatalogWorkspaceRootForFilePath,
     getCurrentCatalogFileForEntity,
     getCurrentSequenceFileForDocumentId,
-    normalizeCatalogSiblingName,
     writeCatalogWorkspacePlacement,
     getCatalogWorkspacePlacement,
-    getCatalogWorkspacePlacementsForParent,
-    moveCatalogWorkspacePlacement,
-    deactivateCatalogWorkspacePlacement,
     deleteCatalogWorkspacePlacement,
     registerCatalogEntity,
     registerWorkspaceFile,
