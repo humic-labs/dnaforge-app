@@ -62,9 +62,17 @@ export function composeWorkspaceSlots(
   left: WorkspaceVersionRecord,
   right: WorkspaceVersionRecord
 ): ComposedSlots {
-  const baseByResource = slotsByResource(listWorkspaceResourcesInIndexes(base.indexes));
-  const leftByResource = slotsByResource(listWorkspaceResourcesInIndexes(left.indexes));
-  const rightByResource = slotsByResource(listWorkspaceResourcesInIndexes(right.indexes));
+  return composeIndexedWorkspaceSlots(base.indexes, left.indexes, right.indexes);
+}
+
+export function composeIndexedWorkspaceSlots(
+  base: WorkspaceIndexes,
+  left: WorkspaceIndexes,
+  right: WorkspaceIndexes
+): ComposedSlots {
+  const baseByResource = slotsByResource(listWorkspaceResourcesInIndexes(base));
+  const leftByResource = slotsByResource(listWorkspaceResourcesInIndexes(left));
+  const rightByResource = slotsByResource(listWorkspaceResourcesInIndexes(right));
   const resourceIds = [
     ...new Set([...baseByResource.keys(), ...leftByResource.keys(), ...rightByResource.keys()]),
   ].sort(deterministicCompare);
@@ -181,6 +189,13 @@ function slotsByResource(
 export function buildMergedIndexes(
   slots: readonly WorkspaceResourceSlotView[],
   data: RevisionGraphData
+) {
+  return buildMergedSnapshotIndexes(slots, (slot) => stateForSlot(data, slot));
+}
+
+export function buildMergedSnapshotIndexes(
+  slots: readonly WorkspaceResourceSlotView[],
+  resolveState: (slot: WorkspaceResourceSlotView) => ResourceStateRecord | null
 ):
   | {
       readonly ok: true;
@@ -200,7 +215,7 @@ export function buildMergedIndexes(
       resourceId: slot.resourceId,
       nextSlot: slot,
       previousState: null,
-      nextState: stateForSlot(data, slot),
+      nextState: resolveState(slot),
     });
     if (!updated.ok) return updated;
     indexes = updated.value.indexes;
