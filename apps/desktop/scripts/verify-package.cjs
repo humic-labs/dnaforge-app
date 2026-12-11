@@ -32,6 +32,8 @@ const {
   asarPackageNames,
   helperExecutableName,
   resolveAsarEntryPath,
+  readAsarPackageMetadata,
+  readPackagedMainGraph,
   verifyReleaseBuildStamp,
   verifySourceCommitStamp,
   verifyUpdateFeedAuthority,
@@ -86,25 +88,6 @@ function readCompiledMainGraph(entryPath) {
     files: paths.map((file) => ({
       path: `out/main/${path.relative(mainRoot, file).split(path.sep).join('/')}`,
       content: fs.readFileSync(file),
-    })),
-  });
-}
-
-function extractPackagedMainGraph(archivePath, archiveEntries, packageMain) {
-  const entries = archiveEntries
-    .map((entry) => ({
-      listed: entry,
-      canonical: entry.replace(/^[\\/]+/, '').replace(/\\/g, '/'),
-    }))
-    .filter(
-      ({ canonical }) => canonical.startsWith('out/main/') && /\.(?:cjs|mjs|js)$/u.test(canonical)
-    )
-    .sort((left, right) => left.canonical.localeCompare(right.canonical));
-  return verifyMainJavaScriptGraph({
-    packageMain,
-    files: entries.map(({ listed, canonical }) => ({
-      path: canonical,
-      content: extractFile(archivePath, listed.replace(/^[\\/]+/, '')),
     })),
   });
 }
@@ -795,10 +778,8 @@ function verifyInstalledAppRoot() {
   let packageMetadata = null;
   try {
     const archiveEntries = readArchiveEntries();
-    packageMetadata = JSON.parse(
-      extractFile(ASAR, resolveAsarEntryPath(archiveEntries, 'package.json')).toString('utf8')
-    );
-    mainGraph = extractPackagedMainGraph(ASAR, archiveEntries, packageMetadata.main);
+    packageMetadata = readAsarPackageMetadata(ASAR, archiveEntries);
+    mainGraph = readPackagedMainGraph(ASAR, archiveEntries, packageMetadata);
     verifyReleaseReceipts(archiveEntries);
     ok('exact installed app.asar reachable main-process graph and package metadata were extracted');
   } catch (error) {
@@ -1056,10 +1037,7 @@ let packagedMainBundle = null;
 let packagedMainGraph = null;
 try {
   const archiveEntries = readArchiveEntries();
-  const packageMetadata = JSON.parse(
-    extractFile(ASAR, resolveAsarEntryPath(archiveEntries, 'package.json')).toString('utf8')
-  );
-  packagedMainGraph = extractPackagedMainGraph(ASAR, archiveEntries, packageMetadata.main);
+  packagedMainGraph = readPackagedMainGraph(ASAR, archiveEntries);
   packagedMainBundle = packagedMainGraph.entryBuffer;
   verifyReleaseReceipts(archiveEntries);
   for (const result of mainAuthorityChecks(packagedMainGraph)) recordCheck(result);

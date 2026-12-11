@@ -728,6 +728,30 @@ function asarEntryPath(_platform, ...segments) {
   return entryPath.join(...segments);
 }
 
+function readAsarPackageMetadata(archivePath, entries) {
+  const { extractFile } = require('@electron/asar');
+  return JSON.parse(
+    extractFile(archivePath, resolveAsarEntryPath(entries, 'package.json')).toString('utf8')
+  );
+}
+
+function readPackagedMainGraph(
+  archivePath,
+  entries = require('@electron/asar').listPackage(archivePath, { isPack: false }),
+  metadata = readAsarPackageMetadata(archivePath, entries)
+) {
+  const { extractFile } = require('@electron/asar');
+  const files = [];
+  for (const entry of entries) {
+    const listed = entry.replace(/^[\\/]+/u, '');
+    const canonical = listed.replace(/\\/gu, '/');
+    if (canonical.startsWith('out/main/') && /\.(?:cjs|mjs|js)$/u.test(canonical)) {
+      files.push({ path: canonical, content: extractFile(archivePath, listed) });
+    }
+  }
+  return verifyMainJavaScriptGraph({ packageMain: metadata.main, files });
+}
+
 function resolveAsarEntryPath(archiveEntries, expectedEntry) {
   const canonicalExpected = expectedEntry.replace(/^[\\/]+/, '').replace(/\\/g, '/');
   const match = archiveEntries.find((entry) => {
@@ -1626,6 +1650,8 @@ module.exports = {
   helperInstallNeedsFsync,
   asarEntryPath,
   resolveAsarEntryPath,
+  readAsarPackageMetadata,
+  readPackagedMainGraph,
   verifyReleaseBuildStamp,
   verifySourceCommitStamp,
   verifyUpdateFeedAuthority,
