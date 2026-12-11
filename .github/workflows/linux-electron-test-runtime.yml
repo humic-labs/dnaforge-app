@@ -65,3 +65,23 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 14
+  restore:
+    name: Restore and exercise Linux Electron runtime
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: linux-electron-test-runtime
+          path: ${{ runner.temp }}/runtime-archive
+      - name: Restore and exercise native dependencies
+        run: |
+          python3 scripts/ci/restore-linux-electron-runtime.py \
+            "$RUNNER_TEMP/runtime-archive/linux-electron-runtime.tar.zst" \
+            "$RUNNER_TEMP/runtime-archive/linux-electron-runtime.json" "$GITHUB_WORKSPACE"
+          apps/desktop/resources/helpers/dna-indexer-x86_64-unknown-linux-musl --version
+          apps/desktop/resources/helpers/dna-coverage-x86_64-unknown-linux-musl --version
