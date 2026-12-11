@@ -78,7 +78,6 @@ const DEFAULT_ROUTE_REPLY = 'E2E2043_COMPUTED_DEFAULT_EXECUTED';
 const DEFAULT_TURN_PERMISSIONS = {
   claude: 'manual',
   codex: ':read-only',
-  grok: 'default',
 };
 
 function createDeterministicCodexTurn(): {

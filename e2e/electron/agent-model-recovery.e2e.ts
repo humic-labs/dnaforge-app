@@ -188,9 +188,7 @@ test.describe('account model admission and retained context', () => {
     const separatesUnconfirmedStop = schemaVersion >= 48;
     await page.getByTestId('ai-stop-button').click();
     await expect(page.getByTestId('full-chat-view')).toContainText(
-      separatesUnconfirmedStop
-        ? 'Stop was requested. The assistant did not confirm it.'
-        : '[Stopped. Send a follow-up to resume.]',
+      '[Stopped. Send a follow-up to resume.]',
       { timeout: 30_000 }
     );
     const partialAnswer =
