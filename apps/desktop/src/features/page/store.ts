@@ -227,6 +227,106 @@ async function persistNotebookPageProjection(input: {
   return false;
 }
 
+function notebookListItem({ id, title, date, createdAt, updatedAt }: Page): PageListItem {
+  return { id, title, date, createdAt, updatedAt };
+}
+
+function updateCachedNotebook(
+  state: PageState,
+  page: Page,
+  title: string,
+  content: JSONContent,
+  updatedAt?: number | string
+) {
+  const metadata = updatedAt === undefined ? { title } : { title, updatedAt: new Date(updatedAt) };
+  return {
+    pages: { ...state.pages, [page.id]: { ...page, ...metadata, content } },
+    pageList: state.pageList.map((item) => (item.id === page.id ? { ...item, ...metadata } : item)),
+  };
+}
+
+function cacheImportedNotebook(state: PageState, page: Page) {
+  return {
+    pages: { ...state.pages, [page.id]: page },
+    pageList: [notebookListItem(page), ...state.pageList.filter((item) => item.id !== page.id)],
+  };
+}
+
+async function changeNotebookTitle(
+  set: (fn: (state: PageStore) => Partial<PageStore>) => void,
+  get: () => PageStore,
+  pageId: string,
+  command: { kind: 'set-title' | 'rename'; title: string },
+  parentMutationToken?: string
+): Promise<WorkspaceArtifactResult | null> {
+  return withNotebookAuthorityOperation(pageId, async () => {
+    await waitForNotebookStartup();
+    if (isElectron()) {
+      const native = await import('./notebook-document-client');
+      if (native.ownsNativeNotebookPage(pageId)) {
+        const client = native.getNativeNotebookDocumentClient(pageId);
+        await client.flush();
+        const result = await client.command(command);
+        if (command.kind === 'rename')
+          return {
+            path: result.path,
+            name: result.path.split(/[\\/]/).pop() ?? result.title,
+            fileKind: 'waypoint-notebook',
+            sizeBytes: result.sizeBytes ?? 0,
+            authorityFingerprint: result.canonicalFingerprint,
+          };
+        if (!(await client.save()))
+          throw client.lastCommandError ?? new Error('The notebook title was not saved.');
+        return null;
+      }
+    }
+    try {
+      const workspaceRoot = await mutationRootForExistingPage(pageId);
+      return await withRendererWorkspaceMutation(
+        workspaceRoot,
+        async (mutationToken) => {
+          const page = get().pages[pageId];
+          if (!page) return null;
+          const startedAt = command.kind === 'set-title' ? Date.now() : undefined;
+          const renamed =
+            command.kind === 'rename'
+              ? await renameNotebookArtifactFile({
+                  pageId,
+                  title: command.title,
+                  content: page.content,
+                  mutationToken,
+                })
+              : null;
+          const title = renamed
+            ? artifactStemFromFileName(renamed.name, 'notebook')
+            : command.title;
+          const edit = { pageId, title, content: page.content, workspaceRoot, mutationToken };
+          const artifact =
+            renamed ??
+            (await writeNotebookArtifactSnapshot({
+              ...edit,
+              expectedProjectionContent: page.content,
+            }));
+          const now = startedAt ?? Date.now();
+          await persistNotebookPageProjection({
+            ...edit,
+            artifact,
+            expectedProjectionFingerprint: notebookProjectionFingerprint(page.title, page.content),
+            now,
+          });
+          set((state) => updateCachedNotebook(state, page, title, page.content, now));
+          return renamed;
+        },
+        parentMutationToken
+      );
+    } catch (error) {
+      if (command.kind === 'set-title')
+        console.error('[PageStore] Failed to update page title:', error);
+      throw error;
+    }
+  });
+}
+
 export const usePageStore = create<PageStore>()(
   withRevision((set, get) => ({
     pages: {},
@@ -298,15 +398,7 @@ export const usePageStore = create<PageStore>()(
         const targetIds = new Set(uniqueIds);
         const pageList = state.pageList
           .filter((item) => !targetIds.has(item.id))
-          .concat(
-            [...loadedPages.values()].map((page) => ({
-              id: page.id,
-              title: page.title,
-              date: page.date,
-              createdAt: page.createdAt,
-              updatedAt: page.updatedAt,
-            }))
-          )
+          .concat([...loadedPages.values()].map(notebookListItem))
           .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
         return { pages, pageList };
       });
@@ -473,12 +565,8 @@ export const usePageStore = create<PageStore>()(
               });
               const committedAtMs = Date.now();
 
-              const updatedPage: Page = { ...page, title, content, updatedAt: new Date(now) };
               set((state) => ({
-                pages: { ...state.pages, [pageId]: updatedPage },
-                pageList: state.pageList.map((item) =>
-                  item.id === pageId ? { ...item, title, updatedAt: new Date(now) } : item
-                ),
+                ...updateCachedNotebook(state, page, title, content, now),
                 dirtyIds: options?.preserveDirtyState
                   ? state.dirtyIds
                   : new Set([...state.dirtyIds].filter((id) => id !== pageId)),
@@ -510,144 +598,12 @@ export const usePageStore = create<PageStore>()(
       });
     },
 
-    updatePageTitle: async (pageId, title, parentMutationToken) =>
-      withNotebookAuthorityOperation(pageId, async () => {
-        await waitForNotebookStartup();
-        if (isElectron()) {
-          const native = await import('./notebook-document-client');
-          if (native.ownsNativeNotebookPage(pageId)) {
-            const client = native.getNativeNotebookDocumentClient(pageId);
-            await client.flush();
-            await client.command({ kind: 'set-title', title });
-            if (!(await client.save()))
-              throw client.lastCommandError ?? new Error('The notebook title was not saved.');
-            return;
-          }
-        }
-        try {
-          const workspaceRoot = await mutationRootForExistingPage(pageId);
-          await withRendererWorkspaceMutation(
-            workspaceRoot,
-            async (mutationToken) => {
-              const page = get().pages[pageId];
-              if (!page) return;
-              const now = Date.now();
+    updatePageTitle: async (pageId, title, mutationToken) => {
+      await changeNotebookTitle(set, get, pageId, { kind: 'set-title', title }, mutationToken);
+    },
 
-              const artifact = await writeNotebookArtifactSnapshot({
-                pageId,
-                title,
-                content: page.content,
-                workspaceRoot,
-                mutationToken,
-                expectedProjectionContent: page.content,
-              });
-
-              await persistNotebookPageProjection({
-                pageId,
-                title,
-                content: page.content,
-                workspaceRoot,
-                artifact,
-                expectedProjectionFingerprint: notebookProjectionFingerprint(
-                  page.title,
-                  page.content
-                ),
-                mutationToken,
-                now,
-              });
-
-              set((state) => ({
-                pages: {
-                  ...state.pages,
-                  [pageId]: { ...page, title, updatedAt: new Date(now) },
-                },
-                pageList: state.pageList.map((p) =>
-                  p.id === pageId ? { ...p, title, updatedAt: new Date(now) } : p
-                ),
-              }));
-            },
-            parentMutationToken
-          );
-        } catch (error) {
-          console.error('[PageStore] Failed to update page title:', error);
-          throw error;
-        }
-      }),
-
-    renamePageArtifact: async (pageId, requestedTitle, parentMutationToken) =>
-      withNotebookAuthorityOperation(pageId, async () => {
-        await waitForNotebookStartup();
-        if (isElectron()) {
-          const native = await import('./notebook-document-client');
-          if (native.ownsNativeNotebookPage(pageId)) {
-            const client = native.getNativeNotebookDocumentClient(pageId);
-            await client.flush();
-            const result = await client.command({ kind: 'rename', title: requestedTitle });
-            return {
-              path: result.path,
-              name: result.path.split(/[\\/]/).pop() ?? result.title,
-              fileKind: 'waypoint-notebook',
-              sizeBytes: result.sizeBytes ?? 0,
-              authorityFingerprint: result.canonicalFingerprint,
-            };
-          }
-        }
-        const workspaceRoot = await mutationRootForExistingPage(pageId);
-        return withRendererWorkspaceMutation(
-          workspaceRoot,
-          async (mutationToken) => {
-            const page = get().pages[pageId];
-            if (!page) return null;
-
-            const artifact = await renameNotebookArtifactFile({
-              pageId,
-              title: requestedTitle,
-              content: page.content,
-              mutationToken,
-            });
-            const title = artifact
-              ? artifactStemFromFileName(artifact.name, 'notebook')
-              : requestedTitle;
-            let published = artifact;
-            if (!published) {
-              published = await writeNotebookArtifactSnapshot({
-                pageId,
-                title,
-                content: page.content,
-                workspaceRoot,
-                mutationToken,
-                expectedProjectionContent: page.content,
-              });
-            }
-
-            const now = Date.now();
-            await persistNotebookPageProjection({
-              pageId,
-              title,
-              content: page.content,
-              workspaceRoot,
-              artifact: published,
-              expectedProjectionFingerprint: notebookProjectionFingerprint(
-                page.title,
-                page.content
-              ),
-              mutationToken,
-              now,
-            });
-            set((state) => ({
-              pages: {
-                ...state.pages,
-                [pageId]: { ...page, title, updatedAt: new Date(now) },
-              },
-              pageList: state.pageList.map((item) =>
-                item.id === pageId ? { ...item, title, updatedAt: new Date(now) } : item
-              ),
-            }));
-            return artifact;
-          },
-          parentMutationToken
-        );
-      }),
+    renamePageArtifact: (pageId, title, mutationToken) =>
+      changeNotebookTitle(set, get, pageId, { kind: 'rename', title }, mutationToken),
 
     upsertPageFromArtifact: async (input) => {
       await waitForNotebookStartup();
@@ -680,11 +636,7 @@ export const usePageStore = create<PageStore>()(
           ) {
             const page = rowToPage(rows[0]);
             if (page) {
-              const listItem = rowToListItem(rows[0]);
-              set((state) => ({
-                pages: { ...state.pages, [id]: page },
-                pageList: [listItem, ...state.pageList.filter((item) => item.id !== id)],
-              }));
+              set((state) => cacheImportedNotebook(state, page));
               return true;
             }
           }
@@ -733,13 +685,7 @@ export const usePageStore = create<PageStore>()(
             createdAt: new Date(now),
             updatedAt: new Date(now),
           };
-          set((state) => ({
-            pages: { ...state.pages, [id]: page },
-            pageList: [
-              { id, title, date: null, createdAt: new Date(now), updatedAt: new Date(now) },
-              ...state.pageList.filter((item) => item.id !== id),
-            ],
-          }));
+          set((state) => cacheImportedNotebook(state, page));
 
           repairCheckedPages.add(id);
           return !repair.changed;
@@ -802,10 +748,7 @@ export const usePageStore = create<PageStore>()(
 
             set((state) => ({
               pages: { ...state.pages, [id]: newPage },
-              pageList: [
-                { id, title, date: null, createdAt: new Date(now), updatedAt: new Date(now) },
-                ...state.pageList,
-              ],
+              pageList: [notebookListItem(newPage), ...state.pageList],
               initialized: true,
               listError: null,
             }));
@@ -849,26 +792,15 @@ const unsubscribeNotebookDocumentProjection = subscribeNotebookDocumentProjectio
     (page.title !== snapshot.title ||
       canonicalNotebookJson(page.content) !== canonicalNotebookJson(snapshot.copy.content))
   )
-    usePageStore.setState((state) => ({
-      pages: {
-        ...state.pages,
-        [pageId]: {
-          ...page,
-          title: snapshot.title,
-          content: snapshot.dirty ? page.content : snapshot.copy.content,
-          updatedAt: snapshot.updatedAt ? new Date(snapshot.updatedAt) : page.updatedAt,
-        },
-      },
-      pageList: state.pageList.map((item) =>
-        item.id === pageId
-          ? {
-              ...item,
-              title: snapshot.title,
-              updatedAt: snapshot.updatedAt ? new Date(snapshot.updatedAt) : item.updatedAt,
-            }
-          : item
-      ),
-    }));
+    usePageStore.setState((state) =>
+      updateCachedNotebook(
+        state,
+        page,
+        snapshot.title,
+        snapshot.dirty ? page.content : snapshot.copy.content,
+        snapshot.updatedAt || undefined
+      )
+    );
 });
 
 if (import.meta.hot) import.meta.hot.dispose(unsubscribeNotebookDocumentProjection);
