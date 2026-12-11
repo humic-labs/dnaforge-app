@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
-import { openSqliteConnection } from './sqlite-connection';
+import * as receipts from './workspace-sync-receipt-ledger';
 import { z } from 'zod';
-import type { OptionalTelemetryOrigin } from '../shared/analytics-types';
 import type { CommittedOptionalAnalyticsReceipt } from './analytics-outbox';
 import { assertCommittedDatabaseReadAllowed } from './workspace-sync-database-fence';
 import { readWorkspaceSyncEnablement } from './workspace-sync-enablement';
@@ -21,12 +20,8 @@ export type WorkspaceSyncEnablementProperties = {
 export type WorkspaceSyncEnablementTelemetryEvent =
   CommittedOptionalAnalyticsReceipt<WorkspaceSyncEnablementProperties>;
 
-type WorkspaceSyncEnablementTelemetry = {
-  captureOrigin(): OptionalTelemetryOrigin | null;
-  currentAccountId(): string | null;
-  openCommittedDatabase?(db: Database.Database): Database.Database;
-  publish(readCommitted: () => WorkspaceSyncEnablementTelemetryEvent | null): boolean;
-};
+type WorkspaceSyncEnablementTelemetry =
+  receipts.WorkspaceSyncReceiptTelemetry<WorkspaceSyncEnablementTelemetryEvent>;
 
 const receiptSchema = z
   .object({
@@ -36,14 +31,7 @@ const receiptSchema = z
     ownerAccountId: z.string().min(1).max(128),
     operationId: z.string().uuid(),
     eventId: z.string().uuid(),
-    origin: z
-      .object({
-        consentScope: z.string().uuid(),
-        contextId: z.string().uuid(),
-        processId: z.string().uuid(),
-        classification: z.enum(['synthetic', 'private', 'unknown', 'eligible_release']),
-      })
-      .strict(),
+    origin: receipts.receiptOriginSchema,
   })
   .strict();
 let telemetry: WorkspaceSyncEnablementTelemetry | null = null;
@@ -89,19 +77,11 @@ function committedEvent(
   key: string,
   adapter: WorkspaceSyncEnablementTelemetry
 ): WorkspaceSyncEnablementTelemetryEvent | null {
-  const reader =
-    db.name === ':memory:'
-      ? db
-      : (adapter.openCommittedDatabase?.(db) ??
-        openSqliteConnection(db.name, { readonly: true, fileMustExist: true }));
-  try {
-    assertCommittedDatabaseReadAllowed(reader);
+  return receipts.readCommittedReceipt(db, adapter, (reader) => {
     if (telemetry !== adapter) return null;
-    const row = z
-      .object({ value: z.string() })
-      .safeParse(reader.prepare('SELECT value FROM settings WHERE key = ?').get(key));
-    if (!row.success) return null;
-    const receipt = receiptSchema.parse(JSON.parse(row.data.value));
+    const encoded = receipts.encodedReceipt(reader, key);
+    if (encoded === null) return null;
+    const receipt = receiptSchema.parse(JSON.parse(encoded));
     if (
       key !== WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX + receipt.operationId ||
       adapter.currentAccountId() !== receipt.ownerAccountId
@@ -129,9 +109,7 @@ function committedEvent(
         },
       },
     };
-  } finally {
-    if (reader !== db) reader.close();
-  }
+  });
 }
 
 export function publishWorkspaceSyncEnablementTelemetry(db: Database.Database): void {
@@ -139,16 +117,7 @@ export function publishWorkspaceSyncEnablementTelemetry(db: Database.Database): 
     assertCommittedDatabaseReadAllowed(db);
     const adapter = telemetry;
     if (!adapter) return;
-    const rows = z
-      .array(z.object({ key: z.string() }))
-      .parse(
-        db
-          .prepare('SELECT key FROM settings WHERE substr(key,1,?) = ? ORDER BY key')
-          .all(
-            WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX.length,
-            WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX
-          )
-      );
+    const rows = receipts.receiptKeys(db, WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX);
     for (const { key } of rows) {
       try {
         adapter.publish(() => committedEvent(db, key, adapter));
@@ -158,8 +127,5 @@ export function publishWorkspaceSyncEnablementTelemetry(db: Database.Database): 
 }
 
 export function purgeWorkspaceSyncEnablementTelemetry(db: Database.Database): void {
-  db.prepare('DELETE FROM settings WHERE substr(key,1,?) = ?').run(
-    WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX.length,
-    WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX
-  );
+  receipts.purgeReceiptKeys(db, WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX);
 }
