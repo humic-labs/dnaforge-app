@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { test, expect } from './electron-fixtures';
 import {
   UI_NAVIGATION_ROW_CLASS,
@@ -9,7 +10,10 @@ import {
   UI_NAVIGATION_DETAIL_CLASS,
 } from '../../apps/desktop/src/components/ui/styles';
 
-test('compact conversation navigation preserves the active workspace terminal', async ({ page, workspace }) => {
+test('compact conversation navigation preserves the active workspace terminal', async ({
+  page,
+  workspace,
+}) => {
   const failures: string[] = [];
   page.on('pageerror', (error) => {
     if (/terminal|navigation|tooltip/i.test(error.message)) failures.push(error.message);
@@ -106,14 +110,8 @@ test('compact conversation navigation preserves the active workspace terminal', 
     .poll(() => action.evaluate((button) => getComputedStyle(button).backgroundColor))
     .not.toBe(beforeHover);
   await expect(action).toHaveAttribute('aria-describedby', /.+/);
-  await test.info().attach('shared-compact-navigation', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await test.info().attach('shared-navigation-metrics', {
-    body: JSON.stringify(metrics),
-    contentType: 'application/json',
-  });
+  await test.info().attach('shared-compact-navigation', pngAttachment(await page.screenshot()));
+  await test.info().attach('shared-navigation-metrics', jsonAttachment(metrics));
   await action.click();
   await row
     .getByRole('button', { name: 'Open recent conversation: Compact row fixture', exact: true })

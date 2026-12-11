@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import type { Locator } from '@playwright/test';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
 import { expect, test } from './electron-fixtures';
@@ -118,10 +119,7 @@ test('assembly warnings disclose every complete finding and keep keyboard focus 
   await expectReadableText(summary);
   const collapsedHeight = await warnings.evaluate((node) => node.clientHeight);
   expect(collapsedHeight).toBeLessThanOrEqual(44);
-  await testInfo.attach('assembly-warnings-collapsed', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('assembly-warnings-collapsed', pngAttachment(await page.screenshot()));
 
   await summary.focus();
   await page.keyboard.press('Shift+Tab');
@@ -169,10 +167,7 @@ test('assembly warnings disclose every complete finding and keep keyboard focus 
       .evaluate((node) => getComputedStyle(node.parentElement!).borderTopWidth)
   ).toBe('0px');
   await expect(warnings.locator('hr')).toHaveCount(0);
-  await testInfo.attach('assembly-warnings-open', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('assembly-warnings-open', pngAttachment(await page.screenshot()));
   await summary.focus();
   await page.keyboard.press('Space');
   await expect(warnings).not.toHaveAttribute('open');

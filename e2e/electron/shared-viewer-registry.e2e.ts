@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -145,8 +146,9 @@ test('native Registry edits refuse viewers and honor current offline promotion',
     name: 'Promoted edit',
     archived: false,
   });
-  await info.attach('viewer-registry-authority', {
-    body: JSON.stringify(
+  await info.attach(
+    'viewer-registry-authority',
+    jsonAttachment(
       {
         refusals,
         restore,
@@ -154,9 +156,7 @@ test('native Registry edits refuse viewers and honor current offline promotion',
         authority:
           'synthetic persisted role; actual native Registry IPC and canonical file publication; no server authorization or release claim',
       },
-      null,
       2
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
 });

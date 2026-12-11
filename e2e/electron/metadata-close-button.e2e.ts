@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { expect, fileTreeItemByName, test } from './electron-fixtures';
 
 test.describe('metadata close button', () => {
@@ -13,14 +14,8 @@ test.describe('metadata close button', () => {
       const { width, height } = button.getBoundingClientRect();
       return { width, height, difference: Math.abs(width - height) };
     });
-    await test.info().attach('metadata-drawer', {
-      body: await drawer.screenshot(),
-      contentType: 'image/png',
-    });
-    await test.info().attach('metadata-close-button-dimensions', {
-      body: JSON.stringify(dimensions, null, 2),
-      contentType: 'application/json',
-    });
+    await test.info().attach('metadata-drawer', pngAttachment(await drawer.screenshot()));
+    await test.info().attach('metadata-close-button-dimensions', jsonAttachment(dimensions, 2));
     expect(dimensions.width).toBeGreaterThan(0);
     expect(dimensions.height).toBeGreaterThan(0);
     expect(dimensions.difference).toBeLessThanOrEqual(0.5);

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { Locator, Page } from '@playwright/test';
 import { expect, fileTreeItemByName, test } from './electron-fixtures';
 
@@ -68,10 +69,7 @@ test('regular terminal tabs own shell sub-tabs and preserve native sessions acro
   await expect(pane(page, split.id)).toBeVisible();
   await expect(firstPane).toBeVisible();
   await expect(pane(page, second.id)).toBeHidden();
-  await info.attach('split-and-shell-tabs', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('split-and-shell-tabs', pngAttachment(await page.screenshot()));
   await page.keyboard.press('Control+Shift+Backquote');
   await expect(tabs).toHaveCount(2);
   await expect.poll(async () => (await native(page)).length).toBe(4);
@@ -94,10 +92,10 @@ test('regular terminal tabs own shell sub-tabs and preserve native sessions acro
   await input.press('Enter');
   await expect.poll(() => sessionText(firstPane)).toContain('DRAFT_SURVIVED');
   await expect.poll(() => sessionIds(page)).toEqual(all);
-  await info.attach('native-session-identities', {
-    body: JSON.stringify({ beforeReload: all, afterReload: await sessionIds(page) }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'native-session-identities',
+    jsonAttachment({ beforeReload: all, afterReload: await sessionIds(page) })
+  );
   expect(failures).toEqual([]);
 });
 
@@ -129,8 +127,5 @@ test('a standard canvas split displays the live terminal beside its document', a
   await input.press('Enter');
   await expect.poll(() => sessionText(shell)).toContain('NORMAL_SPLIT');
   expect(await sessionIds(page)).toEqual([[first!.id, first!.pid]]);
-  await info.attach('ordinary-tab-split', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('ordinary-tab-split', pngAttachment(await page.screenshot()));
 });

@@ -1,17 +1,13 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { test, expect } from './electron-fixtures';
 
-test('Ask AI matches the Feedback button height and alignment', async ({
-  page,
-}, testInfo) => {
+test('Ask AI matches the Feedback button height and alignment', async ({ page }, testInfo) => {
   const toolbar = page.getByTestId('application-top-bar');
   const askAi = toolbar.getByTestId('appbar-ask-ai-button');
   const feedback = toolbar.getByRole('button', { name: 'Send feedback', exact: true });
   await expect(toolbar).toBeVisible();
-  await testInfo.attach('application-toolbar', {
-    body: await toolbar.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('application-toolbar', pngAttachment(await toolbar.screenshot()));
   await expect(askAi).toBeVisible();
   await expect(askAi).toHaveAccessibleName('Ask AI');
   await expect(feedback).toBeVisible();
@@ -37,10 +33,7 @@ test('Ask AI matches the Feedback button height and alignment', async ({
     };
     return { askAi: measure(askAi), feedback: measure(feedback) };
   });
-  await testInfo.attach('toolbar-action-geometry', {
-    body: JSON.stringify(geometry, null, 2),
-    contentType: 'application/json',
-  });
+  await testInfo.attach('toolbar-action-geometry', jsonAttachment(geometry, 2));
   expect(geometry.askAi.height).toBeCloseTo(24, 2);
   expect(geometry.askAi.height).toBeCloseTo(geometry.feedback.height, 2);
   expect(geometry.askAi.top).toBeCloseTo(geometry.feedback.top, 2);

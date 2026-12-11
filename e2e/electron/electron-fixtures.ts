@@ -1,3 +1,4 @@
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import {
   test as base,
   expect,
@@ -1207,10 +1208,7 @@ async function attachRecordedFeatureFinalState(
             await handle.dispose();
           }
         }
-        await testInfo.attach('recorded-feature-final-state', {
-          body: image,
-          contentType: 'image/png',
-        });
+        await testInfo.attach('recorded-feature-final-state', pngAttachment(image));
       })
     );
   } catch (value) {
@@ -1808,10 +1806,7 @@ export const test = base.extend<ElectronTestFixtures>({
       if (protocolObserver) {
         try {
           const receipt = protocolObserver.finish();
-          await testInfo.attach('electron-protocol-failures', {
-            body: JSON.stringify(receipt),
-            contentType: 'application/json',
-          });
+          await testInfo.attach('electron-protocol-failures', jsonAttachment(receipt));
         } catch (value) {
           if (app) retainElectronDiagnosticFailure(app, 'protocol failure observation', value);
           else console.error('[electron-protocol-failures] Diagnostic retention failed', value);

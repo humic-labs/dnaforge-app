@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { pngAttachment } from '../helpers/test-attachments';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -202,18 +203,12 @@ test('a stale native source binding refuses both destinations and retains the ca
     )
       throw new Error('Native ownership fixture did not preserve the swapped binding identities.');
   }, bindingPaths);
-  await testInfo.attach('before-stale-binding-save', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('before-stale-binding-save', pngAttachment(await page.screenshot()));
   await page.getByTestId('edit-mode-save-btn').click();
   await expect(page.getByTestId('toast-error').filter({ hasText: "Couldn't save" })).toContainText(
     'The document location changed.'
   );
-  await testInfo.attach('after-stale-binding-refusal', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('after-stale-binding-refusal', pngAttachment(await page.screenshot()));
   expect(readFileSync(workspace.gbFile, 'utf8')).toBe(before);
   expect(readFileSync(other, 'utf8')).toBe(otherBefore);
   expect(

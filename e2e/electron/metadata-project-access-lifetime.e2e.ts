@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
@@ -64,10 +65,7 @@ test('native project access setup survives collection while its reply is pending
         body: Buffer.from(JSON.stringify(saved)),
         contentType: 'application/json',
       });
-      await test.info().attach('archived-drawer', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test.info().attach('archived-drawer', pngAttachment(await page.screenshot()));
     }
     if (archived || access === 'reference') {
       await expect(notice).toContainText(archived ? 'archive' : 'reference folder');

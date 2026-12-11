@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { test, expect } from './electron-fixtures';
 import { build } from 'esbuild';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
@@ -184,8 +185,9 @@ test('trusted Electron image, fetch and redirect hops enforce compute destinatio
     assertNoProtectedHeaders(untrusted);
     expect(await fixtureHandle.evaluate((fixture) => fixture.reads.length)).toBe(before);
     results.push({ case: 'untrusted', status: 'zero-secret-zero-lookup' });
-    await info.attach('credential-boundary-result', {
-      body: JSON.stringify(
+    await info.attach(
+      'credential-boundary-result',
+      jsonAttachment(
         {
           results,
           captures: captures.map(({ endpoint, path, headers }) => ({
@@ -196,11 +198,9 @@ test('trusted Electron image, fetch and redirect hops enforce compute destinatio
             ),
           })),
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
     await page.screenshot({ path: info.outputPath('sentinel-renderer.png') });
     await fixtureHandle.dispose();
   } finally {

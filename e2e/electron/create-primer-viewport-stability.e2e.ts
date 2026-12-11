@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import {
   scrollWrapToPosition,
   wrapNucleotidePoint,
@@ -120,10 +121,7 @@ interface CanvasViewportAnchor {
 
 async function capturePrimerView(page: Page, info: TestInfo, name: string): Promise<void> {
   if (!process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR) return;
-  await info.attach(name, {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach(name, pngAttachment(await page.screenshot()));
 }
 
 async function openMG1655In2D(page: Page): Promise<void> {
@@ -370,10 +368,7 @@ test.describe('Create primer viewport stability', () => {
           currentRows: drawn && w.__canvasRowOracle?.(drawn.rows.map((row: any) => row.lineIndex)),
         };
       });
-      await test.info().attach('circular-origin-viewport', {
-        body: JSON.stringify(viewport, null, 2),
-        contentType: 'application/json',
-      });
+      await test.info().attach('circular-origin-viewport', jsonAttachment(viewport, 2));
     });
     const gesture = await page.evaluate(([start, end]) => {
       const canvas = document.querySelector('[data-testid="sequence-canvas-interactive"]')!;
@@ -562,23 +557,21 @@ test.describe('Create primer viewport stability', () => {
         )
         .toMatchObject({ kind: 'range', start: 326, end: 360 });
       expect(errors).toEqual([]);
-      await info.attach('native-primer-screen-y', {
-        body: JSON.stringify({
+      await info.attach(
+        'native-primer-screen-y',
+        jsonAttachment({
           documentId: opened.documentId,
           command,
           before,
           after,
           selection: await currentWorkspaceSelection(page, opened.documentId),
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
       await capturePrimerView(page, info, 'after-primer-command');
     });
   }
 
-  test('MG1655 Binding site settles after a distant jump with Scroll sync on', async ({
-    page,
-  }) => {
+  test('MG1655 Binding site settles after a distant jump with Scroll sync on', async ({ page }) => {
     test.setTimeout(180_000);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -698,17 +691,17 @@ test.describe('Create primer viewport stability', () => {
     });
     await expect(action).toBeVisible({ timeout: 5_000 });
     const afterContextMenu = await currentWorkspaceSelection(page, documentId);
-    await info.attach('native-primer-drag-context', {
-      body: JSON.stringify({
+    await info.attach(
+      'native-primer-drag-context',
+      jsonAttachment({
         documentId,
         before: selection,
         after: afterContextMenu,
         rightClickPoint,
         pointerHit,
         menuLabels: await menu.getByRole('menuitem').allTextContents(),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     expect(afterContextMenu).toEqual(selection);
     await capturePrimerView(page, info, 'before-primer-command');
     await action.click();
@@ -729,10 +722,10 @@ test.describe('Create primer viewport stability', () => {
       );
     }
     const delta = Math.abs(after.centerBp - before.centerBp);
-    await info.attach('native-primer-viewport-center', {
-      body: JSON.stringify({ documentId, before, after, delta }),
-      contentType: 'application/json',
-    });
+    await info.attach(
+      'native-primer-viewport-center',
+      jsonAttachment({ documentId, before, after, delta })
+    );
     await capturePrimerView(page, info, 'after-primer-command');
 
     expect(

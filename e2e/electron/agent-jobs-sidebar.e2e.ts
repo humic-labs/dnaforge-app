@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { jsonAttachment } from '../helpers/test-attachments';
 import { createJobTelemetry, enableJobTelemetry } from './helpers/job-telemetry';
 import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
 
@@ -406,10 +407,9 @@ test.describe('in-app agent long-running Jobs journey', () => {
     ).toHaveCount(1);
     expect(userInvocations()).toHaveLength(1);
 
-    await test.info().attach('acknowledged-empty-stop-responses', {
-      body: JSON.stringify(errors.acknowledgedEmptyStops),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach('acknowledged-empty-stop-responses', jsonAttachment(errors.acknowledgedEmptyStops));
     expect(errors.agentJobResponses).toEqual([]);
     expect(errors.page).toEqual([]);
     expect(errors.console).toEqual([]);

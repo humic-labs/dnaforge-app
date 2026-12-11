@@ -1,5 +1,6 @@
 // @electron-lane macos-gpu
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { cdsReplacementZoomPresentation } from '../../packages/core/sequence-utils/src/rendering/sequence-zoom';
 import { CDS_GLYPH_STYLE } from '../../packages/core/sequence-utils/src/rendering/cds-glyph';
 import assert from 'node:assert/strict';
@@ -60,8 +61,9 @@ async function setCaptureZoom(page: Page, target: number) {
       )
       .toBeLessThanOrEqual(0.11);
   } catch (error) {
-    await test.info().attach('keyboard-zoom-failure', {
-      body: JSON.stringify(
+    await test.info().attach(
+      'keyboard-zoom-failure',
+      jsonAttachment(
         await page.evaluate(
           ({ before, target }) => {
             const w = window as unknown as DesktopTestWindow,
@@ -81,9 +83,8 @@ async function setCaptureZoom(page: Page, target: number) {
           },
           { before, target }
         )
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
     throw error;
   }
 }
@@ -185,10 +186,7 @@ async function submittedInsN(page: Page, bp: number) {
         })),
       };
     }, bp);
-    await test.info().attach('submitted-insn-failure-state', {
-      body: JSON.stringify(state),
-      contentType: 'application/json',
-    });
+    await test.info().attach('submitted-insn-failure-state', jsonAttachment(state));
     throw error;
   }
   expect(receipt.sequenceLength).toBe(4_641_652);
@@ -282,10 +280,7 @@ async function hoverRegion(page: Page, receipt: any, bp: number, expected: strin
 }
 
 async function attach(info: TestInfo, name: string, receipt: unknown) {
-  await info.attach(name, {
-    body: JSON.stringify(receipt, null, 2),
-    contentType: 'application/json',
-  });
+  await info.attach(name, jsonAttachment(receipt, 2));
 }
 
 function isCdsCell(frame: any, row: any, cds: any, primitive: any): boolean {
@@ -672,10 +667,7 @@ test('complete MG1655 keeps CDS shapes and gene labels with exon and intron info
   expect(full.cds.presentation.progress).toBe(1);
   await attach(info, 'full-CDS-presentation', full);
   await hoverRegion(page, full, 270400, 'Exon 1');
-  await info.attach('exon-hover-tooltip', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('exon-hover-tooltip', pngAttachment(await page.screenshot()));
   await selectChip(page, full, full.cds.namePills[0], { start: 270277, end: 272189 });
 
   for (const bp of [270540, 271000, 271763]) {
@@ -761,10 +753,7 @@ test('complete MG1655 keeps CDS shapes and gene labels with exon and intron info
     }
     await hoverRegion(page, detail, bp, bp < 271763 ? 'Intron 1' : 'Exon 2');
     await attach(info, `indexed-detail-${bp}`, { detail, actualLine });
-    await info.attach(`indexed-detail-view-${bp}`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(`indexed-detail-view-${bp}`, pngAttachment(await page.screenshot()));
   }
 
   const viewport = await page.getByTestId('sequence-scroll-container').boundingBox();
@@ -780,10 +769,7 @@ test('complete MG1655 keeps CDS shapes and gene labels with exon and intron info
   expect(morph.receipt.cds.presentation.colorAlpha).toBe(0);
   expect(morph.receipt.cds.presentation.residueAlpha).toBe(0);
   await attach(info, 'indexed-blue-body-geometry', morph.receipt);
-  await info.attach('indexed-blue-body-view', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('indexed-blue-body-view', pngAttachment(await page.screenshot()));
   const neighboringCds = morph.receipt.row.cds.find((cds: any) => cds.name === 'insI1');
   expect(neighboringCds).toBeDefined();
   expect(morph.receipt.cds.intronPills).toEqual([]);
@@ -889,10 +875,7 @@ test('complete MG1655 keeps CDS shapes and gene labels with exon and intron info
     'the replacement band must stay clear of neighboring blue bodies and chips'
   ).toEqual([]);
   await attach(info, 'indexed-color-band', thin);
-  await info.attach('indexed-color-band-view', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('indexed-color-band-view', pngAttachment(await page.screenshot()));
   const lineRiseZoom = Math.round(((fullDensity * 1.3) / 8) * 100 * 5) / 5;
   await setCaptureZoom(page, lineRiseZoom);
   const raisedLine = await captureReveal(page, info, 'indexed-line-after-color-replacement');
@@ -902,10 +885,7 @@ test('complete MG1655 keeps CDS shapes and gene labels with exon and intron info
   expect(
     raisedLine.receipt.cds.presentation.aaHeight + raisedLine.receipt.cds.presentation.topLineHeight
   ).toBeCloseTo(14, 8);
-  await info.attach('indexed-line-after-color-view', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('indexed-line-after-color-view', pngAttachment(await page.screenshot()));
 
   await setCaptureZoom(page, 32);
   const beforeLetters = await submittedInsN(page, 270400);
@@ -957,10 +937,7 @@ test('complete MG1655 keeps CDS shapes and gene labels with exon and intron info
     );
   expect(actualLetters.length, 'indexed-width residue glyphs must be submitted').toBeGreaterThan(0);
   await attach(info, 'indexed-letter-geometry', { actualLetters, zoom: middle.zoom });
-  await info.attach('indexed-residue-view', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('indexed-residue-view', pngAttachment(await page.screenshot()));
   const aminoRect = await page.getByTestId('sequence-canvas-interactive').boundingBox();
   if (!aminoRect) throw Error('Missing interactive amino-acid canvas');
   const residuePoint = {
@@ -1024,10 +1001,7 @@ test('complete MG1655 keeps CDS shapes and gene labels with exon and intron info
   expect(gap.connections[0].source).toBe('amino-acid');
   await hoverRegion(page, gap, 271000, 'Intron 1');
   await attach(info, 'intron-without-region-pill', gap);
-  await info.attach('intron-hover-tooltip', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('intron-hover-tooltip', pngAttachment(await page.screenshot()));
 
   const compactCutoffZoom = (fullDensity / 8) * 100;
   await setCaptureZoom(page, Math.ceil(compactCutoffZoom * 5) / 5);
@@ -1045,10 +1019,7 @@ test('complete MG1655 keeps CDS shapes and gene labels with exon and intron info
   );
   expect(compact.cds.presentation.colorAlpha).toBe(0);
   await attach(info, 'compact-CDS-presentation', compact);
-  await info.attach('compact-CDS-view', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('compact-CDS-view', pngAttachment(await page.screenshot()));
   await setCaptureZoom(page, Math.ceil(compactCutoffZoom * 5) / 5 + 0.2);
   await expect
     .poll(() => page.getByTestId('sequence-pane-zoom-slider').inputValue().then(Number))

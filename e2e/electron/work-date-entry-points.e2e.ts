@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -95,10 +96,7 @@ test('Registry selection keeps one task linked to two records as the followed da
   const firstId = (await rowA.getAttribute('data-testid'))!.slice(prefix.length);
   const secondId = (await rowB.getAttribute('data-testid'))!.slice(prefix.length);
   expect(firstId).not.toBe(secondId);
-  await testInfo.attach('registry-before-linked-task', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('registry-before-linked-task', pngAttachment(await page.screenshot()));
   await page.getByRole('button', { name: 'Select records', exact: true }).click();
   await rowA.getByRole('checkbox', { name: 'Select ' + first, exact: true }).check();
   await rowB.getByRole('checkbox', { name: 'Select ' + second, exact: true }).check();
@@ -163,10 +161,10 @@ test('Registry selection keeps one task linked to two records as the followed da
         schedule: { start: { kind: 'resolved', value: { date: '2028-05-11' } } },
       },
     ]);
-  await testInfo.attach('registry-linked-task-and-occurrence', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach(
+    'registry-linked-task-and-occurrence',
+    pngAttachment(await page.screenshot())
+  );
 });
 
 function savedTaskReferences(path: string): string[] {
@@ -234,10 +232,7 @@ test('a saved notebook checklist task survives reference undo, a fresh placement
   await checklist.getByText(taskName, { exact: true }).click();
   await page.keyboard.press('ControlOrMeta+s');
   await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
-  await testInfo.attach('notebook-checklist-before-task', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('notebook-checklist-before-task', pngAttachment(await page.screenshot()));
   await page.getByRole('button', { name: 'Link task', exact: true }).click();
   await page.getByRole('button', { name: 'Create from checklist item', exact: true }).click();
   const task = page.getByTestId('work-task-dialog');
@@ -285,10 +280,10 @@ test('a saved notebook checklist task survives reference undo, a fresh placement
   const savedChip = body.getByTestId('work-task-reference');
   await expect(savedChip).toHaveCount(1);
   await expect(savedChip).toHaveAttribute('aria-label', taskName + ', Task');
-  await testInfo.attach('notebook-task-reference-after-restart', {
-    body: await reopened.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach(
+    'notebook-task-reference-after-restart',
+    pngAttachment(await reopened.screenshot())
+  );
   await savedChip.click();
   await expect(
     reopened.getByTestId('work-task-dialog').getByLabel('Name', { exact: true })

@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { Page, TestInfo } from '@playwright/test';
 import { expect, testWithWorkspace } from './electron-fixtures';
 import {
@@ -32,11 +33,8 @@ async function verifyRings(page: Page, info: TestInfo, name: string) {
     circle,
     await canvas.evaluate((el) => el.getBoundingClientRect().width)
   );
-  await info.attach(name, { body: png, contentType: 'image/png' });
-  await info.attach(name + '-geometry', {
-    body: JSON.stringify(result),
-    contentType: 'application/json',
-  });
+  await info.attach(name, pngAttachment(png));
+  await info.attach(name + '-geometry', jsonAttachment(result));
   expect(result.minimumRulerSectorPixels, 'visible genome ruler in every sector').toBeGreaterThan(
     4
   );

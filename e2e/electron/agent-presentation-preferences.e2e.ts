@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { test, expect, selectSettingsSection } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
@@ -50,10 +51,7 @@ test('agent preferences share native persistence with editable guidance and surv
     await expect(page.getByTestId('remembered-agent-preferences')).toHaveValue(
       'Keep RNA purple in future presentations.'
     );
-    await info.attach('retained-agent-preferences', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('retained-agent-preferences', pngAttachment(await page.screenshot()));
     await page.getByRole('button', { name: 'Restore default guidance', exact: true }).click();
     await page.getByRole('button', { name: 'Clear remembered preferences', exact: true }).click();
     await page.getByTestId('save-agent-presentation-preferences').click();
@@ -68,10 +66,10 @@ test('agent preferences share native persistence with editable guidance and surv
       before.snapshot.values.molecularAgentInstructions
     );
     expect(errors).toEqual([]);
-    await info.attach('native-agent-preferences', {
-      body: JSON.stringify({ configured, remembered, restored }),
-      contentType: 'application/json',
-    });
+    await info.attach(
+      'native-agent-preferences',
+      jsonAttachment({ configured, remembered, restored })
+    );
   } finally {
     await client.close();
   }

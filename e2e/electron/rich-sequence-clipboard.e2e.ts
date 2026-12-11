@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, relative, sep } from 'node:path';
@@ -487,10 +488,7 @@ dirtyCopyTest(
       await expect(
         page.getByTestId('sequence-info-bar').getByText('6 bp', { exact: true })
       ).toBeVisible();
-      await info.attach('dirty-six-base-draft-before-copy', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await info.attach('dirty-six-base-draft-before-copy', pngAttachment(await page.screenshot()));
       await electronApp.evaluate(({ clipboard }, text) => clipboard.writeText(text), sentinel);
       await restoreClipboard.claimSyntheticText(sentinel);
       expect(await electronApp.evaluate(({ clipboard }) => clipboard.readText())).toBe(sentinel);
@@ -554,10 +552,7 @@ dirtyCopyTest(
         ),
         contentType: 'application/json',
       });
-      await info.attach('dirty-draft-after-native-copy', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await info.attach('dirty-draft-after-native-copy', pngAttachment(await page.screenshot()));
       expect(h0After).toEqual(h0);
       expect(digest(h0After)).toBe(h0Digest);
       expect(transitions).toEqual([]);

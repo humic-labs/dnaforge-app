@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { once } from 'node:events';
 import { createServer, type ServerResponse } from 'node:http';
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
@@ -38,9 +39,7 @@ test('creates, saves and reopens a native signal Track View through MCP with no 
   if (imported.status !== 'ready') throw new Error('Native reference preparation failed.');
   const referenceId = imported.entry.id;
   await expect(page.getByTestId('indexed-genome-tab')).toHaveCount(0);
-  await test
-    .info()
-    .attach('before-command', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('before-command', pngAttachment(await page.screenshot()));
   const client = new Client({ name: 'e2e4110-native-track-view', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   async function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
@@ -164,14 +163,8 @@ test('creates, saves and reopens a native signal Track View through MCP with no 
           }),
         ],
       });
-      await test.info().attach(`native-view-${attempt}`, {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
-      await test.info().attach(`state-${attempt}`, {
-        body: JSON.stringify({ saved, artifact, inspected }),
-        contentType: 'application/json',
-      });
+      await test.info().attach(`native-view-${attempt}`, pngAttachment(await page.screenshot()));
+      await test.info().attach(`state-${attempt}`, jsonAttachment({ saved, artifact, inspected }));
       await call('app_views', { operation: { kind: 'close', tabId: opened.tabId } });
       await expect(page.getByTestId('indexed-genome-tab')).toHaveCount(0);
     }
@@ -257,10 +250,12 @@ test('creates, saves and reopens a native signal Track View through MCP with no 
       });
       expect(observedStatuses.length).toBeGreaterThan(0);
       expect([...new Set(observedStatuses)]).toEqual(['blocked']);
-      await test.info().attach(`missing-source-navigation-${cycle}`, {
-        body: JSON.stringify({ missingId, trackId, observedStatuses }),
-        contentType: 'application/json',
-      });
+      await test
+        .info()
+        .attach(
+          `missing-source-navigation-${cycle}`,
+          jsonAttachment({ missingId, trackId, observedStatuses })
+        );
       await page.getByRole('checkbox', { name: 'Show Measured signal' }).uncheck();
       const missingTab = page.getByTestId(`tab-${missing.tabId}`);
       await missingTab.getByRole('button', { name: /^Close /u }).click();
@@ -289,10 +284,12 @@ test('creates, saves and reopens a native signal Track View through MCP with no 
         )
         .toContain('waypoint.notebook.v1');
       await expect(page.getByTestId('toast-error')).toHaveCount(0);
-      await test.info().attach(`plasmid-and-independent-notebook-after-discard-${cycle}`, {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test
+        .info()
+        .attach(
+          `plasmid-and-independent-notebook-after-discard-${cycle}`,
+          pngAttachment(await page.screenshot())
+        );
       expect(readFileSync(notebookPaths.markdownPath, 'utf8')).toContain('Preserved result.');
     }
     expect(errors).toEqual([]);
@@ -459,10 +456,7 @@ test('Files paints a visible saved Track View before native admission and file r
           }
         ).__nativeFirstFrame!
     );
-    await test.info().attach('native-first-frame', {
-      body: JSON.stringify(first, null, 2),
-      contentType: 'application/json',
-    });
+    await test.info().attach('native-first-frame', jsonAttachment(first, 2));
     expect(first.text).toContain('First frame signal');
     expect(first.visibility).toBe('visible');
     expect(first.display).not.toBe('none');
@@ -509,10 +503,7 @@ test('Files paints a visible saved Track View before native admission and file r
     await expect(tree).toBeVisible();
     await expect(page.getByTestId('toast-stack-item')).toHaveCount(0);
     expect(errors).toEqual([]);
-    await test.info().attach('native-first-frame-loaded', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('native-first-frame-loaded', pngAttachment(await page.screenshot()));
   } finally {
     release('admission');
     release('read');

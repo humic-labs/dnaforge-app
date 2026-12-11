@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import {
   test as base,
   expect,
@@ -763,8 +764,9 @@ async function attachMeasurements(
   skipped: SkippedTarget[] = []
 ): Promise<void> {
   if (measurements.length === 0 && skipped.length === 0) return;
-  await testInfo.attach(name, {
-    body: JSON.stringify(
+  await testInfo.attach(
+    name,
+    jsonAttachment(
       {
         fixture: MG1655_PATH,
         generatedAt: new Date().toISOString(),
@@ -773,11 +775,9 @@ async function attachMeasurements(
         skipped,
         measurements,
       },
-      null,
       2
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
 }
 
 test.describe('WebGL CDS double-click viewport register', () => {

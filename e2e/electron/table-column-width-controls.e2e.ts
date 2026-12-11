@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test as base } from './electron-fixtures';
@@ -125,10 +126,7 @@ for (const presentation of ['document', 'spreadsheet'] as const) {
         const handle = header.locator('[data-column-resize-handle]');
         await expect(handle).toBeVisible();
         await expect(grid.locator('[data-column-resize-handle]')).toHaveCount(2);
-        await test.info().attach('width-controls-before', {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
+        await test.info().attach('width-controls-before', pngAttachment(await page.screenshot()));
         const box = await handle.boundingBox();
         if (!box) throw new Error('Resize handle is not laid out');
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -150,10 +148,9 @@ for (const presentation of ['document', 'spreadsheet'] as const) {
         const saved = savedTable(workspace.markdownPath);
         expect(saved.columnWidths?.[1]).toBe(180);
         expect(saved.cells?.[0].map((cell) => cell.value)).toEqual([VALUE, '10']);
-        await test.info().attach('width-controls-after-fit', {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
+        await test
+          .info()
+          .attach('width-controls-after-fit', pngAttachment(await page.screenshot()));
         const notebookStatus = page.locator('[data-page-id]');
         await expect(notebookStatus.getByText('Saving...', { exact: true })).toHaveCount(0);
         await expect(notebookStatus.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
@@ -177,14 +174,10 @@ for (const presentation of ['document', 'spreadsheet'] as const) {
         await expect(reopened.locator('.ProseMirror')).toContainText(
           'Notebook content stays intact.'
         );
-        await test.info().attach('width-controls-reopened', {
-          body: await reopened.screenshot(),
-          contentType: 'image/png',
-        });
-        await test.info().attach('saved-table-widths', {
-          body: JSON.stringify(saved),
-          contentType: 'application/json',
-        });
+        await test
+          .info()
+          .attach('width-controls-reopened', pngAttachment(await reopened.screenshot()));
+        await test.info().attach('saved-table-widths', jsonAttachment(saved));
         expect(errors).toEqual([]);
       });
     });

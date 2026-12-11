@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { test, expect } from './electron-fixtures';
@@ -150,8 +151,9 @@ test('a cached chat protein relinquishes global keyboard input during Settings',
   await page.keyboard.press('F8');
   const keys = () =>
     page.evaluate(() => (window as Window & { __e2e4970Keys?: string[] }).__e2e4970Keys ?? []);
-  await info.attach('active-protein-input-observation', {
-    body: JSON.stringify(
+  await info.attach(
+    'active-protein-input-observation',
+    jsonAttachment(
       await page.evaluate(() => {
         const observed = window as Window & {
           __e2e4970Observers?: number;
@@ -165,14 +167,10 @@ test('a cached chat protein relinquishes global keyboard input during Settings',
           active: document.activeElement?.outerHTML.slice(0, 500),
         };
       })
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
   expect(await keys()).toContain('F8');
-  await info.attach('active-protein-keyboard', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('active-protein-keyboard', pngAttachment(await page.screenshot()));
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,');
   await expect(page.getByTestId('explorer-workspace-surface')).toHaveAttribute('inert', '');
   await expect(inset).toHaveCount(0);
@@ -182,17 +180,14 @@ test('a cached chat protein relinquishes global keyboard input during Settings',
   });
   await page.keyboard.press('F8');
   const hiddenKeys = await keys();
-  await info.attach('protein-keyboard-under-settings', {
-    body: JSON.stringify({
+  await info.attach(
+    'protein-keyboard-under-settings',
+    jsonAttachment({
       hiddenKeys,
       activeElement: await page.evaluate(() => document.activeElement?.tagName),
-    }),
-    contentType: 'application/json',
-  });
-  await info.attach('settings-with-cached-protein', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+    })
+  );
+  await info.attach('settings-with-cached-protein', pngAttachment(await page.screenshot()));
   expect(hiddenKeys).toEqual([]);
   await page.getByTestId('ai-tools-button').click();
   await expect(inset).toHaveAttribute('data-preview-state', 'loaded', { timeout: 60_000 });

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { reverseComplement } from '@waypoint/sequence-utils';
@@ -101,14 +102,8 @@ for (const strand of [1, -1] as const) {
           )
           .toEqual({ drawn: 1, start: strand === 1 ? 94 : 100, end: strand === 1 ? 124 : 130 });
         expect(errors).toEqual([]);
-        await testInfo.attach('tailed-primer', {
-          body: JSON.stringify({ read, strand, errors }),
-          contentType: 'application/json',
-        });
-        await testInfo.attach('tailed-primer-canvas', {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
+        await testInfo.attach('tailed-primer', jsonAttachment({ read, strand, errors }));
+        await testInfo.attach('tailed-primer-canvas', pngAttachment(await page.screenshot()));
       },
       {
         label: 'Explicit primer attachment',

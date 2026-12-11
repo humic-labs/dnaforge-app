@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
@@ -87,10 +88,7 @@ test('complete MG1655 zoomed-out wrap submits the original filled bodies and ali
       body: gzipSync(JSON.stringify(receipt)),
       contentType: 'application/gzip',
     });
-    await info.attach(`compact-review-${zoom}pct`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(`compact-review-${zoom}pct`, pngAttachment(await page.screenshot()));
     expect(receipt.staleFrames).toEqual([]);
     expect(receipt.missingRows).toEqual([]);
     expect(receipt.emptyRows).toEqual([]);
@@ -218,10 +216,7 @@ test('complete MG1655 zoomed-out wrap submits the original filled bodies and ali
         })
       )
       .toEqual(wanted);
-    await info.attach(`original-shapes-${zoom}pct`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(`original-shapes-${zoom}pct`, pngAttachment(await page.screenshot()));
     evidence.push({
       zoom,
       submittedFilledTriangles: blue.slice(0, 20),
@@ -229,10 +224,7 @@ test('complete MG1655 zoomed-out wrap submits the original filled bodies and ali
       frames: receipt.frames.length,
     });
   }
-  await info.attach('original-compact-shape-geometry', {
-    body: JSON.stringify(evidence, null, 2),
-    contentType: 'application/json',
-  });
+  await info.attach('original-compact-shape-geometry', jsonAttachment(evidence, 2));
   await expect(page.getByTestId('sequence-render-error')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

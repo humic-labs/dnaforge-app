@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
@@ -127,10 +128,7 @@ test('arrange text and a table, resize columns, save, restart, reopen, and retur
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(columns).toHaveCount(2);
   await expect(layout).toHaveAttribute('data-value', 'wide-left');
-  await test.info().attach('two-column-section', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('two-column-section', pngAttachment(await page.screenshot()));
 
   await window.evaluate((native) => native.setSize(780, 900));
   await expect
@@ -158,10 +156,7 @@ test('arrange text and a table, resize columns, save, restart, reopen, and retur
     .toBe('wide-left');
   const saved = savedNotebook(workspace.dir, title);
   if (!saved) throw new Error('The native notebook save did not publish its Markdown');
-  await test.info().attach('saved-layout-document', {
-    body: JSON.stringify(saved),
-    contentType: 'application/json',
-  });
+  await test.info().attach('saved-layout-document', jsonAttachment(saved));
 
   const reopened = await relaunchElectron();
   collectErrors(reopened, errors);
@@ -193,10 +188,7 @@ test('arrange text and a table, resize columns, save, restart, reopen, and retur
   expect(
     savedNotebook(workspace.dir, title)?.content?.filter((node) => node.type === 'embed')
   ).toHaveLength(1);
-  await test.info().attach('single-column-section', {
-    body: await reopened.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('single-column-section', pngAttachment(await reopened.screenshot()));
   expect(errors).toEqual([]);
 });
 

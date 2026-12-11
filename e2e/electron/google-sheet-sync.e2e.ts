@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
@@ -95,8 +96,9 @@ test('Google native bridge fails closed without a client or readable account con
   const restored = await page.evaluate(async () => window.electronAPI.googleSheets.status());
   expect(restored.ownerKey).toBe(before.ownerKey);
   expect(restored.accounts).toEqual(before.accounts);
-  await testInfo.attach('google-native-bridge-scope.json', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'google-native-bridge-scope.json',
+    jsonAttachment({
       scope: 'native bridge and token-free account-context refusal only',
       configured: restored.configured,
       metadataRefusalVerified: true,
@@ -104,7 +106,6 @@ test('Google native bridge fails closed without a client or readable account con
       googleConsentVerified: false,
       authenticatedGoogleReadVerified: false,
       osCredentialStorageVerified: false,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -44,10 +45,7 @@ test.describe('import result notice', () => {
       await wizard.getByTestId('import-confirm').click();
       const toast = page.locator('[data-toast-definition="file-import-result"]');
       await expect(toast).toContainText('Imported 1 item');
-      await test.info().attach('import-result-toast', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test.info().attach('import-result-toast', pngAttachment(await page.screenshot()));
       await expect(page.getByText('We couldn’t complete that action')).toHaveCount(0);
     } finally {
       await restoreOpenDialog(electronApp);

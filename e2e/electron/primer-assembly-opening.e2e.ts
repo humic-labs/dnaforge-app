@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -101,12 +102,6 @@ test('double-click opens attached primers and every Final assemblies sequence pa
     failures: [],
   });
   expect(raw).toMatchObject({ status: 'passed', packageCount: 7, failures: [] });
-  await testInfo.attach('primer-assembly-opening-state', {
-    body: JSON.stringify(result),
-    contentType: 'application/json',
-  });
-  await testInfo.attach('final-assembly-opened', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('primer-assembly-opening-state', jsonAttachment(result));
+  await testInfo.attach('final-assembly-opened', pngAttachment(await page.screenshot()));
 });

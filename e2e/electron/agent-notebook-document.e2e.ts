@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { pngAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -313,10 +314,7 @@ test('a closed retained notebook draft is listed and survives a renderer reload 
       body: Buffer.from(JSON.stringify(inspected)),
       contentType: 'application/json',
     });
-    await test.info().attach('closed-draft-after-reload', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('closed-draft-after-reload', pngAttachment(await page.screenshot()));
     expect(inspected.isError, JSON.stringify(inspected)).not.toBe(true);
     notebook = (inspected.structuredContent as { result: Result }).result;
     expect(notebook.dirty).toBe(true);

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -165,12 +166,12 @@ test('native sequence evidence commands refuse viewers and honor offline promoti
       (run) => run.status
     )
   ).toEqual(['completed', 'canceled']);
-  await info.attach('sequence-evidence-permissions', {
-    body: JSON.stringify({
+  await info.attach(
+    'sequence-evidence-permissions',
+    jsonAttachment({
       refusals,
       scope:
         'synthetic persisted role; actual native IPC and package publishers; prepared deterministic evidence, no alignment/model execution or Cloud/release claim',
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

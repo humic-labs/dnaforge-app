@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { jsonAttachment } from '../helpers/test-attachments';
 import type { ElectronApplication, Page } from '@playwright/test';
 import type { useCanvasStore } from '../../apps/desktop/src/features/canvas/store';
 import { expect, test } from './electron-fixtures';
@@ -109,10 +110,7 @@ async function revealHistory(page: Page) {
         };
       })
       .then((availability) =>
-        test.info().attach('history-availability', {
-          contentType: 'application/json',
-          body: JSON.stringify(availability, null, 2),
-        })
+        test.info().attach('history-availability', jsonAttachment(availability, 2))
       )
       .catch(() => undefined);
     throw error;

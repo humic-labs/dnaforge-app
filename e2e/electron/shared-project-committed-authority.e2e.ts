@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -149,8 +150,9 @@ test('native committed project authority refuses same-renderer rollback admissio
   await expect(page.getByTestId('files-button')).toBeVisible();
   expect((await state()).preview.entity.name).toBe('Committed promotion edit');
   expect(readFileSync(path, 'utf8')).toBe(saved);
-  await info.attach('committed-authority-native', {
-    body: JSON.stringify({
+  await info.attach(
+    'committed-authority-native',
+    jsonAttachment({
       initial,
       before,
       refused,
@@ -158,7 +160,6 @@ test('native committed project authority refuses same-renderer rollback admissio
       after: await state(),
       original,
       saved,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

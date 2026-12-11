@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, testWithWorkspace } from './electron-fixtures';
@@ -108,9 +109,7 @@ test('edits made during a native protocol save remain unsaved until the next sav
       .toBe(true);
     await title.fill('Newer unsaved title');
     await page.getByLabel('Protocol overview').fill('Newer unsaved overview');
-    await test
-      .info()
-      .attach('edits-during-save', { body: await page.screenshot(), contentType: 'image/png' });
+    await test.info().attach('edits-during-save', pngAttachment(await page.screenshot()));
     await electronApp.evaluate(() =>
       (
         globalThis as unknown as { draftSaveOwnership: { release: () => void } }
@@ -143,9 +142,7 @@ test('edits made during a native protocol save remain unsaved until the next sav
       body: Buffer.from(JSON.stringify({ first, second })),
       contentType: 'application/json',
     });
-    await test
-      .info()
-      .attach('latest-draft-saved', { body: await page.screenshot(), contentType: 'image/png' });
+    await test.info().attach('latest-draft-saved', pngAttachment(await page.screenshot()));
   } finally {
     await electronApp.evaluate(() =>
       (

@@ -1,5 +1,6 @@
 // @electron-lane macos-gpu
 
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { expect, test } from './electron-fixtures';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 
@@ -45,9 +46,7 @@ test('native Codex names a new conversation with an inherited DNAForge server an
   await expect(option).not.toContainText(/checking|needs login|install cli/i, { timeout: 30_000 });
   await option.click();
   await page.getByTestId('ai-input').fill('Compare RNA sequencing and qPCR for a pilot study.');
-  await test
-    .info()
-    .attach('before-send', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('before-send', pngAttachment(await page.screenshot()));
   await page.getByTestId('chat-send-button').click();
   await expect(page.getByTestId('assistant-message').last()).toContainText(answer, {
     timeout: 60_000,
@@ -91,13 +90,8 @@ test('native Codex names a new conversation with an inherited DNAForge server an
   expect(titleInvocation).toMatchObject({
     config: { mcp_servers: { dnaforge: { enabled: false }, 'other-server': { enabled: false } } },
   });
-  await test.info().attach('native-naming-state', {
-    body: JSON.stringify({ saved, titleInvocation }, null, 2),
-    contentType: 'application/json',
-  });
-  await test
-    .info()
-    .attach('named-history', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('native-naming-state', jsonAttachment({ saved, titleInvocation }, 2));
+  await test.info().attach('named-history', pngAttachment(await page.screenshot()));
   await page.getByTestId('ai-history-button').click();
   await page.getByTestId('ai-input').click();
   await page.reload();

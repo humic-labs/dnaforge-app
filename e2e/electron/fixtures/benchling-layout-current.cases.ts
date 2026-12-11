@@ -1,3 +1,4 @@
+import { jsonAttachment, pngAttachment } from '../../helpers/test-attachments';
 import { ELECTRON_MAIN as MAIN } from '../helpers/electron-application-paths';
 import { z } from 'zod';
 import { setRegistryArchived } from '../lims-shared';
@@ -1255,10 +1256,12 @@ test('preserves imported SVG and saved formula status through editing and restar
     };
     await assertFigureAndResult(page, false);
     await assertNotebookProvenance(page);
-    await testInfo.attach('fidelity-after-import', {
-      body: await page.screenshot({ path: testInfo.outputPath('fidelity-after-import.png') }),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(
+      'fidelity-after-import',
+      pngAttachment(
+        await page.screenshot({ path: testInfo.outputPath('fidelity-after-import.png') })
+      )
+    );
     const inputCell = page.locator('.ProseMirror [data-cell-position="0,0"]');
     await inputCell.dblclick();
     await inputCell.getByRole('textbox').fill('8');
@@ -1279,10 +1282,12 @@ test('preserves imported SVG and saved formula status through editing and restar
     expect(activeBlockText()).toContain('"sourceRenderedValue": "42"');
     expect(activeBlockText()).toContain('"value": "8"');
     expect(readFileSync(zip)).toEqual(originalZip);
-    await testInfo.attach('fidelity-after-input-edit', {
-      body: await page.screenshot({ path: testInfo.outputPath('fidelity-after-input-edit.png') }),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(
+      'fidelity-after-input-edit',
+      pngAttachment(
+        await page.screenshot({ path: testInfo.outputPath('fidelity-after-input-edit.png') })
+      )
+    );
     await page.getByRole('button', { name: 'Close Notebook fidelity', exact: true }).click();
     await expect(page.locator('.ProseMirror:visible')).toHaveCount(0);
     await page.locator(notebookRowSelector).dblclick();
@@ -1318,10 +1323,12 @@ test('preserves imported SVG and saved formula status through editing and restar
     await assertNotebookProvenance(page);
     await expect(page.locator('.ProseMirror [data-cell-position="0,0"]')).toContainText('8');
     expect(readFileSync(zip)).toEqual(originalZip);
-    await testInfo.attach('fidelity-after-restart', {
-      body: await page.screenshot({ path: testInfo.outputPath('fidelity-after-restart.png') }),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(
+      'fidelity-after-restart',
+      pngAttachment(
+        await page.screenshot({ path: testInfo.outputPath('fidelity-after-restart.png') })
+      )
+    );
   } catch (error) {
     if (app) {
       console.error(appLogs.get(app)?.join('').slice(-14000));
@@ -1632,13 +1639,13 @@ test('adopts an ordinary workspace, preserves dirty files, opens native rows, an
     expect(existsSync(join(workspace, '.dnaforge/migration/migration.sqlite'))).toBe(false);
     const before = gitAt(workspace, 'rev-parse', 'HEAD');
     const stagedBefore = gitAt(workspace, 'diff', '--cached', '--', 'staged.txt');
-    await test.info().attach('adoption-before-import', {
-      body: JSON.stringify({
+    await test.info().attach(
+      'adoption-before-import',
+      jsonAttachment({
         collision: readFileSync(join(workspace, 'Yeast/Collision.gb'), 'utf8'),
         manifest: JSON.parse(readFileSync(join(workspace, '.forge/catalog.json'), 'utf8')),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     await openImport(page, app, zip);
     const picker = page.getByTestId('benchling-import-destination-step');
     const choice = picker.getByRole('radio', { name: /Ordinary lab/ });
@@ -1933,8 +1940,9 @@ test('adopts an ordinary workspace, preserves dirty files, opens native rows, an
     primaryFailure = { value: error };
     console.error('Native layout journey failed:', error);
     const actions = join(workspace, '.dnaforge/migration/actions');
-    await test.info().attach('adoption-failed-native-state', {
-      body: JSON.stringify({
+    await test.info().attach(
+      'adoption-failed-native-state',
+      jsonAttachment({
         collision: existsSync(join(workspace, 'Yeast/Collision.gb'))
           ? readFileSync(join(workspace, 'Yeast/Collision.gb'), 'utf8')
           : null,
@@ -1946,9 +1954,8 @@ test('adopts an ordinary workspace, preserves dirty files, opens native rows, an
               .filter((name) => name.endsWith('.json'))
               .map((name) => JSON.parse(readFileSync(join(actions, name), 'utf8')))
           : [],
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     if (app) {
       console.error(appLogs.get(app)?.join('').slice(-14000));
       const window = app.windows()[0];
@@ -1963,9 +1970,7 @@ test('adopts an ordinary workspace, preserves dirty files, opens native rows, an
             }))
           )
         );
-        await test
-          .info()
-          .attach('failed-window', { body: await window.screenshot(), contentType: 'image/png' });
+        await test.info().attach('failed-window', pngAttachment(await window.screenshot()));
       }
       const notebook = join(workspace, 'Yeast/Growth protocol');
       if (existsSync(notebook)) {

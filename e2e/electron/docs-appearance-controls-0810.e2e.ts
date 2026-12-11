@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { basename } from 'node:path';
 import { expect, fileTreeItemByName, selectSettingsSection } from './electron-fixtures';
@@ -23,14 +24,16 @@ const nativeZoomFactor = (app: ElectronApplication, page: Page) =>
 
 function attachNativeSettingsOnFailure(page: Page, name: string) {
   return async (error: unknown): Promise<never> => {
-    await test.info().attach(name, {
-      body: JSON.stringify(
-        await page.evaluate(() =>
-          window.electronAPI.administration.execute({ operation: { kind: 'inspect-settings' } })
+    await test
+      .info()
+      .attach(
+        name,
+        jsonAttachment(
+          await page.evaluate(() =>
+            window.electronAPI.administration.execute({ operation: { kind: 'inspect-settings' } })
+          )
         )
-      ),
-      contentType: 'application/json',
-    });
+      );
     throw error;
   };
 }
@@ -470,10 +473,7 @@ async function assertNewestWebglEvent(page: Page, value: string) {
       (window as unknown as { f31WebglEvents: Array<{ value: unknown; revision: unknown }> })
         .f31WebglEvents
   );
-  await test.info().attach('actual-webgl-preference-events', {
-    body: JSON.stringify(events),
-    contentType: 'application/json',
-  });
+  await test.info().attach('actual-webgl-preference-events', jsonAttachment(events));
   const accepted = events.findIndex((event) => event.value === value);
   expect(accepted).toBeGreaterThanOrEqual(0);
   expect(events.slice(accepted).every((event) => event.value === value)).toBe(true);
@@ -931,10 +931,7 @@ test.describe('production appearance startup verification', () => {
         JSON.parse(localStorage.getItem('waypoint-assembly-color-scheme') ?? 'null')
       ),
     };
-    await test.info().attach('actual-production-startup-state', {
-      body: JSON.stringify(actual),
-      contentType: 'application/json',
-    });
+    await test.info().attach('actual-production-startup-state', jsonAttachment(actual));
     expect(actual.rendererSession).toMatch(/^[a-f0-9-]{36}$/u);
     expect(actual.rendererSession).not.toBe(previousRendererSession);
     expect(actual.nativeFactor).toBeCloseTo(1.25, 6);

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
@@ -68,9 +69,9 @@ test('folder creation separates destination actions from global project import',
   if (!registryBox) throw new Error('Registry Add menu has no visible bounds');
   expect(registryBox.y).toBeGreaterThanOrEqual(0);
   expect(registryBox.y + registryBox.height).toBeLessThanOrEqual(viewport.height);
-  await info.attach('folder-create-menu.json', {
-    contentType: 'application/json',
-    body: JSON.stringify({
+  await info.attach(
+    'folder-create-menu.json',
+    jsonAttachment({
       root,
       created,
       types,
@@ -78,6 +79,6 @@ test('folder creation separates destination actions from global project import',
       registryBox,
       scope:
         'Actual native UI inventory and viewport before action. No Windows, first-run or complete E2E-1527 qualification claim.',
-    }),
-  });
+    })
+  );
 });

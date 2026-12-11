@@ -1,4 +1,5 @@
 // @electron-lane manual: needs the hosted reference service; set WAYPOINT_HOSTED_REFERENCE_E2E=1
+import { jsonAttachment } from '../../helpers/test-attachments';
 import {
   copyFileSync,
   existsSync,
@@ -260,10 +261,9 @@ test.describe('saved Track views', () => {
               .__instantViewFirstPaintEvidence ?? null
         )
         .catch((error: unknown) => ({ unavailable: String(error) }));
-      await test.info().attach('saved-track-view-first-paint-identities', {
-        body: JSON.stringify(firstPaintEvidence, null, 2),
-        contentType: 'application/json',
-      });
+      await test
+        .info()
+        .attach('saved-track-view-first-paint-identities', jsonAttachment(firstPaintEvidence, 2));
       (heldReadResponse as ServerResponse | null)?.end('released');
       readGate.closeAllConnections();
       await new Promise<void>((resolve) => readGate.close(() => resolve()));

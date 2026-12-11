@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileTreeItemByName } from './electron-fixtures';
@@ -406,10 +407,7 @@ test('a genuine AB1 preserves supplied zero qualities while native channels and 
   expect(workspace.git('rev-parse HEAD')).toBe(sourceHead);
   expect(workspace.git(`rev-parse "HEAD:${READ_NAME}"`)).toBe(sourceBlob);
   expect(errors).toEqual([]);
-  await info.attach('sanger-c1-zero-quality-native-paint', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('sanger-c1-zero-quality-native-paint', pngAttachment(await page.screenshot()));
   await info.attach('sanger-c1-zero-quality-owner', {
     body: Buffer.from(JSON.stringify({ owner, painted, sourceHead, sourceBlob })),
     contentType: 'application/json',

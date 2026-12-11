@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { test, expect } from './electron-fixtures';
@@ -23,14 +24,11 @@ test('default local agent drafts, refines and finalizes the exact RAD51 construc
         call: (name: string, args: Record<string, unknown>) => callStdioTool(client, name, args),
         step: async (name: string, assertion: () => Promise<void>) => {
           await assertion();
-          await testInfo.attach(name, { body: await page.screenshot(), contentType: 'image/png' });
+          await testInfo.attach(name, pngAttachment(await page.screenshot()));
         },
       });
       expect(errors).toEqual([]);
-      await testInfo.attach('gibson-completion', {
-        body: JSON.stringify(evidence),
-        contentType: 'application/json',
-      });
+      await testInfo.attach('gibson-completion', jsonAttachment(evidence));
     },
     { label: 'E2E-4083 default authoring grant' }
   );

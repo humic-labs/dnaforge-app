@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { copyFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test, expect } from './electron-fixtures';
@@ -56,19 +57,13 @@ for (const shape of ['linear', 'circular'] as const) {
       runtime.__webglRenderNowForTests();
       return feature.displayName;
     });
-    await test.info().attach(`${shape}-before-connector`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach(`${shape}-before-connector`, pngAttachment(await page.screenshot()));
     const result = await assertNonWrappedCdsConnector(page, {
       product: 'sequence',
       canvasTestId: 'sequence-minimap',
       featureName,
     });
-    await test.info().attach(`${shape}-cds-connector`, {
-      body: JSON.stringify(result),
-      contentType: 'application/json',
-    });
+    await test.info().attach(`${shape}-cds-connector`, jsonAttachment(result));
     expect(errors).toEqual([]);
   });
 }

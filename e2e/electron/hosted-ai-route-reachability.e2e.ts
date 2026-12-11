@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { type ElectronApplication, type Page } from '@playwright/test';
 import { createHash } from 'crypto';
@@ -1305,19 +1306,18 @@ test('@evidence Hosted discovers the exact list_files contract and executes the 
       /tool failed|turn failed|permission denied/i
     );
   } finally {
-    await testInfo.attach('hosted-discovery-exchange', {
-      body: JSON.stringify(
+    await testInfo.attach(
+      'hosted-discovery-exchange',
+      jsonAttachment(
         {
           requests: gateway.responsesRequests,
           titleRequests: gateway.titleResponsesRequests,
           observations: gateway.observations,
           claims: gateway.toolClaims,
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
     await closeHostedApp(app);
     await gateway.close();
     rmSync(BUILD_ENV_LOCAL, { force: true });
@@ -1612,8 +1612,9 @@ for (const restoreDecision of ['approved', 'denied', 'mismatched-preview'] as co
       await history.getByTestId(`history-revision-${restored.versionHistory.headId}`).click();
       await expect(history.getByTestId('history-selected-details')).toBeVisible();
       expect(pageErrors).toEqual([]);
-      await testInfo.attach('hosted-history-durable-receipt', {
-        body: JSON.stringify(
+      await testInfo.attach(
+        'hosted-history-durable-receipt',
+        jsonAttachment(
           {
             restoreDecision,
             documentId,
@@ -1633,14 +1634,13 @@ for (const restoreDecision of ['approved', 'denied', 'mismatched-preview'] as co
             requestFunctionCounts: gateway.responsesRequests.map((request) => request.tools.length),
             pageErrors,
           },
-          null,
           2
-        ),
-        contentType: 'application/json',
-      });
+        )
+      );
     } finally {
-      await testInfo.attach('hosted-history-exchange', {
-        body: JSON.stringify(
+      await testInfo.attach(
+        'hosted-history-exchange',
+        jsonAttachment(
           {
             requests: gateway.responsesRequests,
             titleRequests: gateway.titleResponsesRequests,
@@ -1656,11 +1656,9 @@ for (const restoreDecision of ['approved', 'denied', 'mismatched-preview'] as co
               Boolean(productPath && existsSync(productPath)) &&
               readFileSync(productPath, 'utf8') !== savedProduct,
           },
-          null,
           2
-        ),
-        contentType: 'application/json',
-      });
+        )
+      );
       await closeHostedApp(app);
       await gateway.close();
       rmSync(BUILD_ENV_LOCAL, { force: true });

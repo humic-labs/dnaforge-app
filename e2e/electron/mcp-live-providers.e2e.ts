@@ -1,4 +1,5 @@
 // @electron-lane manual: calls live public databases; set DNAFORGE_E2E_LIVE_EXTERNAL=1
+import { jsonAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
@@ -278,8 +279,9 @@ test('real public provider results retain exact identities through MCP and app r
     expect(externalFailures).toEqual([]);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
-    await test.info().attach('live-provider-identities', {
-      body: JSON.stringify({
+    await test.info().attach(
+      'live-provider-identities',
+      jsonAttachment({
         accession: ACCESSION,
         resourceId: fetched.external_resource_id,
         discoveredXrefCount: fetched.xref_count,
@@ -290,9 +292,8 @@ test('real public provider results retain exact identities through MCP and app r
         responseSha256: captured.responseSha256,
         candidateId: created.candidateId,
         graphSource: graph.source_uri,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     stopObserving();
     await client?.close();

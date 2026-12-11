@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
@@ -58,10 +59,10 @@ test('File Import Files permits a PDF in the native picker and imports it into t
     await expect(wizard.getByTestId('import-confirm')).toBeEnabled();
     expect(existsSync(destination)).toBe(false);
     expect(readFileSync(sourcePath)).toEqual(sourceBytes);
-    await testInfo.attach('pdf-import-native-picker-and-review', {
-      body: JSON.stringify({ nativePicker, sourcePath, destination }),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'pdf-import-native-picker-and-review',
+      jsonAttachment({ nativePicker, sourcePath, destination })
+    );
     await wizard.getByTestId('import-confirm').click();
     await expect(wizard).toHaveCount(0);
     await expect.poll(() => existsSync(destination)).toBe(true);
@@ -82,10 +83,7 @@ test('File Import Files permits a PDF in the native picker and imports it into t
       minNonBackground: 200,
     });
     await expect(pdf.getByLabel('Current PDF page')).toHaveValue('1');
-    await testInfo.attach('imported-pdf-before-scroll', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('imported-pdf-before-scroll', pngAttachment(await page.screenshot()));
     const viewport = pdf.getByTestId('pdf-viewport');
     const viewportBounds = await viewport.boundingBox();
     const firstBounds = await firstPage.boundingBox();
@@ -107,10 +105,7 @@ test('File Import Files permits a PDF in the native picker and imports it into t
     await expect(page.getByTestId('pdf-evidence-mismatch')).toHaveCount(0);
     expect(errors).toEqual([]);
     expect(readFileSync(destination)).toEqual(sourceBytes);
-    await testInfo.attach('imported-pdf-after-scroll', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('imported-pdf-after-scroll', pngAttachment(await page.screenshot()));
   } finally {
     page.removeListener('pageerror', onPageError);
     await restoreOpenDialog(electronApp);

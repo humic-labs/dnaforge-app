@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -56,10 +57,7 @@ test('saved draft assembly keeps its tab icon and plain hover name through file 
   await expect
     .poll(() => JSON.parse(readFileSync(join(workspace.dir, fileName), 'utf8')).design.name)
     .toBe(title);
-  await testInfo.attach('created-draft.png', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('created-draft.png', pngAttachment(await page.screenshot()));
   const states = [await assertPresentation(page, fileName, title)];
   await page
     .locator(`[role="tab"][data-tab-type="design"][data-tab-label="${title}"]`)
@@ -70,13 +68,7 @@ test('saved draft assembly keeps its tab icon and plain hover name through file 
   const restarted = await relaunchElectron();
   observeErrors(restarted);
   states.push(await assertPresentation(restarted, fileName, title));
-  await testInfo.attach('restarted-draft.png', {
-    body: await restarted.screenshot(),
-    contentType: 'image/png',
-  });
-  await testInfo.attach('draft-presentation.json', {
-    body: JSON.stringify({ states, errors }),
-    contentType: 'application/json',
-  });
+  await testInfo.attach('restarted-draft.png', pngAttachment(await restarted.screenshot()));
+  await testInfo.attach('draft-presentation.json', jsonAttachment({ states, errors }));
   expect(errors).toEqual([]);
 });

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -339,10 +340,12 @@ test('native cartoon focus excludes omitted waters and retains polymer targets',
         body: Buffer.from(JSON.stringify({ beforeFocus, refused, afterRefusal, focused })),
         contentType: 'application/json',
       });
-      await test.info().attach('native-cartoon-polymer-focus.png', {
-        body: await panel.locator('canvas').first().screenshot(),
-        contentType: 'image/png',
-      });
+      await test
+        .info()
+        .attach(
+          'native-cartoon-polymer-focus.png',
+          pngAttachment(await panel.locator('canvas').first().screenshot())
+        );
     },
     { label: 'e2e3885-native-focus' }
   );
@@ -407,10 +410,12 @@ test('native protein selection retains a two-pixel outer edge without filling th
     body: Buffer.from(JSON.stringify(selected)),
     contentType: 'application/json',
   });
-  await test.info().attach('native-protein-selected-canvas.png', {
-    body: await panel.locator('canvas').first().screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach(
+      'native-protein-selected-canvas.png',
+      pngAttachment(await panel.locator('canvas').first().screenshot())
+    );
   expect(selected).toHaveLength(1);
   expect(selected[0].marking.enabled).toBe(true);
   expect(selected[0].marking.selectEdgeStrength).toBeGreaterThan(0);
@@ -512,10 +517,12 @@ test('native scene camera edits publish the authored framing before returning', 
           expect(value / length).toBeCloseTo(offset[index] / Math.hypot(...offset), 3)
         );
         await requireNativeDraw(page, key);
-        await test.info().attach(`native-camera-${offset[0]}.png`, {
-          body: await panel.locator('canvas').first().screenshot(),
-          contentType: 'image/png',
-        });
+        await test
+          .info()
+          .attach(
+            `native-camera-${offset[0]}.png`,
+            pngAttachment(await panel.locator('canvas').first().screenshot())
+          );
       }
     },
     { label: 'e2e3885-native-camera' }
@@ -771,10 +778,7 @@ test('saved molecular views survive catalog reconciliation while their project o
       'loaded'
     );
     expect(readFileSync(owner.path)).toEqual(original);
-    await info.attach('native-binding-contention', {
-      body: JSON.stringify(await observation()),
-      contentType: 'application/json',
-    });
+    await info.attach('native-binding-contention', jsonAttachment(await observation()));
   } finally {
     await electronApp.evaluate(async ({ ipcMain }) => {
       const state = (

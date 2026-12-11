@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileTreeItemByName } from './electron-fixtures';
@@ -542,10 +543,7 @@ test('same corrupt AB1 refuses on reopen and its corrected owned source recovers
   expect(firstRefused.qualityCount).toBe(5);
   expect(readFileSync(readPath)).toEqual(Buffer.from(corrupt));
   expect(readFileSync(workspace.gbFile)).toEqual(referenceBefore);
-  await info.attach('sanger-c2-first-corruption-refused', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('sanger-c2-first-corruption-refused', pngAttachment(await page.screenshot()));
   await closeRead(firstRefused.tabId);
 
   await fileTreeItemByName(page, READ_NAME).dblclick();
@@ -558,10 +556,10 @@ test('same corrupt AB1 refuses on reopen and its corrected owned source recovers
   expect(unchangedRefused.calledBases).toBe(firstRefused.calledBases);
   expect(readFileSync(readPath)).toEqual(Buffer.from(corrupt));
   expect(readFileSync(workspace.gbFile)).toEqual(referenceBefore);
-  await info.attach('sanger-c2-unchanged-corruption-refused-again', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach(
+    'sanger-c2-unchanged-corruption-refused-again',
+    pngAttachment(await page.screenshot())
+  );
   await closeRead(unchangedRefused.tabId);
 
   writeFileSync(readPath, corrected);
@@ -579,10 +577,10 @@ test('same corrupt AB1 refuses on reopen and its corrected owned source recovers
   const recoveredPaint = await requirePaint(recovered.sequenceId);
   expect(readFileSync(readPath)).toEqual(Buffer.from(corrected));
   expect(readFileSync(workspace.gbFile)).toEqual(referenceBefore);
-  await info.attach('sanger-c2-corrected-same-source-painted', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach(
+    'sanger-c2-corrected-same-source-painted',
+    pngAttachment(await page.screenshot())
+  );
   await closeRead(recovered.tabId);
 
   await fileTreeItemByName(page, READ_NAME).dblclick();
@@ -605,10 +603,7 @@ test('same corrupt AB1 refuses on reopen and its corrected owned source recovers
   expect(observedSangerRows.length).toBeGreaterThan(0);
   for (const row of observedSangerRows) closedWire(row);
   expect(errors).toEqual([]);
-  await info.attach('sanger-c2-corrected-source-reopened', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('sanger-c2-corrected-source-reopened', pngAttachment(await page.screenshot()));
   await info.attach('sanger-c2-outer-recovery-ownership', {
     body: Buffer.from(
       JSON.stringify({

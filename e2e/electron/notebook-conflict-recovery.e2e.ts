@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
@@ -131,8 +132,7 @@ test('a closed historical notebook conflict preserves both real versions and res
   await expect(reopened.getByTestId('notebook-external-reload-error')).toHaveCount(0);
   await expect(reopened.getByText(/document conflicts?:/i)).toHaveCount(0);
   expect(failures).toEqual([]);
-  await test.info().attach('resolved-historical-notebook', {
-    body: await reopened.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('resolved-historical-notebook', pngAttachment(await reopened.screenshot()));
 });

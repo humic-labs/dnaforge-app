@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { basename } from 'path';
 
@@ -31,10 +32,7 @@ test('Electron app launches and shows window', async ({ page, electronApp }, tes
     expect(backgroundState.titles.length).toBeGreaterThan(0);
     for (const title of backgroundState.titles) expect(title).toMatch(/^DNAForge · :/);
     expect(backgroundState.visibleWindows).toContainEqual({ focusable: true, opacity: 1 });
-    await testInfo.attach('macos-background-window-state', {
-      body: JSON.stringify(backgroundState),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('macos-background-window-state', jsonAttachment(backgroundState));
   }
 });
 

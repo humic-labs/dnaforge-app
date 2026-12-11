@@ -1,4 +1,5 @@
 // @electron-lane manual: exact signed macOS app via WAYPOINT_APP_PATH and DNAFORGE_EXPECTED_PACKAGED_VERSION
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { expect, test } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -104,10 +105,7 @@ test('the signed app recovers a damaged .dnas and reopens its saved package', as
     );
     const recover = page.getByTestId('loose-sequence-package-recover');
     await expect(recover).toBeVisible();
-    await test.info().attach('signed-before-recovery', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('signed-before-recovery', pngAttachment(await page.screenshot()));
     await recover.click();
     const packageRoot = join(projectRoot, 'damaged recovered');
     const marker = join(packageRoot, '.forge/plasmid.json');
@@ -151,20 +149,18 @@ test('the signed app recovers a damaged .dnas and reopens its saved package', as
     );
     expect(readFileSync(source)).toEqual(fixture);
     expect(errors).toEqual([]);
-    await test
-      .info()
-      .attach('signed-after-reopen', { body: await page.screenshot(), contentType: 'image/png' });
-    await test.info().attach('signed-recovery-state', {
-      body: JSON.stringify({
+    await test.info().attach('signed-after-reopen', pngAttachment(await page.screenshot()));
+    await test.info().attach(
+      'signed-recovery-state',
+      jsonAttachment({
         identity,
         root,
         sourceSha256: sha256(fixture),
         expected,
         meta,
         errors,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     completed = true;
   } catch (error) {
     if (session)

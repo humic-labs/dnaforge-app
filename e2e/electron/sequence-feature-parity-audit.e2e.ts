@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { parseGenBankFull, reverseComplement } from '@waypoint/sequence-utils';
 import type { Page } from '@playwright/test';
@@ -41,10 +42,7 @@ test.afterEach(async ({ page }, info) => {
     ).__sequenceViewerDiagnostics?.viewportAnchor?.(),
     selections: (window as unknown as DesktopTestWindow).__test?.workspaceSelection,
   }));
-  await info.attach('parity-native-pointer-packets', {
-    body: JSON.stringify(packets),
-    contentType: 'application/json',
-  });
+  await info.attach('parity-native-pointer-packets', jsonAttachment(packets));
 });
 
 async function openWorkspaceSequence(page: Page, workspace: TestWorkspace): Promise<string> {

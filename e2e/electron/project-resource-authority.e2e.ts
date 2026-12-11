@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { pngAttachment } from '../helpers/test-attachments';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -123,7 +124,7 @@ async function project(client: Client, projectId?: string) {
   )!;
 }
 async function capture(page: Page, name: string, state: unknown) {
-  await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach(name, pngAttachment(await page.screenshot()));
   await test.info().attach(`${name}-state`, {
     body: Buffer.from(JSON.stringify(state, null, 2)),
     contentType: 'application/json',

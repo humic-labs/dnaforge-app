@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -91,10 +92,9 @@ test('caught notebook failures retain every attempt and safe native reason on th
   if (!documentId)
     throw new Error('The notebook editor did not publish its native document identity.');
   const cursor = notebookCollector.cursor();
-  await test.info().attach('before-stale-notebook-requests', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('before-stale-notebook-requests', pngAttachment(await page.screenshot()));
   const failures = await page.evaluate(async (documentId) => {
     const results: boolean[] = [];
     for (let index = 0; index < 8; index++) {
@@ -153,10 +153,9 @@ test('caught notebook failures retain every attempt and safe native reason on th
     ])
   ).toEqual([]);
   await expect(editor).toContainText('E2E4237_PRIVATE_CONTENT');
-  await test.info().attach('after-caught-notebook-requests', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('after-caught-notebook-requests', pngAttachment(await page.screenshot()));
   await test.info().attach('safe-native-notebook-observations', {
     body: Buffer.from(JSON.stringify(events)),
     contentType: 'application/json',

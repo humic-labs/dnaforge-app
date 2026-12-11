@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { jsonAttachment } from '../helpers/test-attachments';
 import { molecularReadback } from './helpers/molecular-readback-options';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -547,9 +548,6 @@ test('MCP data and discovered document parameters survive native save, restart a
     expect(errors).toEqual([]);
   } finally {
     await client?.close();
-    await info.attach('molecular-document-tool-receipts', {
-      body: JSON.stringify(receipts, null, 2),
-      contentType: 'application/json',
-    });
+    await info.attach('molecular-document-tool-receipts', jsonAttachment(receipts, 2));
   }
 });

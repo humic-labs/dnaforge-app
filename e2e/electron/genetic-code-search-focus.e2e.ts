@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -26,10 +27,7 @@ test('opening Genetic code focuses its search and Tab moves to Edit Description'
   await drawer.getByRole('button', { name: 'Edit Genetic code', exact: true }).click();
   const codeSearch = page.getByRole('searchbox', { name: 'Search genetic codes', exact: true });
   await expect(codeSearch).toBeVisible();
-  await test.info().attach('genetic-code-search', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('genetic-code-search', pngAttachment(await page.screenshot()));
   const focus = await page.evaluate(() => {
     const active = document.activeElement;
     return {
@@ -44,10 +42,7 @@ test('opening Genetic code focuses its search and Tab moves to Edit Description'
     contentType: 'application/json',
   });
   await expect(codeSearch).toBeFocused();
-  await test.info().attach('genetic-code-search-focused', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('genetic-code-search-focused', pngAttachment(await page.screenshot()));
   await codeSearch.press('Tab');
   const focusAfterTab = await page.evaluate(() => {
     const active = document.activeElement;
@@ -61,10 +56,7 @@ test('opening Genetic code focuses its search and Tab moves to Edit Description'
     body: Buffer.from(JSON.stringify(focusAfterTab)),
     contentType: 'application/json',
   });
-  await test.info().attach('after-tab', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('after-tab', pngAttachment(await page.screenshot()));
   await expect(drawer.getByRole('button', { name: 'Edit Description', exact: true })).toBeFocused();
   await expect(page.getByTestId('sequence-metadata-genetic-code-menu')).toHaveCount(0);
 });

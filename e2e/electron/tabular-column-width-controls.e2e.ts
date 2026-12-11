@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, testWithWorkspace } from './electron-fixtures';
@@ -51,10 +52,7 @@ for (const extension of ['csv', 'tsv']) {
     await expect(page.getByTestId('table-grid').locator('[data-column-resize-handle]')).toHaveCount(
       2
     );
-    await test.info().attach('csv-width-controls-before', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('csv-width-controls-before', pngAttachment(await page.screenshot()));
     const start = await header.boundingBox();
     const box = await handle.boundingBox();
     if (!box || !start) throw new Error('Resize boundary must be laid out');
@@ -72,10 +70,9 @@ for (const extension of ['csv', 'tsv']) {
     const width = Math.round((await header.boundingBox())!.width);
     await expect(page.getByText(sequence, { exact: true })).toBeVisible();
     expect(readFileSync(join(workspace.dir, filename))).toEqual(before);
-    await test.info().attach('csv-width-controls-after-fit', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test
+      .info()
+      .attach('csv-width-controls-after-fit', pngAttachment(await page.screenshot()));
     const reopened = await relaunchElectron();
     watch(reopened);
     await open(reopened);
@@ -86,14 +83,12 @@ for (const extension of ['csv', 'tsv']) {
       .toBe(width);
     await expect(reopened.getByText(sequence, { exact: true })).toBeVisible();
     expect(readFileSync(join(workspace.dir, filename))).toEqual(before);
-    await test.info().attach('csv-width-controls-restarted', {
-      body: await reopened.screenshot(),
-      contentType: 'image/png',
-    });
-    await test.info().attach('csv-width-byte-preservation', {
-      body: JSON.stringify({ filename, width, unchanged: true }),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach('csv-width-controls-restarted', pngAttachment(await reopened.screenshot()));
+    await test
+      .info()
+      .attach('csv-width-byte-preservation', jsonAttachment({ filename, width, unchanged: true }));
     expect(errors).toEqual([]);
   });
 }

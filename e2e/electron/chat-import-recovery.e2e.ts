@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { pngAttachment } from '../helpers/test-attachments';
 import { expect, test } from './electron-fixtures';
 import { setupAIChat } from './helpers/ai-chat-mock';
 
@@ -196,9 +197,7 @@ test('a closed sequence import is immediately readable and its explanatory answe
     .fill(
       'Import a distinct copy of this fixture, keep it closed and inspect its sequence and features.'
     );
-  await test
-    .info()
-    .attach('import-request', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('import-request', pngAttachment(await page.screenshot()));
   await page.getByTestId('chat-send-button').click();
   const answer = page.getByTestId('assistant-message').last();
   await expect(answer).toContainText(answerText, { timeout: 90_000 });
@@ -229,9 +228,7 @@ test('a closed sequence import is immediately readable and its explanatory answe
     body: Buffer.from(JSON.stringify(snapshot)),
     contentType: 'application/json',
   });
-  await test
-    .info()
-    .attach('closed-import-answer', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('closed-import-answer', pngAttachment(await page.screenshot()));
   await page.reload();
   await expect(page.getByTestId('assistant-message').last()).toContainText(answerText);
   const chip = page.getByTestId('assistant-message').last().locator('[data-testid^="ref-chip-"]');
@@ -248,9 +245,7 @@ test('a closed sequence import is immediately readable and its explanatory answe
       )
     )
     .toBe(true);
-  await test
-    .info()
-    .attach('reopened-import', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('reopened-import', pngAttachment(await page.screenshot()));
   expect(errors).toEqual([]);
   await expect(page.getByTestId('ai-error')).toHaveCount(0);
 });

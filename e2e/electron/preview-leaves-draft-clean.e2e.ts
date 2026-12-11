@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -61,10 +62,7 @@ async function callTool(name: string, args: Record<string, unknown>, granted = c
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 }
 
-test('preview leaves the committed assembly draft unmodified', async ({
-  page,
-  workspace,
-}) => {
+test('preview leaves the committed assembly draft unmodified', async ({ page, workspace }) => {
   test.setTimeout(180_000);
   await expect
     .poll(() => catalogStateForPath(page, workspace.gbFile), { timeout: 15_000 })
@@ -119,10 +117,7 @@ test('preview leaves the committed assembly draft unmodified', async ({
   expect(String(preview?.previewFingerprint)).toMatch(/^sha256:[a-f0-9]{64}$/);
   expect(existsSync(draft.draftPath)).toBe(true);
   expect(workspace.git('rev-parse HEAD')).toBe(baselineHead);
-  await test.info().attach('draft-after-preview', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('draft-after-preview', pngAttachment(await page.screenshot()));
   const mirrorPending = await page.evaluate(
     (id) =>
       (window as unknown as AcceptedAssemblyScenarioWindow).__test?.hasPendingDesignArtifactMirror(

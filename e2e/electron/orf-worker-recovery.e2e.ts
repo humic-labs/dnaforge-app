@@ -1,5 +1,6 @@
 // @electron-lane macos-gpu
 
+import { jsonAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
@@ -200,9 +201,6 @@ test('a native worker ErrorEvent disposes the worker and deliberate retry comput
       state.restore();
       return receipt;
     });
-    await testInfo.attach('orf-native-worker-error-and-retry', {
-      body: JSON.stringify(receipt),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('orf-native-worker-error-and-retry', jsonAttachment(receipt));
   }
 });

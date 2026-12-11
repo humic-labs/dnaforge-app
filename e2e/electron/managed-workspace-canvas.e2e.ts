@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import {
   existsSync,
   mkdirSync,
@@ -106,10 +107,7 @@ test.describe('managed workspace canvas', () => {
       const sequenceCanvas = page.locator(
         '[data-testid="sequence-viewer-container"] canvas[data-testid="sequence-canvas-main"]'
       );
-      await test.info().attach('sequence-canvas', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test.info().attach('sequence-canvas', pngAttachment(await page.screenshot()));
       const renderStatus = await sequenceCanvas
         .first()
         .evaluate((el) => ({
@@ -117,10 +115,7 @@ test.describe('managed workspace canvas', () => {
           renderStatus: (el as HTMLElement).dataset.renderStatus ?? null,
         }))
         .catch((error: unknown) => ({ error: String(error) }));
-      await test.info().attach('sequence-render-status', {
-        body: JSON.stringify(renderStatus, null, 2),
-        contentType: 'application/json',
-      });
+      await test.info().attach('sequence-render-status', jsonAttachment(renderStatus, 2));
 
       await assertCanvasHasContentEventually(
         page,
@@ -138,10 +133,7 @@ test.describe('managed workspace canvas', () => {
       await expect(
         page.getByTestId(/^tab-content-container-(?:structure-view|molecular-document):/).first()
       ).toBeVisible({ timeout: 20_000 });
-      await test.info().attach('molecular-canvas', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test.info().attach('molecular-canvas', pngAttachment(await page.screenshot()));
       await expect(page.locator('.molstar-viewer-container canvas:visible').first()).toBeVisible({
         timeout: 20_000,
       });

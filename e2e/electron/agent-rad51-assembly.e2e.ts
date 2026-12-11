@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { copyFileSync, readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -220,9 +221,7 @@ test('a create-entity agent completes the reported RAD51 Gibson assembly with na
         body: Buffer.from(JSON.stringify({ calls, lineage, registry })),
         contentType: 'application/json',
       });
-      await test
-        .info()
-        .attach('rad51-finalized', { body: await page.screenshot(), contentType: 'image/png' });
+      await test.info().attach('rad51-finalized', pngAttachment(await page.screenshot()));
     },
     {
       label: 'RAD51 authoring regression',

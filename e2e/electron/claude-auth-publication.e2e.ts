@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
@@ -56,10 +57,7 @@ if (state.authenticated && process.argv.includes('--output-format')) {
     const row = page.getByTestId('assistant-host-row-claude-agent-sdk');
     const signIn = row.getByTestId('agent-cli-auth-claude-agent-sdk');
     await expect(signIn).toBeEnabled();
-    await test.info().attach('signed-out', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('signed-out', pngAttachment(await page.screenshot()));
 
     try {
       await signIn.click();
@@ -77,10 +75,9 @@ if (state.authenticated && process.argv.includes('--output-format')) {
           .filter(({ argv }) => argv.join(' ') === 'auth login --claudeai')
       ).toHaveLength(1);
       expect(pageErrors).toEqual([]);
-      await test.info().attach('authenticated-before-model-discovery', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test
+        .info()
+        .attach('authenticated-before-model-discovery', pngAttachment(await page.screenshot()));
       await test.info().attach('native-auth-state', {
         body: Buffer.from(
           JSON.stringify({

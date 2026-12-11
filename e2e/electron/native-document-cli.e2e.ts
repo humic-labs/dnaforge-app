@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -244,10 +245,10 @@ for (const windowless of [false, true]) {
         (result) => ({ ...result, code: 0 }),
         (error: { code: number; stdout: string; stderr: string }) => error
       );
-      await testInfo.attach('duplicate-runtime', {
-        body: JSON.stringify({ occupiedProfile, ...duplicateRuntime }),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'duplicate-runtime',
+        jsonAttachment({ occupiedProfile, ...duplicateRuntime })
+      );
       expect(duplicateRuntime.code, duplicateRuntime.stdout + duplicateRuntime.stderr).toBe(1);
       expect(duplicateRuntime.stdout).toContain('already');
       expect(duplicateRuntime.stdout + duplicateRuntime.stderr).not.toContain('[DB] Opening');

@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
@@ -435,10 +436,7 @@ for (const theme of ['light', 'dark'] as const) {
               })(),
             ]);
             const restored = await Promise.allSettled([custody()]);
-            await info.attach('clipboard-custody', {
-              body: JSON.stringify(custody.result),
-              contentType: 'application/json',
-            });
+            await info.attach('clipboard-custody', jsonAttachment(custody.result));
             const failures = [...captured, ...restored]
               .filter((result) => result.status === 'rejected')
               .map((result) => result.reason);
@@ -465,7 +463,7 @@ for (const theme of ['light', 'dark'] as const) {
         animations: 'disabled',
         scale: 'device',
       });
-      await info.attach(`${phase}-image`, { body: image, contentType: 'image/png' });
+      await info.attach(`${phase}-image`, pngAttachment(image));
       expect(await captureSource()).toEqual(source);
       expect(errors).toEqual([]);
       const receipt = {

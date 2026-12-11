@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { pngAttachment } from '../helpers/test-attachments';
 import {
   ATPG_1FS0_STRUCTURE_ID,
   ATPG_1FS0_STRUCTURE_KEY,
@@ -178,10 +179,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
             width: 96,
             height: 72,
           });
-          await test.info().attach(`atpG-sequence-${phase}-codon.png`, {
-            body: screenshot,
-            contentType: 'image/png',
-          });
+          await test.info().attach(`atpG-sequence-${phase}-codon.png`, pngAttachment(screenshot));
           await test.info().attach(`atpG-sequence-${phase}-target.json`, {
             body: Buffer.from(JSON.stringify(currentTarget)),
             contentType: 'application/json',
@@ -218,10 +216,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
 
         await clearPointerHover();
         const [molstarBefore0, molstarBefore1] = await stableCanvasFrames(screenshotMolstarCanvas);
-        await test.info().attach('atpG-molstar-before-canvas.png', {
-          body: molstarBefore1,
-          contentType: 'image/png',
-        });
+        await test.info().attach('atpG-molstar-before-canvas.png', pngAttachment(molstarBefore1));
 
         await withPlatformCommandKey(page, async () => {
           await clickVisibleCodonTarget(page, targetCodon);
@@ -291,10 +286,9 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
         await clearPointerHover();
         await page.waitForTimeout(1_000);
         const molstarSelected = await screenshotMolstarCanvas();
-        await test.info().attach('atpG-molstar-selected-canvas.png', {
-          body: molstarSelected,
-          contentType: 'image/png',
-        });
+        await test
+          .info()
+          .attach('atpG-molstar-selected-canvas.png', pngAttachment(molstarSelected));
         const sequenceBeforeStats = await pixelStats(sequenceBefore);
         const sequenceSelectedStats = await pixelStats(sequenceSelected);
         const topBeforeStats = await pixelStats(topBefore);
@@ -408,10 +402,12 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
         ).toBeGreaterThan(0.01);
         await page.getByTestId('files-button').hover();
         const molstarCenteredSelection = await screenshotMolstarCanvas();
-        await test.info().attach('atpG-molstar-centered-selection-canvas.png', {
-          body: molstarCenteredSelection,
-          contentType: 'image/png',
-        });
+        await test
+          .info()
+          .attach(
+            'atpG-molstar-centered-selection-canvas.png',
+            pngAttachment(molstarCenteredSelection)
+          );
 
         const emptyMolstarCanvasPoint = await findLiveMolstarEmptyCanvasPoint(
           page,
@@ -601,10 +597,7 @@ thrLTest.describe('Cross-surface residue hover SSOT — L3', () => {
         const topCleared = await rowResidue.screenshot();
         await page.waitForTimeout(1_000);
         const molstarCleared = await screenshotMolstarCanvas();
-        await test.info().attach('atpG-molstar-cleared-canvas.png', {
-          body: molstarCleared,
-          contentType: 'image/png',
-        });
+        await test.info().attach('atpG-molstar-cleared-canvas.png', pngAttachment(molstarCleared));
         const sequenceClearedStats = await pixelStats(sequenceCleared);
         const topClearedStats = await pixelStats(topCleared);
         const molstarClearedStats = await pixelStats(molstarCleared);

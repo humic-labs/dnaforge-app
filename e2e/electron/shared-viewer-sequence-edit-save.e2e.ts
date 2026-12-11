@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
@@ -144,17 +145,16 @@ test('native sequence save refuses viewers and honors offline editor promotion',
   ).toEqual([
     expect.objectContaining({ event_type: 'sequence_edit_transition_v1', actor: 'user' }),
   ]);
-  await info.attach('viewer-sequence-save-authority', {
-    body: JSON.stringify(
+  await info.attach(
+    'viewer-sequence-save-authority',
+    jsonAttachment(
       {
         denied,
         accepted,
         scope:
           'synthetic persisted role; actual native sequence save IPC, owner and lineage; no Cloud authorization or release claim',
       },
-      null,
       2
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
 });

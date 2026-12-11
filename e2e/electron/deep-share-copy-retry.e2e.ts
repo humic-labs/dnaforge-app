@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { expect, fileTreeItemByName, test } from './electron-fixtures';
 import { ADMINISTRATION_SETTINGS_DEFAULTS } from '../../apps/desktop/src/shared/administration';
@@ -193,19 +194,13 @@ test('native Deep Share retries the clipboard without republishing', async ({
       state: 'completed',
     };
     expect(await read()).toEqual({ ...expected, copies: [LINK] });
-    await info.attach('deep-share-published-copy-refused', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('deep-share-published-copy-refused', pngAttachment(await page.screenshot()));
 
     await retry.click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText('Deep Share published and link copied. Version 3.')).toBeVisible();
     expect(await read()).toEqual({ ...expected, copies: [LINK, LINK] });
-    await info.attach('deep-share-copy-retried', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('deep-share-copy-retried', pngAttachment(await page.screenshot()));
   } finally {
     await electronApp.evaluate((_electron, key) => {
       const control = Reflect.get(globalThis, key) as { dispose: () => void };

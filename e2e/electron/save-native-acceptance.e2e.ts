@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
@@ -161,15 +162,15 @@ test('native clean Save leaves the file and Git history unchanged', async ({
   expect(readFileSync(document.path, 'utf8')).toBe(document.originalBytes);
   expect(statSync(document.path, { bigint: true }).mtimeNs).toBe(originalModified);
   expect(document.commits()).toBe(document.originalCommits);
-  await testInfo.attach('native-clean-save-result', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'native-clean-save-result',
+    jsonAttachment({
       documentId: document.documentId,
       fileBytesUnchanged: true,
       fileModifiedTimeUnchanged: true,
       additionalCommits: 0,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 test('native cursor movement and no-op undo leave no dirty draft or saved write', async ({
@@ -192,8 +193,9 @@ test('native cursor movement and no-op undo leave no dirty draft or saved write'
       dirty: true,
     });
   await page.keyboard.press('ControlOrMeta+z');
-  await testInfo.attach('native-undo-material-state', {
-    body: JSON.stringify(
+  await testInfo.attach(
+    'native-undo-material-state',
+    jsonAttachment(
       await page.evaluate((id) => {
         const store = window.__test?.getSequenceStore();
         return {
@@ -205,9 +207,8 @@ test('native cursor movement and no-op undo leave no dirty draft or saved write'
           dirty: store?.dirtyPaths[id],
         };
       }, document.documentId)
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
   await expect
     .poll(() => documentState(page, document.documentId))
     .toEqual({ sequence: sequence.sequence, dirty: false });
@@ -220,17 +221,17 @@ test('native cursor movement and no-op undo leave no dirty draft or saved write'
   expect(readFileSync(document.path, 'utf8')).toBe(document.originalBytes);
   expect(statSync(document.path, { bigint: true }).mtimeNs).toBe(originalModified);
   expect(document.commits()).toBe(document.originalCommits);
-  await testInfo.attach('native-cursor-undo-result', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'native-cursor-undo-result',
+    jsonAttachment({
       documentId: document.documentId,
       realEditUndone: true,
       cursorAndNoopUndoRemainClean: true,
       fileBytesUnchanged: true,
       fileModifiedTimeUnchanged: true,
       additionalCommits: 0,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 test('native Undo and Redo save only the restored edit and reopen its captured revision', async ({
@@ -288,17 +289,17 @@ test('native Undo and Redo save only the restored edit and reopen its captured r
   await expect
     .poll(() => documentState(page, reopened.documentId))
     .toEqual({ sequence: expected, dirty: false });
-  await testInfo.attach('native-undo-redo-save-result', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'native-undo-redo-save-result',
+    jsonAttachment({
       documentId: document.documentId,
       editedRevision,
       redoRevision,
       undoAndRedoDidNotWrite: true,
       additionalCommits: 1,
       exactCapturedRevisionReopened: true,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 workflowTest(
@@ -553,15 +554,15 @@ test('native Save through a physical workspace alias keeps one document and one 
   await expect
     .poll(() => documentState(page, reopened.documentId))
     .toEqual({ sequence: expected, dirty: false });
-  await testInfo.attach('native-alias-save-result', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'native-alias-save-result',
+    jsonAttachment({
       documentId: document.documentId,
       onePhysicalWorkspace: true,
       sameCanonicalDocumentReopened: true,
       additionalCommits: 1,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 test('native Save refuses a stale file replacement and retains its dirty capture', async ({
@@ -593,16 +594,16 @@ test('native Save refuses a stale file replacement and retains its dirty capture
   await expect(page.getByTestId('edit-mode-bar')).toBeHidden();
   expect(readFileSync(document.path, 'utf8')).toBe(externalBytes);
   expect(document.commits()).toBe(document.originalCommits);
-  await testInfo.attach('native-stale-file-save-result', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'native-stale-file-save-result',
+    jsonAttachment({
       documentId: document.documentId,
       dirtyCaptureRetainedAfterRefusal: true,
       externalBytesAndModifiedTimePreserved: true,
       additionalCommits: 0,
       discardDidNotOverwriteExternalReplacement: true,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 test('native Save keeps its nested project owner when mounting an outer folder is refused', async ({
@@ -720,8 +721,9 @@ test('native Save keeps its nested project owner when mounting an outer folder i
   await expect
     .poll(() => documentState(page, reopened.documentId))
     .toEqual({ sequence: expected, dirty: false });
-  await testInfo.attach('native-nested-owner-save-result', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'native-nested-owner-save-result',
+    jsonAttachment({
       documentId: document.documentId,
       outerRoot,
       owningRoot: document.root,
@@ -729,9 +731,8 @@ test('native Save keeps its nested project owner when mounting an outer folder i
       parentDeclaredWriteRefusal: refusal,
       additionalOwnerCommits: 1,
       sameCanonicalDocumentReopened: true,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 test('native Save refuses a retired physical root without recreating its file', async ({
@@ -781,10 +782,10 @@ test('native Save refuses a retired physical root without recreating its file', 
           bytes: entry?.isFile() ? readFileSync(path, 'utf8') : null,
         };
       });
-      await testInfo.attach('native-retired-root-save-custody', {
-        body: JSON.stringify({ snapshots, originalCommits: document.originalCommits }),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'native-retired-root-save-custody',
+        jsonAttachment({ snapshots, originalCommits: document.originalCommits })
+      );
     },
   });
   const failures: unknown[] = [
@@ -832,15 +833,15 @@ test('native committed Save survives an owned restart without another write', as
   expect(readFileSync(document.path, 'utf8')).toBe(savedBytes);
   expect(statSync(document.path, { bigint: true }).mtimeNs).toBe(savedModified);
   expect(document.commits()).toBe(document.originalCommits + 1);
-  await testInfo.attach('native-committed-save-restart-result', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'native-committed-save-restart-result',
+    jsonAttachment({
       documentId: document.documentId,
       sameCapturedMaterialAfterOwnedRestart: true,
       savedBytesAndModifiedTimeUnchanged: true,
       additionalCommits: 1,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 test('native Save keeps the edit bar visible and disabled until its in-flight write settles', async ({
@@ -975,10 +976,10 @@ test('native in-flight Save retains its durable edit through owned writer death 
         dirty: true,
         copy: { sequence: { sequence: expected } },
       });
-      await testInfo.attach('inflight-save-original-draft-recovery', {
-        body: JSON.stringify(await readDraftRecovery()),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'inflight-save-original-draft-recovery',
+        jsonAttachment(await readDraftRecovery())
+      );
       await electronApp.evaluate((_, id) => {
         const bridge = (globalThis as unknown as { __waypointTest: SequenceSaveInterruptionBridge })
           .__waypointTest;
@@ -1040,8 +1041,9 @@ test('native in-flight Save retains its durable edit through owned writer death 
         expect(row.startedAt).toBe(generation.known.get(row.pid)?.startedAt);
         expect(row.pgid).toBe(generation.known.get(row.pid)?.pgid);
       }
-      await testInfo.attach('inflight-save-owned-process-custody', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'inflight-save-owned-process-custody',
+        jsonAttachment({
           platform: process.platform,
           sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], {
             cwd: testInfo.config.rootDir,
@@ -1053,9 +1055,8 @@ test('native in-flight Save retains its durable edit through owned writer death 
           current,
           groups: [...generation.groups],
           completeHistoricalAncestryClaimed: false,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
       await finishElectronBrowserTrace(electronApp, true);
       const liveMain = (await readE2eProcessCensus()).find((row) => row.pid === child.pid);
       expect(liveMain).toMatchObject({
@@ -1147,8 +1148,9 @@ test('native in-flight Save retains its durable edit through owned writer death 
           .split(/\s+/)
           .filter(Boolean);
       const markerCommits = history([relative(document.root, paths.metaPath)]);
-      await testInfo.attach('inflight-save-workspace-and-package-history', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'inflight-save-workspace-and-package-history',
+        jsonAttachment({
           originalHead,
           originalWorkspaceCommits: document.originalCommits,
           reopenedWorkspaceCommits: reopenedCommits,
@@ -1168,9 +1170,8 @@ test('native in-flight Save retains its durable edit through owned writer death 
               .split('\n')
               .filter(Boolean),
           })),
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
       expect(markerCommits).toHaveLength(1);
       const [saveCommit] = markerCommits;
       if (!saveCommit) throw new Error('The completed Save has no package commit');
@@ -1262,12 +1263,10 @@ test('native empty Save reopens the same document and Discard restores its empty
   const entryPane = page.getByTestId('sequence-scroll-container');
   await expect(entryPane).toBeVisible();
   await expect(page.getByTestId('empty-sequence-entry-cue')).toBeVisible();
-  await testInfo.attach('native-empty-entry-before-typing', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await testInfo.attach('native-empty-entry-geometry', {
-    body: JSON.stringify(
+  await testInfo.attach('native-empty-entry-before-typing', pngAttachment(await page.screenshot()));
+  await testInfo.attach(
+    'native-empty-entry-geometry',
+    jsonAttachment(
       await page.evaluate(() => {
         return [
           'sequence-viewer-container',
@@ -1286,9 +1285,8 @@ test('native empty Save reopens the same document and Discard restores its empty
           };
         });
       })
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
   await entryPane.click({ position: { x: 100, y: 50 } });
   await page.keyboard.type('A');
   await expect
@@ -1310,16 +1308,16 @@ test('native empty Save reopens the same document and Discard restores its empty
   await expect
     .poll(() => documentState(page, restored.documentId))
     .toEqual({ sequence: '', dirty: false });
-  await testInfo.attach('native-empty-save-discard-result', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'native-empty-save-discard-result',
+    jsonAttachment({
       documentId: restored.documentId,
       emptyRevisionSavedAndReopened: true,
       discardedBackToEmptyBaseline: true,
       emptyFileBytesAndModifiedTimeRetained: true,
       additionalCommits: 1,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 test('native write denial retains the exact draft and keyboard Save retries it', async ({
@@ -1367,16 +1365,16 @@ test('native write denial retains the exact draft and keyboard Save retries it',
   await expect
     .poll(() => documentState(page, reopened.documentId))
     .toEqual({ sequence: expected, dirty: false });
-  await testInfo.attach('native-denial-retry-result', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'native-denial-retry-result',
+    jsonAttachment({
       documentId: reopened.documentId,
       modeRestored: (statSync(folder).mode & 0o777) === mode,
       exactDraftRetained: true,
       exactSameDocumentReopened: true,
       additionalCommits: document.commits() - document.originalCommits,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 for (const choice of ['Save', "Don't Save", 'Cancel'] as const) {
@@ -1420,15 +1418,15 @@ for (const choice of ['Save', "Don't Save", 'Cancel'] as const) {
     await expect
       .poll(() => documentState(page, reopened.documentId))
       .toEqual({ sequence: expected, dirty: false });
-    await testInfo.attach('native-close-result', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'native-close-result',
+      jsonAttachment({
         choice,
         documentId: reopened.documentId,
         exactRevisionReopened: true,
         additionalCommits: document.commits() - document.originalCommits,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   });
 }
 
@@ -1489,10 +1487,10 @@ test('native undo remains clean after acknowledged Save All without changing sav
   const undone = await nativeState();
   const settled = await saveAll();
   const projected = await projectedState();
-  await testInfo.attach('acknowledged-native-undo-and-projection', {
-    body: JSON.stringify({ edited, undone, settled, projected }, null, 2),
-    contentType: 'application/json',
-  });
+  await testInfo.attach(
+    'acknowledged-native-undo-and-projection',
+    jsonAttachment({ edited, undone, settled, projected }, 2)
+  );
   expect(settled).toEqual({ action: 'save', settled: [], failures: [], remaining: [] });
   expect(undone.version).toBeGreaterThan(edited.version);
   expect(undone.dirty).toBe(false);

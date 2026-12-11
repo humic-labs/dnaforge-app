@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTextSSE, setupCapturingToolLLM, sendWhenReady } from './helpers/ai-tool-call-mock';
 
@@ -82,10 +83,7 @@ test.describe('Chat history view ownership', () => {
           'aria-hidden',
           'true'
         );
-        await testInfo.attach(`${mode}-${destination}`, {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
+        await testInfo.attach(`${mode}-${destination}`, pngAttachment(await page.screenshot()));
         await expect(page.getByTestId('ai-history-launcher')).toHaveCount(0);
         await expect(page.getByTestId('ai-history-panel')).toHaveCount(0);
         await expect(page.locator('[data-history-pinned="true"]')).toHaveCount(0);

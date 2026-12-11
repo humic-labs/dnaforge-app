@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { expect, test } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
@@ -39,10 +40,10 @@ test('the viewer writes in its disposable project and preserves tracked starter 
       note
     );
     expect(readFileSync(note, 'utf8')).toBe('viewer note');
-    await testInfo.attach('recorded-feature-final-state', {
-      body: await viewer.page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(
+      'recorded-feature-final-state',
+      pngAttachment(await viewer.page.screenshot())
+    );
   } finally {
     await closeIndexedApp(viewer);
     if (video)

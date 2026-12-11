@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { Page } from '@playwright/test';
 
 import { expect, testWithWorkspace } from './electron-fixtures';
@@ -30,14 +31,8 @@ test('opened MoClo notebook has no idle embed auto-Y scrollports', async ({ page
   await expect(page.locator('[data-embed-type="table"]')).toHaveCount(3);
 
   const audit = await readScrollportAudit(page);
-  await test.info().attach('moclo-settled', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await test.info().attach('scrollport-audit', {
-    body: JSON.stringify(audit, null, 2),
-    contentType: 'application/json',
-  });
+  await test.info().attach('moclo-settled', pngAttachment(await page.screenshot()));
+  await test.info().attach('scrollport-audit', jsonAttachment(audit, 2));
   expect(
     audit.nestedAutoYNoOverflow,
     JSON.stringify(audit.nestedAutoYNoOverflowElements, null, 2)

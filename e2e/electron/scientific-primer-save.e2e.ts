@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { waitForScientificSequenceIdentity } from './helpers/scientific-sequence-identity';
 import { readLimsEntityProjectionById } from './helpers/lims-audit-oracle';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -398,8 +399,9 @@ savedProjectTest(
     const capture = captureRoot
       ? JSON.parse(readFileSync(join(captureRoot, 'manifest.json'), 'utf8'))
       : null;
-    await testInfo.attach('ordinary-save-receipt', {
-      body: JSON.stringify(
+    await testInfo.attach(
+      'ordinary-save-receipt',
+      jsonAttachment(
         {
           input: captureRoot ?? 'maintained-small-workspace',
           capturedDatabase: capture?.nativeDatabase ?? null,
@@ -415,10 +417,8 @@ savedProjectTest(
           unchangedOtherRecords: true,
           historicalBytesPreserved: true,
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
   }
 );

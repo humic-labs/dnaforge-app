@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -393,9 +394,9 @@ test('native FASTA provenance separates legacy reads from agent classification a
     expect(errors).toEqual([]);
     observations.sourceHashes = sourceHashes;
   } finally {
-    await testInfo.attach('FASTA native kind provenance', {
-      body: JSON.stringify({ observations, calls, errors }, null, 2),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'FASTA native kind provenance',
+      jsonAttachment({ observations, calls, errors }, 2)
+    );
   }
 });

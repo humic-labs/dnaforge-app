@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import http from 'node:http';
@@ -429,9 +430,6 @@ test('a saved annotation completion survives unavailable ingestion and a native 
   receipt.pageErrors = pageErrors;
   receipt.proxyRequests = ingestionOutage.requests;
   receipt.proxyProtocolErrors = ingestionOutage.protocolErrors;
-  await testInfo.attach('scientific-offline-native-receipt', {
-    body: JSON.stringify(receipt),
-    contentType: 'application/json',
-  });
+  await testInfo.attach('scientific-offline-native-receipt', jsonAttachment(receipt));
   if (primaryFailure) throw primaryFailure;
 });

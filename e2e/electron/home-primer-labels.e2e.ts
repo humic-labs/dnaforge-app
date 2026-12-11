@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -43,21 +44,18 @@ test('Home retains readable spreadsheet primer names and opens the same saved ar
     await page.getByTestId('sheet-sync-connect').click();
     const status = page.getByTestId('sheet-sync-connection-status');
     await status.waitFor({ state: 'visible', timeout: 15000 }).catch(() => undefined);
-    await testInfo.attach('sheet-sync-after-connect', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
-    await testInfo.attach('sheet-sync-after-connect-state', {
-      body: JSON.stringify({
+    await testInfo.attach('sheet-sync-after-connect', pngAttachment(await page.screenshot()));
+    await testInfo.attach(
+      'sheet-sync-after-connect-state',
+      jsonAttachment({
         errors: await page.getByTestId('sheet-sync-error').allTextContents(),
         connections: await readdir(join(workspace.dir, '.waypoint', 'sheet-sync')).catch(
           (error: unknown) => String(error)
         ),
         history: workspace.git('log --oneline -5'),
         status: workspace.git('status --porcelain'),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     await expect(status).toContainText('2 created');
     const syncDirectory = join(workspace.dir, '.waypoint', 'sheet-sync');
     const connections = (await readdir(syncDirectory)).filter((name) => name.endsWith('.json'));
@@ -80,10 +78,7 @@ test('Home retains readable spreadsheet primer names and opens the same saved ar
     await page.getByTestId('home-button').click();
     for (const name of names) await expect(list.getByText(name, { exact: true })).toBeVisible();
     await expect(list).not.toContainText(/sheet-[0-9a-f]{8}-/i);
-    await testInfo.attach('home-readable-primer-names', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('home-readable-primer-names', pngAttachment(await page.screenshot()));
     await list.getByText(names[0], { exact: true }).click();
     await expect(page.getByTestId('primer-creation-tab')).toBeVisible();
     await expect(page.getByTestId('primer-sequence-input')).toHaveAttribute(

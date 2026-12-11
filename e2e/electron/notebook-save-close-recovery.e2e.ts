@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
@@ -31,16 +32,12 @@ test('native Save closes the notebook and reload failures use structured recover
   const close = page.getByRole('button', { name: `Close ${title}`, exact: true });
   await close.click();
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
-  await test
-    .info()
-    .attach('before-save-close', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('before-save-close', pngAttachment(await page.screenshot()));
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   try {
     await expect(close).toHaveCount(0);
   } finally {
-    await test
-      .info()
-      .attach('after-save-close', { body: await page.screenshot(), contentType: 'image/png' });
+    await test.info().attach('after-save-close', pngAttachment(await page.screenshot()));
   }
   const paths = notebookPackagePaths(join(workspace.dir, title));
   await expect.poll(() => readFile(paths.markdownPath, 'utf8')).toContain(content);
@@ -59,10 +56,7 @@ test('native Save closes the notebook and reload failures use structured recover
     const recovery = page.getByRole('dialog', { name: 'Notebook changes' });
     await expect(recovery).toBeVisible();
     await expect(recovery.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
-    await test.info().attach('structured-reload-recovery', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('structured-reload-recovery', pngAttachment(await page.screenshot()));
     await writeFile(paths.markdownPath, original);
     await recovery.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(status).toHaveCount(0);

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ConsoleMessage, Page, Request, Response } from '@playwright/test';
@@ -317,10 +318,9 @@ test.describe('Compute integrations — keyless provider boundary', () => {
         name: 'Remove endpoint',
       })
     ).toHaveCount(0);
-    await test.info().attach('intentional-service-restart-interruptions', {
-      body: JSON.stringify(restartInterruptions),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach('intentional-service-restart-interruptions', jsonAttachment(restartInterruptions));
     expect(
       errors,
       'endpoint installation/relaunch/removal must not hide API or renderer failures'

@@ -1,5 +1,6 @@
 // @electron-lane macos-gpu
 
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import ts from 'typescript';
 import { expect, test } from './electron-fixtures';
@@ -137,10 +138,7 @@ test('native action details identify the task and survive conversation reload', 
   await expect(option).not.toContainText(/checking|needs login|install cli/i, { timeout: 30_000 });
   await option.click();
   await page.getByTestId('ai-input').fill('Find skills for pUC19 primer design.');
-  await test.info().attach('before-question', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('before-question', pngAttachment(await page.screenshot()));
   await page.getByTestId('chat-send-button').click();
   await expect(page.getByTestId('assistant-message').last()).toContainText(answer, {
     timeout: 60_000,
@@ -149,10 +147,7 @@ test('native action details identify the task and survive conversation reload', 
   await expect(processToggle).toHaveAttribute('aria-expanded', 'false');
   await processToggle.click();
   await expect(processToggle).toHaveAttribute('aria-expanded', 'true');
-  await test.info().attach('native-action-result', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('native-action-result', pngAttachment(await page.screenshot()));
 
   const action = page.locator('[data-agent-trace-tool-call-id="e2e4335-search-1"]');
   await expect(action).toHaveCount(1);
@@ -171,10 +166,7 @@ test('native action details identify the task and survive conversation reload', 
   ).toHaveText('2');
   await expect(action).not.toContainText(credential);
   await expect(action).not.toContainText(diagnostic);
-  await test.info().attach('expanded-action-details', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('expanded-action-details', pngAttachment(await page.screenshot()));
 
   const saved = await page.evaluate(async () => ({
     activities: await window.electronAPI.db.select<Array<{ id: string; content: string }>>(
@@ -188,16 +180,16 @@ test('native action details identify the task and survive conversation reload', 
   expect(saved.activities.some((message) => message.content.includes(query))).toBe(true);
   expect(saved.activities.some((message) => message.content.includes('"count":2'))).toBe(true);
   expect(saved.turns).toEqual([expect.objectContaining({ status: 'completed' })]);
-  await test.info().attach('saved-action-state', {
-    body: JSON.stringify({
+  await test.info().attach(
+    'saved-action-state',
+    jsonAttachment({
       activityIds: saved.activities.map((message) => message.id),
       action: 'Search skills',
       query,
       count: toolOutput.count,
       turns: saved.turns,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 
   await expect(page.getByTestId('ai-active-conversation-title')).toHaveText(title);
   await page.reload();
@@ -225,10 +217,7 @@ test('native action details identify the task and survive conversation reload', 
   await expect(action).not.toContainText(diagnostic);
   await expect(page.getByTestId('ai-error')).toHaveCount(0);
   expect(failures).toEqual([]);
-  await test.info().attach('reloaded-action-details', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('reloaded-action-details', pngAttachment(await page.screenshot()));
   const savedTitle = 'Saved pUC19 skill search';
   const savedConversationId = `e2e4335-saved-${crypto.randomUUID()}`;
   const savedResultContent = JSON.stringify({
@@ -292,10 +281,7 @@ test('native action details identify the task and survive conversation reload', 
   await expect(savedResult).toContainText('Search skills');
   await expect(savedResult).toContainText(query);
   await expect(savedResult).not.toContainText('Assistant action');
-  await test.info().attach('saved-result-before-expand', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('saved-result-before-expand', pngAttachment(await page.screenshot()));
   await savedResult.getByRole('button').click();
   await expect(savedResult.getByTestId('tool-result-details')).toBeVisible();
   await expect(
@@ -319,7 +305,5 @@ test('native action details identify the task and survive conversation reload', 
     savedConversationId
   );
   expect(savedContent).toEqual([{ content: savedResultContent }]);
-  await test
-    .info()
-    .attach('saved-result-expanded', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('saved-result-expanded', pngAttachment(await page.screenshot()));
 });

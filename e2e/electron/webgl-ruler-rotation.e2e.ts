@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { test, expect, fileTreeItemByName, type Page } from './electron-fixtures';
 import { sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
@@ -108,10 +109,7 @@ test('circular ruler ticks and labels stay fixed as the circular map rotates', a
   expect(initial.labels.length).toBeGreaterThan(3);
   expect(initial.tickCount).toBe(initial.labels.length);
   expect(initial.baselineWidth).toBe(2);
-  await test.info().attach('before-rotation', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('before-rotation', pngAttachment(await page.screenshot()));
 
   const frames = [initial];
   let travel = 0;
@@ -134,10 +132,7 @@ test('circular ruler ticks and labels stay fixed as the circular map rotates', a
     body: Buffer.from(JSON.stringify(frames, null, 2)),
     contentType: 'application/json',
   });
-  await test.info().attach('after-rotation', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('after-rotation', pngAttachment(await page.screenshot()));
 
   await page.locator('.sequence-map-topology-marker[data-marker="linear"]').click();
   await expect(page.getByTestId('sequence-minimap')).toHaveAttribute('data-map-shape', 'linear');

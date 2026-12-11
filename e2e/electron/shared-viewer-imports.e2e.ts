@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -113,8 +114,9 @@ test('native content imports enforce a mirrored viewer role with sync disabled',
         encoding: 'utf8',
       }).trim()
     ).not.toBe(beforeHead);
-    await info.attach('viewer-import-admission', {
-      body: JSON.stringify(
+    await info.attach(
+      'viewer-import-admission',
+      jsonAttachment(
         {
           result,
           afterRefusal,
@@ -122,11 +124,9 @@ test('native content imports enforce a mirrored viewer role with sync disabled',
           authority:
             'synthetic persisted role fixture; actual native IPC and import owner; no server authorization or release claim',
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
   } finally {
     rmSync(fixtures, { recursive: true, force: true });
   }

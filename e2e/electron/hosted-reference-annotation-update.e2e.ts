@@ -1,4 +1,5 @@
 // @electron-lane manual: needs an installed GRCh38 cache and replacement annotation publication named by DNAFORGE_REFERENCE_UPDATE_TEST_*
+import { jsonAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -437,14 +438,10 @@ test('annotation updates keep complete GRCh38 clickable and preserve saved views
       '[reference-update-checkpoint] changed sequence refused, old generation collected, zero sequence bytes downloaded'
     );
     await page.screenshot({ path: testInfo.outputPath('sequence-change-refusal.png') });
-    await testInfo.attach('reference-update-transfers', {
-      body: JSON.stringify(
-        { requests, forbidden, sequenceObjectRequests, sequenceDownloadBytes: 0 },
-        null,
-        2
-      ),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'reference-update-transfers',
+      jsonAttachment({ requests, forbidden, sequenceObjectRequests, sequenceDownloadBytes: 0 }, 2)
+    );
   } catch (error) {
     if (app) {
       const failedPage = await app.firstWindow();

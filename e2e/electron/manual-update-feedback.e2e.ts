@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { ElectronApplication } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
@@ -93,18 +94,14 @@ test('manual checks show current status, live progress, retry, and restart-ready
   await configureProvider(electronApp, 'current');
   await clickCheckForUpdates(electronApp);
   await expect(current).toContainText('DNAForge is up to date');
-  await test
-    .info()
-    .attach('manual-up-to-date', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('manual-up-to-date', pngAttachment(await page.screenshot()));
 
   await configureProvider(electronApp, 'available');
   await clickCheckForUpdates(electronApp);
   await expect(downloading).toContainText('Download in progress');
   await expect(current).toHaveCount(0);
   await expect(bar).toHaveAttribute('aria-valuenow', '0');
-  await test
-    .info()
-    .attach('download-started', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('download-started', pngAttachment(await page.screenshot()));
 
   await emitProviderEvent(electronApp, 'download-progress', 42.4);
   await expect(bar).toHaveAttribute('aria-valuenow', '42');
@@ -112,9 +109,7 @@ test('manual checks show current status, live progress, retry, and restart-ready
   await clickCheckForUpdates(electronApp);
   await expect(downloading).toHaveCount(1);
   await expect(bar).toHaveAttribute('aria-valuenow', '42');
-  await test
-    .info()
-    .attach('download-progress', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('download-progress', pngAttachment(await page.screenshot()));
 
   await emitProviderEvent(electronApp, 'error');
   const failed = page.locator('[data-toast-definition="update-error"]');
@@ -130,17 +125,15 @@ test('manual checks show current status, live progress, retry, and restart-ready
   await expect(ready.getByRole('button', { name: 'Restart now' })).toBeVisible();
   await expect(bar).toHaveCount(0);
   await expect(downloading).toHaveCount(0);
-  await test
-    .info()
-    .attach('restart-ready', { body: await page.screenshot(), contentType: 'image/png' });
-  await test.info().attach('feedback-state', {
-    body: JSON.stringify({
+  await test.info().attach('restart-ready', pngAttachment(await page.screenshot()));
+  await test.info().attach(
+    'feedback-state',
+    jsonAttachment({
       current: await current.count(),
       downloading: await downloading.count(),
       ready: await ready.count(),
       errors,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
   expect(errors).toEqual([]);
 });

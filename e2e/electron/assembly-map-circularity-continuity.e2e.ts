@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './electron-fixtures';
 import { injectReadyAssembly } from './helpers/ready-assembly';
@@ -91,14 +92,11 @@ test('assembly map stays continuous across circularity with side-by-side sequenc
   for (const value of [24.8, 25.2, 24.8, 25.2]) {
     samples.push(await dragCircularity(panel, page, design.name, value));
   }
-  await testInfo.attach('circularity-boundary-frames', {
-    body: JSON.stringify(samples, null, 2),
-    contentType: 'application/json',
-  });
-  await testInfo.attach('assembly-map-after-boundary-crossing', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('circularity-boundary-frames', jsonAttachment(samples, 2));
+  await testInfo.attach(
+    'assembly-map-after-boundary-crossing',
+    pngAttachment(await page.screenshot())
+  );
   for (const shape of samples) {
     expect(shape.width).toBeLessThan(shape.geometryHeight);
     expect(shape.dims.radius).toBeGreaterThan(0);

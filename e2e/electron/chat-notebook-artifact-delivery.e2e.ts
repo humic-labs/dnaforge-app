@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
@@ -222,10 +223,7 @@ for (const mode of ['saved', 'unsaved', 'synthetic'] as const) {
       await expect(editor).toContainText(
         'Retain the complete source sequence and native membrane anchor.'
       );
-      await test.info().attach('native-notebook-delivery', {
-        body: JSON.stringify(saved),
-        contentType: 'application/json',
-      });
+      await test.info().attach('native-notebook-delivery', jsonAttachment(saved));
     }
     expect(errors).toEqual([]);
   });

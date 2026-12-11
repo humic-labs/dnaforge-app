@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { resolve } from 'node:path';
 import { test as base, expect } from './electron-fixtures';
 import type { TestWorkspace } from './fixtures/git-workspace';
@@ -90,31 +91,22 @@ test('linear Wrap keeps base one at the top-left through button and slider zoom'
       });
   };
   await anchored();
-  await info.attach('initial-maximum-zoom', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('initial-maximum-zoom', pngAttachment(await page.screenshot()));
   const before = await state();
   await slider.locator('xpath=..').getByTestId('toolbar-zoom-out').click();
   await expect.poll(async () => (await state()).zoom).toBeLessThan(before.zoom);
   await anchored();
   const afterZoomOut = await state();
-  await info.attach('button-zoomed-out', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('button-zoomed-out', pngAttachment(await page.screenshot()));
   await slider.press('Home');
   await anchored();
   await slider.press('End');
   await anchored();
   await assertCanvasHasContent(page, 'sequence-canvas-main');
-  await info.attach('restored-maximum-zoom', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await info.attach('wrapped-origin-geometry', {
-    body: JSON.stringify({ before, afterZoomOut, afterSlider: await state(), errors }, null, 2),
-    contentType: 'application/json',
-  });
+  await info.attach('restored-maximum-zoom', pngAttachment(await page.screenshot()));
+  await info.attach(
+    'wrapped-origin-geometry',
+    jsonAttachment({ before, afterZoomOut, afterSlider: await state(), errors }, 2)
+  );
   expect(errors).toEqual([]);
 });

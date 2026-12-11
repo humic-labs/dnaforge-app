@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -70,8 +71,9 @@ statusTest(
     const tabB = await active.getAttribute('data-testid');
     expect(tabB).toBeTruthy();
     const labelB = page.getByTestId(tabB!).locator('[data-testid^="tab-label-"]');
-    await testInfo.attach('native-status-before-race', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'native-status-before-race',
+      jsonAttachment({
         nativeA: git(projects.a, ['status', '--porcelain', '--', filename]),
         nativeB: git(projects.b, ['status', '--porcelain', '--', filename]),
         renderer: await page.evaluate(async ({ a, b }) => {
@@ -99,9 +101,8 @@ statusTest(
             projects: await Promise.all([inspect(a), inspect(b)]),
           };
         }, projects),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     await expect(labelB).toHaveClass(/text-green-600/);
 
     await isolatedElectronApp.evaluate(({ ipcMain }, root) => {
@@ -146,10 +147,10 @@ statusTest(
       await page.getByTestId(tabB!).click();
       await expect(page.getByTestId(tabB!)).toHaveAttribute('aria-selected', 'true');
       await expect(labelB).toHaveClass(/text-green-600/);
-      await testInfo.attach('new-project-before-old-result', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach(
+        'new-project-before-old-result',
+        pngAttachment(await page.screenshot())
+      );
       const held = await isolatedElectronApp.evaluate(() => {
         const state = (
           globalThis as unknown as {
@@ -184,8 +185,9 @@ statusTest(
         `?? ${filename}`
       );
       expect(errors).toEqual([]);
-      await testInfo.attach('project-status-ownership', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'project-status-ownership',
+        jsonAttachment({
           projects,
           tabA,
           tabB,
@@ -194,13 +196,12 @@ statusTest(
           nativeA: git(projects.a, ['status', '--porcelain', '--', filename]),
           nativeB: git(projects.b, ['status', '--porcelain', '--', filename]),
           errors,
-        }),
-        contentType: 'application/json',
-      });
-      await testInfo.attach('current-project-after-old-result', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+        })
+      );
+      await testInfo.attach(
+        'current-project-after-old-result',
+        pngAttachment(await page.screenshot())
+      );
     } finally {
       await isolatedElectronApp.evaluate(({ ipcMain }) => {
         const state = (

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -47,9 +48,10 @@ async function capture(page: Page, testInfo: TestInfo, state: string) {
     }),
     state
   );
-  await testInfo.attach(state, { body: image, contentType: 'image/png' });
-  await testInfo.attach(`${state}-provenance`, {
-    body: JSON.stringify({
+  await testInfo.attach(state, pngAttachment(image));
+  await testInfo.attach(
+    `${state}-provenance`,
+    jsonAttachment({
       source: { commit: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}') },
       context,
       provenance: {
@@ -59,9 +61,8 @@ async function capture(page: Page, testInfo: TestInfo, state: string) {
         finishedAt: Date.now(),
         imageSha256: createHash('sha256').update(image).digest('hex'),
       },
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 }
 
 async function chooseDestination(page: Page, root: string, child?: string) {
@@ -236,10 +237,10 @@ test('creating records from a spreadsheet uses the selected nested folder and re
     expect(existsSync(join(workspace.dir, basename(sourcePath)))).toBe(false);
     await expect(page.getByTestId('toast-error')).toHaveCount(0);
     expect(errors).toEqual([]);
-    await testInfo.attach('scientific-record-output', {
-      body: JSON.stringify({ sourcePath, destination, artifactPath, saved }),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'scientific-record-output',
+      jsonAttachment({ sourcePath, destination, artifactPath, saved })
+    );
   } finally {
     await restoreOpenDialog(electronApp);
   }

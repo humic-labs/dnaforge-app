@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -152,11 +153,8 @@ test('Files resize and topology gestures preserve sharp sequence rendering', asy
       workspaceSha256: originalSha256,
     };
     checkpoints.push(observation);
-    await info.attach(`${name}-canvas`, { body: image, contentType: 'image/png' });
-    await info.attach(`${name}-window`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(`${name}-canvas`, pngAttachment(image));
+    await info.attach(`${name}-window`, pngAttachment(await page.screenshot()));
     await info.attach(`${name}-state`, {
       body: Buffer.from(JSON.stringify(observation)),
       contentType: 'application/json',

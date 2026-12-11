@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
@@ -124,9 +125,7 @@ for (const scenario of [
       { evidencePath, responses, restarting }
     );
 
-    await test
-      .info()
-      .attach('before-exit', { body: await page.screenshot(), contentType: 'image/png' });
+    await test.info().attach('before-exit', pngAttachment(await page.screenshot()));
     const child = electronApp.process();
     if (restarting) {
       await updateIPC.sendDownloaded(electronApp, '99.0.0');
@@ -185,9 +184,7 @@ for (const scenario of [
     await reopenedEditor.waitForLoad();
     expect(await reopenedEditor.getContent()).toBe(failing ? original : edited);
     await expect(reopened.getByTestId('toast-error')).toHaveCount(0);
-    await test
-      .info()
-      .attach('after-relaunch', { body: await reopened.screenshot(), contentType: 'image/png' });
+    await test.info().attach('after-relaunch', pngAttachment(await reopened.screenshot()));
     await test.info().attach('lifecycle', { path: evidencePath, contentType: 'application/jsonl' });
   });
 }

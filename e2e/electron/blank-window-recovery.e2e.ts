@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -206,10 +207,7 @@ test('Reload Window in the crash prompt reopens open sequences with their unsave
       );
     await expect.poll(async () => (await prompts()).length, { timeout: 15_000 }).toBe(1);
     const [prompt] = await prompts();
-    await test.info().attach('crash-prompt', {
-      body: JSON.stringify(prompt, null, 2),
-      contentType: 'application/json',
-    });
+    await test.info().attach('crash-prompt', jsonAttachment(prompt, 2));
     expect(prompt).toEqual({
       title: 'Window Stopped Working',
       message: 'The DNAForge window stopped working.',

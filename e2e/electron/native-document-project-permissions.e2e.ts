@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -289,8 +290,9 @@ test('native annotation owner keeps viewer inspection readable and honors curren
         expect.objectContaining({ id: saved.actionId, outcome: 'document_saved' }),
       ])
     );
-    await info.attach('native-project-annotation-authority', {
-      body: JSON.stringify({
+    await info.attach(
+      'native-project-annotation-authority',
+      jsonAttachment({
         documentId: document.id,
         workspaceId: document.workspaceId,
         viewerInspection,
@@ -303,9 +305,8 @@ test('native annotation owner keeps viewer inspection readable and honors curren
         after: bytes,
         headBefore,
         headAfter: git('rev-parse', 'HEAD').trim(),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     await client.close();
   }

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { test as base, expect } from './electron-fixtures';
 import { createNcbiDatasetsReferenceFixture } from './custom-reference-import/fixtures';
 import {
@@ -57,10 +58,7 @@ test('the Mutations drawer keeps the genome drawing area at a 1024 px window', a
         drawer: box('mutation-navigator'),
       };
     });
-    await testInfo.attach('narrow-window-layout', {
-      body: JSON.stringify(layout),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('narrow-window-layout', jsonAttachment(layout));
     await page.screenshot({ path: testInfo.outputPath('narrow-window-mutation-drawer.png') });
     expect(layout.windowWidth).toBe(1024);
     expect(

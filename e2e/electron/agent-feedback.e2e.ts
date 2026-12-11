@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { jsonAttachment } from '../helpers/test-attachments';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -222,8 +223,9 @@ test('external agent reports a telemetry-free bug, retrieves its receipt, and re
     expect(failed.isError).toBe(true);
     expect(JSON.stringify(failed)).toContain('FEEDBACK_REJECTED');
     expect(await readReports()).toHaveLength(3);
-    await test.info().attach('agent-feedback-receipts', {
-      body: JSON.stringify(
+    await test.info().attach(
+      'agent-feedback-receipts',
+      jsonAttachment(
         {
           receipt: result,
           reports: await readReports(),
@@ -231,11 +233,9 @@ test('external agent reports a telemetry-free bug, retrieves its receipt, and re
             ? 'production-route-postgresql'
             : 'http-double',
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
   } finally {
     for (const client of clients) await client.close().catch(() => undefined);
   }

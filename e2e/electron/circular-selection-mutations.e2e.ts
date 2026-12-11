@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { ElectronApplication, Page, TestInfo } from '@playwright/test';
@@ -270,25 +271,26 @@ async function selectAcrossOrigin(page: Page, start = 8, end = 1): Promise<void>
       );
     }
   });
-  await test.info().attach('wrapped-selection-before-pointer', {
-    body: JSON.stringify({ pointer: await pointerObservation(), draft: await snapshot(page) }),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach(
+      'wrapped-selection-before-pointer',
+      jsonAttachment({ pointer: await pointerObservation(), draft: await snapshot(page) })
+    );
   await canvas.click({ position: from });
-  await test.info().attach('wrapped-selection-after-pointer', {
-    body: JSON.stringify({ pointer: await pointerObservation(), draft: await snapshot(page) }),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach(
+      'wrapped-selection-after-pointer',
+      jsonAttachment({ pointer: await pointerObservation(), draft: await snapshot(page) })
+    );
   try {
     await expect.poll(async () => (await snapshot(page)).cursor).toBe(start);
   } catch (error) {
     const screenshot = await Promise.allSettled([page.screenshot()]);
     const result = screenshot[0];
     if (result?.status === 'fulfilled') {
-      await test.info().attach('wrapped-selection-pointer-failure', {
-        body: result.value,
-        contentType: 'image/png',
-      });
+      await test.info().attach('wrapped-selection-pointer-failure', pngAttachment(result.value));
     } else {
       await test.info().attach('wrapped-selection-screenshot-failure', {
         body: String(result?.reason),
@@ -327,10 +329,7 @@ async function captureState(
   state: string
 ): Promise<void> {
   await page.mouse.move(20, 20);
-  await info.attach(`${change}-document-state`, {
-    body: JSON.stringify(await snapshot(page)),
-    contentType: 'application/json',
-  });
+  await info.attach(`${change}-document-state`, jsonAttachment(await snapshot(page)));
   await capture(page, change, state);
 }
 
@@ -813,10 +812,10 @@ async function selectOnCircularMap(page: Page, info: TestInfo) {
         });
       })
     );
-  await info.attach('native-map-pointer-geometry', {
-    body: JSON.stringify({ points, map: await map.boundingBox() }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'native-map-pointer-geometry',
+    jsonAttachment({ points, map: await map.boundingBox() })
+  );
   await page.mouse.move(points[0].x, points[0].y);
   await page.mouse.down();
   await page.mouse.move(points[1].x, points[1].y, { steps: 12 });
@@ -831,8 +830,9 @@ async function selectOnCircularMap(page: Page, info: TestInfo) {
       })
     )
     .toEqual([18, 1]);
-  await info.attach('native-map-selection-state', {
-    body: JSON.stringify(
+  await info.attach(
+    'native-map-selection-state',
+    jsonAttachment(
       await page.evaluate(() => {
         const state: unknown = Reflect.get(window, '__webglState');
         if (typeof state !== 'object' || state === null)
@@ -844,9 +844,8 @@ async function selectOnCircularMap(page: Page, info: TestInfo) {
           ])
         );
       })
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
 }
 
 async function attachSelectionGeometry(page: Page, info: TestInfo) {
@@ -913,10 +912,7 @@ async function attachSelectionGeometry(page: Page, info: TestInfo) {
       map: Reflect.get(window, '__webglState'),
     };
   });
-  await info.attach('map-to-edit-origin-highlight-geometry', {
-    body: JSON.stringify(geometry),
-    contentType: 'application/json',
-  });
+  await info.attach('map-to-edit-origin-highlight-geometry', jsonAttachment(geometry));
   expect(geometry.endpoints.length).toBeGreaterThan(1);
   expect(new Set(geometry.endpoints.map(({ position }) => position))).toEqual(new Set([18, 1]));
   expect(geometry.paint).toMatchObject({ selection: { start: 18, end: 1, wraps: true } });
@@ -955,10 +951,7 @@ test.describe('circular selection mutations', () => {
     if (info.status === info.expectedStatus) return;
     const [result] = await Promise.allSettled([page.screenshot()]);
     if (result.status === 'fulfilled') {
-      await info.attach('circular-native-failure', {
-        body: result.value,
-        contentType: 'image/png',
-      });
+      await info.attach('circular-native-failure', pngAttachment(result.value));
     } else {
       await info.attach('circular-native-failure-screenshot-error', {
         body: String(result.reason),
@@ -1065,10 +1058,7 @@ test.describe('circular selection mutations', () => {
       ],
     };
     const checkpoint = async (id: string, state: string) => {
-      await info.attach(`${id}-native-owner-state`, {
-        body: JSON.stringify(await ownerSnapshot(page)),
-        contentType: 'application/json',
-      });
+      await info.attach(`${id}-native-owner-state`, jsonAttachment(await ownerSnapshot(page)));
       await page.mouse.move(20, 20);
       await capture(page, id, state);
     };
@@ -1307,10 +1297,7 @@ test.describe('circular selection mutations', () => {
     await page.keyboard.press('Backspace');
     const backspaced = await expectDeletion(page);
     await expectLinearMapLength(page, backspaced.sequence.length);
-    await info.attach('circular-linear-map-actions', {
-      body: JSON.stringify({ deleted, backspaced }),
-      contentType: 'application/json',
-    });
+    await info.attach('circular-linear-map-actions', jsonAttachment({ deleted, backspaced }));
     await captureState(
       page,
       info,

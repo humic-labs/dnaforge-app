@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
@@ -128,9 +129,9 @@ test('live viewer UI follows native role promotion and demotion without reopenin
     expect(await page.getByRole('tab', { selected: true }).getAttribute('data-tab-id')).toBe(
       selectedTab
     );
-    await info.attach('live-viewer-ui.json', {
-      contentType: 'application/json',
-      body: JSON.stringify({
+    await info.attach(
+      'live-viewer-ui.json',
+      jsonAttachment({
         scope:
           'Actual own-profile SQLite role projection, main status publisher, preload event handoff and open native Sequence/Metadata UI; no external Cloud authorization or complete write enforcement claim',
         workspaceUuid: uuid,
@@ -140,8 +141,8 @@ test('live viewer UI follows native role promotion and demotion without reopenin
         retainedDraft: true,
         retainedEntityTopologyDraft: true,
         sameOpenTab: true,
-      }),
-    });
+      })
+    );
   } finally {
     await setWorkspaceSyncRoleFixture(electronApp, { workspaceId: owner.id, role: null });
     await publishActualStatus(page, uuid);

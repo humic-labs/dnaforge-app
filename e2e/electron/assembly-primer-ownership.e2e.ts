@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -89,14 +90,11 @@ test('assembly drafting and acceptance retain full tailed primers without source
         artifacts.push(read);
       }
       expect(errors).toEqual([]);
-      await testInfo.attach('assembly-primer-ownership', {
-        body: JSON.stringify({ evidence, sourceFiles, saved, artifacts, errors }),
-        contentType: 'application/json',
-      });
-      await testInfo.attach('accepted-assembly', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach(
+        'assembly-primer-ownership',
+        jsonAttachment({ evidence, sourceFiles, saved, artifacts, errors })
+      );
+      await testInfo.attach('accepted-assembly', pngAttachment(await page.screenshot()));
     },
     { label: 'Assembly primer ownership' }
   );

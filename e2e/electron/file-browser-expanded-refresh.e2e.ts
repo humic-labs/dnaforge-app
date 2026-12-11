@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, testWithWorkspace } from './electron-fixtures';
@@ -41,9 +42,7 @@ test('creating a folder refreshes every expanded directory and retains nested ch
   }
   await row(join(workspace.dir, 'alpha', 'nested')).click();
   await expect(row(join(workspace.dir, 'alpha', 'nested', 'deep.txt'))).toBeVisible();
-  await test
-    .info()
-    .attach('expanded-before-create', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('expanded-before-create', pngAttachment(await page.screenshot()));
   for (const folder of folders)
     writeFileSync(join(workspace.dir, folder, 'updated.txt'), `${folder} updated\n`);
 
@@ -65,16 +64,14 @@ test('creating a folder refreshes every expanded directory and retains nested ch
   }
   await expect(row(join(workspace.dir, 'alpha', 'nested', 'deep.txt'))).toBeVisible();
   expect(errors).toEqual([]);
-  await test
-    .info()
-    .attach('expanded-after-refresh', { body: await page.screenshot(), contentType: 'image/png' });
-  await test.info().attach('expanded-refresh-result', {
-    body: JSON.stringify({
+  await test.info().attach('expanded-after-refresh', pngAttachment(await page.screenshot()));
+  await test.info().attach(
+    'expanded-refresh-result',
+    jsonAttachment({
       workspace: workspace.dir,
       folders,
       nestedChild: 'alpha/nested/deep.txt',
       errors,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

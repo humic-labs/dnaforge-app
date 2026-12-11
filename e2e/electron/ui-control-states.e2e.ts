@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { exerciseGrayFormStates } from '../helpers/gray-form-states';
 import { expect, test } from './electron-fixtures';
 
@@ -10,9 +11,6 @@ for (const theme of ['light', 'dark'] as const) {
     page.on('pageerror', (error) => errors.push(error.message));
     const states = await exerciseGrayFormStates(page, theme);
     expect(errors).toEqual([]);
-    await testInfo.attach('computed-gray-control-states', {
-      body: JSON.stringify(states, null, 2),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('computed-gray-control-states', jsonAttachment(states, 2));
   });
 }

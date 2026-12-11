@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -122,8 +123,9 @@ test('native Notebook publication and rename preparation refuse viewers while re
     state: 'prepared',
     title: 'Renamed notebook',
   });
-  await info.attach('viewer-notebook-publication-authority', {
-    body: JSON.stringify(
+  await info.attach(
+    'viewer-notebook-publication-authority',
+    jsonAttachment(
       {
         deniedSave,
         deniedRename,
@@ -131,9 +133,7 @@ test('native Notebook publication and rename preparation refuse viewers while re
         scope:
           'synthetic persisted roles; actual native Notebook publishers and rename preparation; migration/recovery reads preserved; no full move, Cloud authorization or release claim',
       },
-      null,
       2
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
 });

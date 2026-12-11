@@ -1,5 +1,6 @@
 // @electron-lane macos-gpu
 
+import { jsonAttachment } from '../helpers/test-attachments';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { fixturePath, materializeFixtureFile } from './fixtures/git-workspace';
 import { basename, join } from 'node:path';
@@ -59,17 +60,11 @@ test.describe('Canvas2D ORF rendering across LOD (real worker pipeline)', () => 
     });
     await page.waitForSelector('[data-testid="sequence-wrap-mode"]');
     await waitForCanvasContent(page, { timeout: 15_000 }).catch(() => waitForPaintFlush(page, 2));
-    await testInfo.attach('orf-initial-canvas-report', {
-      body: JSON.stringify(await readReport(page)),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('orf-initial-canvas-report', jsonAttachment(await readReport(page)));
   });
 
   test.afterEach(async ({ page }, testInfo) => {
-    await testInfo.attach('orf-final-canvas-report', {
-      body: JSON.stringify(await readReport(page)),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('orf-final-canvas-report', jsonAttachment(await readReport(page)));
   });
 
   lodTest('ORFs present at detail must remain present at feature LOD', async ({ page }) => {

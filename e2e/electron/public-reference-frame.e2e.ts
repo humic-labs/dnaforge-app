@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -155,20 +156,14 @@ test('public reference frame survives native DevPanel activation and reopen', as
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
     }, subject.factory);
-    await info.attach(`${subject.factory}-native-action`, {
-      body: JSON.stringify(action),
-      contentType: 'application/json',
-    });
+    await info.attach(`${subject.factory}-native-action`, jsonAttachment(action));
     expect(
       action,
       'the ordinary DevPanel scenario action must materialize the public reference'
     ).toEqual({ ok: true });
     last = await assertNativeFrame(page, subject);
     observations.push({ factory: subject.factory, ...last });
-    await info.attach(`${subject.factory}-native-view`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(`${subject.factory}-native-view`, pngAttachment(await page.screenshot()));
     if (!last.view.label) throw new Error('The native sequence tab has no visible label.');
     await page.getByRole('button', { name: `Close ${last.view.label}`, exact: true }).click();
     await openSequenceDocument(page, last.path);
@@ -193,12 +188,9 @@ test('public reference frame survives native DevPanel activation and reopen', as
   expect(readFileSync(PUBLIC_REFERENCE, 'utf8')).toBe(originalPublicBytes);
   expect(digest(originalPublicBytes)).toBe(PUBLIC_FILE_SHA256);
   expect(errors).toEqual([]);
-  await info.attach('native-public-reference-frame-observations', {
-    body: JSON.stringify({ originalPublicSha256: digest(originalPublicBytes), observations }),
-    contentType: 'application/json',
-  });
-  await info.attach('after-native-reference-restart', {
-    body: await restarted.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach(
+    'native-public-reference-frame-observations',
+    jsonAttachment({ originalPublicSha256: digest(originalPublicBytes), observations })
+  );
+  await info.attach('after-native-reference-restart', pngAttachment(await restarted.screenshot()));
 });

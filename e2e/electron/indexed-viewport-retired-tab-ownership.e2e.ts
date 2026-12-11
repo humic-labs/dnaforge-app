@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -135,10 +136,7 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
   if ((await page.getByTestId('files-sidebar').getAttribute('aria-hidden')) === 'true') {
     await page.getByTestId('files-button').click();
   }
-  await info.attach('native-source-open-entry', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('native-source-open-entry', pngAttachment(await page.screenshot()));
   await fileTreeItemByName(page, SOURCE_NAME)
     .and(page.locator('[data-entry-path$="/owned-source.gff3"]'))
     .dblclick();
@@ -182,10 +180,10 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
             body: Buffer.from(JSON.stringify({ sessionId, native, text, operations }, null, 2)),
             contentType: 'application/json',
           });
-          await info.attach('native-source-admission-error-ui', {
-            body: await page.screenshot(),
-            contentType: 'image/png',
-          });
+          await info.attach(
+            'native-source-admission-error-ui',
+            pngAttachment(await page.screenshot())
+          );
           throw new Error(`Native indexed source admission failed: ${text}`);
         }
         return viewer.getAttribute('data-coordinate-ready');
@@ -290,10 +288,7 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
           });
       }
       await expect(coordinate).toHaveValue('320,000');
-      await info.attach('indexed-coordinate-clamped-end', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await info.attach('indexed-coordinate-clamped-end', pngAttachment(await page.screenshot()));
     });
     await test.step('reject invalid and unsafe coordinates without moving the view', async () => {
       const refusal = page.getByTestId('toast-error').filter({
@@ -357,10 +352,7 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
       { key: captureKey, tabId: owner.tabId, range: SAVED }
     );
     expect(positive, 'the live owner must publish a real saved viewport').toBe(true);
-    await info.attach('live-saved-viewport', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('live-saved-viewport', pngAttachment(await page.screenshot()));
     await info.attach('live-source-and-persistence-positive', {
       body: Buffer.from(JSON.stringify({ nativeBefore, saved, positive }, null, 2)),
       contentType: 'application/json',
@@ -447,10 +439,7 @@ test('retired indexed tab persistence cannot overwrite the reopened source viewp
     await assertCanvasHasContentEventually(page, 'indexed-genome-webgl-map', {
       minNonBackground: 50,
     });
-    await info.attach('reopened-saved-viewport', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('reopened-saved-viewport', pngAttachment(await page.screenshot()));
     await info.attach('indexed-viewport-owner-witnesses', {
       body: Buffer.from(
         JSON.stringify(
@@ -558,10 +547,7 @@ test('reopening a repaired indexed source replaces the failed operation with one
   const failedJob = await indexRows.first().getAttribute('data-testid');
   if (!failedJob) throw new Error('The failed index operation has no Jobs identity');
   expect(readFileSync(companionPath)).toEqual(invalidCompanion);
-  await info.attach('indexed-source-refusal', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('indexed-source-refusal', pngAttachment(await page.screenshot()));
   await expect(viewer.getByText('Preparing index', { exact: true })).toHaveCount(0);
 
   const tab = page.getByRole('tab').filter({ hasText: 'owned-source' });
@@ -597,10 +583,7 @@ test('reopening a repaired indexed source replaces the failed operation with one
   expect(completedJob).not.toBe(failedJob);
   expect(readFileSync(sourcePath)).toEqual(sourceBytes);
   expect(readFileSync(companionPath)).toEqual(validCompanion);
-  await info.attach('indexed-source-recovered', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('indexed-source-recovered', pngAttachment(await page.screenshot()));
 });
 
 const SUPERSESSION_CASE =
@@ -1116,10 +1099,7 @@ test.describe(() => {
             });
         }
         await expect(coordinate).toHaveValue('5,120,000');
-        await info.attach(`indexed-${phase}-viewport`, {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
+        await info.attach(`indexed-${phase}-viewport`, pngAttachment(await page.screenshot()));
         const refusal = page.getByTestId('toast-error').filter({
           hasText: 'Enter one assembly coordinate using numbers only.',
         });
@@ -1187,10 +1167,10 @@ test.describe(() => {
             end0 > start0 &&
             end0 - start0 < windowBp - 1
         );
-        await info.attach(`indexed-${phase}-navigated-viewport`, {
-          body: JSON.stringify({ panned: panned.tab?.viewport, zoomed: zoomed.tab?.viewport }),
-          contentType: 'application/json',
-        });
+        await info.attach(
+          `indexed-${phase}-navigated-viewport`,
+          jsonAttachment({ panned: panned.tab?.viewport, zoomed: zoomed.tab?.viewport })
+        );
         await page.evaluate((key) => Reflect.get(window, key).dispose(), captureKey);
         await tab.hover();
         await page.getByTestId(`tab-close-${tabId}`).click();
@@ -1215,8 +1195,9 @@ test.describe(() => {
       expect(cached.indexFiles).toEqual(cold.indexFiles);
       expect(readFileSync(sourcePath)).toEqual(sourceBytes);
       expect(readFileSync(join(workspace.dir, 'owned-source.fna'))).toEqual(companionBytes);
-      await info.attach('indexed-native-cache-reuse', {
-        body: JSON.stringify({
+      await info.attach(
+        'indexed-native-cache-reuse',
+        jsonAttachment({
           sourceLengthBp: LARGE_SOURCE_LENGTH,
           sourceFastaSha256: createHash('sha256').update(companionBytes).digest('hex'),
           coldReused: false,
@@ -1225,9 +1206,8 @@ test.describe(() => {
           distinctSessions: true,
           sameSourceFingerprint: true,
           bothSessionsReleased: true,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     } finally {
       try {
         await page.evaluate(
@@ -1454,10 +1434,7 @@ test('an indexed view restores the same source and saved viewport after a cold r
   await coordinate.press('Enter');
   const expectedViewport = { camera: SAVED, persisted: [SAVED] };
   await expect.poll(() => readViewport(page)).toEqual(expectedViewport);
-  await info.attach('indexed-viewport-before-cold-restart', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('indexed-viewport-before-cold-restart', pngAttachment(await page.screenshot()));
 
   const restarted = await relaunchElectron(undefined, 'window');
   const restartedPid = restarted.app.process().pid;
@@ -1471,10 +1448,10 @@ test('an indexed view restores the same source and saved viewport after a cold r
     .toEqual(expectedViewport);
   expect(readFileSync(sourcePath)).toEqual(sourceBytes);
   expect(readFileSync(companionPath)).toEqual(companionBytes);
-  await info.attach('indexed-viewport-after-cold-restart', {
-    body: await restarted.page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach(
+    'indexed-viewport-after-cold-restart',
+    pngAttachment(await restarted.page.screenshot())
+  );
   await info.attach('indexed-viewport-cold-restart-readback', {
     body: Buffer.from(
       JSON.stringify({
@@ -1646,14 +1623,11 @@ viewportTelemetry.test.describe(() => {
         await drawer.getByRole('button', { name: 'Close metadata', exact: true }).click();
         await waitForRelease(originalSessionId);
         const background = await readOpens();
-        await info.attach('indexed-background-before-selection', {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
-        await info.attach('indexed-background-native-open-count', {
-          body: JSON.stringify(background),
-          contentType: 'application/json',
-        });
+        await info.attach(
+          'indexed-background-before-selection',
+          pngAttachment(await page.screenshot())
+        );
+        await info.attach('indexed-background-native-open-count', jsonAttachment(background));
         expect(background).toEqual({ attempted: 0, admitted: [] });
         await workflowConsent(page);
         await workflowCollector.waitForTrafficQuiet({ quietMs: 1_000, timeoutMs: 15_000 });
@@ -1685,10 +1659,10 @@ viewportTelemetry.test.describe(() => {
         });
         await indexedTab.click();
         await expect(viewer).toHaveAttribute('data-session-id', recoveredSessionId);
-        await info.attach('indexed-background-after-selection', {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
+        await info.attach(
+          'indexed-background-after-selection',
+          pngAttachment(await page.screenshot())
+        );
         await indexedTab.hover();
         await page.getByTestId(`tab-close-${indexedTabId}`).click();
         await expect(viewer).toHaveCount(0);
@@ -1728,17 +1702,17 @@ viewportTelemetry.test.describe(() => {
           expect(occurred).toBeGreaterThanOrEqual(previous);
           previous = occurred;
         }
-        await info.attach('indexed-background-session-ownership', {
-          body: JSON.stringify({
+        await info.attach(
+          'indexed-background-session-ownership',
+          jsonAttachment({
             background,
             selected,
             originalSessionId,
             recoveredSessionId,
             sourceLengthBp: LARGE_SOURCE_LENGTH,
             released: true,
-          }),
-          contentType: 'application/json',
-        });
+          })
+        );
       } finally {
         await electronApp.evaluate(async (_electron, key) => {
           Reflect.get(globalThis, key).dispose();
@@ -1901,10 +1875,10 @@ viewportTelemetry.test(
       });
       const refusedTabId = await tab.getAttribute('data-tab-id');
       if (!refusedTabId) throw new Error('The refused source has no tab identity');
-      await info.attach('indexed-session-admission-refused', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await info.attach(
+        'indexed-session-admission-refused',
+        pngAttachment(await page.screenshot())
+      );
       await tab.hover();
       await page.getByTestId(`tab-close-${refusedTabId}`).click();
       await expect(viewer).toHaveCount(0);
@@ -1973,10 +1947,10 @@ viewportTelemetry.test(
       expect(recovered.instance?.operation?.presentedFrameEpoch).toBeGreaterThan(0);
       expect(readFileSync(sourcePath)).toEqual(sourceBytes);
       expect(readFileSync(companionPath)).toEqual(companionBytes);
-      await info.attach('indexed-session-admission-recovered', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await info.attach(
+        'indexed-session-admission-recovered',
+        pngAttachment(await page.screenshot())
+      );
       await tab.hover();
       await page.getByTestId(`tab-close-${recoveredTabId}`).click();
       await expect(viewer).toHaveCount(0);
@@ -1997,10 +1971,10 @@ viewportTelemetry.test(
         parkedPath,
         sessionId,
       ]);
-      await info.attach('indexed-session-admission-ownership', {
-        body: JSON.stringify({ refused, refusedTabId, attempts, recovered, released: true }),
-        contentType: 'application/json',
-      });
+      await info.attach(
+        'indexed-session-admission-ownership',
+        jsonAttachment({ refused, refusedTabId, attempts, recovered, released: true })
+      );
     } finally {
       try {
         if (sourceParked) renameSync(parkedPath, sourcePath);
@@ -2158,10 +2132,7 @@ frame.test(frameCase, async ({ page, workspace, electronApp, workflowCollector }
     expect(failedNative.sourceFingerprint).toBeTruthy();
     const failedTabId = await tab.getAttribute('data-tab-id');
     if (!failedTabId) throw new Error('The failed first view has no tab identity');
-    await info.attach('first-indexed-frame-failed', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('first-indexed-frame-failed', pngAttachment(await page.screenshot()));
 
     await tab.hover();
     await page.getByTestId(`tab-close-${failedTabId}`).click();
@@ -2257,10 +2228,7 @@ frame.test(frameCase, async ({ page, workspace, electronApp, workflowCollector }
     expect(recovered.instance?.operation?.presentedFrameEpoch).toBeGreaterThan(0);
     expect(readFileSync(sourcePath)).toEqual(sourceBytes);
     expect(readFileSync(companionPath)).toEqual(companionBytes);
-    await info.attach('first-indexed-frame-recovered', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('first-indexed-frame-recovered', pngAttachment(await page.screenshot()));
     await tab.hover();
     await page.getByTestId(`tab-close-${recoveredTabId}`).click();
     await expect(viewer).toHaveCount(0);
@@ -2314,16 +2282,16 @@ frame.test(frameCase, async ({ page, workspace, electronApp, workflowCollector }
       failedSessionId,
       sessionId,
     ]);
-    await info.attach('first-indexed-frame-recovery-ownership', {
-      body: JSON.stringify({
+    await info.attach(
+      'first-indexed-frame-recovery-ownership',
+      jsonAttachment({
         fault,
         failedTabId,
         recoveredTabId,
         recovered,
         sessionsReleased: true,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     try {
       await page.evaluate((key) => Reflect.get(window, key)?.dispose(), captureKey);
@@ -2378,10 +2346,10 @@ test('indexed coordinates remain usable after a native annotation tile failure',
           .catch(() => null);
         if (phase === 'error') {
           const message = await viewer.getByTestId('indexed-genome-loading').innerText();
-          await info.attach('indexed-annotation-source-admission-error', {
-            body: await page.screenshot(),
-            contentType: 'image/png',
-          });
+          await info.attach(
+            'indexed-annotation-source-admission-error',
+            pngAttachment(await page.screenshot())
+          );
           throw new Error(`The owned source did not reach coordinate readiness: ${message}`);
         }
         return viewer.getAttribute('data-coordinate-ready');
@@ -2397,10 +2365,7 @@ test('indexed coordinates remain usable after a native annotation tile failure',
   const session = await page.evaluate((id) => window.electronAPI.genome.getSession(id), sessionId);
   expect(session).toMatchObject({ sourcePath, coordinateReady: true, length: SOURCE_LENGTH });
   await expect(viewer).not.toHaveAttribute('data-annotation-track-state', 'error');
-  await info.attach('indexed-annotation-before-refusal', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('indexed-annotation-before-refusal', pngAttachment(await page.screenshot()));
 
   await electronApp.evaluate(
     ({ ipcMain }, { sessionId, annotationCallsKey }) => {
@@ -2460,10 +2425,7 @@ test('indexed coordinates remain usable after a native annotation tile failure',
       body: Buffer.from(JSON.stringify({ requests, before: SAVED, after: await readCamera() })),
       contentType: 'application/json',
     });
-    await info.attach('indexed-annotation-after-refusal', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('indexed-annotation-after-refusal', pngAttachment(await page.screenshot()));
   } finally {
     await electronApp.evaluate(({ ipcMain }, key) => {
       ipcMain.removeHandler('genome:getAnnotationTile');

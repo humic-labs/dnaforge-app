@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import type { Page } from '@playwright/test';
 import {
   settingsPickerStyle as pickerStyle,
@@ -123,10 +124,10 @@ test.describe('Settings picker consistency', () => {
         }
       }
       expect(records.length).toBeGreaterThan(12);
-      await testInfo.attach('computed-picker-styles', {
-        body: JSON.stringify({ theme, oppositeBaseline, records }, null, 2),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'computed-picker-styles',
+        jsonAttachment({ theme, oppositeBaseline, records }, 2)
+      );
     });
   }
 

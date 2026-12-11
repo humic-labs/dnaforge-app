@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
@@ -158,8 +159,9 @@ test('native viewer reconstructs historical Plasmid metadata on read and reopens
     binding.workspaceId
   );
   expect(role).toEqual([{ access_role: 'viewer' }]);
-  await info.attach('legacy-plasmid-source-reconstruction', {
-    body: JSON.stringify(
+  await info.attach(
+    'legacy-plasmid-source-reconstruction',
+    jsonAttachment(
       {
         packageId: beforeDocument.id,
         metadataSha256: sha256(adoptedBytes),
@@ -167,9 +169,7 @@ test('native viewer reconstructs historical Plasmid metadata on read and reopens
         scope:
           'persisted synthetic viewer; actual native import, checked reconstruction, renderer reconciliation and reload/open; no Cloud authorization or release claim',
       },
-      null,
       2
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
 });

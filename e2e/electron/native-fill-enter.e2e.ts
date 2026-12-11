@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
@@ -116,9 +117,7 @@ function cell(page: Page, row: number, col: number) {
   return page.getByTestId('table-grid').locator(`[data-cell-position="${row},${col}"]`);
 }
 
-test('Enter commits a mixed-reference formula and closes the cell editor', async ({
-  page,
-}) => {
+test('Enter commits a mixed-reference formula and closes the cell editor', async ({ page }) => {
   test.setTimeout(120_000);
   await dblclickOpenableFileTreeRow(
     page.locator(`[data-testid="file-tree-item"][data-entry-name="${NOTEBOOK}"]`)
@@ -169,12 +168,10 @@ test('Enter commits a mixed-reference formula and closes the cell editor', async
   try {
     await expect(editor).toHaveCount(0);
   } catch (error) {
-    await test.info().attach('after-enter', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
-    await test.info().attach('cell-editor', {
-      body: JSON.stringify({
+    await test.info().attach('after-enter', pngAttachment(await page.screenshot()));
+    await test.info().attach(
+      'cell-editor',
+      jsonAttachment({
         inputCount: await editor.count(),
         inputValue: (await editor.count()) > 0 ? await editor.inputValue() : null,
         valueAtEnter: await page.evaluate(
@@ -189,9 +186,8 @@ test('Enter commits a mixed-reference formula and closes the cell editor', async
             label: active?.getAttribute('aria-label') ?? null,
           };
         }),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     throw error;
   }
   await expect(cell(page, 0, 3)).toHaveText('20');

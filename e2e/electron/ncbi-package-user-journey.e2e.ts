@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
@@ -505,10 +506,10 @@ test.describe('NCBI package reference journeys', () => {
             exactPileupOnCurrentRenderer: true,
           });
       } finally {
-        await testInfo.attach('camera-before-full-restart.json', {
-          body: JSON.stringify(cameraBeforeRestart, null, 2),
-          contentType: 'application/json',
-        });
+        await testInfo.attach(
+          'camera-before-full-restart.json',
+          jsonAttachment(cameraBeforeRestart, 2)
+        );
       }
       const unavailableSourceDirectory = join(workspace.dir, 'downloaded-ncbi-source-unavailable');
       renameSync(reference.directory, unavailableSourceDirectory);
@@ -591,10 +592,10 @@ test.describe('NCBI package reference journeys', () => {
           cameraBeforeRestart.renderer?.instanceId
         );
       } finally {
-        await testInfo.attach('camera-after-full-restart-before-reframe.json', {
-          body: JSON.stringify(cameraAfterRestart, null, 2),
-          contentType: 'application/json',
-        });
+        await testInfo.attach(
+          'camera-after-full-restart-before-reframe.json',
+          jsonAttachment(cameraAfterRestart, 2)
+        );
       }
 
       await journey.page.getByTestId('reference-picker-open').click();

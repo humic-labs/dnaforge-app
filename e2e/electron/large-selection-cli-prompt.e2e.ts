@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import {
   expect,
@@ -22,10 +23,7 @@ test('large annotated selection sends a compact reference to the CLI agent', asy
   const documentId = await resolveSequenceDocumentId(page, workspace.gbFile, 'registered');
   const result = await largeSelectionCliWorkflow(page, documentId, async (name, assertion) => {
     await assertion();
-    await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
+    await test.info().attach(name, pngAttachment(await page.screenshot()));
   });
-  await test.info().attach('selection-reference', {
-    body: JSON.stringify(result),
-    contentType: 'application/json',
-  });
+  await test.info().attach('selection-reference', jsonAttachment(result));
 });

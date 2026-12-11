@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import {
   test as base,
@@ -76,14 +77,9 @@ test('selection Tm updates while the mouse stays down through extension, shrink 
   } finally {
     await page.mouse.up();
     for (const screenshot of screenshots) {
-      await test
-        .info()
-        .attach(screenshot.name, { body: screenshot.body, contentType: 'image/png' });
+      await test.info().attach(screenshot.name, pngAttachment(screenshot.body));
     }
-    await test.info().attach('held-drag-readouts', {
-      body: JSON.stringify(readouts, null, 2),
-      contentType: 'application/json',
-    });
+    await test.info().attach('held-drag-readouts', jsonAttachment(readouts, 2));
   }
 
   await expect.poll(readSelection).toMatchObject({ kind: 'range', start: 17, end: 28 });
@@ -92,7 +88,5 @@ test('selection Tm updates while the mouse stays down through extension, shrink 
     `${Math.round(calculateTmNN(sequence.slice(17, 29), { primerConc: 500 }))}°C`
   );
   expect(errors).toEqual([]);
-  await test
-    .info()
-    .attach('released-selection', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('released-selection', pngAttachment(await page.screenshot()));
 });

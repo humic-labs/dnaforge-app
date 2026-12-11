@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -208,8 +209,9 @@ for (const archived of [false, true]) {
     await expect(page.getByTestId('files-button')).toBeVisible();
     expect(await state()).toEqual(before);
     expect(readFileSync(path, 'utf8')).toBe(upgradedBytes);
-    await info.attach('legacy-viewer-upgrade', {
-      body: JSON.stringify({
+    await info.attach(
+      'legacy-viewer-upgrade',
+      jsonAttachment({
         input,
         before,
         saved,
@@ -218,8 +220,7 @@ for (const archived of [false, true]) {
         contentMutation,
         uncommittedArchiveRefusal,
         sourceHashAfter: createHash('sha256').update(upgradedBytes).digest('hex'),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   });
 }

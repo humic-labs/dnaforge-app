@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -123,10 +124,10 @@ async function createNativeSecurityFiles(page: Page, testInfo: TestInfo) {
     secret,
     allowedContent,
   };
-  await testInfo.attach('owned-security-fixture.json', {
-    body: JSON.stringify({ ...files, secret: 'owned sentinel bytes withheld' }, null, 2),
-    contentType: 'application/json',
-  });
+  await testInfo.attach(
+    'owned-security-fixture.json',
+    jsonAttachment({ ...files, secret: 'owned sentinel bytes withheld' }, 2)
+  );
   return files;
 }
 
@@ -275,19 +276,18 @@ test.describe('AI native security denial oracles', () => {
     const reason = `Path access denied: ${realpathSync(files.outsidePath)} is outside the trusted project and is not an explicitly granted file.`;
     expect(direct.message).toContain("'fs:readAdmittedTextFile'");
     expect(direct.message.endsWith(reason)).toBe(true);
-    await testInfo.attach('native-admission-refusal.json', {
-      body: JSON.stringify(
+    await testInfo.attach(
+      'native-admission-refusal.json',
+      jsonAttachment(
         {
           request: { path: files.linkPath, projectRoots: files.projectRoots, grantedFiles: [] },
           outcome: direct,
           canonicalTarget: realpathSync(files.outsidePath),
           anchorDocumentId: files.documentId,
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
     await runTool(
       page,
       files,

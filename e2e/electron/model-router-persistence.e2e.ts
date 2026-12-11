@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { test, expect } from './electron-fixtures';
 
 const ROUTER_MODEL = 'router/research';
@@ -86,10 +87,7 @@ test('manual router selection survives model discovery and renderer reload', asy
     selection: { kind: 'provider', provider: 'openai', model: ROUTER_MODEL },
   };
   await expect.poll(savedRoute).toEqual(expectedRoute);
-  await testInfo.attach('manual-router-before-discovery', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('manual-router-before-discovery', pngAttachment(await page.screenshot()));
   discoveryReady = true;
   await page.getByTestId('settings-button').click();
   await page.getByTestId('settings-nav-ai').click();
@@ -104,10 +102,7 @@ test('manual router selection survives model discovery and renderer reload', asy
     'data-value',
     ROUTER_MODEL
   );
-  await testInfo.attach('manual-router-after-discovery', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('manual-router-after-discovery', pngAttachment(await page.screenshot()));
   await page.reload();
   await expect(page.getByTestId('ai-tools-button')).toBeVisible();
   await page.keyboard.press('ControlOrMeta+/');
@@ -118,12 +113,6 @@ test('manual router selection survives model discovery and renderer reload', asy
   await expect.poll(savedRoute).toEqual(expectedRoute);
   await expect(page.getByTestId('ai-error')).toHaveCount(0);
   expect(pageErrors).toEqual([]);
-  await testInfo.attach('manual-router-retained-state', {
-    body: JSON.stringify(await savedRoute()),
-    contentType: 'application/json',
-  });
-  await testInfo.attach('manual-router-after-reload', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('manual-router-retained-state', jsonAttachment(await savedRoute()));
+  await testInfo.attach('manual-router-after-reload', pngAttachment(await page.screenshot()));
 });

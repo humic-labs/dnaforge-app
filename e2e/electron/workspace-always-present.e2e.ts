@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { Page } from '@playwright/test';
 import { join } from 'node:path';
@@ -375,20 +376,21 @@ test('six active projects persist independently of tabs and a restored sequence 
     await expect(page.getByTestId('toast-error')).toHaveCount(0);
     if (observerFailure) throw observerFailure.value;
     expect(failures).toEqual([]);
-    await test.info().attach('restored-project-collection', {
-      body: JSON.stringify({
+    await test.info().attach(
+      'restored-project-collection',
+      jsonAttachment({
         projects: await openWorkspaceFolders(page),
         geneticCode: await restoredCode.getAttribute('data-value'),
         failures,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } catch (error) {
     try {
       const page = app?.windows()[0];
       if (page && !page.isClosed()) {
-        await test.info().attach('project-startup-failure', {
-          body: JSON.stringify({
+        await test.info().attach(
+          'project-startup-failure',
+          jsonAttachment({
             folders: await openWorkspaceFolders(page),
             rows: await managedRows(page),
             compatibility: await dbSelect(page, 'SELECT value FROM settings WHERE key = ?', [
@@ -397,9 +399,8 @@ test('six active projects persist independently of tabs and a restored sequence 
             pending: await page.evaluate(() => window.__workspaceStore.getState().pendingImports),
             toasts: await page.locator('[data-testid^="toast-"]').allTextContents(),
             failures,
-          }),
-          contentType: 'application/json',
-        });
+          })
+        );
       }
     } catch (secondary) {
       if (!projectDiagnosticFailure)

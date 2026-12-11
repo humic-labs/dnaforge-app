@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -184,8 +185,9 @@ test('closing and evicting an initializing viewer disposes its late native plugi
     expect(reopened.cache.cacheKeys).toHaveLength(1);
     expect(sourceHash()).toBe(beforeHash);
     expect(errors).toEqual([]);
-    await testInfo.attach('native-viewer-retirement', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'native-viewer-retirement',
+      jsonAttachment({
         sourceHash: beforeHash,
         retiredKey,
         structureKey,
@@ -193,9 +195,8 @@ test('closing and evicting an initializing viewer disposes its late native plugi
         retired,
         reopened,
         errors,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     await page.evaluate(() => {
       const target = window as RetirementWindow;
@@ -323,10 +324,10 @@ test('concurrent renderer project-history commands retain both native journal an
       projections[name] = selected;
     }
     expect(errors).toEqual([]);
-    await testInfo.attach('native-project-history-ipc', {
-      body: JSON.stringify({ inputs, snapshots, trace, projections, errors }),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'native-project-history-ipc',
+      jsonAttachment({ inputs, snapshots, trace, projections, errors })
+    );
   } finally {
     await electronApp.evaluate(() => {
       const probe: { restore: () => void } | undefined = Reflect.get(

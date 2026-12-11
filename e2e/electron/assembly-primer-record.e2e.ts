@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -131,10 +132,12 @@ test.describe('assembly primer recording', () => {
         ),
       record.id as string
     );
-    await test.info().attach('finalized-sequence-saved-owner', {
-      body: JSON.stringify({ entity: productEntity[0], savedOwners }, null, 2),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach(
+        'finalized-sequence-saved-owner',
+        jsonAttachment({ entity: productEntity[0], savedOwners }, 2)
+      );
     expect(savedOwners).toEqual([
       expect.objectContaining({
         id: record.id,

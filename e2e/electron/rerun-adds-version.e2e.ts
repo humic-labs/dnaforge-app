@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
@@ -68,14 +69,8 @@ test.describe('rerun adds a version', () => {
     }, root);
     await expect.poll(() => existsSync(source), { timeout: 30_000 }).toBe(false);
     const first = marker();
-    await test.info().attach('after-first-run', {
-      body: JSON.stringify(state(), null, 2),
-      contentType: 'application/json',
-    });
-    await test.info().attach('after-first-run', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('after-first-run', jsonAttachment(state(), 2));
+    await test.info().attach('after-first-run', pngAttachment(await page.screenshot()));
 
     writeFileSync(source, SECOND_RUN);
     await page.evaluate(async (workspaceRoot) => {
@@ -84,14 +79,8 @@ test.describe('rerun adds a version', () => {
       await w.__test.waitForWorkspaceReconcileIdle(workspaceRoot);
     }, root);
     await expect.poll(() => existsSync(source), { timeout: 30_000 }).toBe(false);
-    await test.info().attach('after-second-run', {
-      body: JSON.stringify(state(), null, 2),
-      contentType: 'application/json',
-    });
-    await test.info().attach('after-second-run', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('after-second-run', jsonAttachment(state(), 2));
+    await test.info().attach('after-second-run', pngAttachment(await page.screenshot()));
 
     expect(readdirSync(out).sort()).toEqual(['final']);
     const second = marker();

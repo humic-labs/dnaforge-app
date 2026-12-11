@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { pngAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
 import { createNativeWheelInput } from './fixtures/native-wheel-input';
@@ -31,10 +32,7 @@ test('native wheel reaches the real sequence context menu through Chromium', asy
       { capture: true, passive: true }
     );
   });
-  await info.attach('context-menu-before-native-input', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('context-menu-before-native-input', pngAttachment(await page.screenshot()));
   const bounds = await menu.boundingBox();
   if (!bounds) throw Error('The context menu has no visible bounds');
   const input = await createNativeWheelInput(electronApp, info);
@@ -52,10 +50,7 @@ test('native wheel reaches the real sequence context menu through Chromium', asy
       )
     )
     .toBeGreaterThan(0);
-  await info.attach('context-menu-after-native-input', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('context-menu-after-native-input', pngAttachment(await page.screenshot()));
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
   await page.keyboard.press('Meta+f');

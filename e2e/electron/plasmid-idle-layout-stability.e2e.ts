@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { join } from 'node:path';
 import { test as base, expect, openSequenceDocument } from './electron-fixtures';
 import type { TestWorkspace } from './fixtures/git-workspace';
@@ -115,14 +116,8 @@ test('circular plasmid geometry and labels settle with an unchanged camera', asy
     }
     return samples;
   });
-  await testInfo.attach('fixed-camera-rendered-frames', {
-    body: JSON.stringify(samples, null, 2),
-    contentType: 'application/json',
-  });
-  await testInfo.attach('fixed-camera-map', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('fixed-camera-rendered-frames', jsonAttachment(samples, 2));
+  await testInfo.attach('fixed-camera-map', pngAttachment(await page.screenshot()));
   const settled = samples.slice(30);
   expect(settled[0].camera).toEqual({
     zoom: 0.9531337870775064,
@@ -191,18 +186,14 @@ test('circular plasmid geometry and labels settle with an unchanged camera', asy
       trace: w.__webglTraceDump?.() ?? null,
     };
   });
-  await testInfo.attach('idle-render-counts', {
-    body: JSON.stringify({ before: idle.before, after: idle.after }),
-    contentType: 'application/json',
-  });
-  await testInfo.attach('idle-readiness-and-state', {
-    body: JSON.stringify(
-      { readiness: idle.readiness, samples: idle.samples, trace: idle.trace },
-      null,
-      2
-    ),
-    contentType: 'application/json',
-  });
+  await testInfo.attach(
+    'idle-render-counts',
+    jsonAttachment({ before: idle.before, after: idle.after })
+  );
+  await testInfo.attach(
+    'idle-readiness-and-state',
+    jsonAttachment({ readiness: idle.readiness, samples: idle.samples, trace: idle.trace }, 2)
+  );
   expect(idle.readiness.ready, JSON.stringify(idle.readiness)).toBe(true);
   expect(idle.after - idle.before).toBeLessThanOrEqual(2);
   await assertCanvasHasContent(page, 'sequence-minimap', {

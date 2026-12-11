@@ -1,14 +1,12 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './electron-fixtures';
 import { createCapabilityCodexFixture } from './fixtures/agent-capability-codex';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 async function capture(page: Page, name: string) {
-  await test.info().attach(name, {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach(name, pngAttachment(await page.screenshot()));
 }
 
 async function selectLayout(page: Page, trigger: Locator, value: string, name: string) {

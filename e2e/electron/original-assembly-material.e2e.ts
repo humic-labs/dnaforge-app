@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import type { CommandSystemDebugState } from '../../apps/desktop/src/commands/types';
@@ -306,10 +307,7 @@ test('original public Gibson material survives explicit Save and a normal distin
       content: readFileSync(artifactPath, 'utf8'),
       readAt: Date.now(),
     };
-    await testInfo.attach('original-material-before-cold', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('original-material-before-cold', pngAttachment(await page.screenshot()));
     const child = electronApp.process();
     if (!child.pid) throw new Error('The actual original main PID is unavailable.');
     const beforePid = child.pid;
@@ -378,10 +376,10 @@ test('original public Gibson material survives explicit Save and a normal distin
     evidence.accountAfter = await coldPage.evaluate(() =>
       window.electronAPI.auth.getActiveSession()
     );
-    await testInfo.attach('original-material-after-cold', {
-      body: await coldPage.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(
+      'original-material-after-cold',
+      pngAttachment(await coldPage.screenshot())
+    );
     report = checkOriginalAssembly(observed);
     const materialCriteria = [
       'ready-circular-Gibson',
@@ -437,9 +435,9 @@ test('original public Gibson material survives explicit Save and a normal distin
       });
     }
     report ??= checkOriginalAssembly(observed);
-    await testInfo.attach('original-material-native-observations', {
-      body: JSON.stringify({ observed, evidence, commands, report }, null, 2),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'original-material-native-observations',
+      jsonAttachment({ observed, evidence, commands, report }, 2)
+    );
   }
 });

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
@@ -57,10 +58,7 @@ test('externally written Markdown becomes a full notebook and survives external 
   expect(saved).toContain('![Gel]');
   expect(saved).toContain('```python');
   await expect(page.getByText(/^Saved /)).toBeVisible();
-  await test.info().attach('adopted-notebook', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('adopted-notebook', pngAttachment(await page.screenshot()));
   await writeFile(paths.markdownPath, `# ${title}\n\nOutside **Markdown edit**.\n`);
   await expect(editor.locator('strong')).toHaveText('Markdown edit');
   await expect(page.getByTestId('notebook-external-reload-error')).toHaveCount(0);
@@ -80,10 +78,7 @@ test('externally written Markdown becomes a full notebook and survives external 
   await expect(restarted.getByTestId('notebook-external-reload-error')).toHaveCount(0);
   expect(JSON.parse(await readFile(nextPaths.metaPath, 'utf8')).id).toBe(original.id);
   expect(failures).toEqual([]);
-  await test.info().attach('reopened-notebook', {
-    body: await restarted.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('reopened-notebook', pngAttachment(await restarted.screenshot()));
 });
 
 test('a saved Markdown notebook accepts a clean outside edit without a document conflict', async ({
@@ -136,7 +131,5 @@ test('a saved Markdown notebook accepts a clean outside edit without a document 
   await expect(page.getByText(/document conflicts?:/i)).toHaveCount(0);
   await expect(page.getByTestId('notebook-external-reload-error')).toHaveCount(0);
   expect(JSON.parse(await readFile(paths.metaPath, 'utf8')).id).toBe(identity);
-  await test
-    .info()
-    .attach('clean-outside-edit', { body: await page.screenshot(), contentType: 'image/png' });
+  await test.info().attach('clean-outside-edit', pngAttachment(await page.screenshot()));
 });

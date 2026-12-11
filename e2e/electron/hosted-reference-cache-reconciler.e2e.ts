@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -104,15 +105,15 @@ telemetryTest(
       expect(failure?.annotations_ready).toBe(false);
       expect(start).not.toHaveProperty('genome_build');
       expect(failure).not.toHaveProperty('genome_build');
-      await testInfo.attach('hosted-install-correlated-failure', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'hosted-install-correlated-failure',
+        jsonAttachment({
           phases: ['started', 'failed'],
           durationMs: failure?.duration_ms,
           oneOperation: true,
           catalogBuildPresent: false,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     } finally {
       try {
         await cleanupWebGLElectron(app, userData);

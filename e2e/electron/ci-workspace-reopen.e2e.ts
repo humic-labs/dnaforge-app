@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -81,14 +82,14 @@ test('populated project remains usable after native save and restart without a f
   ).toHaveLength(COUNT);
   expect(listed.partialError).toBeNull();
   expect(existsSync(workspace.gbFile)).toBe(true);
-  await testInfo.attach('narrow-file-and-index-checks', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'narrow-file-and-index-checks',
+    jsonAttachment({
       nativeResultFiles: COUNT,
       head: workspace.git('rev-parse HEAD'),
       primarySequence: relative(workspace.dir, workspace.gbFile),
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 
   const editor = await openResult(page, workspace.dir);
   await editor.expectContent('Recovered result 000\nReads: 42');

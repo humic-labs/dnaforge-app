@@ -1,3 +1,4 @@
+import { jsonAttachment } from '../helpers/test-attachments';
 import type { Page } from '@playwright/test';
 import { test, expect, type GenomeName, type Harness } from './harness-fixtures';
 import { dragSelection } from './cdp-gesture';
@@ -140,10 +141,7 @@ async function runDragScenario(page: Page, harness: Harness, c: DragCase): Promi
     lengthsDuringDrag: Array.from(uniqueLens).slice(0, 20),
   };
 
-  await test.info().attach(`${c.id}-selection-drag`, {
-    body: JSON.stringify(report, null, 2),
-    contentType: 'application/json',
-  });
+  await test.info().attach(`${c.id}-selection-drag`, jsonAttachment(report, 2));
 
   // eslint-disable-next-line no-console
   console.log(

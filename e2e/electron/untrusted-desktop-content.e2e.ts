@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -83,17 +84,12 @@ test('opening project files never executes repository helpers', async ({
     return { added: added.code, committed: committed.code, restored: restored.code };
   }, workspace.dir);
   expect(saved).toEqual({ added: 0, committed: 0, restored: 0 });
-  await info.attach('project-after-status', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('project-after-status', pngAttachment(await page.screenshot()));
   expect(existsSync(join(workspace.dir, 'untrusted-helper-ran'))).toBe(false);
   expect(errors).toEqual([]);
 });
 
-test('scripted HTML cannot obtain sidecar authority while the app can', async ({
-  page,
-}, info) => {
+test('scripted HTML cannot obtain sidecar authority while the app can', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const report = fileTreeItemByName(page, 'report.html');
@@ -126,10 +122,7 @@ test('scripted HTML cannot obtain sidecar authority while the app can', async ({
     }
   });
   expect(trusted).toEqual({ main: 200, worker: 200 });
-  await info.attach('html-before-script-opt-in', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('html-before-script-opt-in', pngAttachment(await page.screenshot()));
   await page.getByTestId('html-viewer-enable-scripts').check();
   await expect(frame.locator('#result')).toHaveText('network denied');
   const grants = await page.evaluate(async () => {
@@ -138,10 +131,7 @@ test('scripted HTML cannot obtain sidecar authority while the app can', async ({
     return body.grants.map((grant: { label: string }) => grant.label);
   });
   expect(grants).not.toContain('Untrusted HTML fixture');
-  await info.attach('html-denied-sidecar-authority', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('html-denied-sidecar-authority', pngAttachment(await page.screenshot()));
   await expect(page.getByTestId('html-viewer-iframe')).toHaveAttribute('sandbox', 'allow-scripts');
   expect(errors).toEqual([]);
 });

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
@@ -488,17 +489,17 @@ test('human completes real keyboard-interactive authentication in native Termina
     expect(capability.access.state).toBe('verified');
     expect(capability.access.activeConsumers).toBe(0);
     await page.screenshot({ path: testInfo.outputPath('interactive-host-verified.png') });
-    await testInfo.attach('interactive-protocol-receipt', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'interactive-protocol-receipt',
+      jsonAttachment({
         protocol: 'system OpenSSH + Linux PAM keyboard-interactive',
         nativeTerminalInput: 'human',
         prompts: 2,
         pythonUnavailableWithSshVerified: true,
         tcpForwardingAllowedByFixture: false,
         institutionMfaQualified: false,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     await cleanupRemoteHostsApp(app, userData);
   }

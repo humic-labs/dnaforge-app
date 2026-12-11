@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { FileDocumentTarget } from '../../apps/desktop/src/shared/file-document';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -101,10 +102,7 @@ test('a missing project locates only its original folder and retains saved files
   renameSync(original.repoPath, moved);
   await manage(page);
   const project = page.getByTestId(`project-switcher-row-wrap-${original.workspaceUuid}`);
-  await test.info().attach('before-locate-missing-project', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('before-locate-missing-project', pngAttachment(await page.screenshot()));
   await expect(project).toContainText('Missing folder');
   await expect(
     project.getByTestId(`project-switcher-row-${original.workspaceUuid}`)
@@ -116,9 +114,7 @@ test('a missing project locates only its original folder and retains saved files
     expect(await readOwner(page)).toEqual(before);
     expect(hash(join(wrong.repoPath, fileName))).toBe(wrongHash);
     expect(hash(join(moved, fileName))).toBe(savedHash);
-    await test
-      .info()
-      .attach('wrong-project-refused', { body: await page.screenshot(), contentType: 'image/png' });
+    await test.info().attach('wrong-project-refused', pngAttachment(await page.screenshot()));
     await project.getByRole('button', { name: 'Locate folder', exact: true }).click();
     await expect(project).not.toContainText('Missing folder');
     await expect(project.getByRole('button', { name: 'Locate folder', exact: true })).toHaveCount(
@@ -137,10 +133,7 @@ test('a missing project locates only its original folder and retains saved files
   });
   await fileTreeItemByName(page, fileName).dblclick();
   await expect(page.getByTestId('code-editor-content')).toContainText(saved.trim());
-  await test.info().attach('after-locate-original-project', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('after-locate-original-project', pngAttachment(await page.screenshot()));
   const restarted = await relaunchElectron();
   expect(await readOwner(restarted)).toEqual([{ ...before[0], path: moved }]);
   await manage(restarted);
@@ -155,12 +148,12 @@ test('a missing project locates only its original folder and retains saved files
   await expect(restarted.getByTestId('code-editor-content')).toContainText(saved.trim());
   expect(hash(join(moved, fileName))).toBe(savedHash);
   expect(hash(join(wrong.repoPath, fileName))).toBe(wrongHash);
-  await test.info().attach('after-restart-original-project', {
-    body: await restarted.screenshot(),
-    contentType: 'image/png',
-  });
-  await test.info().attach('root-relink-identities', {
-    body: JSON.stringify(
+  await test
+    .info()
+    .attach('after-restart-original-project', pngAttachment(await restarted.screenshot()));
+  await test.info().attach(
+    'root-relink-identities',
+    jsonAttachment(
       {
         before,
         after: await readOwner(restarted),
@@ -168,9 +161,7 @@ test('a missing project locates only its original folder and retains saved files
         savedHash,
         wrongHash,
       },
-      null,
       2
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
 });

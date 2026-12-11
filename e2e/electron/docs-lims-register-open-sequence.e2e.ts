@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -90,10 +91,9 @@ test('registers and previews the exact sequence from the LIMS guide', async ({
     'Yeast Mitochondrial'
   );
   await expect(drawer.getByTestId('lims-registry-history')).toBeVisible();
-  await test.info().attach('loose-file-metadata-before-registration', {
-    body: await drawer.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('loose-file-metadata-before-registration', pngAttachment(await drawer.screenshot()));
   await drawer.getByTestId('sequence-metadata-register').click();
   await page
     .getByTestId('lims-registration-kind-picker')
@@ -156,10 +156,9 @@ test('registers and previews the exact sequence from the LIMS guide', async ({
   ).toHaveText('30 bp');
   await expect(metadata.getByRole('textbox')).toHaveCount(0);
   await expect(preview.getByTestId('lims-registry-history')).toHaveText(entityHistory ?? '');
-  await test.info().attach('loose-file-registry-details', {
-    body: await preview.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('loose-file-registry-details', pngAttachment(await preview.screenshot()));
   expect(readFileSync(sequencePath, 'utf8')).toBe(savedSource);
   expect(failures).toEqual([]);
 });

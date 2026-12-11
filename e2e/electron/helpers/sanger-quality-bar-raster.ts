@@ -1,3 +1,4 @@
+import { pngAttachment } from '../../helpers/test-attachments';
 import {
   expect,
   type ElectronApplication,
@@ -333,20 +334,14 @@ export async function captureQualityBarRaster(
       return { rawBefore, rawAfter, screenshot };
     },
     async (sample, attempt) => {
-      await info.attach(`sanger-repaint-${attempt}.png`, {
-        body: sample.screenshot,
-        contentType: 'image/png',
-      });
+      await info.attach(`sanger-repaint-${attempt}.png`, pngAttachment(sample.screenshot));
       await info.attach(`sanger-repaint-${attempt}.json`, {
         body: Buffer.from(JSON.stringify([sample.rawBefore.after, sample.rawAfter.before])),
         contentType: 'application/json',
       });
     }
   );
-  await info.attach('sanger-c1-per-bar-native-paint', {
-    body: screenshot,
-    contentType: 'image/png',
-  });
+  await info.attach('sanger-c1-per-bar-native-paint', pngAttachment(screenshot));
   const frameBinding = (value: typeof rawBefore) => ({
     before: value.before,
     after: value.after,

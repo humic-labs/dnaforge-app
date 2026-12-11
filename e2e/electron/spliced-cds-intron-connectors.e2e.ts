@@ -1,5 +1,6 @@
 // @electron-lane linux
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { jsonAttachment } from '../helpers/test-attachments';
 import { basename } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
@@ -152,10 +153,7 @@ async function assertOneLowerConnection(
       }
     )
     .toBe(true);
-  await info.attach(`intron-full-stack-${gap.name}-${receipt.zoom}`, {
-    body: JSON.stringify(receipt, null, 2),
-    contentType: 'application/json',
-  });
+  await info.attach(`intron-full-stack-${gap.name}-${receipt.zoom}`, jsonAttachment(receipt, 2));
   await expect(page.getByTestId('sequence-render-error')).toHaveCount(0);
 }
 

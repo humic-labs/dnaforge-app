@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -141,10 +142,9 @@ test('notebook rename, external move, Registry open, and archive retain identity
       }),
       { entityId: before.id, workspaceRoot: workspace.dir }
     );
-    await test.info().attach('notebook-remount-state', {
-      body: JSON.stringify({ movedRoot, remountState }, null, 2),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach('notebook-remount-state', jsonAttachment({ movedRoot, remountState }, 2));
     throw error;
   }
   const [moved] = await notebookRows(page, renamedName);

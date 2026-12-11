@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { pngAttachment } from '../helpers/test-attachments';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { join } from 'node:path';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -87,10 +88,7 @@ test('workspace search sequence inspect returns schema-valid bases', async ({
     await expect(button).toBeVisible();
     await button.click();
     await expect(page.getByTestId('sequence-viewer-container')).toBeVisible();
-    await test.info().attach('opened-sequence', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test.info().attach('opened-sequence', pngAttachment(await page.screenshot()));
 
     const canvas = await call<Canvas>('app_views', { operation: { kind: 'inspect' } });
     const active = canvas.panels.find((panel) => panel.id === canvas.focusedPanelId);

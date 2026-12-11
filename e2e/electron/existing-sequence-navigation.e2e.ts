@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { pngAttachment } from '../helpers/test-attachments';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -156,10 +157,12 @@ test('Files activates the existing sequence while native project indexing is unf
     expect(readFileSync(product, 'utf8')).toBe(originalFile);
     await expect(page.getByTestId('toast-error')).toHaveCount(0);
     expect(errors).toEqual([]);
-    await test.info().attach('existing-sequence-visible-before-index-finishes', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test
+      .info()
+      .attach(
+        'existing-sequence-visible-before-index-finishes',
+        pngAttachment(await page.screenshot())
+      );
   } finally {
     await electronApp.evaluate(() =>
       (globalThis as unknown as { __E2E4541: IndexGate }).__E2E4541.release()

@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -78,11 +79,8 @@ function rgb(hex: string) {
 }
 
 async function capture(page: Page, name: string, state: unknown) {
-  await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
-  await test.info().attach(`${name}-state`, {
-    body: JSON.stringify(state, null, 2),
-    contentType: 'application/json',
-  });
+  await test.info().attach(name, pngAttachment(await page.screenshot()));
+  await test.info().attach(`${name}-state`, jsonAttachment(state, 2));
 }
 
 test('file and entity icons keep one type palette across workspace surfaces and themes', async ({
@@ -216,10 +214,9 @@ test('file and entity icons keep one type palette across workspace surfaces and 
       strainId: records.strain,
     }
   );
-  await test.info().attach('native-fixture-identities', {
-    body: JSON.stringify({ rna, protein, records, notebook }),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach('native-fixture-identities', jsonAttachment({ rna, protein, records, notebook }));
 
   async function observe(
     theme: Theme,
@@ -516,10 +513,7 @@ test('file and entity icons keep one type palette across workspace surfaces and 
       } finally {
         await nativeTools.close();
       }
-      await test.info().attach('native-tool-outputs', {
-        body: JSON.stringify(outputs),
-        contentType: 'application/json',
-      });
+      await test.info().attach('native-tool-outputs', jsonAttachment(outputs));
       await page.evaluate(
         async ({ id, title, root, outputs }) => {
           const now = Date.now();
@@ -603,10 +597,9 @@ test('file and entity icons keep one type palette across workspace surfaces and 
     }
     await page.getByTestId('files-button').click();
   }
-  await test.info().attach('all-icon-colors', {
-    body: JSON.stringify({ observations, mismatches, errors }, null, 2),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach('all-icon-colors', jsonAttachment({ observations, mismatches, errors }, 2));
   expect(mismatches, 'All surfaces are captured before assessing the approved palette').toEqual([]);
   expect(errors).toEqual([]);
 });

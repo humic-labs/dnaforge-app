@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
 import { ELECTRON_MAIN } from './helpers/electron-application-paths';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -619,8 +620,9 @@ test('imports and reopens complete nested folder trees in one workspace', async 
             const { createRequire } = process.getBuiltinModule('module');
             return createRequire(observer)(observer).finish();
           }, observerPath));
-        await test.info().attach('benchling-picker-observation', {
-          body: JSON.stringify(
+        await test.info().attach(
+          'benchling-picker-observation',
+          jsonAttachment(
             {
               application: process.env.DNAFORGE_E2E_PUBLIC_SOURCE_SHA,
               controller: process.env.GITHUB_SHA,
@@ -629,11 +631,9 @@ test('imports and reopens complete nested folder trees in one workspace', async 
               leaseObservation,
               destination: await secondDestination.ariaSnapshot(),
             },
-            null,
             2
-          ),
-          contentType: 'application/json',
-        });
+          )
+        );
       } catch (error) {
         await test.info().attach('benchling-picker-observation-error', {
           body: String(error),

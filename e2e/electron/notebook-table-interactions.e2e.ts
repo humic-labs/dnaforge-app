@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { jsonAttachment } from '../helpers/test-attachments';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
@@ -128,16 +129,16 @@ const test = base.extend<{
       await use(custody);
     } finally {
       await custody();
-      await testInfo.attach('native-clipboard-custody', {
-        body: JSON.stringify(
+      await testInfo.attach(
+        'native-clipboard-custody',
+        jsonAttachment(
           custody.result ?? {
             route: 'disposable-hosted-runner',
             platform: process.platform,
             snapshotRestoreClaimed: false,
           }
-        ),
-        contentType: 'application/json',
-      });
+        )
+      );
     }
   },
   nativeCopy: async ({ electronApp, page, clipboardCustody }, use) => {
