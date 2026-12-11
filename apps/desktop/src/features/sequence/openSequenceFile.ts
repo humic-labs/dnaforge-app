@@ -233,7 +233,8 @@ async function automaticallyPackageSequence(
     if (inspection?.state !== 'convertible') return null;
     const conversion = await owner.convert({ workspaceRoot, sourcePath, automatic: true });
     if (!conversion.converted || conversion.packageRoots.length === 0) {
-      if (conversion.reason) {
+      // A file a package or a declared entity already owns opens as it is; nothing needs attention.
+      if (conversion.reason && conversion.disposition !== 'owned') {
         const { reportEntityMigrationIssues } =
           await import('../../services/workspace-reconcile-report');
         reportEntityMigrationIssues(workspaceRoot, {
