@@ -1,6 +1,6 @@
+import { loadPostHogTestCollector } from './load-posthog-test-collector';
 import type { InstalledRendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test as base, expect, assertFixtureLaunchCustody } from '../electron-fixtures';
 import {
@@ -50,21 +50,10 @@ export const test = base.extend<{
   workflowInteractionCapture: [false, { option: true }],
   workflowCollector: [
     async ({ workflowInteractionCapture }, use, testInfo) => {
-      const load = new Function('url', 'return import(url)') as (url: string) => Promise<{
-        startPostHogTestCollector(options: {
-          apiKey: string;
-          allowedOrigin: string;
-          ledgerPath: string;
-          flags: Record<string, boolean>;
-        }): Promise<WorkflowCollector>;
-      }>;
-      const { startPostHogTestCollector } = await load(
-        pathToFileURL(join(__dirname, '../../../tools/devops/analytics/posthog-test-collector.mjs'))
-          .href
-      );
+      const { startPostHogTestCollector } = await loadPostHogTestCollector();
       const key = ['phc', 'native', 'workflow', 'fixture'].join('_');
       const ledgerPath = testInfo.outputPath('workflow-wire.jsonl');
-      const collector = await startPostHogTestCollector({
+      const collector: WorkflowCollector = await startPostHogTestCollector({
         apiKey: key,
         allowedOrigin: 'file://',
         ledgerPath,

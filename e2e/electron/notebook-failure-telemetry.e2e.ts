@@ -1,25 +1,18 @@
 // @electron-lane linux
+import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { expect, test as base } from './electron-fixtures';
 import type { startPostHogTestCollector } from '../../tools/devops/analytics/posthog-test-collector.mjs';
-
-const importCollector = new Function('specifier', 'return import(specifier)') as (
-  specifier: string
-) => Promise<typeof import('../../tools/devops/analytics/posthog-test-collector.mjs')>;
 
 const test = base.extend<{
   notebookCollector: Awaited<ReturnType<typeof startPostHogTestCollector>>;
 }>({
   notebookCollector: [
     async ({ browserName: _browserName }, use, testInfo) => {
-      const { startPostHogTestCollector } = await importCollector(
-        pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs'))
-          .href
-      );
+      const { startPostHogTestCollector } = await loadPostHogTestCollector();
       const collector = await startPostHogTestCollector({
         apiKey: 'phc_e2e4237_notebook_failures',
         allowedOrigin: 'file://',

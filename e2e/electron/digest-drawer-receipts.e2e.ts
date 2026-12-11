@@ -1,7 +1,7 @@
 // @electron-lane linux
+import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import type { RichSequenceFragment } from '../../apps/desktop/src/features/sequence-clipboard/rich-sequence-clipboard';
 import type { SequenceDesign } from '../../apps/desktop/src/features/design/types';
@@ -87,21 +87,9 @@ const test = base.extend<{
         throw new Error('Local digest regression refuses inherited live external execution');
       const keys = ['POSTHOG_HOST', 'POSTHOG_API_KEY'] as const;
       const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
-      const load = new Function('specifier', 'return import(specifier)') as (
-        specifier: string
-      ) => Promise<{
-        startPostHogTestCollector(options: {
-          apiKey: string;
-          allowedOrigin: string;
-          ledgerPath: string;
-        }): Promise<LocalCollector>;
-      }>;
-      const { startPostHogTestCollector } = await load(
-        pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs'))
-          .href
-      );
+      const { startPostHogTestCollector } = await loadPostHogTestCollector();
       const apiKey = ['phc', 'digest721', 'local', 'native'].join('_');
-      const collector = await startPostHogTestCollector({
+      const collector: LocalCollector = await startPostHogTestCollector({
         apiKey,
         allowedOrigin: 'file://',
         ledgerPath: testInfo.outputPath('digest-loopback.jsonl'),

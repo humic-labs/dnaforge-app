@@ -1,10 +1,10 @@
 // @electron-lane linux
+import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type { ElectronApplication, Page } from '@playwright/test';
 import type {
   WorkspaceSource,
@@ -130,18 +130,7 @@ test.beforeAll(async () => {
       POSTHOG_HOST: process.env.POSTHOG_HOST,
       POSTHOG_API_KEY: process.env.POSTHOG_API_KEY,
     };
-    const importEsm = new Function('specifier', 'return import(specifier)') as (
-      specifier: string
-    ) => Promise<{
-      startPostHogTestCollector(options: {
-        apiKey: string;
-        allowedOrigin: string;
-        flags: Record<string, boolean>;
-      }): Promise<Collector>;
-    }>;
-    const { startPostHogTestCollector } = await importEsm(
-      pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs')).href
-    );
+    const { startPostHogTestCollector } = await loadPostHogTestCollector();
     const key = ['phc', 'f22', 'controlled', 'fixture'].join('_');
     collector = await startPostHogTestCollector({
       apiKey: key,
