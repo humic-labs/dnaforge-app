@@ -74,6 +74,22 @@ describe('workspace-git wrappers (S0)', () => {
     expect(await resolveHeadCommit(dir)).toBe(expectedHead);
   });
 
+  it('leaves the Git index file in place when there is nothing to commit', async () => {
+    await initManagedRepo(dir);
+    writeFileSync(join(dir, 'owned.txt'), 'before');
+    const expectedHead = await commitAllIfDirty(dir, 'seed');
+    const indexPath = join(dir, '.git', 'index');
+    const rename = vi.spyOn(fs.promises, 'rename');
+    try {
+      await expect(
+        commitOwnedPathsIfDirty(dir, 'Save owned file', { paths: ['owned.txt'], expectedHead })
+      ).resolves.toBeNull();
+      expect(rename.mock.calls.filter(([, target]) => String(target) === indexPath)).toEqual([]);
+    } finally {
+      rename.mockRestore();
+    }
+  });
+
   it('commits acknowledged bytes once and preserves later working changes after staging', async () => {
     await initManagedRepo(dir);
     writeFileSync(join(dir, 'owned.txt'), 'before');

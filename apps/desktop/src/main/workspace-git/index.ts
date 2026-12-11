@@ -466,9 +466,12 @@ function isManagedGitIndexCorruption(error: unknown): boolean {
 
 /**
  * Git rejects an index it can't read whole, so a reader or a quit must never see one partly
- * written. Write a sibling file and rename it over the index.
+ * written. Write a sibling file and rename it over the index. A rename gives the index a new
+ * inode, which a concurrent Git read treats as a change, so identical contents aren't rewritten.
  */
 async function replaceManagedGitIndex(indexPath: string, contents: Buffer): Promise<void> {
+  const current = await fs.promises.readFile(indexPath).catch(() => null);
+  if (current?.equals(contents)) return;
   const temporary = `${indexPath}.${randomUUID()}.tmp`;
   try {
     await fs.promises.writeFile(temporary, contents, { flag: 'wx' });
