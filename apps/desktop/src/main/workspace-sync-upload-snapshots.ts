@@ -26,8 +26,8 @@ import {
   decodeBundleFileContent,
   parseWorkspaceSyncManifest,
   validateWorkspaceSyncBundle,
-  workspaceSyncBundleHashInput,
-  workspaceSyncManifestHashInput,
+  workspaceSyncBundleSha256,
+  workspaceSyncManifestSha256,
   type WorkspaceSyncManifestV1,
   type WorkspaceSyncBundle,
 } from '@waypoint/share-bundle';
@@ -471,7 +471,7 @@ export function recordWorkspaceSyncUploadCapture(
   if (!input.root) {
     throw new Error('Manifest workspace sync captures require a durable staging root.');
   }
-  assertManifestCapture(input.snapshot);
+  const scientific = validateManifestCapture(input.snapshot);
 
   const existing = selectRow(db, input.jobId);
   if (existing) {
@@ -494,7 +494,7 @@ export function recordWorkspaceSyncUploadCapture(
   }
 
   const staged = stageUploadDirectory(input.root, input.jobId, (files) =>
-    stageManifestEnvelope(input.snapshot, files)
+    stageManifestEnvelope(input.snapshot, files, scientific)
   );
   persistUploadSnapshotMetadata(db, input, staged.bundleJson);
   return {
@@ -667,13 +667,11 @@ function stageBundleEnvelope(
   };
 }
 
-function stageManifestEnvelope(snapshot: WorkspaceSyncUploadCapture, staging: StagedFiles) {
-  const scientific = parseWorkspaceSyncScientificHistoryMetadata(
-    snapshot,
-    createHash('sha256')
-      .update(workspaceSyncManifestHashInput(snapshot.manifest), 'utf8')
-      .digest('hex')
-  );
+function stageManifestEnvelope(
+  snapshot: WorkspaceSyncUploadCapture,
+  staging: StagedFiles,
+  scientific: Required<WorkspaceSyncScientificHistoryMetadata> | null
+) {
   const blobSources = new Map<string, string>();
   const lengths = new Map(
     snapshot.manifest.files.map((file) => [file.contentSha256, file.sizeBytes])
@@ -859,9 +857,7 @@ function assertSnapshotBundle(bundle: WorkspaceSyncBundle): void {
 }
 
 function assertBundleContentHash(bundle: WorkspaceSyncBundle, expected: string): void {
-  const actual = createHash('sha256')
-    .update(workspaceSyncBundleHashInput(bundle), 'utf8')
-    .digest('hex');
+  const actual = workspaceSyncBundleSha256(bundle);
   if (
     actual !== expected.toLowerCase() ||
     bundle.provenance.contentSha256.toLowerCase() !== expected.toLowerCase()
@@ -870,14 +866,12 @@ function assertBundleContentHash(bundle: WorkspaceSyncBundle, expected: string):
   }
 }
 
-function assertManifestCapture(snapshot: WorkspaceSyncUploadCapture): void {
+function validateManifestCapture(snapshot: WorkspaceSyncUploadCapture) {
   const parsed = parseWorkspaceSyncManifest(snapshot.manifest);
   if (!parsed.ok) {
     throw new Error(`Workspace sync upload manifest is invalid: ${parsed.errors.join('; ')}`);
   }
-  const manifestSha256 = createHash('sha256')
-    .update(workspaceSyncManifestHashInput(parsed.manifest), 'utf8')
-    .digest('hex');
+  const manifestSha256 = workspaceSyncManifestSha256(parsed.manifest);
   const scientific = parseWorkspaceSyncScientificHistoryMetadata(snapshot, manifestSha256);
   const actual = scientific
     ? workspaceSyncScientificContentSha256(manifestSha256, scientific.scientificHistory)
@@ -896,6 +890,7 @@ function assertManifestCapture(snapshot: WorkspaceSyncUploadCapture): void {
     throw new Error(
       'Scientific upload has no complete durable authority or is a file-only recovery.'
     );
+  return scientific;
 }
 
 function parseUploadSnapshotMetadata(bundleJson: string, jobId: string): unknown {
@@ -934,9 +929,7 @@ function hydrateManifestCapture(
     );
   }
   const manifest = parsedManifest.manifest;
-  const manifestSha256 = createHash('sha256')
-    .update(workspaceSyncManifestHashInput(manifest), 'utf8')
-    .digest('hex');
+  const manifestSha256 = workspaceSyncManifestSha256(manifest);
   const scientific = parseWorkspaceSyncScientificHistoryMetadata(value, manifestSha256);
   if ((value.storageVersion === SCIENTIFIC_SNAPSHOT_STORAGE_VERSION) !== Boolean(scientific))
     throw new Error(`Workspace sync job ${jobId} has an unsupported scientific storage version.`);

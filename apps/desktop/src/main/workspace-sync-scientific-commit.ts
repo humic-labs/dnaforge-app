@@ -3,8 +3,7 @@ import { settleWorkspaceSyncRestoreTelemetry } from './workspace-sync-restore-te
 import type Database from 'better-sqlite3';
 import type { ScientificCloudHistoryV1 } from '@waypoint/scientific-objects';
 import type { WorkspaceSyncManifestV1 } from '@waypoint/share-bundle';
-import { workspaceSyncManifestHashInput } from '@waypoint/share-bundle';
-import { createHash } from 'node:crypto';
+import { workspaceSyncManifestSha256 } from '@waypoint/share-bundle';
 import type {
   DesktopSyncManifestVersionResponse,
   DesktopSyncWorkspaceSummaryResponse,
@@ -125,9 +124,7 @@ export function commitScientificCloudReplicaInsideTx(
     workspace.trashed_at !== null
   )
     throw new Error('Scientific receiving workspace changed before acceptance.');
-  const fileSha = createHash('sha256')
-    .update(workspaceSyncManifestHashInput(manifest))
-    .digest('hex');
+  const fileSha = workspaceSyncManifestSha256(manifest);
   if (
     input.version.representation !== 'scientific_manifest_v1' ||
     input.version.fileManifestSha256 !== fileSha ||

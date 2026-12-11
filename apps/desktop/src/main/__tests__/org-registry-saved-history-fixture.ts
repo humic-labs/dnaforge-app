@@ -1,11 +1,7 @@
 import { vi } from 'vitest';
-import { createHash } from 'node:crypto';
 import { parseScientificCloudHistory } from '@waypoint/scientific-objects';
 import { defineBlob } from '@waypoint/workspace-revisions';
-import {
-  workspaceSyncManifestHashInput,
-  type WorkspaceSyncManifestV1,
-} from '@waypoint/share-bundle';
+import { workspaceSyncManifestSha256, type WorkspaceSyncManifestV1 } from '@waypoint/share-bundle';
 import { workspaceSyncScientificContentSha256 } from '../workspace-sync-scientific-history';
 import type { DesktopSyncClient, DesktopSyncRequestOptions } from '../desktop-sync-client';
 
@@ -16,9 +12,7 @@ export function savedHistoryVersion(
   scientific = false
 ) {
   const id = `60000000-0000-4000-8000-${String(versionNumber).padStart(12, '0')}`;
-  const fileManifestSha256 = createHash('sha256')
-    .update(workspaceSyncManifestHashInput(manifest))
-    .digest('hex');
+  const fileManifestSha256 = workspaceSyncManifestSha256(manifest);
   const scientificHistory = parseScientificCloudHistory({
     formatVersion: 1,
     logicalWorkspaceId: workspaceId,

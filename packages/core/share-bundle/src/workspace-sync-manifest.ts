@@ -133,12 +133,16 @@ export function parseWorkspaceSyncManifest(
   };
 }
 
+export function workspaceSyncManifestSha256(manifest: WorkspaceSyncManifestV1): string {
+  return bundleContentSha256(workspaceSyncManifestHashInput(manifest));
+}
+
 export function workspaceSyncManifestRequestHashInput(
   baseVersionId: string | null,
   manifest: WorkspaceSyncManifestV1
 ): string {
   const base = baseVersionId ?? '';
-  const manifestSha256 = bundleContentSha256(workspaceSyncManifestHashInput(manifest));
+  const manifestSha256 = workspaceSyncManifestSha256(manifest);
   return [
     'dnaforge.workspace-sync-manifest-request/v1',
     `${utf8ByteLength(base)}:${base}`,
