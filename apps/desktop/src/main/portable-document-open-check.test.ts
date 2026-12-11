@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { runInTemporaryDirectory } from '../test/fixtures/temporary-directories';
 import {
   mkdtemp,
   readFile,
@@ -580,15 +581,12 @@ it('keeps denied paths, invalid encoding, a vanished file, and a size limit dist
   });
   await rm(path);
   await expect(inspect('track-view', path)).rejects.toMatchObject({ code: 'missing' });
-  const outsideRoot = await mkdtemp(join(tmpdir(), 'portable-document-outside-'));
-  try {
+  return runInTemporaryDirectory('portable-document-outside-', async (outsideRoot) => {
     const outside = await writeJson(
       join(outsideRoot, 'Valid.dnaforge-track-view.json'),
       trackViewFixture()
     );
     await symlink(outside, path);
     await expect(inspect('track-view', path)).rejects.toMatchObject({ code: 'permission' });
-  } finally {
-    await rm(outsideRoot, { recursive: true, force: true });
-  }
+  });
 });

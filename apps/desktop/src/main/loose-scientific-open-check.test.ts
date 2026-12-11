@@ -1,3 +1,4 @@
+import { runInTemporaryDirectory } from '../test/fixtures/temporary-directories';
 import { accessSync, constants, type Stats } from 'node:fs';
 import {
   mkdir,
@@ -303,8 +304,7 @@ describe('loose scientific Open reads real files', () => {
   });
 
   it('leaves permission errors distinct even when a filesystem alias names a valid sequence', async () => {
-    const outside = await mkdtemp(join(tmpdir(), 'dnaforge-other-project-test-'));
-    try {
+    return runInTemporaryDirectory('dnaforge-other-project-test-', async (outside) => {
       const external = join(outside, 'valid.fa');
       await writeFile(external, fasta);
       const path = join(root, 'alias.fa');
@@ -313,9 +313,7 @@ describe('loose scientific Open reads real files', () => {
         code: 'permission',
       });
       expect(await readFile(external, 'utf8')).toBe(fasta);
-    } finally {
-      await rm(outside, { recursive: true, force: true });
-    }
+    });
   });
 
   it('distinguishes an indexed source without a project from a broken source', async () => {

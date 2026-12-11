@@ -1,5 +1,5 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -35,8 +35,7 @@ describe('nativeFolderPathMap', () => {
     );
   });
   it('preserves existing folder marker identity and refuses to overwrite edited marker bytes', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'collection-marker-preservation-'));
-    try {
+    return runInTemporaryDirectory('collection-marker-preservation-', async (root) => {
       const input = {
         workspacePath: root,
         projection: projection([folder('folder-aaaaaaaaaaaaaaaaaaaaaaaa', 'Existing')]),
@@ -54,9 +53,7 @@ describe('nativeFolderPathMap', () => {
       await writeFile(marker, 'User-owned contents');
       await expect(writeCollectionProjection(input)).rejects.toThrow(/marker/);
       expect(await readFile(marker, 'utf8')).toBe('User-owned contents');
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    });
   });
   it('uses exact readable folder names when siblings are unique', () => {
     const paths = nativeFolderPathMap(
@@ -75,8 +72,7 @@ describe('nativeFolderPathMap', () => {
   });
 
   it('does not delete an edited marker when a collection is removed', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'collection-marker-removal-'));
-    try {
+    return runInTemporaryDirectory('collection-marker-removal-', async (root) => {
       const original = projection([folder('folder-aaaaaaaaaaaaaaaaaaaaaaaa', 'Existing')]);
       await writeCollectionProjection({
         workspacePath: root,
@@ -94,9 +90,7 @@ describe('nativeFolderPathMap', () => {
       ).rejects.toThrow(/marker/);
       expect(await readFile(marker, 'utf8')).toBe('User-owned contents');
       expect(await readCollectionProjection(root)).toEqual(original);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
+    });
   });
 
   it('adds a stable suffix only when sibling names collide after sanitization', () => {
@@ -154,8 +148,7 @@ describe('nativeFolderPathMap', () => {
   });
 
   it('rewrites and reads back one merged nested collection graph', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'collection-projection-writer-'));
-    try {
+    return runInTemporaryDirectory('collection-projection-writer-', async (workspacePath) => {
       const root = folder('folder-aaaaaaaaaaaaaaaaaaaaaaaa', 'Selected Root');
       const child = folder(
         'folder-bbbbbbbbbbbbbbbbbbbbbbbb',
@@ -179,14 +172,11 @@ describe('nativeFolderPathMap', () => {
           'utf8'
         )
       ).toBe('');
-    } finally {
-      await rm(workspacePath, { recursive: true, force: true });
-    }
+    });
   });
 
   it('removes stale machine-owned collection files when authority contracts', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'collection-projection-writer-'));
-    try {
+    return runInTemporaryDirectory('collection-projection-writer-', async (workspacePath) => {
       const root = folder('folder-aaaaaaaaaaaaaaaaaaaaaaaa', 'Selected Root');
       const child = folder(
         'folder-bbbbbbbbbbbbbbbbbbbbbbbb',
@@ -208,9 +198,7 @@ describe('nativeFolderPathMap', () => {
           'utf8'
         )
       ).rejects.toMatchObject({ code: 'ENOENT' });
-    } finally {
-      await rm(workspacePath, { recursive: true, force: true });
-    }
+    });
   });
 });
 

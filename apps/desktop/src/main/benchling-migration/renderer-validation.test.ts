@@ -1,6 +1,6 @@
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import { EventEmitter } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Worker } from 'node:worker_threads';
 import { serializeGenBank, type AnnotatedSequence } from '@waypoint/sequence-utils';
@@ -115,8 +115,7 @@ describe('renderer migration validation request builder', () => {
   });
 
   it('validates all surfaces in the main process without an open BrowserWindow and isolates failures', async () => {
-    const workspaceRoot = await mkdtemp(join(tmpdir(), 'benchling-main-render-validation-'));
-    try {
+    return runInTemporaryDirectory('benchling-main-render-validation-', async (workspaceRoot) => {
       await mkdir(join(workspaceRoot, 'Notebook', '.forge'), { recursive: true });
       await mkdir(join(workspaceRoot, 'Proteins'), { recursive: true });
 
@@ -324,14 +323,11 @@ describe('renderer migration validation request builder', () => {
         { completed: 0, total: receipts.length },
         { completed: receipts.length, total: receipts.length },
       ]);
-    } finally {
-      await rm(workspaceRoot, { recursive: true, force: true });
-    }
+    });
   });
 
   it('terminates a stalled validation worker on timeout and fails closed without hanging', async () => {
-    const workspaceRoot = await mkdtemp(join(tmpdir(), 'benchling-main-render-timeout-'));
-    try {
+    return runInTemporaryDirectory('benchling-main-render-timeout-', async (workspaceRoot) => {
       await writeFile(join(workspaceRoot, 'notes.txt'), 'Hello', 'utf8');
       const terminate = vi.fn(async () => 0);
       const createWorker = (): Worker => {
@@ -363,9 +359,7 @@ describe('renderer migration validation request builder', () => {
           message: 'Destination render validation failed closed: Destination render validation timed out.',
         },
       ]);
-    } finally {
-      await rm(workspaceRoot, { recursive: true, force: true });
-    }
+    });
   });
 });
 
