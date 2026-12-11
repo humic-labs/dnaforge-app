@@ -1,0 +1,40 @@
+name: Product maintainability
+on:
+  schedule:
+    - cron: '0 7 * * 1-5'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/product-maintainability.yml
+      - scripts/ci/product-complexity.mjs
+      - scripts/ci/score-typescript.mjs
+      - scripts/ci/score-python.py
+permissions:
+  contents: read
+jobs:
+  collect:
+    name: Collect unused code and complexity
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Score product source
+        run: node scripts/ci/product-complexity.mjs > complexity.json
+      - name: Find unused source and dependencies
+        run: node scripts/ci/static-analysis.mjs check --only knip --out unused.json
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: product-maintainability
+          path: |
+            complexity.json
+            unused.json
+          if-no-files-found: error
