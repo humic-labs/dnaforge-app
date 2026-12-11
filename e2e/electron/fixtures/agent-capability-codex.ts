@@ -1,14 +1,6 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createCapabilityHome } from './agent-capability-home';
 
 export const AGENT_JOB_PROBE_PROMPT =
   'Start the long-running diagnostic and keep me informed until it stops.';
@@ -592,73 +584,34 @@ export function createCapabilityCodexFixture(
     responses?: CodexFixtureResponse[];
     mcpServerNames?: readonly string[];
   } = {}
-): {
-  executablePath: string;
-  codexHomeDirectory: string;
-  invocationsPath: string;
-  setModelState(mode: 'complete' | 'empty' | 'stream-until-stop'): void;
-  readInvocations(): CapabilityCodexInvocation[];
-  readOperations(): Array<{ method: string; params: Record<string, unknown> }>;
-  resetRecords(): void;
-  cleanup(): void;
-} {
-  const rootDir = mkdtempSync(join(tmpdir(), 'e2e2565-capability-codex-'));
-  const executablePath = join(rootDir, 'codex');
-  const codexHomeDirectory = join(rootDir, 'codex-home');
-  const recordsDirectory = join(codexHomeDirectory, 'e2e-records');
-  const invocationsPath = join(recordsDirectory, 'invocations.jsonl');
-  const operationsPath = join(recordsDirectory, 'operations.jsonl');
+) {
+  const home = createCapabilityHome<
+    CapabilityCodexInvocation,
+    { method: string; params: Record<string, unknown> }
+  >('codex', 'codex-home');
+  const { rootDir, homeDirectory: codexHomeDirectory, invocationsPath, operationsPath } = home;
   const modelStatePath = join(rootDir, 'model-state.json');
   writeFileSync(modelStatePath, JSON.stringify({ mode: 'complete' }));
   const commandAnswer = options.commandAnswer ?? 'E2E2565_CUSTOM_COMMAND_APPLIED';
   const memoryAnswer = options.memoryAnswer ?? 'E2E2565_MEMORY_APPLIED';
   const structuredAnswer = options.structuredAnswer ?? '{"answer":42,"units":"bp"}';
   const agentJobProbe = options.agentJobProbe ?? false;
-  mkdirSync(recordsDirectory, { recursive: true });
-  writeFileSync(
-    executablePath,
-    [
-      '#!/usr/bin/env node',
-      '(' + fakeCodexProgram.toString() + ')(',
-      JSON.stringify(invocationsPath) + ',',
-      JSON.stringify(operationsPath) + ',',
-      JSON.stringify(commandAnswer) + ',',
-      JSON.stringify(memoryAnswer) + ',',
-      JSON.stringify(structuredAnswer) + ',',
-      JSON.stringify(agentJobProbe) + ',',
-      JSON.stringify(AGENT_JOB_PROBE_PROMPT) + ',',
-      JSON.stringify(modelStatePath) + ',',
-      JSON.stringify(options.responses ?? []) + ',',
-      JSON.stringify(options.mcpServerNames ?? []),
-      ');',
-      '',
-    ].join('\n')
-  );
-  chmodSync(executablePath, 0o755);
-
   return {
-    executablePath,
+    ...home.install(fakeCodexProgram, [
+      invocationsPath,
+      operationsPath,
+      commandAnswer,
+      memoryAnswer,
+      structuredAnswer,
+      agentJobProbe,
+      AGENT_JOB_PROBE_PROMPT,
+      modelStatePath,
+      options.responses ?? [],
+      options.mcpServerNames ?? [],
+    ]),
     codexHomeDirectory,
     invocationsPath,
-    setModelState: (mode) => writeFileSync(modelStatePath, JSON.stringify({ mode })),
-    readInvocations: () => {
-      if (!existsSync(invocationsPath)) return [];
-      return readFileSync(invocationsPath, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as CapabilityCodexInvocation);
-    },
-    readOperations: () => {
-      if (!existsSync(operationsPath)) return [];
-      return readFileSync(operationsPath, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as { method: string; params: Record<string, unknown> });
-    },
-    resetRecords: () => {
-      rmSync(invocationsPath, { force: true });
-      rmSync(operationsPath, { force: true });
-    },
-    cleanup: () => rmSync(rootDir, { recursive: true, force: true }),
+    setModelState: (mode: 'complete' | 'empty' | 'stream-until-stop') =>
+      writeFileSync(modelStatePath, JSON.stringify({ mode })),
   };
 }

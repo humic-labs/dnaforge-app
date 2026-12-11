@@ -1,14 +1,6 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createCapabilityHome } from './agent-capability-home';
 
 export interface CapabilityClaudeInvocation {
   prompt: string;
@@ -267,28 +259,23 @@ async function fakeClaudeProgram(
   });
 }
 
-export function createCapabilityClaudeFixture(): {
-  executablePath: string;
-  configDirectory: string;
-  pluginPaths: Record<string, string>;
-  readInvocations(): CapabilityClaudeInvocation[];
-  readOperations(): CapabilityClaudeOperation[];
-  resetRecords(): void;
-  cleanup(): void;
-} {
-  const rootDir = mkdtempSync(join(tmpdir(), 'e2e2565-capability-claude-'));
-  const executablePath = join(rootDir, 'claude');
-  const configDirectory = join(rootDir, 'config');
-  const recordsDirectory = join(configDirectory, 'e2e-records');
-  const statePath = join(recordsDirectory, 'state.json');
-  const invocationsPath = join(recordsDirectory, 'invocations.jsonl');
-  const operationsPath = join(recordsDirectory, 'operations.jsonl');
-  const pluginPaths = {
+export function createCapabilityClaudeFixture() {
+  const home = createCapabilityHome<CapabilityClaudeInvocation, CapabilityClaudeOperation>(
+    'claude',
+    'config'
+  );
+  const {
+    rootDir,
+    homeDirectory: configDirectory,
+    invocationsPath,
+    operationsPath,
+    statePath,
+  } = home;
+  const pluginPaths: Record<string, string> = {
     'laboratory-guidance@official': join(rootDir, 'laboratory-guidance'),
     'sequence-helper@official': join(rootDir, 'sequence-helper'),
   };
   for (const path of Object.values(pluginPaths)) mkdirSync(path, { recursive: true });
-  mkdirSync(recordsDirectory, { recursive: true });
   writeFileSync(join(configDirectory, 'settings.json'), JSON.stringify({ model: 'default' }));
   mkdirSync(join(pluginPaths['laboratory-guidance@official'], 'skills', 'plugin-lint'), {
     recursive: true,
@@ -333,41 +320,13 @@ export function createCapabilityClaudeFixture(): {
       },
     ],
   } satisfies CapabilityClaudeState;
-  writeFileSync(statePath, JSON.stringify(initialState));
-  writeFileSync(
-    executablePath,
-    [
-      '#!/usr/bin/env node',
-      '(' + fakeClaudeProgram.toString() + ')(',
-      JSON.stringify(statePath) + ',',
-      JSON.stringify(invocationsPath) + ',',
-      JSON.stringify(operationsPath) + ',',
-      JSON.stringify(pluginPaths) + ',',
-      JSON.stringify('E2E2565_CLAUDE_PLUGIN_APPLIED'),
-      ');',
-      '',
-    ].join('\n')
-  );
-  chmodSync(executablePath, 0o755);
-
-  const readJsonLines = <T>(path: string): T[] => {
-    if (!existsSync(path)) return [];
-    return readFileSync(path, 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as T);
-  };
   return {
-    executablePath,
+    ...home.install(
+      fakeClaudeProgram,
+      [statePath, invocationsPath, operationsPath, pluginPaths, 'E2E2565_CLAUDE_PLUGIN_APPLIED'],
+      initialState
+    ),
     configDirectory,
     pluginPaths,
-    readInvocations: () => readJsonLines<CapabilityClaudeInvocation>(invocationsPath),
-    readOperations: () => readJsonLines<CapabilityClaudeOperation>(operationsPath),
-    resetRecords: () => {
-      rmSync(invocationsPath, { force: true });
-      rmSync(operationsPath, { force: true });
-      writeFileSync(statePath, JSON.stringify(initialState));
-    },
-    cleanup: () => rmSync(rootDir, { recursive: true, force: true }),
   };
 }

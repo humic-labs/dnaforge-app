@@ -1,14 +1,6 @@
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createCapabilityHome } from './agent-capability-home';
 
 export interface CapabilityGrokInvocation {
   prompt: string;
@@ -324,29 +316,18 @@ async function fakeGrokProgram(
   });
 }
 
-export function createCapabilityGrokFixture(): {
-  executablePath: string;
-  homeDirectory: string;
-  pluginPaths: Record<string, string>;
-  readInvocations(): CapabilityGrokInvocation[];
-  readOperations(): CapabilityGrokOperation[];
-  resetRecords(): void;
-  cleanup(): void;
-} {
-  const rootDir = mkdtempSync(join(tmpdir(), 'e2e2565-capability-grok-'));
-  const executablePath = join(rootDir, 'grok');
-  const homeDirectory = join(rootDir, 'grok-home');
-  const recordsDirectory = join(homeDirectory, 'e2e-records');
-  const statePath = join(recordsDirectory, 'state.json');
-  const invocationsPath = join(recordsDirectory, 'invocations.jsonl');
-  const operationsPath = join(recordsDirectory, 'operations.jsonl');
+export function createCapabilityGrokFixture() {
+  const home = createCapabilityHome<CapabilityGrokInvocation, CapabilityGrokOperation>(
+    'grok',
+    'grok-home'
+  );
+  const { rootDir, homeDirectory, invocationsPath, operationsPath, statePath } = home;
   const skillDirectory = join(rootDir, 'grok-sequence-review');
   const skillPath = join(skillDirectory, 'SKILL.md');
   const pluginPaths: Record<string, string> = {
     'grok-laboratory': join(rootDir, 'grok-laboratory'),
     'grok-sequence-helper': join(rootDir, 'grok-sequence-helper'),
   };
-  mkdirSync(recordsDirectory, { recursive: true });
   mkdirSync(skillDirectory, { recursive: true });
   writeFileSync(
     skillPath,
@@ -393,42 +374,20 @@ export function createCapabilityGrokFixture(): {
       },
     ],
   };
-  writeFileSync(statePath, JSON.stringify(initialState));
-  writeFileSync(
-    executablePath,
-    [
-      '#!/usr/bin/env node',
-      '(' + fakeGrokProgram.toString() + ')(',
-      JSON.stringify(statePath) + ',',
-      JSON.stringify(skillPath) + ',',
-      JSON.stringify(invocationsPath) + ',',
-      JSON.stringify(operationsPath) + ',',
-      JSON.stringify(pluginPaths) + ',',
-      JSON.stringify('E2E2565_GROK_CAPABILITY_APPLIED'),
-      ');',
-      '',
-    ].join('\n')
-  );
-  chmodSync(executablePath, 0o755);
-
-  const readJsonLines = <T>(path: string): T[] => {
-    if (!existsSync(path)) return [];
-    return readFileSync(path, 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as T);
-  };
   return {
-    executablePath,
+    ...home.install(
+      fakeGrokProgram,
+      [
+        statePath,
+        skillPath,
+        invocationsPath,
+        operationsPath,
+        pluginPaths,
+        'E2E2565_GROK_CAPABILITY_APPLIED',
+      ],
+      initialState
+    ),
     homeDirectory,
     pluginPaths,
-    readInvocations: () => readJsonLines<CapabilityGrokInvocation>(invocationsPath),
-    readOperations: () => readJsonLines<CapabilityGrokOperation>(operationsPath),
-    resetRecords: () => {
-      rmSync(invocationsPath, { force: true });
-      rmSync(operationsPath, { force: true });
-      writeFileSync(statePath, JSON.stringify(initialState));
-    },
-    cleanup: () => rmSync(rootDir, { recursive: true, force: true }),
   };
 }
