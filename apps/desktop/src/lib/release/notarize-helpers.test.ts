@@ -15,21 +15,35 @@ const helpers = require('../../../scripts/lib/notarize-helpers.cjs') as {
     context: { electronPlatformName?: string } | null,
     env: NodeJS.ProcessEnv
   ) => { skip: true; reason: string } | { skip: false };
-  isStaplerNetworkFailure: (output: string) => boolean;
+  isAppleNetworkFailure: (output: string) => boolean;
 };
 
 type SpawnResult = { status: number; stdout: string; stderr: string };
-const { restapleAfterNetworkFailure } = require('../../../scripts/notarize-app.cjs') as {
-  restapleAfterNetworkFailure: (
-    appPath: string,
-    opts: {
-      attempts?: number;
-      delayMs?: number;
-      spawn: (command: string, args: string[], options: { cwd: string }) => SpawnResult;
-      sleep: (ms: number) => void;
-    }
-  ) => void;
+type NotarizeRequest = {
+  appPath: string;
+  appleId: string;
+  appleIdPassword: string;
+  teamId: string;
 };
+const { notarizeApp, restapleAfterNetworkFailure } =
+  require('../../../scripts/notarize-app.cjs') as {
+    notarizeApp: (opts: {
+      appPath: string;
+      env: NodeJS.ProcessEnv;
+      submit: (request: NotarizeRequest) => Promise<void>;
+      delayMs?: number;
+      sleep: (ms: number) => Promise<void>;
+    }) => Promise<void>;
+    restapleAfterNetworkFailure: (
+      appPath: string,
+      opts: {
+        attempts?: number;
+        delayMs?: number;
+        spawn: (command: string, args: string[], options: { cwd: string }) => SpawnResult;
+        sleep: (ms: number) => void;
+      }
+    ) => void;
+  };
 
 const DROPPED =
   'Error Domain=NSURLErrorDomain Code=-1005 "The network connection was lost." The staple and validate action failed! Error 68.';
@@ -120,9 +134,9 @@ describe('decideAfterSignNotarize', () => {
 
 describe('stapling after a dropped connection ', () => {
   it('recognizes only network failures', () => {
-    expect(helpers.isStaplerNetworkFailure(DROPPED)).toBe(true);
+    expect(helpers.isAppleNetworkFailure(DROPPED)).toBe(true);
     expect(
-      helpers.isStaplerNetworkFailure(
+      helpers.isAppleNetworkFailure(
         'CloudKit query for DNAForge.app failed due to "Record not found". Error 65.'
       )
     ).toBe(false);
@@ -160,5 +174,61 @@ describe('stapling after a dropped connection ', () => {
       })
     ).toThrow(/code: 65/);
     expect(calls).toBe(1);
+  });
+});
+
+const OFFLINE =
+  'Failed to notarize via notarytool\n\nError: HTTPError(statusCode: nil, error: Error Domain=NSURLErrorDomain Code=-1009 "The Internet connection appears to be offline.")';
+
+describe('submitting the app after a dropped connection', () => {
+  it('submits the app again until Apple answers', async () => {
+    const sleeps: number[] = [];
+    let submits = 0;
+    await notarizeApp({
+      appPath: '/build/mac/DNAForge.app',
+      env: FULL_CREDS,
+      delayMs: 10,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+      submit: async () => {
+        submits += 1;
+        if (submits < 3) throw new Error(OFFLINE);
+      },
+    });
+    expect(submits).toBe(3);
+    expect(sleeps).toEqual([10, 20]);
+  });
+
+  it('reports an Apple rejection without submitting again', async () => {
+    let submits = 0;
+    await expect(
+      notarizeApp({
+        appPath: '/build/mac/DNAForge.app',
+        env: FULL_CREDS,
+        sleep: async () => {},
+        submit: async () => {
+          submits += 1;
+          throw new Error('Failed to notarize via notarytool\n\n{"status":"Invalid"}');
+        },
+      })
+    ).rejects.toThrow(/Invalid/);
+    expect(submits).toBe(1);
+  });
+
+  it('gives up after four dropped connections', async () => {
+    let submits = 0;
+    await expect(
+      notarizeApp({
+        appPath: '/build/mac/DNAForge.app',
+        env: FULL_CREDS,
+        sleep: async () => {},
+        submit: async () => {
+          submits += 1;
+          throw new Error(OFFLINE);
+        },
+      })
+    ).rejects.toThrow(/Code=-1009/);
+    expect(submits).toBe(4);
   });
 });
