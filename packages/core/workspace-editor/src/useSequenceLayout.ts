@@ -2059,18 +2059,18 @@ export function computeSequenceLayoutImpl(
   const __emitOnlyViewportLines = viewportRange?.emitOnlyViewportLines === true;
   let __precomputedLaneCounts: LanePlan | null = null;
   let __precomputedRowHeights: Float64Array | null = null;
-  if (__viewportActive && __approximateOffscreenRowHeight === null) {
-    __precomputedLaneCounts = cachedLanePlan(
+  function rowLanePlan(cpr: number, topBp: number, realRowCount: number): LanePlan {
+    return cachedLanePlan(
       {
         annotations,
         primers: layoutPrimers,
         orfs: layoutOrfs,
-        cpr: charsPerLine,
+        cpr,
         seqLen,
         isCircular,
-        normalizedBpOffset,
+        normalizedBpOffset: topBp,
         topBufferCount,
-        realRowCount: baseLineCount,
+        realRowCount,
         bottomBufferCount,
         showPrimers: (config.showPrimers ?? false) && layoutPrimers.length > 0,
         cdsAsFeatureAnnotations,
@@ -2082,6 +2082,9 @@ export function computeSequenceLayoutImpl(
       primers,
       orfs
     );
+  }
+  if (__viewportActive && __approximateOffscreenRowHeight === null) {
+    __precomputedLaneCounts = rowLanePlan(charsPerLine, normalizedBpOffset, baseLineCount);
     __precomputedRowHeights = fillPrecomputedRowHeights(
       __precomputedLaneCounts,
       totalLineCount,
@@ -2192,55 +2195,6 @@ export function computeSequenceLayoutImpl(
     reverseForecast && !viewportRange && charsPerLine > 11
       ? secondReversePhase * secondReversePhase * (3 - 2 * secondReversePhase)
       : 0;
-  let predictedHeights: Float64Array | null = null;
-  let predictedCounts: LanePlan | null = null;
-  let predictedRealRowCount = baseLineCount;
-  let predictedTopBp = normalizedBpOffset;
-  if (prediction && firstForecastProgress > 0 && prediction.current === charsPerLine) {
-    predictedTopBp =
-      config.predictedTopBp === undefined
-        ? normalizedBpOffset
-        : isCircular
-          ? ((config.predictedTopBp % seqLen) + seqLen) % seqLen
-          : config.predictedTopBp;
-    predictedRealRowCount = isCircular
-      ? Math.ceil(seqLen / prediction.next)
-      : Math.max(1, Math.ceil((seqLen - predictedTopBp) / prediction.next));
-    const nextCounts = cachedLanePlan(
-      {
-        annotations,
-        primers: layoutPrimers,
-        orfs: layoutOrfs,
-        cpr: prediction.next,
-        seqLen,
-        isCircular,
-        normalizedBpOffset: predictedTopBp,
-        topBufferCount,
-        realRowCount: predictedRealRowCount,
-        bottomBufferCount,
-        showPrimers: (config.showPrimers ?? false) && layoutPrimers.length > 0,
-        cdsAsFeatureAnnotations,
-        cdsDetailProgress:
-          cdsAsFeatureAnnotations || config.cdsZoomPresentation
-            ? undefined
-            : cdsLayoutProgress(config),
-      },
-      primers,
-      orfs
-    );
-    if (!__precomputedLaneCounts)
-      predictedHeights = fillPrecomputedRowHeights(
-        nextCounts,
-        nextCounts.length,
-        config,
-        hasMutationTrack
-      );
-    predictedCounts = nextCounts;
-  }
-  let secondHeights: Float64Array | null = null;
-  let secondCounts: LanePlan | null = null;
-  let secondRealRowCount = baseLineCount;
-  let secondTopBp = normalizedBpOffset;
   const forecastTopBp = (futureCpr: number, boundaryCapacity = futureCpr): number => {
     const availableWidth = config.wrapCapacity! * charWidth;
     const anchorColumn = Math.max(
@@ -2263,125 +2217,41 @@ export function computeSequenceLayoutImpl(
           config.pinLinearOrigin === true
         );
   };
-  if (twoWrapForecast && secondForecastProgress > 0) {
-    const nextCpr = charsPerLine + 2;
-    secondTopBp = forecastTopBp(nextCpr);
-    secondRealRowCount = isCircular
-      ? Math.ceil(seqLen / nextCpr)
-      : Math.max(1, Math.ceil((seqLen - secondTopBp) / nextCpr));
-    secondCounts = cachedLanePlan(
-      {
-        annotations,
-        primers: layoutPrimers,
-        orfs: layoutOrfs,
-        cpr: nextCpr,
-        seqLen,
-        isCircular,
-        normalizedBpOffset: secondTopBp,
-        topBufferCount,
-        realRowCount: secondRealRowCount,
-        bottomBufferCount,
-        showPrimers: (config.showPrimers ?? false) && layoutPrimers.length > 0,
-        cdsAsFeatureAnnotations,
-        cdsDetailProgress:
-          cdsAsFeatureAnnotations || config.cdsZoomPresentation
-            ? undefined
-            : cdsLayoutProgress(config),
-      },
-      primers,
-      orfs
-    );
-    if (!__precomputedLaneCounts)
-      secondHeights = fillPrecomputedRowHeights(
-        secondCounts,
-        secondCounts.length,
-        config,
-        hasMutationTrack
-      );
+  const noForecast = {
+    counts: null,
+    heights: null,
+    topBp: normalizedBpOffset,
+    realRowCount: baseLineCount,
+  };
+  function forecastRows(cpr: number, topBp: number) {
+    const realRowCount = isCircular
+      ? Math.ceil(seqLen / cpr)
+      : Math.max(1, Math.ceil((seqLen - topBp) / cpr));
+    const counts = rowLanePlan(cpr, topBp, realRowCount);
+    const heights = __precomputedLaneCounts
+      ? null
+      : fillPrecomputedRowHeights(counts, counts.length, config, hasMutationTrack);
+    return { counts, heights, topBp, realRowCount };
   }
-  let reverseHeights: Float64Array | null = null;
-  let reverseCounts: LanePlan | null = null;
-  let reverseRealRowCount = baseLineCount;
-  let reverseTopBp = normalizedBpOffset;
-  if (reverseProgress > 0) {
-    const reverseCpr = charsPerLine - 1;
-
-    reverseTopBp = forecastTopBp(reverseCpr, charsPerLine);
-    reverseRealRowCount = isCircular
-      ? Math.ceil(seqLen / reverseCpr)
-      : Math.max(1, Math.ceil((seqLen - reverseTopBp) / reverseCpr));
-    reverseCounts = cachedLanePlan(
-      {
-        annotations,
-        primers: layoutPrimers,
-        orfs: layoutOrfs,
-        cpr: reverseCpr,
-        seqLen,
-        isCircular,
-        normalizedBpOffset: reverseTopBp,
-        topBufferCount,
-        realRowCount: reverseRealRowCount,
-        bottomBufferCount,
-        showPrimers: (config.showPrimers ?? false) && layoutPrimers.length > 0,
-        cdsAsFeatureAnnotations,
-        cdsDetailProgress:
-          cdsAsFeatureAnnotations || config.cdsZoomPresentation
-            ? undefined
-            : cdsLayoutProgress(config),
-      },
-      primers,
-      orfs
-    );
-    if (!__precomputedLaneCounts)
-      reverseHeights = fillPrecomputedRowHeights(
-        reverseCounts,
-        reverseCounts.length,
-        config,
-        hasMutationTrack
-      );
-  }
-  let secondReverseHeights: Float64Array | null = null;
-  let secondReverseCounts: LanePlan | null = null;
-  let secondReverseRealRowCount = baseLineCount;
-  let secondReverseTopBp = normalizedBpOffset;
-  if (secondReverseProgress > 0) {
-    const secondReverseCpr = charsPerLine - 2;
-
-    secondReverseTopBp = forecastTopBp(secondReverseCpr, charsPerLine - 1);
-    secondReverseRealRowCount = isCircular
-      ? Math.ceil(seqLen / secondReverseCpr)
-      : Math.max(1, Math.ceil((seqLen - secondReverseTopBp) / secondReverseCpr));
-    secondReverseCounts = cachedLanePlan(
-      {
-        annotations,
-        primers: layoutPrimers,
-        orfs: layoutOrfs,
-        cpr: secondReverseCpr,
-        seqLen,
-        isCircular,
-        normalizedBpOffset: secondReverseTopBp,
-        topBufferCount,
-        realRowCount: secondReverseRealRowCount,
-        bottomBufferCount,
-        showPrimers: (config.showPrimers ?? false) && layoutPrimers.length > 0,
-        cdsAsFeatureAnnotations,
-        cdsDetailProgress:
-          cdsAsFeatureAnnotations || config.cdsZoomPresentation
-            ? undefined
-            : cdsLayoutProgress(config),
-      },
-      primers,
-      orfs
-    );
-    if (!__precomputedLaneCounts)
-      secondReverseHeights = fillPrecomputedRowHeights(
-        secondReverseCounts,
-        secondReverseCounts.length,
-        config,
-        hasMutationTrack
-      );
-  }
-  markPerfPhase('futurePlan');
+  const predictedRows = prediction && firstForecastProgress > 0 && prediction.current === charsPerLine
+    ? forecastRows(
+        prediction.next,
+        config.predictedTopBp === undefined
+          ? normalizedBpOffset
+          : isCircular
+            ? ((config.predictedTopBp % seqLen) + seqLen) % seqLen
+            : config.predictedTopBp
+      )
+    : noForecast;
+  const secondRows = twoWrapForecast && secondForecastProgress > 0
+    ? forecastRows(charsPerLine + 2, forecastTopBp(charsPerLine + 2))
+    : noForecast;
+  const reverseRows = reverseProgress > 0
+    ? forecastRows(charsPerLine - 1, forecastTopBp(charsPerLine - 1, charsPerLine))
+    : noForecast;
+  const secondReverseRows = secondReverseProgress > 0
+    ? forecastRows(charsPerLine - 2, forecastTopBp(charsPerLine - 2, charsPerLine - 1))
+    : noForecast;
 
   const currentAnchorRow =
     config.wrapAnchorBp === undefined
@@ -2468,28 +2338,28 @@ export function computeSequenceLayoutImpl(
     });
   };
   const predictedIndex = projectedIndexFor(
-    predictedCounts,
+    predictedRows.counts,
     prediction?.next ?? charsPerLine,
-    predictedTopBp,
-    predictedRealRowCount
+    predictedRows.topBp,
+    predictedRows.realRowCount
   );
   const secondIndex = projectedIndexFor(
-    secondCounts,
+    secondRows.counts,
     charsPerLine + 2,
-    secondTopBp,
-    secondRealRowCount
+    secondRows.topBp,
+    secondRows.realRowCount
   );
   const reverseIndex = projectedIndexFor(
-    reverseCounts,
+    reverseRows.counts,
     charsPerLine - 1,
-    reverseTopBp,
-    reverseRealRowCount
+    reverseRows.topBp,
+    reverseRows.realRowCount
   );
   const secondReverseIndex = projectedIndexFor(
-    secondReverseCounts,
+    secondReverseRows.counts,
     charsPerLine - 2,
-    secondReverseTopBp,
-    secondReverseRealRowCount
+    secondReverseRows.topBp,
+    secondReverseRows.realRowCount
   );
 
   const bandCache = new Map<RowLaneCounts, number[]>();
@@ -2591,18 +2461,18 @@ export function computeSequenceLayoutImpl(
   let lastReservedHeight = 0;
   const predictedHeight = (i: number, natural: number): number => {
     if (
-      !predictedCounts &&
-      !secondCounts &&
-      !reverseCounts &&
-      !secondReverseCounts &&
+      !predictedRows.counts &&
+      !secondRows.counts &&
+      !reverseRows.counts &&
+      !secondReverseRows.counts &&
       !detailCounts
     )
       return natural;
     const current = __precomputedLaneCounts?.countAt(i);
-    const wrap = predictedCounts?.countAt(predictedIndex(i)) ?? null;
-    const second = secondCounts?.countAt(secondIndex(i)) ?? null;
-    const reverse = reverseCounts?.countAt(reverseIndex(i)) ?? null;
-    const secondReverse = secondReverseCounts?.countAt(secondReverseIndex(i)) ?? null;
+    const wrap = predictedRows.counts?.countAt(predictedIndex(i)) ?? null;
+    const second = secondRows.counts?.countAt(secondIndex(i)) ?? null;
+    const reverse = reverseRows.counts?.countAt(reverseIndex(i)) ?? null;
+    const secondReverse = secondReverseRows.counts?.countAt(secondReverseIndex(i)) ?? null;
     const detail = detailCounts?.countAt(i) ?? null;
     if (current) {
       if (
@@ -2633,26 +2503,26 @@ export function computeSequenceLayoutImpl(
       return lastReservedHeight;
     }
     let height = natural;
-    if (predictedHeights)
+    if (predictedRows.heights)
       height +=
-        Math.max(0, (predictedHeights[predictedIndex(i)] ?? height) - height) *
+        Math.max(0, (predictedRows.heights[predictedIndex(i)] ?? height) - height) *
         firstForecastProgress;
-    if (secondHeights && prediction)
+    if (secondRows.heights && prediction)
       height +=
-        Math.max(0, (secondHeights[secondIndex(i)] ?? height) - height) * secondForecastProgress;
-    if (reverseHeights)
-      height += Math.max(0, (reverseHeights[reverseIndex(i)] ?? height) - height) * reverseProgress;
-    if (secondReverseHeights)
+        Math.max(0, (secondRows.heights[secondIndex(i)] ?? height) - height) * secondForecastProgress;
+    if (reverseRows.heights)
+      height += Math.max(0, (reverseRows.heights[reverseIndex(i)] ?? height) - height) * reverseProgress;
+    if (secondReverseRows.heights)
       height +=
-        Math.max(0, (secondReverseHeights[secondReverseIndex(i)] ?? height) - height) *
+        Math.max(0, (secondReverseRows.heights[secondReverseIndex(i)] ?? height) - height) *
         secondReverseProgress;
     return height;
   };
   const applyTrackPrediction = (line: Layout2DRow, naturalHeight: number): number => {
-    const counts = predictedCounts?.countAt(predictedIndex(line.lineIndex));
-    const second = secondCounts?.countAt(secondIndex(line.lineIndex));
-    const reverse = reverseCounts?.countAt(reverseIndex(line.lineIndex));
-    const secondReverse = secondReverseCounts?.countAt(secondReverseIndex(line.lineIndex));
+    const counts = predictedRows.counts?.countAt(predictedIndex(line.lineIndex));
+    const second = secondRows.counts?.countAt(secondIndex(line.lineIndex));
+    const reverse = reverseRows.counts?.countAt(reverseIndex(line.lineIndex));
+    const secondReverse = secondReverseRows.counts?.countAt(secondReverseIndex(line.lineIndex));
     const detail = detailCounts?.countAt(line.lineIndex);
     if (!counts && !second && !reverse && !secondReverse && !detail) return naturalHeight;
     const natural = lineTrackBoundaries(line, config);
@@ -2703,16 +2573,16 @@ export function computeSequenceLayoutImpl(
     __emitOnlyViewportLines &&
     __precomputedLaneCounts &&
     __precomputedRowHeights &&
-    (predictedCounts || secondCounts || reverseCounts || secondReverseCounts || detailCounts)
+    (predictedRows.counts || secondRows.counts || reverseRows.counts || secondReverseRows.counts || detailCounts)
   ) {
     const points = new Set<number>([0, totalLineCount]);
     for (const run of __precomputedLaneCounts.runs) points.add(run.start);
     for (const run of detailCounts?.runs ?? []) points.add(run.start);
     for (const [counts, projection] of [
-      [predictedCounts, predictedIndex],
-      [secondCounts, secondIndex],
-      [reverseCounts, reverseIndex],
-      [secondReverseCounts, secondReverseIndex],
+      [predictedRows.counts, predictedIndex],
+      [secondRows.counts, secondIndex],
+      [reverseRows.counts, reverseIndex],
+      [secondReverseRows.counts, secondReverseIndex],
     ] as const)
       if (counts) projection.breakpoints((row) => points.add(row));
     const boundaries = [...points].sort((a, b) => a - b);
