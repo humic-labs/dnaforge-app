@@ -18,8 +18,13 @@ on:
       - 'scripts/ci/electron-e2e-*'
   schedule:
     - cron: '43 9 * * *'
+    - cron: '23 10 * * *'
   workflow_dispatch:
     inputs:
+      sequence_frame_budgets:
+        description: Run the four native sequence suites with frame budgets enforced.
+        type: boolean
+        default: false
       spec:
         description: 'Run only this spec file (path under e2e/electron or e2e/desktop). Empty runs the suite.'
         required: false
@@ -30,12 +35,13 @@ permissions:
 # One run of the suite at a time per branch. A running suite is never cancelled; a newer
 # dev push replaces only the run still waiting, so runs coalesce onto the latest commit.
 concurrency:
-  group: electron-e2e-${{ github.ref }}-${{ inputs.spec || 'suite' }}
+  group: electron-e2e-${{ github.ref }}-${{ (github.event.schedule == '23 10 * * *' || inputs.sequence_frame_budgets) && 'sequence-frame-budgets' || inputs.spec || 'suite' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Build and test the official distribution, the one releases ship. The specs read this
 # too, so a spec's expectations match the build under test.
 env:
   DNAFORGE_DISTRIBUTION: official
+  DNAFORGE_SEQUENCE_FRAME_PROFILE: ${{ (github.event.schedule == '23 10 * * *' || inputs.sequence_frame_budgets) && 'enforce' || 'record' }}
 jobs:
   plan:
     name: Plan
@@ -46,6 +52,7 @@ jobs:
       linux: ${{ steps.plan.outputs.linux }}
       macos: ${{ steps.plan.outputs.macos }}
       browser: ${{ steps.plan.outputs.browser }}
+      frame_specs: ${{ steps.plan.outputs.frame_specs }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -60,8 +67,8 @@ jobs:
         run: |
           set -euo pipefail
           run=true
-          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            tested="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/electron-e2e.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.total_count')"
+          if [[ "$GITHUB_EVENT_NAME" == schedule && "$DNAFORGE_SEQUENCE_FRAME_PROFILE" != enforce ]]; then
+            tested="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/electron-e2e.yml/runs?event=push&head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.total_count')"
             if [ "$tested" != 0 ]; then
               run=false
               echo "Commit $GITHUB_SHA already passed this suite; nothing changed since." >> "$GITHUB_STEP_SUMMARY"
@@ -74,6 +81,27 @@ jobs:
           SPEC: ${{ inputs.spec }}
         run: |
           set -euo pipefail
+          if [[ "$DNAFORGE_SEQUENCE_FRAME_PROFILE" == enforce ]]; then
+            if [[ -n "$SPEC" ]]; then
+              echo 'Choose the frame-budget suite or one spec.' >&2
+              exit 1
+            fi
+            specs=$(jq -nc '$ARGS.positional' --args \
+              e2e/electron/sequence-webgl-parity.e2e.ts \
+              e2e/electron/sequence-read-wheel.e2e.ts \
+              e2e/electron/sequence-zoom-row-hitbox.e2e.ts \
+              e2e/electron/sequence-indexed-wheel.e2e.ts)
+            while IFS= read -r file; do
+              test "$(head -n 1 "$file")" = '// @electron-lane macos-gpu'
+            done < <(jq -r '.[]' <<<"$specs")
+            {
+              echo "frame_specs=$specs"
+              echo "macos=$(jq -c '[keys[] + 1]' <<<"$specs")"
+              echo 'linux=[]'
+              echo 'browser=[]'
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -n "$SPEC" ]; then
             if [[ $SPEC == e2e/desktop/* ]]; then
               printf 'linux=[]\nmacos=[]\nbrowser=[1]\n' >> "$GITHUB_OUTPUT"
@@ -289,7 +317,6 @@ jobs:
     env:
       PLAYWRIGHT_GPU_AVAILABLE: '1'
       DNAFORGE_BACKGROUND_WINDOW: '0'
-      DNAFORGE_FRAME_BUDGETS: record
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -314,8 +341,18 @@ jobs:
       - name: Run the group
         env:
           SPEC: ${{ inputs.spec }}
+          FRAME_SPECS: ${{ needs.plan.outputs.frame_specs }}
+          SHARD: ${{ matrix.shard }}
           SHARD_TOTAL: ${{ strategy.job-total }}
-        run: bash scripts/ci/electron-e2e-run.sh "${{ matrix.shard }}/$SHARD_TOTAL" ${SPEC:+"$SPEC"}
+        run: |
+          set -euo pipefail
+          export DNAFORGE_FRAME_BUDGETS="$DNAFORGE_SEQUENCE_FRAME_PROFILE"
+          if [[ "$DNAFORGE_FRAME_BUDGETS" == enforce ]]; then
+            spec=$(jq -er --argjson shard "$SHARD" '.[$shard - 1]' <<<"$FRAME_SPECS")
+            bash scripts/ci/electron-e2e-run.sh 1/1 "$spec"
+          else
+            bash scripts/ci/electron-e2e-run.sh "$SHARD/$SHARD_TOTAL" ${SPEC:+"$SPEC"}
+          fi
       - *results
 
   browser:

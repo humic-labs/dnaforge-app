@@ -1,12 +1,9 @@
 // @electron-lane macos-gpu
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { expect, test as baseTest, type ElectronApplication, type Page } from '@playwright/test';
-import type { ReferenceAssetsBridge } from '../../apps/desktop/src/shared/reference-assets-bridge';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import type { ToolboxStatusResponse } from '../../packages/core/api-client/src/generated/models/toolboxStatusResponse';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { fixturePath } from './fixtures/git-workspace';
+import { prepareCompleteGrch38 } from './fixtures/prepared-grch38';
 import {
   createNativeWheelInput,
   readNativeWheelDiagnostics,
@@ -38,41 +35,6 @@ import {
   waitForViewerAlive,
   type IndexedApp,
 } from './indexed-view/harness';
-
-type PreparedGrch38 = Readonly<{ status: string; assemblyId: string; members: number }>;
-
-const test = baseTest.extend<object, { preparedGrch38: PreparedGrch38 }>({
-  preparedGrch38: [
-    // eslint-disable-next-line no-empty-pattern -- Playwright requires explicit fixture dependencies.
-    async ({}, use, workerInfo) => {
-      const root = mkdtempSync(join(tmpdir(), 'strand-spacing-reference-'));
-      const previous = process.env.DNAFORGE_REFERENCE_ASSET_ROOT;
-      process.env.DNAFORGE_REFERENCE_ASSET_ROOT = root;
-      try {
-        if (process.env.DNAFORGE_E2E_EXTERNAL_SIDECAR === '1') {
-          await waitForAnnotationToolbox(`http://127.0.0.1:${ELECTRON_E2E_API_PORT}`);
-        }
-        const indexed = await launchIndexedApp(
-          `grch38-preparation-${process.pid}-${workerInfo.workerIndex}`,
-          { sidecarMode: 'isolated' }
-        );
-        let prepared: PreparedGrch38;
-        try {
-          prepared = await prepareCompleteGrch38(indexed);
-          expect(prepared).toEqual({ status: 'ready', assemblyId: 'grch38', members: 24 });
-        } finally {
-          await closeIndexedApp(indexed);
-        }
-        await use(prepared);
-      } finally {
-        if (previous === undefined) delete process.env.DNAFORGE_REFERENCE_ASSET_ROOT;
-        else process.env.DNAFORGE_REFERENCE_ASSET_ROOT = previous;
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    { scope: 'worker', timeout: 10 * 60_000 },
-  ],
-});
 
 test.beforeAll(() => {
   expect(process.platform, 'strand-spacing measurements require macOS AppKit').toBe('darwin');
@@ -306,26 +268,11 @@ async function launchOrdinaryLinearApp(label: string): Promise<OrdinaryLinearApp
   }
 }
 
-async function prepareCompleteGrch38(indexed: IndexedApp): Promise<PreparedGrch38> {
-  return indexed.page.evaluate(async () => {
-    const runtime = window as unknown as {
-      electronAPI: { referenceAssets: ReferenceAssetsBridge };
-    };
-    const result = await runtime.electronAPI.referenceAssets.installHosted({
-      catalogId: 'grch38',
-      themeMode: 'light',
-      intent: 'require-ready',
-    });
-    return {
-      status: result.status,
-      assemblyId: result.entry.id,
-      members: result.entry.members.length,
-    };
-  });
-}
-
-async function openCompleteGrch38(indexed: IndexedApp, prepared: PreparedGrch38): Promise<void> {
-  expect(prepared).toEqual({ status: 'ready', assemblyId: 'grch38', members: 24 });
+async function openCompleteGrch38(indexed: IndexedApp): Promise<void> {
+  if (process.env.DNAFORGE_E2E_EXTERNAL_SIDECAR === '1') {
+    await waitForAnnotationToolbox(`http://127.0.0.1:${ELECTRON_E2E_API_PORT}`);
+  }
+  await prepareCompleteGrch38(indexed.page);
   const opened = await indexed.page.evaluate(async () => {
     const bridge = (
       window as unknown as {
@@ -625,16 +572,15 @@ test('complete MG1655 linear topology scales forward/reverse spacing through the
   }
 });
 
-test('complete GRCh38 indexed view scales visible rows while its outer track stack stays fixed', async ({
-  preparedGrch38,
-}) => {
+test('complete GRCh38 indexed view scales visible rows while its outer track stack stays fixed', async () => {
   test.setTimeout(300_000);
   const indexed = await launchIndexedApp(
-    `strand-spacing-grch38-${process.pid}-${test.info().workerIndex}`
+    `strand-spacing-grch38-${process.pid}-${test.info().workerIndex}`,
+    { isolatedReferenceAssetCache: true }
   );
   try {
     const errors = collectVisibleErrors(indexed.page);
-    await openCompleteGrch38(indexed, preparedGrch38);
+    await openCompleteGrch38(indexed);
     const wheel = await canvasWheel(indexed.app, indexed.page, INDEXED_CANVAS);
     const samples = await collectZoomTrajectory(
       indexed.page,
@@ -723,11 +669,10 @@ test('complete GRCh38 indexed view scales visible rows while its outer track sta
   }
 });
 
-test('complete GRCh38 keeps nucleotide and codon glyphs after chromosome revisits', async ({
-  preparedGrch38,
-}) => {
+test('complete GRCh38 keeps nucleotide and codon glyphs after chromosome revisits', async () => {
   test.setTimeout(300_000);
   const indexed = await launchIndexedApp(`nucleotide-reentry-${process.pid}`, {
+    isolatedReferenceAssetCache: true,
     sidecarMode: 'isolated',
   });
   try {
@@ -736,7 +681,7 @@ test('complete GRCh38 keeps nucleotide and codon glyphs after chromosome revisit
     });
     const wheel = await canvasWheel(indexed.app, indexed.page, INDEXED_CANVAS);
     const errors = collectVisibleErrors(indexed.page);
-    await openCompleteGrch38(indexed, preparedGrch38);
+    await openCompleteGrch38(indexed);
     expect(
       await indexed.page.evaluate(
         () =>
@@ -807,9 +752,7 @@ test('complete GRCh38 keeps nucleotide and codon glyphs after chromosome revisit
   }
 });
 
-test('@tripwire: complete MG1655 linear and complete GRCh38 indexed canvases both paint', async ({
-  preparedGrch38,
-}) => {
+test('@tripwire: complete MG1655 linear and complete GRCh38 indexed canvases both paint', async () => {
   test.setTimeout(300_000);
   const ordinary = await launchOrdinaryLinearApp(
     `strand-spacing-tripwire-mg1655-${process.pid}-${test.info().workerIndex}`
@@ -824,13 +767,14 @@ test('@tripwire: complete MG1655 linear and complete GRCh38 indexed canvases bot
   }
 
   const indexed = await launchIndexedApp(
-    `strand-spacing-tripwire-grch38-${process.pid}-${test.info().workerIndex}`
+    `strand-spacing-tripwire-grch38-${process.pid}-${test.info().workerIndex}`,
+    { isolatedReferenceAssetCache: true }
   );
   try {
     await indexed.app.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0]?.setContentSize(1200, 800);
     });
-    await openCompleteGrch38(indexed, preparedGrch38);
+    await openCompleteGrch38(indexed);
     const wheel = await canvasWheel(indexed.app, indexed.page, INDEXED_CANVAS);
     await setIndexedViewport(indexed.page, { start: 350_307_429, end: 350_307_580 });
     await wheel.send({ deltaY: 1, count: 1 });
