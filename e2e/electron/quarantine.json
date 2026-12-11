@@ -22,6 +22,11 @@
       "reason": "Intermittent: \"existing primer schema fields edit and survive a restart without Add field\" fails the deep-equality check on the saved schema fields in https://github.com/humic-labs/dnaforge-app/actions/runs/48503960698 and dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48488035559, and passes in other runs.",
       "since": "2026-12-10"
     },
+    "e2e/electron/hosted-feedback-http.e2e.ts": {
+      "owner": "@pnciaccia",
+      "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"hosted feedback uses HTTP receipts and preserves its draft until accepted\": Recorded feature final state did not capture.",
+      "since": "2026-12-09"
+    },
     "e2e/electron/notebook-markdown-authority.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
