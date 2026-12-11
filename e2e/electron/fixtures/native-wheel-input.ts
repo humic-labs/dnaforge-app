@@ -17,6 +17,7 @@ export async function readNativeWheelDiagnostics(app: ElectronApplication) {
 }
 
 export interface NativeWheelPacket {
+  deltaX?: number;
   deltaY: number;
 
   precise?: boolean;
@@ -49,6 +50,7 @@ export async function createNativeWheelInput(app: ElectronApplication, info: Tes
           window.getNativeWindowHandle(),
           point.x,
           point.y,
+          packet.deltaX ?? 0,
           packet.deltaY,
           packet.phase,
           packet.momentum ?? 0,
@@ -83,6 +85,7 @@ export async function createNativeWheelInput(app: ElectronApplication, info: Tes
             handle,
             point.x,
             point.y,
+            packet.deltaX ?? 0,
             packet.deltaY,
             packet.phase,
             packet.momentum ?? 0,
