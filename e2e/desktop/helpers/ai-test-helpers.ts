@@ -392,6 +392,7 @@ export function describeMessagesRequest(raw: string | null): string {
 
 export interface MockLLM {
   setNextResponses: (responses: MockResponse[]) => void;
+  setNextToolTurn: (name: string, input: Record<string, unknown>, finalText: string) => void;
   getToolCallsMade: () => Array<{ name: string; arguments: string }>;
   getToolResults: () => Array<{ toolUseId: string; content: string; isError: boolean }>;
   setResponseDelay: (delayMs: number) => void;
@@ -476,6 +477,9 @@ export async function setupMockLLM(page: Page): Promise<MockLLM> {
   return {
     setNextResponses: (responses: MockResponse[]) => {
       responseQueue = [...responses];
+    },
+    setNextToolTurn: (name, input, finalText) => {
+      responseQueue = [createMockToolResponse([{ name, input }]), createMockTextResponse(finalText)];
     },
     getToolCallsMade: () =>
       extractToolTraffic(capturedRequestBodies).calls.map(({ name, arguments: args }) => ({

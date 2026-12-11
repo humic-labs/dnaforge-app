@@ -12,7 +12,7 @@ import {
   expect,
   createMockToolResponse,
   createMockTextResponse,
-  sendAIMessage,
+  sendAIMessageAndWait,
 } from './fixtures';
 import { test as baseTest, expect as baseExpect } from './base-fixtures';
 import { seedSequenceDocument } from './helpers/sequence-documents';
@@ -51,8 +51,11 @@ test.describe('AI Tool Workflows - Cross-Tool Chains', () => {
       ),
     ]);
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Find and analyze any plasmid files, then open them');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(
+      desktopPage,
+      'Find and analyze any plasmid files, then open them',
+      1
+    );
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 10000 });
     await expect(canvas.getTabByLabel('pUC19')).toBeVisible();
     await expandAIPanel(desktopPage);
@@ -86,8 +89,7 @@ test.describe('AI Tool Workflows - Cross-Tool Chains', () => {
       ),
     ]);
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Open test.gb and confirm it opened');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Open test.gb and confirm it opened', 1);
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await expect(canvas.getTabByLabel('test')).toBeVisible();
     const response = desktopPage.locator('[data-testid="assistant-message"]').last();
@@ -99,37 +101,27 @@ test.describe('AI Tool Workflows - Cross-Tool Chains', () => {
     canvas,
   }) => {
     await expandAIPanel(desktopPage);
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: {
-            type: 'sequence',
-            entityId: await seedSequenceDocument(desktopPage, '/workspace/file1.gb'),
-            label: 'File 1',
-          },
-        },
-      ]),
-      createMockTextResponse('Opened File 1.'),
-    ]);
-    await sendAIMessage(desktopPage, 'Open file1.gb');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      {
+        type: 'sequence',
+        entityId: await seedSequenceDocument(desktopPage, '/workspace/file1.gb'),
+        label: 'File 1',
+      },
+      'Opened File 1.'
+    );
+    await sendAIMessageAndWait(desktopPage, 'Open file1.gb', 1);
     await mockLLM.waitForIdle();
-    mockLLM.setNextResponses([
-      createMockToolResponse([
-        {
-          name: 'open_tab',
-          input: {
-            type: 'sequence',
-            entityId: await seedSequenceDocument(desktopPage, '/workspace/file2.gb'),
-            label: 'File 2',
-          },
-        },
-      ]),
-      createMockTextResponse('Opened File 2.'),
-    ]);
-    await sendAIMessage(desktopPage, 'Open file2.gb');
-    await waitForAtLeastAssistantMessages(desktopPage, 2);
+    mockLLM.setNextToolTurn(
+      'open_tab',
+      {
+        type: 'sequence',
+        entityId: await seedSequenceDocument(desktopPage, '/workspace/file2.gb'),
+        label: 'File 2',
+      },
+      'Opened File 2.'
+    );
+    await sendAIMessageAndWait(desktopPage, 'Open file2.gb', 2);
     await expect(canvas.allTabs).toHaveCount(2, { timeout: 5000 });
     await mockLLM.waitForIdle();
     mockLLM.setNextResponses([
@@ -137,8 +129,7 @@ test.describe('AI Tool Workflows - Cross-Tool Chains', () => {
       createMockToolResponse([{ name: 'get_workspace', input: {} }]),
       createMockTextResponse('Closed File 2. You now have 1 tab open: File 1.'),
     ]);
-    await sendAIMessage(desktopPage, 'Close the current tab and tell me what remains');
-    await waitForAtLeastAssistantMessages(desktopPage, 3);
+    await sendAIMessageAndWait(desktopPage, 'Close the current tab and tell me what remains', 3);
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await expect(canvas.getTabByLabel('file1')).toBeVisible();
     await expect(canvas.getTabByLabel('file2')).not.toBeVisible();
@@ -165,8 +156,7 @@ test.describe('AI Tool Workflows - Cross-Tool Chains', () => {
       ),
     ]);
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Help me get started with something useful');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Help me get started with something useful', 1);
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await expect(canvas.getTabByLabel('recommended')).toBeVisible();
   });
@@ -188,8 +178,7 @@ test.describe('AI Tool Workflows - Error Handling', () => {
     await expandAIPanel(desktopPage);
     const observation = await observeBeforeToolResponse(desktopPage, 'renderer', 'open_tab');
     try {
-      await sendAIMessage(desktopPage, 'Open a weird file type');
-      await waitForAtLeastAssistantMessages(desktopPage, 1);
+      await sendAIMessageAndWait(desktopPage, 'Open a weird file type', 1);
       const response = desktopPage.locator('[data-testid="assistant-message"]').last();
       await expect(response).toBeVisible();
       await expect(response).toContainText(
@@ -231,8 +220,7 @@ test.describe('AI Tool Workflows - Error Handling', () => {
     await expandAIPanel(desktopPage);
     const observation = await observeBeforeToolResponse(desktopPage, 'renderer', 'open_tab');
     try {
-      await sendAIMessage(desktopPage, 'Open something');
-      await waitForAtLeastAssistantMessages(desktopPage, 1);
+      await sendAIMessageAndWait(desktopPage, 'Open something', 1);
       const response = desktopPage.locator('[data-testid="assistant-message"]').last();
       await expect(response).toBeVisible();
       await expect(response).toContainText(
@@ -283,8 +271,7 @@ test.describe('AI Tool Workflows - Error Handling', () => {
       ),
     ]);
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Read nonexistent.gb');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Read nonexistent.gb', 1);
     const response = desktopPage.locator('[data-testid="assistant-message"]').last();
     await expect(response).toContainText(/doesn't exist|not found|other files/i);
     await expect(desktopPage.getByTestId('agent-trace-group-toggle').first()).toBeVisible();
@@ -321,8 +308,7 @@ test.describe('AI Tool Workflows - Error Handling', () => {
       createMockTextResponse('There was nothing to close, so I opened a new file for you instead.'),
     ]);
     await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Close the current tab or open something new');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
+    await sendAIMessageAndWait(desktopPage, 'Close the current tab or open something new', 1);
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 5000 });
     await expect(canvas.getTabByLabel('new')).toBeVisible();
   });
