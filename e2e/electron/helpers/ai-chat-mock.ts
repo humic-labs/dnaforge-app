@@ -1,10 +1,12 @@
 import type { Page } from 'playwright';
 import { expect } from '../electron-fixtures';
 import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
+import { relayMainProviderRequestsToRenderer } from './main-provider-relay';
 
 export { createTextSSE } from './mock-message-stream';
 
 export async function setupAIChat(page: Page): Promise<void> {
+  await relayMainProviderRequestsToRenderer(page);
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const aiSettingsStore = (window as unknown as DesktopTestWindow).__aiSettingsStore;

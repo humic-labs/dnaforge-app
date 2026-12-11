@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect } from './electron-fixtures';
 import {
+  approveExpectedToolMutations,
   createTextSSE,
   createToolCallSSE,
   getCapturedToolRequests,
@@ -106,6 +107,7 @@ test('one task keeps independent dates and one completion through human, agent a
     'Complete Review sequencing result. Recover the same operation once to confirm its saved result.',
     composer
   );
+  await approveExpectedToolMutations(page, ['work_tasks', 'work_tasks']);
   await expect(page.getByTestId('assistant-message').last()).toContainText(
     'The review is complete.',
     { timeout: 45000 }

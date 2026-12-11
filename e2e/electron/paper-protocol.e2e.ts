@@ -68,7 +68,7 @@ test('paper-derived protocol URL capture preserves exact PDF bytes through Elect
       {
         name: 'capture_paper_url',
         input: {
-          url: 'https://1.1.1.1/e2e2315-paper.pdf',
+          url: 'https://1.1.1.1/paper-protocol.pdf',
           pdfOutputPath: URL_CAPTURED_PDF_PATH,
         },
       },
@@ -78,7 +78,7 @@ test('paper-derived protocol URL capture preserves exact PDF bytes through Elect
 
   await sendWhenReady(
     page,
-    'Use https://1.1.1.1/e2e2315-paper.pdf as the paper source. Figure out its format.'
+    'Use https://1.1.1.1/paper-protocol.pdf as the paper source. Figure out its format.'
   );
   await approveExpectedToolMutations(page, ['capture_paper_url']);
 
@@ -109,7 +109,7 @@ test('paper-derived protocol URL capture preserves exact PDF bytes through Elect
     .toBe(true);
 
   expect(trace).toContain('capture_paper_url');
-  expect(trace).toContain('https://1.1.1.1/e2e2315-paper.pdf');
+  expect(trace).toContain('https://1.1.1.1/paper-protocol.pdf');
   expect(trace).toContain(
     'sha256:ee66d2239b4b8134dc6d71873dbfae6c39c859353a361bdba59c977fa39eeb03'
   );
