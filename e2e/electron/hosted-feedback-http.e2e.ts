@@ -202,23 +202,49 @@ test.afterAll(async () => {
   await fixture?.close();
 });
 
+type RestoreHostedFeedbackWindows = { restoreHostedFeedbackWindows?: () => void };
+
 test.beforeEach(async ({ electronApp }) => {
   await electronApp.evaluate(({ app, BrowserWindow }, origin) => {
     if (process.platform !== 'linux' || process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW !== '1')
       return;
-    const configure = (window: InstanceType<typeof BrowserWindow>) => {
+    type Window = InstanceType<typeof BrowserWindow>;
+    const hidden = new Set<Window>();
+    const listeners = new Map<Window, () => void>();
+    const configure = (window: Window) => {
       const isTarget = () => window.webContents.getURL().startsWith(`${origin}/`);
-      window.on('show', () => {
-        if (!isTarget()) window.hide();
-      });
+      const hide = (shown: boolean) => {
+        if (isTarget()) return;
+        if (shown || window.isVisible()) hidden.add(window);
+        window.hide();
+      };
+      const keepHidden = () => hide(true);
+      listeners.set(window, keepHidden);
+      window.on('show', keepHidden);
       window.webContents.on('did-navigate', () => {
         if (isTarget()) window.showInactive();
       });
-      if (!isTarget()) window.hide();
+      hide(false);
     };
+    const onCreated = (_event: unknown, window: Window) => configure(window);
     BrowserWindow.getAllWindows().forEach(configure);
-    app.on('browser-window-created', (_event, window) => configure(window));
+    app.on('browser-window-created', onCreated);
+    // Fixture teardown screenshots every open window; show the ones hidden here so they paint.
+    (globalThis as RestoreHostedFeedbackWindows).restoreHostedFeedbackWindows = () => {
+      app.off('browser-window-created', onCreated);
+      for (const [window, keepHidden] of listeners) {
+        if (window.isDestroyed()) continue;
+        window.off('show', keepHidden);
+        if (hidden.has(window)) window.showInactive();
+      }
+    };
   }, fixture.url);
+});
+
+test.afterEach(async ({ electronApp }) => {
+  await electronApp.evaluate(() =>
+    (globalThis as RestoreHostedFeedbackWindows).restoreHostedFeedbackWindows?.()
+  );
 });
 
 test('hosted feedback uses HTTP receipts and preserves its draft until accepted', async ({
