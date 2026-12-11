@@ -88,6 +88,30 @@ function checkSource(files) {
   assert.ok(doubleCasts <= 3, 'Double casts through unknown exceed 3: ' + doubleCasts);
 }
 
+function checkImports() {
+  const closure = compiler(['-p', production, '--listFilesOnly'])
+    .trim()
+    .split(/\r?\n/)
+    .map((f) => f.replaceAll('\\', '/'));
+  for (const [pattern, limit] of [
+    [/\/lib\.dom[^/]*\.d\.ts$/, 0],
+    [/\/apps\/desktop\/src\/features\//, 14],
+    [/\/renderers\/pixi\//, 29],
+  ]) {
+    const count = closure.filter((file) => pattern.test(file)).length;
+    assert.ok(count <= limit, pattern + ' import count ' + count + ' exceeds ' + limit);
+  }
+}
+
+function checkTestCoverage(tracked) {
+  const tested = new Set(projectInputs(tests).files);
+  assert.deepEqual(
+    tracked.filter((f) => testPath.test(f) && !tested.has(f)),
+    [],
+    'Tracked test files excluded from compiler inputs'
+  );
+}
+
 function main() {
   const pkg = JSON.parse(readFileSync(join(root, desktop, 'package.json'), 'utf8'));
   assert.match(
@@ -128,32 +152,26 @@ function main() {
       prod.options.types.every((type) => ['node', 'electron-vite/node'].includes(type)),
     'Unexpected ambient types'
   );
-  checkSource(prod.files);
-  const closure = compiler(['-p', production, '--listFilesOnly'])
-    .trim()
-    .split(/\r?\n/)
-    .map((f) => f.replaceAll('\\', '/'));
-  for (const [pattern, limit] of [
-    [/\/lib\.dom[^/]*\.d\.ts$/, 0],
-    [/\/apps\/desktop\/src\/features\//, 14],
-    [/\/renderers\/pixi\//, 29],
+  const failures = [];
+  for (const check of [
+    () => checkSource(prod.files),
+    checkImports,
+    () => checkTestCoverage(tracked),
+    () => checkTestDiagnostics(join(root, tests)),
   ]) {
-    const count = closure.filter((file) => pattern.test(file)).length;
-    assert.ok(count <= limit, pattern + ' import count ' + count + ' exceeds ' + limit);
+    try {
+      check();
+    } catch (error) {
+      console.error(error.message);
+      failures.push(error);
+    }
   }
-  const tested = new Set(projectInputs(tests).files);
-  assert.deepEqual(
-    tracked.filter((f) => testPath.test(f) && !tested.has(f)),
-    [],
-    'Tracked test files excluded from compiler inputs'
-  );
-  checkTestDiagnostics(join(root, tests));
+  assert.equal(failures.length, 0, 'Electron type health checks failed');
   console.log(
     'Verified',
     prod.files.length,
     'privileged production files and',
-    tested.size,
-    'test-project roots with zero test diagnostics'
+    'zero test diagnostics'
   );
 }
 
