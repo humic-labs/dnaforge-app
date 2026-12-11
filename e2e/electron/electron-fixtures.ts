@@ -881,6 +881,8 @@ export function launchEnv(
   if (rest.EXTERNAL_REPLAY_DIR && !rest.EXTERNAL_REPLAY_TRACE_FILE) {
     rest.EXTERNAL_REPLAY_TRACE_FILE = join(userDataPath, 'external-replay-requests.jsonl');
   }
+  if (electronLaunchConfig.dnaIndexerPath)
+    rest.DNA_INDEXER_PATH = electronLaunchConfig.dnaIndexerPath;
   if (electronLaunchConfig.feedbackUrl !== undefined) {
     rest.FEEDBACK_URL = electronLaunchConfig.feedbackUrl;
   }
@@ -1522,6 +1524,7 @@ export function fileTreeItemByName(page: Page, fileName: string) {
 }
 
 type ElectronLaunchConfig = {
+  dnaIndexerPath?: string;
   feedbackUrl?: string;
   backgroundWindow?: true;
   isolateOperationRuntime?: boolean;

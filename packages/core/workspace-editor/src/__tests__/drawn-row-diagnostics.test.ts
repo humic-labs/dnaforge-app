@@ -43,6 +43,45 @@ describe('drawn row diagnostic cost and freshness', () => {
     }
   });
 
+  it('retains exact feature digests across scrolling and detects in-place edits', () => {
+    const position = row();
+    const one = { name: 'one', type: 'region', start: 1, end: 8, direction: 1 as const, lane: 0 };
+    const two = { ...one, name: 'two', start: 3, end: 10, lane: 2 };
+    position.line.annotations = [one, two];
+    position.line.classifiedCDSs = [{ ...one, cdsType: 'full', translationLane: 4 }];
+    position.line.forwardOrfs = [{ start: 1, end: 8, frame: 0, strand: '+', lane: 3, length: 8 }];
+    position.line.reverseOrfs = [{ start: 3, end: 10, frame: 1, strand: '-', lane: 4, length: 8 }];
+    const reads = vi.spyOn(String.prototype, 'charCodeAt');
+    try {
+      const first = summarizeDrawnRow(position);
+      expect([
+        first.annotationHash,
+        first.classifiedCdsHash,
+        first.forwardOrfHash,
+        first.reverseOrfHash,
+      ]).toEqual(['pvsejx', '1a3ssto', 'q2ekqb', 'sa18oy']);
+      reads.mockClear();
+      const scrolled = summarizeDrawnRow({ ...position, annotationY: 3 });
+      expect(scrolled.annotationHash).toBe(first.annotationHash);
+      expect(reads).not.toHaveBeenCalled();
+
+      position.line.annotations.reverse();
+      position.line.classifiedCDSs[0].translationLane++;
+      position.line.forwardOrfs[0].strand = '-';
+      position.line.reverseOrfs.pop();
+      const edited = summarizeDrawnRow(position);
+      expect(edited.annotationHash).not.toBe(first.annotationHash);
+      expect(edited.classifiedCdsHash).not.toBe(first.classifiedCdsHash);
+      expect(edited.forwardOrfHash).not.toBe(first.forwardOrfHash);
+      expect(edited.reverseOrfHash).toBe('');
+      position.line.annotations[0].start++;
+      expect(summarizeDrawnRow(position).annotationHash).not.toBe(edited.annotationHash);
+      expect(first.annotationHash).toBe('pvsejx');
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it('defers content hashing until evidence is read, preserving the captured immutable strings', () => {
     const position = row();
     const reads = vi.spyOn(String.prototype, 'charCodeAt');
