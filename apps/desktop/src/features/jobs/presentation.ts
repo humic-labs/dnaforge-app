@@ -272,9 +272,9 @@ function elapsedFor(job: JobsSidebarJob, nowMs: number): string {
 
 function attentionReasonsFor(
   job: JobsSidebarJob,
-  children: readonly ProjectedJobsSidebarJob[],
-  summary: JobsSidebarBatchSummary | null
+  summary = batchSummary(job.children)
 ): readonly UserMessage[] {
+  const children = job.children ?? [];
   const reasons: UserMessage[] = [];
   const add = (message: UserMessage) => {
     if (!reasons.includes(message)) reasons.push(message);
@@ -347,7 +347,7 @@ function projectJob(job: JobsSidebarJob, nowMs: number): ProjectedJobsSidebarJob
     progress: validProgress(job.progress),
     elapsedLabel: elapsedFor(job, nowMs),
     stateLabel: stateLabelFor(job),
-    attentionReasons: attentionReasonsFor(job, children, summary),
+    attentionReasons: attentionReasonsFor(job, summary),
     batchSummary: summary,
     children,
     hasDetails: true,
@@ -374,16 +374,30 @@ const SECTIONS: readonly Readonly<{ id: JobsSidebarSectionId; label: string }>[]
   { id: 'recent', label: 'Recent' },
 ];
 
+function scopedJobs(snapshot: JobsSidebarSnapshot) {
+  const scopeId = snapshot.selectedScopeId;
+  if (!scopeId || !snapshot.scopes?.some((scope) => scope.id === scopeId)) return snapshot;
+  return {
+    jobs: snapshot.jobs.filter((job) => job.scopeId === scopeId),
+    historySummary: undefined,
+  };
+}
+
+export function summarizeBadgeSnapshot(snapshot: JobsSidebarSnapshot) {
+  return {
+    rowActiveCount: snapshot.jobs.filter(isCurrentActive).length,
+    attentionCount: scopedJobs(snapshot).jobs.filter((job) => attentionReasonsFor(job).length > 0)
+      .length,
+    collectionCurrent: snapshot.collectionObservation.state === 'current',
+    hasHistorySummary: snapshot.historySummary !== undefined,
+    historyActiveCount: snapshot.historySummary?.activeCount ?? 0,
+  };
+}
+
 export function projectJobsSnapshot(snapshot: JobsSidebarSnapshot): JobsSidebarProjection {
-  const selectedScopeExists =
-    !!snapshot.selectedScopeId &&
-    !!snapshot.scopes?.some((scope) => scope.id === snapshot.selectedScopeId);
-  const visibleJobs = selectedScopeExists
-    ? snapshot.jobs.filter((job) => job.scopeId === snapshot.selectedScopeId)
-    : snapshot.jobs;
+  const { jobs: visibleJobs, historySummary } = scopedJobs(snapshot);
   const projectedJobs = visibleJobs.map((job) => projectJob(job, snapshot.nowMs));
   const rowActiveCount = visibleJobs.filter(isCurrentActive).length;
-  const historySummary = selectedScopeExists ? undefined : snapshot.historySummary;
   const grouped = new Map<JobsSidebarSectionId, ProjectedJobsSidebarJob[]>();
 
   for (const job of projectedJobs) {
