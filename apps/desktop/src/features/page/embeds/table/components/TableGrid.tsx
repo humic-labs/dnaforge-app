@@ -134,9 +134,7 @@ function headerColumnNearestX(
 ): number | null {
   if (!root) return null;
   const headers = Array.from(
-    root.querySelectorAll<HTMLElement>(
-      `[data-table-header-kind="${kind}"][data-table-header-col]`
-    )
+    root.querySelectorAll<HTMLElement>(`[data-table-header-kind="${kind}"][data-table-header-col]`)
   )
     .map((header) => {
       const colAttr = header.getAttribute('data-table-header-col');
@@ -1272,26 +1270,7 @@ export function TableGrid({
     onDragSelectEnd: handleDragSelectEnd,
   };
   const cellEventsRef = useRef(cellEvents);
-  cellEventsRef.current = cellEvents;
-  const stableCellEvents = useMemo<typeof cellEvents>(
-    () => ({
-      onCellClick: (position, shiftKey) => cellEventsRef.current.onCellClick(position, shiftKey),
-      onCellDoubleClick: (position) => cellEventsRef.current.onCellDoubleClick(position),
-      onEditingValueChange: (value, cursor) =>
-        cellEventsRef.current.onEditingValueChange(value, cursor),
-      onEditCommit: (direction, options) => cellEventsRef.current.onEditCommit(direction, options),
-      onEditCancel: () => cellEventsRef.current.onEditCancel(),
-      onFillStart: () => cellEventsRef.current.onFillStart(),
-      onFillMove: (position) => cellEventsRef.current.onFillMove(position),
-      onFillEnd: () => cellEventsRef.current.onFillEnd(),
-      onFillDoubleClick: () => cellEventsRef.current.onFillDoubleClick(),
-      onDragSelectStart: () => cellEventsRef.current.onDragSelectStart(),
-      onDragSelectMove: (position) => cellEventsRef.current.onDragSelectMove(position),
-      onDragSelectEnd: () => cellEventsRef.current.onDragSelectEnd(),
-    }),
-    []
-  );
-
+  Object.assign(cellEventsRef.current, cellEvents);
   if (tableGridIsEmpty(rows, cols)) {
     return <div className="p-4 text-center text-fg-muted text-sm">No table data</div>;
   }
@@ -1767,7 +1746,7 @@ export function TableGrid({
                           }}
                         >
                           <TableCell
-                            {...stableCellEvents}
+                            events={cellEventsRef.current}
                             cell={cell}
                             position={position}
                             isFocused={isFocused}
