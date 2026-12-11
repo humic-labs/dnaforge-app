@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { clickApplicationMenuItem } from './helpers/application-menu';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { createHash } from 'node:crypto';
@@ -41,26 +42,6 @@ async function pasteImportData(
   await box.click();
   await page.keyboard.press('ControlOrMeta+v');
   await expect(box).toHaveValue(text, { timeout: 5000 });
-}
-
-async function clickApplicationMenuItem(
-  electronApp: ElectronApplication,
-  label: string
-): Promise<void> {
-  await electronApp.evaluate(({ Menu }, itemLabel) => {
-    const menu = Menu.getApplicationMenu();
-    if (!menu) throw new Error('No application menu set');
-    const pending = [...menu.items];
-    while (pending.length > 0) {
-      const item = pending.shift()!;
-      if (item.label === itemLabel) {
-        item.click();
-        return;
-      }
-      if (item.submenu) pending.push(...item.submenu.items);
-    }
-    throw new Error(`Menu item not found: ${itemLabel}`);
-  }, label);
 }
 
 test.describe('LIMS slice workflows (part 2)', () => {

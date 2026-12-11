@@ -1,30 +1,10 @@
 // @electron-lane linux
+import { clickApplicationMenuItem } from './helpers/application-menu';
 import type { AppDevStores, AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
-import type { ElectronApplication } from '@playwright/test';
 import { TextEditorTab } from '../page-objects/components/TextEditorTab';
-
-async function clickMenuItemByLabel(
-  electronApp: ElectronApplication,
-  label: string
-): Promise<void> {
-  await electronApp.evaluate(({ Menu }, lbl) => {
-    const menu = Menu.getApplicationMenu();
-    if (!menu) throw new Error('No application menu set');
-    const stack = [...menu.items];
-    while (stack.length) {
-      const item = stack.shift()!;
-      if (item.label === lbl) {
-        item.click();
-        return;
-      }
-      if (item.submenu) stack.push(...item.submenu.items);
-    }
-    throw new Error(`Menu item not found: ${lbl}`);
-  }, label);
-}
 
 type CanvasProbe = {
   entities: string[];
@@ -99,7 +79,7 @@ test.describe('Tab management menu accelerators', () => {
       (window as unknown as AppDevStores).__canvasStore.getState().reset();
     });
 
-    await clickMenuItemByLabel(electronApp, 'New Chat');
+    await clickApplicationMenuItem(electronApp, 'New Chat');
 
     const chatTab = page.locator('[data-tab-type="chat"]');
     const input = page.getByTestId('ai-input');
@@ -109,7 +89,7 @@ test.describe('Tab management menu accelerators', () => {
     await expect(input).toBeFocused();
 
     await input.fill('Draft from the first chat');
-    await clickMenuItemByLabel(electronApp, 'New Chat');
+    await clickApplicationMenuItem(electronApp, 'New Chat');
 
     await expect(chatTab).toHaveCount(1);
     await expect
@@ -148,13 +128,13 @@ test.describe('Tab management menu accelerators', () => {
     await expect(page.locator(tabLocator)).toHaveCount(2);
     expect((await readFocusedPanel(page)).activeEntity).toBe('tab-mgmt-two');
 
-    await clickMenuItemByLabel(electronApp, 'Close Tab');
+    await clickApplicationMenuItem(electronApp, 'Close Tab');
 
     await expect(page.locator(tabLocator)).toHaveCount(1);
     expect(electronApp.windows().length).toBeGreaterThan(0);
     expect((await readFocusedPanel(page)).entities).toEqual(['tab-mgmt-one']);
 
-    await clickMenuItemByLabel(electronApp, 'Reopen Closed Tab');
+    await clickApplicationMenuItem(electronApp, 'Reopen Closed Tab');
 
     await expect(page.locator(tabLocator)).toHaveCount(2);
     const after = await readFocusedPanel(page);
@@ -176,7 +156,7 @@ test.describe('Tab management menu accelerators', () => {
 
     await expect(page.locator(tabLocator)).toHaveCount(0);
 
-    await clickMenuItemByLabel(electronApp, 'Close Tab');
+    await clickApplicationMenuItem(electronApp, 'Close Tab');
 
     expect(electronApp.windows().length).toBeGreaterThan(0);
     await expect(page.locator(tabLocator)).toHaveCount(0);
@@ -202,7 +182,7 @@ test.describe('Tab management menu accelerators', () => {
     });
     await expect(page.locator(tabLocator)).toHaveCount(3);
 
-    await clickMenuItemByLabel(electronApp, 'Close Tab');
+    await clickApplicationMenuItem(electronApp, 'Close Tab');
 
     await expect(page.locator(tabLocator)).toHaveCount(2);
     const after = await page.evaluate((rightId) => {
@@ -268,7 +248,7 @@ test.describe('Tab management menu accelerators', () => {
     await editor.expectModified();
     await expect(page.locator(tabLocator)).toHaveCount(1);
 
-    await clickMenuItemByLabel(electronApp, 'Close Tab');
+    await clickApplicationMenuItem(electronApp, 'Close Tab');
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.locator(tabLocator)).toHaveCount(1);
 
