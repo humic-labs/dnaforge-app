@@ -646,6 +646,63 @@ describe('native notebook legacy package boundary', () => {
       restarted.executePublic({ ...input, operation: { ...input.operation, title: 'Different' } })
     ).rejects.toMatchObject({ code: 'NOTEBOOK_REQUEST_ID_REUSED', stateChanged: false });
   });
+  it('inserts a packaged sequence with the same reference as a human mention', async () => {
+    const native = owner();
+    const notebook = await native.create({
+      title: 'Insert host',
+      workspaceRoot: root,
+      requestId: 'insert-host-create',
+    });
+    const sequenceId = 'packaged-sequence-1';
+    await mkdir(join(root, 'pUC19', 'contents'), { recursive: true });
+    db.prepare(
+      'INSERT INTO catalog_entities(id,type,name,locator,storage_type,status,workspace_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)'
+    ).run(
+      sequenceId,
+      'sequence',
+      'pUC19',
+      `entity://sequence/${sequenceId}`,
+      'file',
+      'active',
+      7,
+      1,
+      1
+    );
+    db.prepare(
+      `INSERT INTO catalog_entity_files
+      (id,entity_id,workspace_id,path,relative_path,file_kind,content_hash,object_uuid,status,created_at,updated_at)
+      VALUES('packaged-binding',?,7,?,'pUC19','waypoint-sequence','sha256:package',?,'current',1,1)`
+    ).run(sequenceId, join(root, 'pUC19'), 'object-1');
+    const state = await native.executePublic({
+      pageId: notebook.documentId,
+      operation: { kind: 'inspect' },
+    });
+    await native.executePublic({
+      pageId: notebook.documentId,
+      expectedRevision: state.revision,
+      operation: {
+        kind: 'insert',
+        index: state.blockCount,
+        source: { kind: 'entity', type: 'sequence', entityId: sequenceId },
+      },
+    });
+    const after = await native.executePublic({
+      pageId: notebook.documentId,
+      operation: { kind: 'inspect' },
+    });
+    const mention = (after.blocks as Array<{ block: { content?: Array<{ attrs?: object }> } }>)
+      .flatMap(({ block }) => block.content ?? [])
+      .find((node) => (node.attrs as { entityId?: string } | undefined)?.entityId === sequenceId);
+    expect(mention?.attrs).toMatchObject({
+      entityType: 'sequence',
+      label: 'pUC19',
+      path: 'pUC19',
+      contentHash: 'sha256:package',
+      objectUuid: 'object-1',
+    });
+    await native.close();
+  });
+
   it('search returns only the advertised entity fields', async () => {
     const native = owner();
     const notebook = await native.create({

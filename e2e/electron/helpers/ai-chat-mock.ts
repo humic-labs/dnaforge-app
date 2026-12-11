@@ -3,7 +3,7 @@ import { expect } from '../electron-fixtures';
 import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
 import { relayMainProviderRequestsToRenderer } from './main-provider-relay';
 
-export { createTextSSE } from './mock-message-stream';
+export { createTextSSE } from '../../helpers/mock-message-stream';
 
 export async function applyProviderConfig(page: Page, openChat = false): Promise<void> {
   await relayMainProviderRequestsToRenderer(page);

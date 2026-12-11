@@ -49,10 +49,12 @@ import { injectReadyAssembly } from './helpers/ready-assembly';
 import {
   resolveMigratedFixtureSequence,
   sequenceFixtureCatalogPath,
+  sequenceFixtureTreeItem,
   waitForPackagedSequence,
 } from './helpers/workspace-file-tree-readiness';
 import {
   dblclickOpenableFileTreeRow,
+  mountWorkspaceSequence,
   waitForWorkspaceReconcileIdle,
 } from './helpers/openable-workspace-sequence';
 import {
@@ -1941,6 +1943,23 @@ test.describe('consent regime boundaries', () => {
   }
 });
 
+async function openNativeFindDocument(page: Page, workspaceRoot: string) {
+  await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
+  const sourcePath = join(workspaceRoot, PRIVATE_FILE_NAME);
+  await mountWorkspaceSequence(page, workspaceRoot, sourcePath);
+  await waitForPackagedSequence(workspaceRoot, sourcePath);
+  await page.getByTestId('files-button').click();
+  if ((await page.getByTestId('files-sidebar').getAttribute('aria-hidden')) === 'true')
+    await page.getByTestId('files-button').click();
+  const root = page.locator(`[data-workspace-root-path=${JSON.stringify(workspaceRoot)}]`);
+  const rootRow = root.getByRole('treeitem').first();
+  await expect(rootRow).toBeVisible();
+  if ((await rootRow.getAttribute('aria-expanded')) !== 'true') await rootRow.click();
+  const file = sequenceFixtureTreeItem(page, workspaceRoot, sourcePath);
+  await dblclickOpenableFileTreeRow(file);
+  return file;
+}
+
 test.describe('native sequence query observation', () => {
   test.use({ consentRegime: 'opt_out' });
 
@@ -1953,19 +1972,7 @@ test.describe('native sequence query observation', () => {
     const { collector, startupCursor } = privacyRuntime;
     try {
       const page = await app.firstWindow();
-      await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-      await page.waitForFunction(isWorkspaceMountReady);
-      await page.evaluate(mountWorkspaceFolder, workspace.dir);
-      await page.getByTestId('files-button').click();
-      if ((await page.getByTestId('files-sidebar').getAttribute('aria-hidden')) === 'true')
-        await page.getByTestId('files-button').click();
-      const root = page.locator(`[data-workspace-root-path=${JSON.stringify(workspace.dir)}]`);
-      const rootRow = root.getByRole('treeitem').first();
-      await expect(rootRow).toBeVisible();
-      if ((await rootRow.getAttribute('aria-expanded')) !== 'true') await rootRow.click();
-      const file = fileTreeItemByName(page, PRIVATE_FILE_NAME);
-      await expect(file).toBeVisible();
-      await file.dblclick();
+      const file = await openNativeFindDocument(page, workspace.dir);
       const viewer = page.getByTestId('sequence-viewer-container');
       await expect(viewer).toBeVisible();
       const session = await collector.waitForEvent('app_session_started', {
@@ -2151,6 +2158,120 @@ test.describe('native sequence query observation', () => {
   });
 });
 
+async function expectFindNavigationEvents(
+  page: Page,
+  collector: PostHogTestCollector,
+  {
+    emptyQuery,
+    matchingQuery,
+    surface,
+  }: {
+    emptyQuery: string;
+    matchingQuery: string;
+    surface: 'sequence_canvas' | 'sequence_tracks';
+  }
+) {
+  const search = page.getByRole('search', { name: 'Find in sequence' });
+  const input = search.getByLabel('Search pattern');
+  const rows = page.getByTestId('findbar-shell').getByTestId('findbar-aa-result-row');
+  const cursor = collector.cursor();
+  const navigation = () =>
+    collector
+      .eventsSince(cursor)
+      .filter((event) => event.event === 'sequence_search_navigation_observed');
+  await input.fill(emptyQuery);
+  await collector.waitForEvent(
+    (event) =>
+      event.event === 'sequence_search_observed' &&
+      event.properties?.sequence_search_result === 'empty',
+    { after: cursor }
+  );
+  await expect(rows).toHaveCount(0);
+  expect(navigation()).toEqual([]);
+  await input.fill(matchingQuery);
+  await expect(rows).toHaveCount(1);
+  const query = await collector.waitForEvent(
+    (event) =>
+      event.event === 'sequence_search_observed' &&
+      event.properties?.sequence_search_result === 'matches',
+    { after: cursor }
+  );
+  const parent = query.properties?.action_id;
+  expect(parent).toMatch(/^[0-9a-f-]{36}$/);
+  const actions = [
+    async () => undefined,
+    async () => search.getByRole('button', { name: 'Next match', exact: true }).click(),
+    async () => search.getByRole('button', { name: 'Previous match', exact: true }).click(),
+    async () => rows.first().click(),
+  ];
+  for (const [index, action] of actions.entries()) {
+    await action();
+    await expect
+      .poll(
+        () => navigation().filter((event) => event.properties?.action_phase === 'result').length
+      )
+      .toBe(index + 1);
+  }
+  await collector.waitForTrafficQuiet({ quietMs: 1_000, timeoutMs: 10_000 });
+  const events = navigation();
+  expect(events).toHaveLength(8);
+  const ids = new Set<unknown>();
+  for (let index = 0; index < events.length; index += 2) {
+    const startEvent = events[index];
+    const terminalEvent = events[index + 1];
+    if (!startEvent || !terminalEvent) throw new Error('Native navigation pair is missing');
+    const start = startEvent.properties ?? {};
+    const terminal = terminalEvent.properties ?? {};
+    expect(start).toMatchObject({
+      action_phase: 'start',
+      parent_action_id: parent,
+      sequence_search_navigation_result: 'pending',
+    });
+    expect(terminal).toMatchObject({
+      action_phase: 'result',
+      action_id: start.action_id,
+      parent_action_id: parent,
+      workflow_action: 'view',
+      workflow_status: 'viewed',
+      sequence_search_navigation_result: 'presented',
+      sequence_search_navigation_surface: surface,
+    });
+    expect(start.action_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(start.action_id).not.toBe(parent);
+    ids.add(start.action_id);
+    for (const properties of [start, terminal]) {
+      expect(
+        Object.keys(properties)
+          .filter((key) => key.startsWith('sequence_search_'))
+          .sort()
+      ).toEqual(['sequence_search_navigation_result', 'sequence_search_navigation_surface']);
+      for (const key of [
+        'query',
+        'sequence',
+        'position',
+        'start',
+        'end',
+        'result_count',
+        'path',
+        'filename',
+        'usable_result',
+        'value_delivered',
+      ])
+        expect(properties).not.toHaveProperty(key);
+    }
+  }
+  expect(ids.size).toBe(4);
+  expect(
+    collector
+      .eventsSince(cursor)
+      .filter(
+        (event) =>
+          event.event === 'meaningful_activity_completed' && ids.has(event.properties?.action_id)
+      )
+  ).toEqual([]);
+  return { cursor, query, events, distinctNavigationOwners: ids.size };
+}
+
 test.describe('native Find target presentation', () => {
   test.use({ consentRegime: 'opt_out' });
 
@@ -2163,122 +2284,18 @@ test.describe('native Find target presentation', () => {
     const { collector, startupCursor } = privacyRuntime;
     try {
       const page = await app.firstWindow();
-      await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-      await page.waitForFunction(isWorkspaceMountReady);
-      await page.evaluate(mountWorkspaceFolder, workspace.dir);
-      await page.getByTestId('files-button').click();
-      if ((await page.getByTestId('files-sidebar').getAttribute('aria-hidden')) === 'true')
-        await page.getByTestId('files-button').click();
-      const root = page.locator(`[data-workspace-root-path=${JSON.stringify(workspace.dir)}]`);
-      const rootRow = root.getByRole('treeitem').first();
-      await expect(rootRow).toBeVisible();
-      if ((await rootRow.getAttribute('aria-expanded')) !== 'true') await rootRow.click();
-      await fileTreeItemByName(page, PRIVATE_FILE_NAME).dblclick();
+      await openNativeFindDocument(page, workspace.dir);
       await selectNativeOrfSurface(page, 'sequence_canvas');
       const viewer = page.getByTestId('sequence-viewer-container');
       await expect(viewer.getByTestId('sequence-canvas-main')).toBeVisible();
       await collector.waitForEvent('app_session_started', { after: startupCursor });
       await viewer.click({ position: { x: 24, y: 24 } });
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f');
-      const search = page.getByRole('search', { name: 'Find in sequence' });
-      const input = search.getByLabel('Search pattern');
-      const rows = page.getByTestId('findbar-shell').getByTestId('findbar-aa-result-row');
-      const cursor = collector.cursor();
-      const navigation = () =>
-        collector
-          .eventsSince(cursor)
-          .filter((event) => event.event === 'sequence_search_navigation_observed');
-      await input.fill('CCCCCC');
-      await collector.waitForEvent(
-        (event) =>
-          event.event === 'sequence_search_observed' &&
-          event.properties?.sequence_search_result === 'empty',
-        { after: cursor }
+      const { cursor, query, events, distinctNavigationOwners } = await expectFindNavigationEvents(
+        page,
+        collector,
+        { emptyQuery: 'CCCCCC', matchingQuery: PRIVATE_SEQUENCE, surface: 'sequence_canvas' }
       );
-      await expect(rows).toHaveCount(0);
-      expect(navigation()).toEqual([]);
-      await input.fill(PRIVATE_SEQUENCE);
-      await expect(rows).toHaveCount(1);
-      const query = await collector.waitForEvent(
-        (event) =>
-          event.event === 'sequence_search_observed' &&
-          event.properties?.sequence_search_result === 'matches',
-        { after: cursor }
-      );
-      const parent = query.properties?.action_id;
-      expect(parent).toMatch(/^[0-9a-f-]{36}$/);
-      const actions = [
-        async () => undefined,
-        async () => search.getByRole('button', { name: 'Next match', exact: true }).click(),
-        async () => search.getByRole('button', { name: 'Previous match', exact: true }).click(),
-        async () => rows.first().click(),
-      ];
-      for (const [index, action] of actions.entries()) {
-        await action();
-        await expect
-          .poll(
-            () => navigation().filter((event) => event.properties?.action_phase === 'result').length
-          )
-          .toBe(index + 1);
-      }
-      await collector.waitForTrafficQuiet({ quietMs: 1_000, timeoutMs: 10_000 });
-      const events = navigation();
-      expect(events).toHaveLength(8);
-      const ids = new Set<unknown>();
-      for (let index = 0; index < events.length; index += 2) {
-        const startEvent = events[index];
-        const terminalEvent = events[index + 1];
-        if (!startEvent || !terminalEvent) throw new Error('Native navigation pair is missing');
-        const start = startEvent.properties ?? {};
-        const terminal = terminalEvent.properties ?? {};
-        expect(start).toMatchObject({
-          action_phase: 'start',
-          parent_action_id: parent,
-          sequence_search_navigation_result: 'pending',
-        });
-        expect(terminal).toMatchObject({
-          action_phase: 'result',
-          action_id: start.action_id,
-          parent_action_id: parent,
-          workflow_action: 'view',
-          workflow_status: 'viewed',
-          sequence_search_navigation_result: 'presented',
-          sequence_search_navigation_surface: 'sequence_canvas',
-        });
-        expect(start.action_id).toMatch(/^[0-9a-f-]{36}$/);
-        expect(start.action_id).not.toBe(parent);
-        ids.add(start.action_id);
-        for (const properties of [start, terminal]) {
-          expect(
-            Object.keys(properties)
-              .filter((key) => key.startsWith('sequence_search_'))
-              .sort()
-          ).toEqual(['sequence_search_navigation_result', 'sequence_search_navigation_surface']);
-          for (const key of [
-            'query',
-            'sequence',
-            'position',
-            'start',
-            'end',
-            'result_count',
-            'path',
-            'filename',
-            'usable_result',
-            'value_delivered',
-          ])
-            expect(properties).not.toHaveProperty(key);
-        }
-      }
-      expect(ids.size).toBe(4);
-      expect(
-        collector
-          .eventsSince(cursor)
-          .filter(
-            (event) =>
-              event.event === 'meaningful_activity_completed' &&
-              ids.has(event.properties?.action_id)
-          )
-      ).toEqual([]);
       expect(
         collector.findLeaks([PRIVATE_FILE_NAME, PRIVATE_SEQUENCE, 'CCCCCC'], { after: cursor })
       ).toEqual([]);
@@ -2287,7 +2304,7 @@ test.describe('native Find target presentation', () => {
           JSON.stringify({
             query,
             navigation: events,
-            distinctNavigationOwners: ids.size,
+            distinctNavigationOwners,
             canvasVisible: true,
           })
         ),
@@ -2340,105 +2357,11 @@ test.describe('native Tracks Find target presentation', () => {
       await expect(viewer).toHaveAttribute('data-sequence-view-mode', 'tracks');
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f');
       await expect(viewer).toHaveAttribute('data-sequence-view-mode', 'tracks');
-      const search = page.getByRole('search', { name: 'Find in sequence' });
-      const input = search.getByLabel('Search pattern');
-      const rows = page.getByTestId('findbar-shell').getByTestId('findbar-aa-result-row');
-      const cursor = collector.cursor();
-      const navigation = () =>
-        collector
-          .eventsSince(cursor)
-          .filter((event) => event.event === 'sequence_search_navigation_observed');
-      await input.fill(EMPTY_QUERY);
-      await collector.waitForEvent(
-        (event) =>
-          event.event === 'sequence_search_observed' &&
-          event.properties?.sequence_search_result === 'empty',
-        { after: cursor }
+      const { cursor, query, events, distinctNavigationOwners } = await expectFindNavigationEvents(
+        page,
+        collector,
+        { emptyQuery: EMPTY_QUERY, matchingQuery: PRIVATE_SEQUENCE, surface: 'sequence_tracks' }
       );
-      await expect(rows).toHaveCount(0);
-      expect(navigation()).toEqual([]);
-      await input.fill(PRIVATE_SEQUENCE);
-      await expect(rows).toHaveCount(1);
-      const query = await collector.waitForEvent(
-        (event) =>
-          event.event === 'sequence_search_observed' &&
-          event.properties?.sequence_search_result === 'matches',
-        { after: cursor }
-      );
-      const parent = query.properties?.action_id;
-      expect(parent).toMatch(/^[0-9a-f-]{36}$/);
-      const actions = [
-        async () => undefined,
-        async () => search.getByRole('button', { name: 'Next match', exact: true }).click(),
-        async () => search.getByRole('button', { name: 'Previous match', exact: true }).click(),
-        async () => rows.first().click(),
-      ];
-      for (const [index, action] of actions.entries()) {
-        await action();
-        await expect
-          .poll(
-            () => navigation().filter((event) => event.properties?.action_phase === 'result').length
-          )
-          .toBe(index + 1);
-      }
-      await collector.waitForTrafficQuiet({ quietMs: 1_000, timeoutMs: 10_000 });
-      const events = navigation();
-      expect(events).toHaveLength(8);
-      const ids = new Set<unknown>();
-      for (let index = 0; index < events.length; index += 2) {
-        const startEvent = events[index];
-        const terminalEvent = events[index + 1];
-        if (!startEvent || !terminalEvent) throw new Error('Native navigation pair is missing');
-        const start = startEvent.properties ?? {};
-        const terminal = terminalEvent.properties ?? {};
-        expect(start).toMatchObject({
-          action_phase: 'start',
-          parent_action_id: parent,
-          sequence_search_navigation_result: 'pending',
-        });
-        expect(terminal).toMatchObject({
-          action_phase: 'result',
-          action_id: start.action_id,
-          parent_action_id: parent,
-          workflow_action: 'view',
-          workflow_status: 'viewed',
-          sequence_search_navigation_result: 'presented',
-          sequence_search_navigation_surface: 'sequence_tracks',
-        });
-        expect(start.action_id).toMatch(/^[0-9a-f-]{36}$/);
-        expect(start.action_id).not.toBe(parent);
-        ids.add(start.action_id);
-        for (const properties of [start, terminal]) {
-          expect(
-            Object.keys(properties)
-              .filter((key) => key.startsWith('sequence_search_'))
-              .sort()
-          ).toEqual(['sequence_search_navigation_result', 'sequence_search_navigation_surface']);
-          for (const key of [
-            'query',
-            'sequence',
-            'position',
-            'start',
-            'end',
-            'result_count',
-            'path',
-            'filename',
-            'usable_result',
-            'value_delivered',
-          ])
-            expect(properties).not.toHaveProperty(key);
-        }
-      }
-      expect(ids.size).toBe(4);
-      expect(
-        collector
-          .eventsSince(cursor)
-          .filter(
-            (event) =>
-              event.event === 'meaningful_activity_completed' &&
-              ids.has(event.properties?.action_id)
-          )
-      ).toEqual([]);
       expect(
         collector.findLeaks([PRIVATE_FILE_NAME, PRIVATE_SEQUENCE, EMPTY_QUERY, assembly.name], {
           after: cursor,
@@ -2449,7 +2372,7 @@ test.describe('native Tracks Find target presentation', () => {
           JSON.stringify({
             query,
             navigation: events,
-            distinctNavigationOwners: ids.size,
+            distinctNavigationOwners,
             tracksVisible: true,
           })
         ),

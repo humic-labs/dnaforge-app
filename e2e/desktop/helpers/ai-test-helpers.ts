@@ -1,6 +1,7 @@
 import type { AppDevTestWindow } from '../../../apps/desktop/src/test/app-dev-bridge';
 import { Page, Route, expect } from '@playwright/test';
 import { dismissWhatsNewDialog, dismissConsentBanner } from '../base-fixtures';
+import { mockMessageStream } from '../../helpers/mock-message-stream';
 import { extractToolTraffic } from '../../helpers/tool-failure-gate';
 import { seedAIProviderCredential } from './credential-setup';
 import {
@@ -255,199 +256,42 @@ export async function setupAITest(page: Page): Promise<void> {
   await page.route('**/mcp/caller', async (route) => {
     await route.fulfill({ json: { ok: true, caller: TEST_AGENT_CALLER } });
   });
-  await page.evaluate((apiKey) => {
-    type ProviderStatus = { isConfigured: boolean; keySource: 'keyring' | 'none' | 'env' };
-    type AISettingsState = {
-      provider: 'anthropic';
-      model: string;
-      assistantRoute: {
-        kind: 'provider';
-        provider: 'anthropic';
-        model: string;
-      };
-      agentTransport: null;
-      isConfigured: boolean;
-      providerStatuses: Record<string, ProviderStatus>;
-      keyringError: null;
-      isLoading: boolean;
-    };
-    type AISettingsStore = {
-      getState: () => AISettingsState;
-      setState: (state: Partial<AISettingsState>) => void;
-    };
+  await page.evaluate(async () => {
+    const store = (window as AppDevTestWindow).__aiSettingsStore;
+    if (!store) throw new Error('window.__aiSettingsStore is not available');
 
     const model = 'claude-sonnet-4-6';
-    localStorage.setItem('dnaforge-browser-mock-keyring:dnaforge:anthropic_api_key', apiKey);
-
-    const store = (window as unknown as { __aiSettingsStore?: AISettingsStore }).__aiSettingsStore;
-    if (!store) throw new Error('window.__aiSettingsStore is not available');
-    const state = store.getState();
     store.setState({
       provider: 'anthropic',
       model,
       assistantRoute: { kind: 'provider', provider: 'anthropic', model },
       agentTransport: null,
-      isConfigured: true,
-      providerStatuses: {
-        ...state.providerStatuses,
-        anthropic: { isConfigured: true, keySource: 'keyring' },
-      },
-      keyringError: null,
       isLoading: false,
     });
-  }, 'sk-ant-test-key-for-e2e-testing');
+    await store.getState().setApiKey('anthropic', 'sk-ant-test-key-for-e2e-testing');
+  });
 }
+
+const BROWSER_CHAT_MODEL = 'claude-sonnet-4-6';
 
 function createToolCallSSE(
   toolCalls: Array<{ name: string; input: Record<string, unknown> }>,
   textResponse?: string
 ): string {
-  const msgId = `msg_${Date.now()}`;
-  const events: string[] = [];
-
-  events.push(
-    `event: message_start\ndata: ${JSON.stringify({
-      type: 'message_start',
-      message: {
-        id: msgId,
-        type: 'message',
-        role: 'assistant',
-        content: [],
-        model: 'claude-sonnet-4-6',
-        stop_reason: null,
-        stop_sequence: null,
-        usage: { input_tokens: 100, output_tokens: 1 },
-      },
-    })}\n\n`
-  );
-
-  let blockIndex = 0;
-
-  if (textResponse) {
-    events.push(
-      `event: content_block_start\ndata: ${JSON.stringify({
-        type: 'content_block_start',
-        index: blockIndex,
-        content_block: { type: 'text', text: '' },
-      })}\n\n`
-    );
-
-    events.push(
-      `event: content_block_delta\ndata: ${JSON.stringify({
-        type: 'content_block_delta',
-        index: blockIndex,
-        delta: { type: 'text_delta', text: textResponse },
-      })}\n\n`
-    );
-
-    events.push(
-      `event: content_block_stop\ndata: ${JSON.stringify({
-        type: 'content_block_stop',
-        index: blockIndex,
-      })}\n\n`
-    );
-
-    blockIndex++;
-  }
-
-  for (const tc of toolCalls) {
-    const toolId = `toolu_${blockIndex}_${Date.now()}`;
-
-    events.push(
-      `event: content_block_start\ndata: ${JSON.stringify({
-        type: 'content_block_start',
-        index: blockIndex,
-        content_block: { type: 'tool_use', id: toolId, name: tc.name, input: {} },
-      })}\n\n`
-    );
-
-    events.push(
-      `event: content_block_delta\ndata: ${JSON.stringify({
-        type: 'content_block_delta',
-        index: blockIndex,
-        delta: { type: 'input_json_delta', partial_json: JSON.stringify(tc.input) },
-      })}\n\n`
-    );
-
-    events.push(
-      `event: content_block_stop\ndata: ${JSON.stringify({
-        type: 'content_block_stop',
-        index: blockIndex,
-      })}\n\n`
-    );
-
-    blockIndex++;
-  }
-
-  events.push(
-    `event: message_delta\ndata: ${JSON.stringify({
-      type: 'message_delta',
-      delta: { stop_reason: toolCalls.length > 0 ? 'tool_use' : 'end_turn', stop_sequence: null },
-      usage: { output_tokens: 50 },
-    })}\n\n`
-  );
-
-  events.push(`event: message_stop\ndata: ${JSON.stringify({ type: 'message_stop' })}\n\n`);
-
-  return events.join('');
+  return mockMessageStream({
+    messageId: `msg_${Date.now()}`,
+    model: BROWSER_CHAT_MODEL,
+    textChunks: textResponse ? [textResponse] : undefined,
+    toolCalls,
+  });
 }
 
 export function createTextSSE(text: string, chunks: readonly string[] = [text]): string {
-  const msgId = `msg_${Date.now()}`;
-  const events: string[] = [];
-
-  events.push(
-    `event: message_start\ndata: ${JSON.stringify({
-      type: 'message_start',
-      message: {
-        id: msgId,
-        type: 'message',
-        role: 'assistant',
-        content: [],
-        model: 'claude-sonnet-4-6',
-        stop_reason: null,
-        stop_sequence: null,
-        usage: { input_tokens: 100, output_tokens: 1 },
-      },
-    })}\n\n`
-  );
-
-  events.push(
-    `event: content_block_start\ndata: ${JSON.stringify({
-      type: 'content_block_start',
-      index: 0,
-      content_block: { type: 'text', text: '' },
-    })}\n\n`
-  );
-
-  for (const chunk of chunks) {
-    events.push(
-      `event: content_block_delta\ndata: ${JSON.stringify({
-        type: 'content_block_delta',
-        index: 0,
-        delta: { type: 'text_delta', text: chunk },
-      })}\n\n`
-    );
-  }
-
-  events.push(
-    `event: content_block_stop\ndata: ${JSON.stringify({
-      type: 'content_block_stop',
-      index: 0,
-    })}\n\n`
-  );
-
-  events.push(
-    `event: message_delta\ndata: ${JSON.stringify({
-      type: 'message_delta',
-      delta: { stop_reason: 'end_turn', stop_sequence: null },
-      usage: { output_tokens: 50 },
-    })}\n\n`
-  );
-
-  events.push(`event: message_stop\ndata: ${JSON.stringify({ type: 'message_stop' })}\n\n`);
-
-  return events.join('');
+  return mockMessageStream({
+    messageId: `msg_${Date.now()}`,
+    model: BROWSER_CHAT_MODEL,
+    textChunks: chunks,
+  });
 }
 
 export function createMockToolResponse(

@@ -7,11 +7,6 @@
       "since": "2026-12-10",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"imports valid files and preserves a failed file before another import\": Error: expect(locator).toHaveCount(expected) failed / Locator:  getByTestId('active-migration') / Expected: 0."
     },
-    "e2e/electron/agent-views-documents.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "\"one notebook insertion path preserves human text, native entities, files and tables after reopen\": notebook_document fails with INVALID_TOOL_OUTPUT because its result does not match the tool's advertised output schema at /result (anyOf) (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723; the same error locally on the official build).",
-      "since": "2026-12-10"
-    },
     "e2e/electron/alignment-dev-scenario.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"reviewing and applying a mutation updates the real GenBank reference and marks alignments\": the Review button never became visible.",

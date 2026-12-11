@@ -5,7 +5,8 @@
 - Every merge to `dev` runs the Electron end-to-end suite on standard
   GitHub-hosted runners: Linux shards, plus macOS groups for specs whose lane is
   `macos-gpu`. A running suite is never cancelled; a newer push replaces only
-  the run still waiting.
+  the push run still waiting. The scheduled nightly waits in its own queue, so a
+  push never replaces it.
 - The nightly run skips a commit whose earlier nightly already ran the hosted
   references and passed. When the commit only passed the suite on push, the
   nightly runs just the hosted references.

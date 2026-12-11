@@ -1,6 +1,7 @@
 // @electron-lane linux
+import { createNotebookFromRootButton } from './helpers/notebook-creation';
 import { readFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { expect, test } from './electron-fixtures';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
@@ -12,18 +13,7 @@ test('Explorer Enter rename uses the notebook owner and preserves saved content 
   const originalTitle = 'Explorer rename notebook';
   const nextTitle = 'Notebook renamed with Enter';
   const content = 'Saved notebook content survives an Explorer rename.';
-  await page
-    .getByRole('button', { name: `Create in ${basename(workspace.dir)}`, exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Notebook Entry', exact: true }).click();
-  await page
-    .getByRole('menu', { name: 'Notebook Entry actions', exact: true })
-    .getByRole('menuitem', { name: 'Create', exact: true })
-    .click();
-  const input = page.getByTestId('file-tree-rename-input');
-  await input.fill(originalTitle);
-  await input.press('Enter');
-  await expect(input).toHaveCount(0);
+  await createNotebookFromRootButton(page, workspace.dir, originalTitle);
   const editor = page.getByTestId('notebook-editor-body').locator('[contenteditable="true"]');
   await editor.fill(content);
   await editor.press('ControlOrMeta+s');
@@ -33,6 +23,7 @@ test('Explorer Enter rename uses the notebook owner and preserves saved content 
 
   await page.getByRole('treeitem', { name: originalTitle, exact: true }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+  const input = page.getByTestId('file-tree-rename-input');
   await input.fill(nextTitle);
   await input.press('Enter');
   await expect(input).toHaveCount(0);
