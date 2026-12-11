@@ -1,3 +1,5 @@
+import { createIndexedDbConnection } from './indexed-db-connection';
+
 export function createIndexedDbCache<Entry>(
   databaseName: string,
   storeName: string,
@@ -32,34 +34,23 @@ export function createIndexedDbCache<Entry>(
     };
   }
 
-  let pending: Promise<ReturnType<typeof access>> | null = null;
-  function open() {
-    if (pending) return pending;
-    pending = new Promise((resolve, reject) => {
-      if (typeof window === 'undefined' || !window.indexedDB) {
-        reject(new Error('IndexedDB not available'));
-        return;
-      }
-      const request = indexedDB.open(databaseName, 1);
-      request.onerror = () => {
-        onOpenError?.(request.error);
-        reject(request.error);
-      };
-      request.onsuccess = () => resolve(access(request.result));
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains(storeName)) {
-          const store = db.createObjectStore(storeName, { keyPath: 'key' });
-          onCreate?.(store);
-        }
-      };
-    });
-    return pending;
-  }
-  return {
-    open,
-    reset: () => {
-      pending = null;
+  const connection = createIndexedDbConnection(
+    () => {
+      if (typeof window === 'undefined' || !window.indexedDB)
+        throw new Error('IndexedDB not available');
+      return indexedDB.open(databaseName, 1);
     },
-  };
+    (db) => {
+      if (!db.objectStoreNames.contains(storeName)) {
+        const store = db.createObjectStore(storeName, { keyPath: 'key' });
+        onCreate?.(store);
+      }
+    },
+    (error) => {
+      onOpenError?.(error);
+      return error;
+    },
+    access
+  );
+  return { open: connection.open, reset: connection.close };
 }
