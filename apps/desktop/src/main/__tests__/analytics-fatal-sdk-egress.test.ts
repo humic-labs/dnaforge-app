@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -45,8 +45,8 @@ const identity = {
 };
 
 let analytics: Analytics;
-let immediate: ReturnType<typeof vi.spyOn<PostHog, 'captureImmediate'>>;
-let flush: ReturnType<typeof vi.spyOn<PostHog, 'flush'>>;
+let immediate: MockInstance<PostHog['captureImmediate']>;
+let flush: MockInstance<PostHog['flush']>;
 let requests: CapturedRequest[];
 let transportFailure: Error | null;
 let nextFetch: (() => void) | undefined;
@@ -270,7 +270,9 @@ describe('fatal main event with the real Node SDK', () => {
     const sdkErrors: Error[] = [];
     analytics.trackRenderProcessCrashed('crashed', { exit_code: 11 });
     expect(immediate).toHaveBeenCalledTimes(1);
-    const sdk = immediate.mock.contexts[0]!;
+    const sdk = immediate.mock.contexts[0];
+    if (!(sdk instanceof (await import('posthog-node')).PostHog))
+      throw new Error('Expected a PostHog instance.');
     const unsubscribe = sdk.on('error', (error) => sdkErrors.push(error as Error));
     const result = Promise.allSettled([immediate.mock.results[0]!.value]);
     try {

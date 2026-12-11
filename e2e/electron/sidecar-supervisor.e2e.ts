@@ -20,6 +20,7 @@ import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { randomBytes } from 'crypto';
 import { createServer } from 'net';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { createDisposableScenarioTestProfile } from '../helpers/disposable-scenario-profile';
@@ -402,13 +403,7 @@ function supervisorRuntime<K extends keyof SupervisorRuntime>(
 
 function supervisorLifecycle(app: ElectronApplication) {
   return app.evaluate(() => {
-    const bridge = (
-      globalThis as typeof globalThis & {
-        __waypointTest?: {
-          getSidecarSessionState(): { owner: string; generation: number; state: string };
-        };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
     if (!bridge) throw new Error('main-process test bridge unavailable');
     const { owner, generation, state } = bridge.getSidecarSessionState();
     return { owner, generation, state };
@@ -428,11 +423,7 @@ function processIdentity(pid: number): string | null {
 
 async function pauseOwnedSidecar(app: ElectronApplication): Promise<() => void> {
   const pid = await app.evaluate(() => {
-    const bridge = (
-      globalThis as typeof globalThis & {
-        __waypointTest?: { getOwnedSidecarScheduling(): { pid: number | null } };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
     if (!bridge) throw new Error('main-process test bridge unavailable');
     return bridge.getOwnedSidecarScheduling().pid;
   });
@@ -620,13 +611,7 @@ async function mainProcessAuthProbe(app: ElectronApplication): Promise<{
   body: string;
 }> {
   return app.evaluate(async () => {
-    const bridge = (
-      globalThis as typeof globalThis & {
-        __waypointTest?: {
-          sidecarRequest(path: string): Promise<{ status: number; body: string }>;
-        };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
     if (!bridge) throw new Error('main-process test bridge unavailable');
     return bridge.sidecarRequest('/services/');
   });
@@ -639,18 +624,7 @@ async function sidecarSessionState(app: ElectronApplication): Promise<{
   token: string;
 }> {
   return app.evaluate(() => {
-    const bridge = (
-      globalThis as typeof globalThis & {
-        __waypointTest?: {
-          getSidecarSessionState(): {
-            owner: string;
-            generation: number;
-            state: string;
-            token: string;
-          };
-        };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
     if (!bridge) throw new Error('main-process test bridge unavailable');
     return bridge.getSidecarSessionState();
   });

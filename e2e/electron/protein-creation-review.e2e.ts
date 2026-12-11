@@ -2,7 +2,7 @@
 import { basename, join } from 'node:path';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { expect, fileTreeItemByName, test, testWithWorkspace } from './electron-fixtures';
-import { ENTITY_RECORD_ARTIFACT_CURRENT_SCHEMA } from '../../apps/desktop/src/shared/registry-file-types';
+import { ENTITY_RECORD_ARTIFACT_CURRENT_SCHEMA } from '../../packages/core/scientific-artifacts/src/shared/registry-file-types';
 import { type TestWorkspace } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 

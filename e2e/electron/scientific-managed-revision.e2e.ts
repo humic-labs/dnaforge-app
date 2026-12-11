@@ -19,6 +19,7 @@ import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { callStdioTool, getApiUrl, waitForSidecar } from './helpers/accepted-assembly-mcp';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 test('ordinary managed sequence Save accepts matching package metadata and edit history before publishing owned Git paths', async ({
   page,
@@ -86,7 +87,7 @@ test('ordinary managed sequence Save accepts matching package metadata and edit 
     .poll(() => parseSequencePackageDocument(readFileSync(paths.metaPath, 'utf8')).name)
     .toBe(metadataName);
   await drawer.getByRole('button', { name: 'Close metadata' }).click();
-  await page.evaluate((root) => window.__test!.waitForWorkspaceReconcileIdle(root), workspace.dir);
+  await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
   const beforeText = readFileSync(paths.productPath, 'utf8');
   const beforeMetadataText = readFileSync(paths.metaPath, 'utf8');
   const metadata = parseSequencePackageDocument(beforeMetadataText);

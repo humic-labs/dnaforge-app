@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { statSync } from 'node:fs';
 
 import { closeIndexedApp, launchIndexedApp, waitForViewerAlive, type IndexedApp } from './harness';
+import type { WebGLSnapshot } from '../../../packages/core/genome-renderer/src/index';
 import { isScenarioPresetReady } from '../../helpers/desktop-test-window';
 import {
   GENOME_ASSETS_ROOT,
@@ -113,17 +114,7 @@ async function readMutationState(page: Page): Promise<{
           }>;
         };
       };
-      __webglStateSnapshot?: () => {
-        instances?: Array<{
-          visible?: boolean;
-          app?: { alive?: boolean };
-          frameCount?: number;
-          state?: {
-            highlightRange?: [number, number] | null;
-            viewportRange?: [number, number] | null;
-          };
-        }>;
-      };
+      __webglStateSnapshot?: () => Partial<Pick<WebGLSnapshot, 'instances'>>;
       __webglRenderer?: {
         getTrackDiagnostics?: (id: string) => {
           readDifferenceMarkCount?: number;

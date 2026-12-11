@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { isWorkspaceMountReady, mountWorkspaceFolder } from './renderer-workspace-mount';
 
 export async function waitForAgentCallerReady(page: Page): Promise<void> {
   let consecutiveReady = 0;
@@ -30,10 +31,10 @@ export async function waitForAgentCallerReady(page: Page): Promise<void> {
 
 export async function prepareAgentWorkspace(page: Page, workspaceRoot: string): Promise<void> {
   await waitForAgentCallerReady(page);
-  await page.waitForFunction(() => typeof window.__test?.mountFolderInPlace === 'function', null, {
+  await page.waitForFunction(isWorkspaceMountReady, null, {
     timeout: 30_000,
   });
-  await page.evaluate(async (root) => window.__test!.mountFolderInPlace(root), workspaceRoot);
+  await page.evaluate(mountWorkspaceFolder, workspaceRoot);
   await page.waitForFunction(
     (root) => window.__test?.getWorkspaceRootPaths().includes(root),
     workspaceRoot,

@@ -11,6 +11,7 @@ import {
 import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { usePublishedGrch38 } from './fixtures/prepared-grch38';
 import { frameBudget } from '../helpers/frame-budget';
+import type { RenderState, WebGLSnapshot } from '../../packages/core/genome-renderer/src/index';
 import { createNativeWheelInput, type NativeWheelPacket } from './fixtures/native-wheel-input';
 import { clickOpenHostedReference } from './fixtures/reference-library';
 import {
@@ -66,23 +67,12 @@ interface IndexedRuntime {
   __webglRenderer?: IndexedRenderer;
   __webglRendererByProduct?: { indexed?: IndexedRenderer };
   __webglGenome?: { length: number; circular: boolean };
-  __webglState?: {
-    zoom: number;
-    viewOffset: number;
-    width: number;
-    performanceMode?: string;
-  };
+  __webglState?: Pick<RenderState, 'zoom' | 'viewOffset' | 'width'> &
+    Partial<Pick<RenderState, 'performanceMode'>>;
   __webglSetZoom?: (zoom: number) => void;
   __webglSetViewOffset?: (offset: number) => void;
   __webglRequestRender?: () => void;
-  __webglStateSnapshot?: () => {
-    instances?: Array<{
-      visible?: boolean;
-      app?: { alive?: boolean };
-      frameCount?: number;
-      frameCircuit?: unknown;
-    }>;
-  };
+  __webglStateSnapshot?: () => Partial<Pick<WebGLSnapshot, 'instances'>>;
 }
 
 async function readPose(page: Page, anchorX: number) {

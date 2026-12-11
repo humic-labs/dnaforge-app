@@ -1360,7 +1360,7 @@ export function createNativeNotebookWorkingCopies(options: {
         filter: { entityTypes: type ? [type] : ['sequence', 'page', 'primer'] },
         limit,
       });
-      return page.items.map((entity) => ({ ...entity, entityId: entity.id }));
+      return page.items.map(({ id, type, name }) => ({ entityId: id, type, name }));
     },
     async prepareReferenceInsertion(scope, operation) {
       if (operation.tableReference) {

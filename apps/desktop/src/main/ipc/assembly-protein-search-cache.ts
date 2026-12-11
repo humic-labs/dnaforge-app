@@ -9,7 +9,7 @@ import {
   type PrepackedProteinSearchIndexManifestV1,
 } from '@waypoint/genome-data';
 
-import { joinPath } from '../../features/sequence/indexed-genome-paths';
+import { joinPath } from '../../shared/indexed-genome-paths';
 import type { AssemblyAnnotationSceneReadRequest } from '../../shared/indexed-genome';
 import {
   assemblyAnnotationSearchPlacement,

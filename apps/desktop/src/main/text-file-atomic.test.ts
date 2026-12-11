@@ -1,10 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
-import { withTemporaryDirectory } from '../test/fixtures/temporary-directories';
+import {
+  createTemporaryDirectory,
+  withTemporaryDirectory,
+} from '../test/fixtures/temporary-directories';
 
 import { writeTextFileAtomicInMain } from './text-file-atomic';
 import { assertTextFileAtomicWriteInput } from '../shared/text-file-atomic';
@@ -142,24 +144,21 @@ describe('general atomic text-file writer', () => {
 
 describe('atomic text publication authority', () => {
   it('keeps original bytes and cleans the temporary file when current authority refuses publication', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-atomic-authority-'));
+    using temporaryDirectory = createTemporaryDirectory('dnaforge-atomic-authority-');
+    const root = temporaryDirectory.path;
     const destination = join(root, 'saved.txt');
     writeFileSync(destination, 'original');
-    try {
-      await expect(
-        writeTextFileAtomicInMain(
-          { path: destination, content: 'new' },
-          {
-            beforePublish: () => {
-              throw new Error('access changed');
-            },
-          }
-        )
-      ).rejects.toThrow('access changed');
-      expect(readFileSync(destination, 'utf8')).toBe('original');
-      expect(readdirSync(root)).toEqual(['saved.txt']);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    await expect(
+      writeTextFileAtomicInMain(
+        { path: destination, content: 'new' },
+        {
+          beforePublish: () => {
+            throw new Error('access changed');
+          },
+        }
+      )
+    ).rejects.toThrow('access changed');
+    expect(readFileSync(destination, 'utf8')).toBe('original');
+    expect(readdirSync(root)).toEqual(['saved.txt']);
   });
 });

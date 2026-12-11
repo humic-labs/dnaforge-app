@@ -2544,7 +2544,7 @@ describe('hosted reference asset authority', () => {
               sourceGenerationRoot: join(cacheRoot, CATALOG_ENTRY.id, 'generations', 'g1'),
             }
           : {
-              status: 'stale',
+              status: 'needs-refresh',
               reason: 'source-index-missing',
               message: 'source files missing',
             },

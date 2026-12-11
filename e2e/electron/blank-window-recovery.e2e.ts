@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import {
+  type InstalledMainTestGlobals,
   testWithWorkspace,
   expect,
   fileTreeItemByName,
@@ -19,11 +20,7 @@ const test = testWithWorkspace({ name: 'blank-window-recovery' });
 
 async function dirty(app: ElectronApplication): Promise<boolean> {
   return app.evaluate(() => {
-    const bridge = (
-      globalThis as unknown as {
-        __waypointTest?: { getDirtyState(): { hasDirtyWork: boolean } };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as unknown as Partial<InstalledMainTestGlobals>).__waypointTest;
     if (!bridge) throw new Error('Main-process test bridge is missing');
     return bridge.getDirtyState().hasDirtyWork;
   });

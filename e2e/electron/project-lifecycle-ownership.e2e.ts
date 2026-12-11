@@ -11,6 +11,10 @@ import type {
   OpenWorkspaceOptions,
 } from '../../apps/desktop/src/features/workspace-loader/types';
 import { test, expect } from './electron-fixtures';
+import {
+  readWorkspaceRoots,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 
 type EventReceipt = { event?: string; properties?: Record<string, unknown> };
 type Collector = {
@@ -175,9 +179,7 @@ function open(page: Page, path: string, options: OpenWorkspaceOptions = {}) {
   );
 }
 function roots(page: Page) {
-  return page.evaluate(() =>
-    (window as unknown as { __test: Bridge }).__test.getWorkspaceRootPaths()
-  );
+  return page.evaluate(readWorkspaceRoots);
 }
 async function installFault(
   app: ElectronApplication,
@@ -1164,15 +1166,7 @@ test('a successfully completed old native index cannot settle a newer same-root 
         {
           stage: 'settle native index',
           run: () =>
-            page.evaluate(
-              (root) =>
-                (
-                  window as unknown as {
-                    __test: { waitForWorkspaceReconcileIdle(root: string): Promise<void> };
-                  }
-                ).__test.waitForWorkspaceReconcileIdle(root),
-              path
-            ),
+            page.evaluate(waitForWorkspaceReconciliation, path),
         },
         {
           stage: 'restore native fault',
@@ -1202,15 +1196,7 @@ test('a real partial native catalog read preserves files and recovers through it
     await consent(page);
     const path = root('partial-catalog');
     expect(await open(page, path)).toBe(true);
-    await page.evaluate(
-      (root) =>
-        (
-          window as unknown as {
-            __test: { waitForWorkspaceReconcileIdle(root: string): Promise<void> };
-          }
-        ).__test.waitForWorkspaceReconcileIdle(root),
-      path
-    );
+    await page.evaluate(waitForWorkspaceReconciliation, path);
     const entityId = `f22-controlled-${randomUUID()}`;
     const [workspace] = await page.evaluate(
       (path) =>

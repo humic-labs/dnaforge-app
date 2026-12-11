@@ -1,3 +1,4 @@
+import { createTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import './workspace-sync-test-environment';
 import {
   holdNextUpload,
@@ -125,135 +126,129 @@ describe('manifest upload scheduling', () => {
   });
 
   it('requires complete scientific placement and history authority before accepting an upload receipt', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'scientific-upload-receipt-'));
-    try {
-      const bytes = Buffer.from('retained project bytes');
-      const archiveBytes = Buffer.from('transport fixture archive');
-      const digest = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
-      const filePath = join(root, 'current'),
-        archivePath = join(root, 'archive');
-      writeFileSync(filePath, bytes);
-      writeFileSync(archivePath, archiveBytes);
-      const fileManifest: WorkspaceSyncManifestV1 = {
-        schemaVersion: 1,
-        files: [
-          {
-            path: 'notes.md',
-            contentSha256: digest(bytes),
-            sizeBytes: bytes.length,
-            contentType: 'text/markdown',
-          },
-        ],
-      };
-      const fileManifestSha256 = createHash('sha256')
-        .update(workspaceSyncManifestHashInput(fileManifest))
-        .digest('hex');
-      const scientificHistory = {
-        formatVersion: 1 as const,
-        logicalWorkspaceId: 'ws1' as never,
-        acceptedHead: null,
-        archive: {
-          hash: `sha256:${digest(archiveBytes)}` as never,
-          byteLength: archiveBytes.length,
-        },
-      };
-      const scientificBlobRefs = [
-        { hash: `sha256:${digest(bytes)}` as never, byteLength: bytes.length },
-      ];
-      const ownerAccountId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-      const request = {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        ownerAccountId,
-        baseVersionId: null,
-        idempotencyKey: 'scientific-complete-receipt',
-        manifest: fileManifest,
-        fileManifestSha256,
-        scientificHistory,
-        scientificBlobRefs,
-        fileSources: new Map([['notes.md', filePath]]),
-        scientificBlobSources: new Map([
-          [scientificHistory.archive.hash, archivePath],
-          [scientificBlobRefs[0].hash, filePath],
-        ]),
-      };
-      const authority = {
-        status: 'ready',
-        workspaceId: REMOTE_WORKSPACE_ID,
-        version: {
-          id: REMOTE_VERSION_ID,
-          versionNumber: 1,
-          representation: 'scientific_manifest_v1',
-          fileManifestSha256,
-          contentSha256: workspaceSyncScientificContentSha256(
-            fileManifestSha256,
-            scientificHistory
-          ),
+    using temporaryDirectory = createTemporaryDirectory('scientific-upload-receipt-');
+    const root = temporaryDirectory.path;
+    const bytes = Buffer.from('retained project bytes');
+    const archiveBytes = Buffer.from('transport fixture archive');
+    const digest = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
+    const filePath = join(root, 'current'),
+      archivePath = join(root, 'archive');
+    writeFileSync(filePath, bytes);
+    writeFileSync(archivePath, archiveBytes);
+    const fileManifest: WorkspaceSyncManifestV1 = {
+      schemaVersion: 1,
+      files: [
+        {
+          path: 'notes.md',
+          contentSha256: digest(bytes),
           sizeBytes: bytes.length,
-          fileCount: 1,
-          createdAt: '2026-10-13T00:00:00.000Z',
-          finalizedAt: '2026-10-13T00:00:01.000Z',
+          contentType: 'text/markdown',
         },
-        manifest: fileManifest,
-        resourceIdentities: [{ path: 'notes.md', resourceId: REMOTE_VERSION_ID }],
-        scientificHistory,
-        scientificBlobRefs,
-      };
-      let returned: Record<string, unknown> = authority;
-      const expectedRecovery = workspaceSyncRecoveryCandidateRequest({
-        ...request,
-        reason: 'dirty',
-      });
-      const transport: DesktopSyncClient = {
-        requestStream: vi.fn(),
-        requestJson: async <T>(
-          path: string,
-          options: Parameters<DesktopSyncClient['requestJson']>[1]
-        ) => {
-          expect(options.expectedAccountId).toBe(ownerAccountId);
-          if (path.endsWith('/storage-policy?fileSelectionVersion=1'))
-            return publicationPolicy() as T;
-          if (path.endsWith('/reserve')) {
-            const body = options.body as { contentSha256: string; sizeBytes: number };
-            return { status: 'ready', blobId: REMOTE_VERSION_ID, ...body } as T;
-          }
-          if (path.endsWith('/recovery-candidates'))
-            return {
-              status: 'retained',
-              workspaceId: REMOTE_WORKSPACE_ID,
-              candidate: {
-                id: REMOTE_VERSION_ID,
-                accountId: ownerAccountId,
-                baseVersionId: null,
-                contentSha256: expectedRecovery.contentSha256,
-                requestSha256: expectedRecovery.requestSha256,
-                reason: 'dirty',
-                coverage: 'captured-bytes',
-                createdAt: '2026-10-13T00:00:00.000Z',
-                expiresAt: '2026-10-20T00:00:00.000Z',
-                representation: 'scientific_manifest_v1',
-                fileManifestSha256,
-                scientificHistory,
-                scientificBlobRefs,
-              },
-            } as T;
-          return returned as T;
-        },
-      };
-      const client = createWorkspaceSyncUploadClient(transport);
-      await expect(client.createVersion(request)).resolves.toMatchObject(authority);
-      for (const missing of ['manifest', 'resourceIdentities', 'scientificBlobRefs']) {
-        returned = { ...authority };
-        delete returned[missing];
-        await expect(client.createVersion(request)).rejects.toMatchObject({ code: 'BAD_RESPONSE' });
-      }
-      returned = {
-        ...authority,
-        resourceIdentities: [{ path: 'different.md', resourceId: REMOTE_VERSION_ID }],
-      };
+      ],
+    };
+    const fileManifestSha256 = createHash('sha256')
+      .update(workspaceSyncManifestHashInput(fileManifest))
+      .digest('hex');
+    const scientificHistory = {
+      formatVersion: 1 as const,
+      logicalWorkspaceId: 'ws1' as never,
+      acceptedHead: null,
+      archive: {
+        hash: `sha256:${digest(archiveBytes)}` as never,
+        byteLength: archiveBytes.length,
+      },
+    };
+    const scientificBlobRefs = [
+      { hash: `sha256:${digest(bytes)}` as never, byteLength: bytes.length },
+    ];
+    const ownerAccountId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const request = {
+      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
+      ownerAccountId,
+      baseVersionId: null,
+      idempotencyKey: 'scientific-complete-receipt',
+      manifest: fileManifest,
+      fileManifestSha256,
+      scientificHistory,
+      scientificBlobRefs,
+      fileSources: new Map([['notes.md', filePath]]),
+      scientificBlobSources: new Map([
+        [scientificHistory.archive.hash, archivePath],
+        [scientificBlobRefs[0].hash, filePath],
+      ]),
+    };
+    const authority = {
+      status: 'ready',
+      workspaceId: REMOTE_WORKSPACE_ID,
+      version: {
+        id: REMOTE_VERSION_ID,
+        versionNumber: 1,
+        representation: 'scientific_manifest_v1',
+        fileManifestSha256,
+        contentSha256: workspaceSyncScientificContentSha256(fileManifestSha256, scientificHistory),
+        sizeBytes: bytes.length,
+        fileCount: 1,
+        createdAt: '2026-10-13T00:00:00.000Z',
+        finalizedAt: '2026-10-13T00:00:01.000Z',
+      },
+      manifest: fileManifest,
+      resourceIdentities: [{ path: 'notes.md', resourceId: REMOTE_VERSION_ID }],
+      scientificHistory,
+      scientificBlobRefs,
+    };
+    let returned: Record<string, unknown> = authority;
+    const expectedRecovery = workspaceSyncRecoveryCandidateRequest({
+      ...request,
+      reason: 'dirty',
+    });
+    const transport: DesktopSyncClient = {
+      requestStream: vi.fn(),
+      requestJson: async <T>(
+        path: string,
+        options: Parameters<DesktopSyncClient['requestJson']>[1]
+      ) => {
+        expect(options.expectedAccountId).toBe(ownerAccountId);
+        if (path.endsWith('/storage-policy?fileSelectionVersion=1'))
+          return publicationPolicy() as T;
+        if (path.endsWith('/reserve')) {
+          const body = options.body as { contentSha256: string; sizeBytes: number };
+          return { status: 'ready', blobId: REMOTE_VERSION_ID, ...body } as T;
+        }
+        if (path.endsWith('/recovery-candidates'))
+          return {
+            status: 'retained',
+            workspaceId: REMOTE_WORKSPACE_ID,
+            candidate: {
+              id: REMOTE_VERSION_ID,
+              accountId: ownerAccountId,
+              baseVersionId: null,
+              contentSha256: expectedRecovery.contentSha256,
+              requestSha256: expectedRecovery.requestSha256,
+              reason: 'dirty',
+              coverage: 'captured-bytes',
+              createdAt: '2026-10-13T00:00:00.000Z',
+              expiresAt: '2026-10-20T00:00:00.000Z',
+              representation: 'scientific_manifest_v1',
+              fileManifestSha256,
+              scientificHistory,
+              scientificBlobRefs,
+            },
+          } as T;
+        return returned as T;
+      },
+    };
+    const client = createWorkspaceSyncUploadClient(transport);
+    await expect(client.createVersion(request)).resolves.toMatchObject(authority);
+    for (const missing of ['manifest', 'resourceIdentities', 'scientificBlobRefs']) {
+      returned = { ...authority };
+      delete returned[missing];
       await expect(client.createVersion(request)).rejects.toMatchObject({ code: 'BAD_RESPONSE' });
-    } finally {
-      rmSync(root, { recursive: true, force: true });
     }
+    returned = {
+      ...authority,
+      resourceIdentities: [{ path: 'different.md', resourceId: REMOTE_VERSION_ID }],
+    };
+    await expect(client.createVersion(request)).rejects.toMatchObject({ code: 'BAD_RESPONSE' });
   });
 
   it('refreshes an account-bound policy on each retry and rejects a downgrade before reserving bytes', async () => {
@@ -1702,7 +1697,8 @@ describe('workspace sync upload worker', () => {
   });
 
   it('durably enqueues an uncommitted watcher edit after a direct retry upload succeeds', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'sync-watcher-edit-'));
+    using temporaryDirectory = createTemporaryDirectory('sync-watcher-edit-');
+    const root = temporaryDirectory.path;
     await initManagedRepo(root);
     writeFileSync(join(root, 'design.gb'), 'LOCUS       design\nORIGIN\n        1 atgc\n//\n');
     db.prepare('UPDATE workspaces SET path = ? WHERE id = 1').run(root);
@@ -1713,36 +1709,32 @@ describe('workspace sync upload worker', () => {
       paths: ['design.gb'],
       nowMs,
     });
-    try {
-      enqueueWorkspaceAUpload(db, { id: 'queue-a', baseRemoteVersionId: 'remote-base-a', nowMs });
-      let localHeadSha = 'head-a';
-      let workingTreeDirty = false;
-      const pendingUpload = holdUpload();
-      const worker = new WorkspaceSyncUploadWorker(db, {
-        ...baseDeps(),
-        getCurrentLocalHeadSha: () => localHeadSha,
-        commitWorkingTreeIfDirty: async () => {
-          if (!workingTreeDirty) return localHeadSha;
-          workingTreeDirty = false;
-          localHeadSha = 'head-b';
-          return localHeadSha;
-        },
-      });
+    enqueueWorkspaceAUpload(db, { id: 'queue-a', baseRemoteVersionId: 'remote-base-a', nowMs });
+    let localHeadSha = 'head-a';
+    let workingTreeDirty = false;
+    const pendingUpload = holdUpload();
+    const worker = new WorkspaceSyncUploadWorker(db, {
+      ...baseDeps(),
+      getCurrentLocalHeadSha: () => localHeadSha,
+      commitWorkingTreeIfDirty: async () => {
+        if (!workingTreeDirty) return localHeadSha;
+        workingTreeDirty = false;
+        localHeadSha = 'head-b';
+        return localHeadSha;
+      },
+    });
 
-      const uploading = worker.runNext();
-      await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
-      workingTreeDirty = true;
-      nextJobId = 'queue-b';
-      worker.scheduleWorkspaceChanged('workspace-a');
-      pendingUpload.release();
+    const uploading = worker.runNext();
+    await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
+    workingTreeDirty = true;
+    nextJobId = 'queue-b';
+    worker.scheduleWorkspaceChanged('workspace-a');
+    pendingUpload.release();
 
-      await expect(uploading).resolves.toMatchObject({ status: 'uploaded' });
-      expect(queueStatus(db, 'queue-a')).toBe('succeeded');
-      expect(queueStatus(db, 'queue-b')).toBe('pending');
-      expect(localHeadSha).toBe('head-b');
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    await expect(uploading).resolves.toMatchObject({ status: 'uploaded' });
+    expect(queueStatus(db, 'queue-a')).toBe('succeeded');
+    expect(queueStatus(db, 'queue-b')).toBe('pending');
+    expect(localHeadSha).toBe('head-b');
   });
 
   it('flushes the exact workspace job even when an older upload for another workspace exists', async () => {

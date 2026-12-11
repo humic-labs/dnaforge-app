@@ -107,66 +107,78 @@ import type { ResidentPrepackedAnnotationScene } from './indexed-prepacked-scene
 
 import type { OverlayPresenterCollaborators } from './indexed-annotation-overlay-collaborators';
 
-export type CompiledBroadOverlayGlue = {
-  pixiRenderer: Renderer | null;
-  currentGenomeIdentity: string;
-  genomeLength: number;
+type CompiledSurfaceSources = {
+  retained: {
+    pixiRenderer: Renderer | null;
+    presentationVisible: boolean;
+    genomeWideTextureCacheLayer: GenomeWideTextureCacheLayer | null;
+    sealCompiledBroadPresentedFrame(
+      camera: RetainedOverlayCameraState,
+      options: { clearImmediate: boolean }
+    ): true;
+  };
+  layout: {
+    currentGenomeIdentity: string;
+    genomeLength: number;
+    _layout: { annotationOffset: number } | null;
+    maxAnnotationLane: number;
+    currentAnnotationSourceFingerprint: string | null;
+    currentAnnotationPlacementFingerprint: string | null;
+    currentGenomeAnnotationSourcePlacementProvenance: {
+      sourceFingerprint: string;
+      placementFingerprint: string;
+    } | null;
+    annotationLayerTypesForPresentation(): string[];
+    reconcileAnnotationLaneEnvelopeAuthority(): void;
+  };
   container: Container;
-  _layout: { annotationOffset: number } | null;
-  presentationVisible: boolean;
-  genomeWideTextureCacheLayer: GenomeWideTextureCacheLayer | null;
-  maxAnnotationLane: number;
-  currentAnnotationSourceFingerprint: string | null;
-  currentAnnotationPlacementFingerprint: string | null;
-  currentGenomeAnnotationSourcePlacementProvenance: {
-    sourceFingerprint: string;
-    placementFingerprint: string;
-  } | null;
-  prepackedAnnotationRuntimePolicy: AnnotationPolicyGpuRuntimeV1 | null;
-  prepackedAnnotationSceneResidents: Map<string, ResidentPrepackedAnnotationScene>;
-  prepackedAnnotationSceneReplacementCandidates: Map<string, ResidentPrepackedAnnotationScene>;
-  prepackedAnnotationSceneLayer: unknown;
-  prepackedAnnotationSceneOwnerKey: string | null;
-  prepackedAnnotationSceneResidentClock: number;
-  annotationLayerTypesForPresentation(): string[];
-  reconcileAnnotationLaneEnvelopeAuthority(): void;
-  sealCompiledBroadPresentedFrame(
-    camera: RetainedOverlayCameraState,
-    options: { clearImmediate: boolean }
-  ): true;
+  prepacked: {
+    prepackedAnnotationRuntimePolicy: AnnotationPolicyGpuRuntimeV1 | null;
+    prepackedAnnotationSceneResidents: Map<string, ResidentPrepackedAnnotationScene>;
+    prepackedAnnotationSceneReplacementCandidates: Map<string, ResidentPrepackedAnnotationScene>;
+    prepackedAnnotationSceneLayer: unknown;
+    prepackedAnnotationSceneOwnerKey: string | null;
+    prepackedAnnotationSceneResidentClock: number;
+  };
 };
 
 const EMPTY_PREPACKED_RESIDENTS = new Map<string, ResidentPrepackedAnnotationScene>();
 const EMPTY_PREPACKED_CANDIDATES = new Map<string, ResidentPrepackedAnnotationScene>();
 
-export function idleCompiledBroadOverlayGlue(): CompiledBroadOverlayGlue {
+function detachedCompiledSurfaceSources(): CompiledSurfaceSources {
   const children: unknown[] = [];
   return {
-    pixiRenderer: null,
-    currentGenomeIdentity: '',
-    genomeLength: 0,
+    retained: {
+      pixiRenderer: null,
+      presentationVisible: true,
+      genomeWideTextureCacheLayer: null,
+      sealCompiledBroadPresentedFrame() {
+        return true;
+      },
+    },
+    layout: {
+      currentGenomeIdentity: '',
+      genomeLength: 0,
+      _layout: null,
+      maxAnnotationLane: 0,
+      currentAnnotationSourceFingerprint: null,
+      currentAnnotationPlacementFingerprint: null,
+      currentGenomeAnnotationSourcePlacementProvenance: null,
+      annotationLayerTypesForPresentation: () => [],
+      reconcileAnnotationLaneEnvelopeAuthority() {},
+    },
     container: {
       children,
       addChildAt() {},
       removeChild() {},
     } as unknown as Container,
-    _layout: null,
-    presentationVisible: true,
-    genomeWideTextureCacheLayer: null,
-    maxAnnotationLane: 0,
-    currentAnnotationSourceFingerprint: null,
-    currentAnnotationPlacementFingerprint: null,
-    currentGenomeAnnotationSourcePlacementProvenance: null,
-    prepackedAnnotationRuntimePolicy: null,
-    prepackedAnnotationSceneResidents: EMPTY_PREPACKED_RESIDENTS,
-    prepackedAnnotationSceneReplacementCandidates: EMPTY_PREPACKED_CANDIDATES,
-    prepackedAnnotationSceneLayer: null,
-    prepackedAnnotationSceneOwnerKey: null,
-    prepackedAnnotationSceneResidentClock: 0,
-    annotationLayerTypesForPresentation: () => [],
-    reconcileAnnotationLaneEnvelopeAuthority() {},
-    sealCompiledBroadPresentedFrame() {
-      return true;
+    prepacked: {
+      prepackedAnnotationRuntimePolicy: null,
+      prepackedAnnotationSceneResidents: EMPTY_PREPACKED_RESIDENTS,
+      prepackedAnnotationSceneReplacementCandidates: EMPTY_PREPACKED_CANDIDATES,
+      prepackedAnnotationSceneLayer: null,
+      prepackedAnnotationSceneOwnerKey: null,
+      prepackedAnnotationSceneResidentClock: 0,
     },
   };
 }
@@ -245,81 +257,9 @@ export class CompiledBroadSurfaceController {
   private loadHostCache: CompiledBroadLoadHost | null = null;
   private admitHostCache: CompiledBroadAdmitHost | null = null;
 
-  private overlay: CompiledBroadOverlayGlue = idleCompiledBroadOverlayGlue();
-
-  constructor() {}
+  private sources: CompiledSurfaceSources = detachedCompiledSurfaceSources();
   attach(collaborators: OverlayPresenterCollaborators): void {
-    this.overlay = {
-      get pixiRenderer() {
-        return collaborators.retained.pixiRenderer;
-      },
-      get currentGenomeIdentity() {
-        return collaborators.layout.currentGenomeIdentity;
-      },
-      get genomeLength() {
-        return collaborators.layout.genomeLength;
-      },
-      get container() {
-        return collaborators.container;
-      },
-      get _layout() {
-        return collaborators.layout._layout;
-      },
-      get presentationVisible() {
-        return collaborators.retained.presentationVisible;
-      },
-      get genomeWideTextureCacheLayer() {
-        return collaborators.retained.genomeWideTextureCacheLayer;
-      },
-      get maxAnnotationLane() {
-        return collaborators.layout.maxAnnotationLane;
-      },
-      get currentAnnotationSourceFingerprint() {
-        return collaborators.layout.currentAnnotationSourceFingerprint;
-      },
-      set currentAnnotationSourceFingerprint(value) {
-        collaborators.layout.currentAnnotationSourceFingerprint = value;
-      },
-      get currentAnnotationPlacementFingerprint() {
-        return collaborators.layout.currentAnnotationPlacementFingerprint;
-      },
-      set currentAnnotationPlacementFingerprint(value) {
-        collaborators.layout.currentAnnotationPlacementFingerprint = value;
-      },
-      get currentGenomeAnnotationSourcePlacementProvenance() {
-        return collaborators.layout.currentGenomeAnnotationSourcePlacementProvenance;
-      },
-      get prepackedAnnotationRuntimePolicy() {
-        return collaborators.prepacked.prepackedAnnotationRuntimePolicy;
-      },
-      set prepackedAnnotationRuntimePolicy(value) {
-        collaborators.prepacked.prepackedAnnotationRuntimePolicy = value;
-      },
-      get prepackedAnnotationSceneResidents() {
-        return collaborators.prepacked.prepackedAnnotationSceneResidents;
-      },
-      get prepackedAnnotationSceneReplacementCandidates() {
-        return collaborators.prepacked.prepackedAnnotationSceneReplacementCandidates;
-      },
-      get prepackedAnnotationSceneLayer() {
-        return collaborators.prepacked.prepackedAnnotationSceneLayer;
-      },
-      get prepackedAnnotationSceneOwnerKey() {
-        return collaborators.prepacked.prepackedAnnotationSceneOwnerKey;
-      },
-      get prepackedAnnotationSceneResidentClock() {
-        return collaborators.prepacked.prepackedAnnotationSceneResidentClock;
-      },
-      set prepackedAnnotationSceneResidentClock(value) {
-        collaborators.prepacked.prepackedAnnotationSceneResidentClock = value;
-      },
-      annotationLayerTypesForPresentation: () =>
-        collaborators.layout.annotationLayerTypesForPresentation(),
-      reconcileAnnotationLaneEnvelopeAuthority: () =>
-        collaborators.layout.reconcileAnnotationLaneEnvelopeAuthority(),
-      sealCompiledBroadPresentedFrame: (camera, options) =>
-        collaborators.retained.sealCompiledBroadPresentedFrame(camera, options),
-    } as CompiledBroadOverlayGlue;
+    this.sources = collaborators;
   }
 
   get compiledBroadSurfaceRequirement(): CompiledBroadSurfaceRequirementV1 | null {
@@ -327,80 +267,80 @@ export class CompiledBroadSurfaceController {
   }
 
   get pixiRenderer() {
-    return this.overlay.pixiRenderer;
+    return this.sources.retained.pixiRenderer;
   }
   get currentGenomeIdentity() {
-    return this.overlay.currentGenomeIdentity;
+    return this.sources.layout.currentGenomeIdentity;
   }
   get genomeLength() {
-    return this.overlay.genomeLength;
+    return this.sources.layout.genomeLength;
   }
   get container() {
-    return this.overlay.container;
+    return this.sources.container;
   }
   get _layout() {
-    return this.overlay._layout;
+    return this.sources.layout._layout;
   }
   get presentationVisible() {
-    return this.overlay.presentationVisible;
+    return this.sources.retained.presentationVisible;
   }
   get genomeWideTextureCacheLayer() {
-    return this.overlay.genomeWideTextureCacheLayer;
+    return this.sources.retained.genomeWideTextureCacheLayer;
   }
   get maxAnnotationLane() {
-    return this.overlay.maxAnnotationLane;
+    return this.sources.layout.maxAnnotationLane;
   }
   get currentAnnotationSourceFingerprint() {
-    return this.overlay.currentAnnotationSourceFingerprint;
+    return this.sources.layout.currentAnnotationSourceFingerprint;
   }
   set currentAnnotationSourceFingerprint(value) {
-    this.overlay.currentAnnotationSourceFingerprint = value;
+    this.sources.layout.currentAnnotationSourceFingerprint = value;
   }
   get currentAnnotationPlacementFingerprint() {
-    return this.overlay.currentAnnotationPlacementFingerprint;
+    return this.sources.layout.currentAnnotationPlacementFingerprint;
   }
   set currentAnnotationPlacementFingerprint(value) {
-    this.overlay.currentAnnotationPlacementFingerprint = value;
+    this.sources.layout.currentAnnotationPlacementFingerprint = value;
   }
   get currentGenomeAnnotationSourcePlacementProvenance() {
-    return this.overlay.currentGenomeAnnotationSourcePlacementProvenance;
+    return this.sources.layout.currentGenomeAnnotationSourcePlacementProvenance;
   }
   get prepackedAnnotationRuntimePolicy() {
-    return this.overlay.prepackedAnnotationRuntimePolicy;
+    return this.sources.prepacked.prepackedAnnotationRuntimePolicy;
   }
   set prepackedAnnotationRuntimePolicy(value) {
-    this.overlay.prepackedAnnotationRuntimePolicy = value;
+    this.sources.prepacked.prepackedAnnotationRuntimePolicy = value;
   }
   get prepackedAnnotationSceneResidents() {
-    return this.overlay.prepackedAnnotationSceneResidents;
+    return this.sources.prepacked.prepackedAnnotationSceneResidents;
   }
   get prepackedAnnotationSceneReplacementCandidates() {
-    return this.overlay.prepackedAnnotationSceneReplacementCandidates;
+    return this.sources.prepacked.prepackedAnnotationSceneReplacementCandidates;
   }
   get prepackedAnnotationSceneLayer() {
-    return this.overlay.prepackedAnnotationSceneLayer;
+    return this.sources.prepacked.prepackedAnnotationSceneLayer;
   }
   get prepackedAnnotationSceneOwnerKey() {
-    return this.overlay.prepackedAnnotationSceneOwnerKey;
+    return this.sources.prepacked.prepackedAnnotationSceneOwnerKey;
   }
   get prepackedAnnotationSceneResidentClock() {
-    return this.overlay.prepackedAnnotationSceneResidentClock;
+    return this.sources.prepacked.prepackedAnnotationSceneResidentClock;
   }
   set prepackedAnnotationSceneResidentClock(value) {
-    this.overlay.prepackedAnnotationSceneResidentClock = value;
+    this.sources.prepacked.prepackedAnnotationSceneResidentClock = value;
   }
 
   annotationLayerTypesForPresentation(): string[] {
-    return this.overlay.annotationLayerTypesForPresentation();
+    return this.sources.layout.annotationLayerTypesForPresentation();
   }
   reconcileAnnotationLaneEnvelopeAuthority(): void {
-    this.overlay.reconcileAnnotationLaneEnvelopeAuthority();
+    this.sources.layout.reconcileAnnotationLaneEnvelopeAuthority();
   }
   sealCompiledBroadPresentedFrame(
     camera: RetainedOverlayCameraState,
     options: { clearImmediate: boolean }
   ): true {
-    return this.overlay.sealCompiledBroadPresentedFrame(camera, options);
+    return this.sources.retained.sealCompiledBroadPresentedFrame(camera, options);
   }
 
   frameHost(): CompiledBroadFrameHost {

@@ -1,28 +1,22 @@
 // @vitest-environment node
 import { expect, it, vi } from 'vitest';
-import {
-  NativeNotebookWorkingCopyOwner,
-  type NativeNotebookOptions,
-} from './notebook-document-owner';
+import { NativeNotebookWorkingCopyOwner } from './notebook-document-owner';
+import { createNotebookPackageFixture } from './__tests__/notebook-package-fixture';
 import type { NotebookDocumentSnapshot } from '../shared/notebook-document';
 
 it.each(['private', 'public'] as const)(
   'publishes a %s creation only after native publication settles',
   async (route) => {
-    const snapshot = {
-      documentId: 'book',
-      pageId: 'book',
-      path: '/project/Book',
-      workspaceRoot: '/project',
-      title: 'Book',
-      dirty: false,
-      copy: { content: { type: 'doc', content: [] } },
-      tableViews: {},
-    } as NotebookDocumentSnapshot;
+    const fixture = await createNotebookPackageFixture('book', 'Book', {
+      type: 'doc',
+      content: [],
+    });
+    const snapshot = await fixture.inspect();
     const publication = Promise.withResolvers<NotebookDocumentSnapshot>();
     const owner = new NativeNotebookWorkingCopyOwner({
+      ...fixture.options,
       create: () => publication.promise,
-    } as NativeNotebookOptions);
+    });
     const changed = vi.fn();
     owner.subscribe(changed);
     const pending =

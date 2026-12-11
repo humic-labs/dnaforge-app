@@ -5,6 +5,7 @@ import type { ElectronApplication, Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 type SampleStartup = {
   app: ElectronApplication | null;
@@ -43,7 +44,7 @@ const test = base.extend<{ sampleStartup: SampleStartup }>({
       await page.waitForFunction(
         () => typeof window.__test?.waitForWorkspaceReconcileIdle === 'function'
       );
-      await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), exampleRoot);
+      await page.evaluate(waitForWorkspaceReconciliation, exampleRoot);
       await use({ app, page, userData, exampleRoot });
     },
     { timeout: 120_000 },
@@ -244,7 +245,7 @@ test('first launch mounts one sample project and consolidates superseded copies 
   await expect(visibleRoots.filter({ hasText: 'DNAForge Samples' })).toHaveCount(1);
 
   await expect(page.getByTestId('pending-import-row')).toHaveCount(0, { timeout: 40_000 });
-  await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), exampleRoot);
+  await page.evaluate(waitForWorkspaceReconciliation, exampleRoot);
 
   const sampleRoot = visibleRoots.filter({ hasText: 'DNAForge Samples' });
   const sampleRootButton = sampleRoot.getByRole('treeitem').first();

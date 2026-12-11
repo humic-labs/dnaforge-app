@@ -18,17 +18,11 @@ type AgentBridgeDetection = {
     path: string | null;
     auth: 'authenticated' | 'unauthenticated' | 'unknown';
   };
-  grok: {
-    cli: 'installed' | 'missing';
-    path: string | null;
-    auth: 'authenticated' | 'unauthenticated' | 'unknown';
-  };
 };
 
 const DETECTION_AUTH_KEY_BY_TRANSPORT = {
   'codex-sdk': 'codex',
   'claude-agent-sdk': 'claudeCode',
-  'grok-acp': 'grok',
 } as const;
 
 const CLAUDE_ENV_STRIP_KEYS = [

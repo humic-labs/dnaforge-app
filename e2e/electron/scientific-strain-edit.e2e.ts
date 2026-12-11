@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { scientificIdentityPath } from '../../packages/core/scientific-objects/src/workspace';
 import { parseWorkspaceIdentity } from '../../packages/core/domain-services/src/scientific-documents';
 import { workspaceScopeKey } from '../../apps/desktop/src/shared/workspace-scoped-identity';
-import { ENTITY_ARTIFACT_SCHEMA } from '../../apps/desktop/src/features/lims/public/entity-artifact';
+import { ENTITY_ARTIFACT_SCHEMA } from '../../apps/desktop/src/shared/entity-artifact';
 import { expect } from './electron-fixtures';
 import { standaloneGenBankTest as test } from './fixtures/standalone-genbank';
 import { openLimsRegistry, expandLimsRegistry } from './lims-shared';

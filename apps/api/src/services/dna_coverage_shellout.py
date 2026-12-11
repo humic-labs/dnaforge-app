@@ -115,6 +115,8 @@ def find_dna_coverage_binary() -> Path:
     except UnsupportedHelperPlatformError as exc:
         raise DnaCoverageError("UNSUPPORTED_PLATFORM", str(exc)) from exc
     if binary is None:
+        if platform.system() == "Windows" and "DNA_COVERAGE_PATH" not in os.environ:
+            raise DnaCoverageError("UNSUPPORTED_PLATFORM", "Native coverage is not bundled on Windows")
         raise DnaCoverageNotFoundError(searched)
     return binary
 

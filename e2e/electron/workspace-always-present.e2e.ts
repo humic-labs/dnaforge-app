@@ -7,6 +7,7 @@ import type { SqliteIpcValue } from '../../apps/desktop/src/shared/sqlite-ipc';
 import { DEFAULT_PROJECT_DISPLAY_NAME } from '../../apps/desktop/src/shared/first-project';
 import { test, expect, openSequenceDocument } from './electron-fixtures';
 import { jsonAttachment } from '../helpers/test-attachments';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 const RENAMED = 'Lab Notebook';
 test.use({ startupMode: 'production-empty' });
@@ -71,7 +72,7 @@ async function waitForSampleReady(page: Page, repoPath: string): Promise<void> {
   await page.waitForFunction(
     () => typeof window.__test?.waitForWorkspaceReconcileIdle === 'function'
   );
-  await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), repoPath);
+  await page.evaluate(waitForWorkspaceReconciliation, repoPath);
 }
 
 async function openGeneticCodeMetadata(page: Page) {

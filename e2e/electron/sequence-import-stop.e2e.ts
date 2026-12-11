@@ -4,7 +4,13 @@ import { copyFileSync, existsSync, readdirSync, realpathSync } from 'fs';
 import { join } from 'path';
 import type { ConsoleMessage, ElectronApplication, Page, Route } from '@playwright/test';
 import ncbiReplay from '../../apps/api/tests/fixtures/external/replay/ncbi-nuccore-nc000000.json';
-import { collectPageErrors, ELECTRON_E2E_API_PORT, test, expect } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  ELECTRON_E2E_API_PORT,
+  test,
+  expect,
+} from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 const TEST_API_PORT = ELECTRON_E2E_API_PORT;
@@ -30,13 +36,7 @@ function callImportTool(
 ): Promise<BridgeResponse> {
   return electronApp.evaluate(
     (_electron, request) => {
-      const bridge = (
-        globalThis as unknown as {
-          __waypointTest: {
-            callRendererToolForTest(input: typeof request): Promise<BridgeResponse>;
-          };
-        }
-      ).__waypointTest;
+      const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
       return bridge.callRendererToolForTest(request);
     },
     {
@@ -163,11 +163,7 @@ async function waitForSidecar(electronApp: ElectronApplication): Promise<void> {
   while (Date.now() < deadline) {
     try {
       const state = await electronApp.evaluate(() => {
-        const bridge = (
-          globalThis as unknown as {
-            __waypointTest: { getSidecarSessionState(): { state: string } };
-          }
-        ).__waypointTest;
+        const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
         return bridge.getSidecarSessionState().state;
       });
       if (state !== 'ready') {
@@ -347,19 +343,11 @@ test.describe('Stop before a sequence import writes or opens', () => {
     let leaseReleased = false;
 
     await electronApp.evaluate(async (_electron, workspaceRoot) => {
-      const bridge = (
-        globalThis as unknown as {
-          __waypointTest: { holdWorkspaceMutationLeaseForTest(root: string): Promise<void> };
-        }
-      ).__waypointTest;
+      const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
       await bridge.holdWorkspaceMutationLeaseForTest(workspaceRoot);
     }, workspace.dir);
     const baselineWaiters = await electronApp.evaluate(async (_electron, workspaceRoot) => {
-      const bridge = (
-        globalThis as unknown as {
-          __waypointTest: { workspaceMutationWaiterCountForTest(root: string): number };
-        }
-      ).__waypointTest;
+      const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
       return bridge.workspaceMutationWaiterCountForTest(workspaceRoot);
     }, workspace.dir);
 
@@ -370,11 +358,7 @@ test.describe('Stop before a sequence import writes or opens', () => {
         .poll(
           () =>
             electronApp.evaluate(async (_electron, workspaceRoot) => {
-              const bridge = (
-                globalThis as unknown as {
-                  __waypointTest: { workspaceMutationWaiterCountForTest(root: string): number };
-                }
-              ).__waypointTest;
+              const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
               return bridge.workspaceMutationWaiterCountForTest(workspaceRoot);
             }, workspace.dir),
           { timeout: 20_000 }
@@ -395,11 +379,7 @@ test.describe('Stop before a sequence import writes or opens', () => {
       expect(stop).toMatchObject({ ok: true, cancelled: true, state: 'stop_requested' });
 
       await electronApp.evaluate(() => {
-        const bridge = (
-          globalThis as unknown as {
-            __waypointTest: { releaseWorkspaceMutationLeaseForTest(): void };
-          }
-        ).__waypointTest;
+        const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
         bridge.releaseWorkspaceMutationLeaseForTest();
       });
       leaseReleased = true;
@@ -422,11 +402,7 @@ test.describe('Stop before a sequence import writes or opens', () => {
     } finally {
       if (!leaseReleased) {
         await electronApp.evaluate(() => {
-          const bridge = (
-            globalThis as unknown as {
-              __waypointTest: { releaseWorkspaceMutationLeaseForTest(): void };
-            }
-          ).__waypointTest;
+          const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
           bridge.releaseWorkspaceMutationLeaseForTest();
         });
       }

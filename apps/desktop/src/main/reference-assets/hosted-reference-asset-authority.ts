@@ -21,7 +21,7 @@ import type {
 import {
   referenceAssemblyCacheRoot,
   type ReferenceAssemblyMember,
-} from '../../features/sequence/reference-catalog';
+} from '../../shared/genome/reference-catalog';
 import { referenceAssetPublicationPath } from '../../features/sequence/reference-asset-publication';
 import {
   DEFAULT_HOSTED_REFERENCE_ASSET_BASE_URL,

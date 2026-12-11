@@ -1,3 +1,4 @@
+import { sha256BufferHex } from '../shared/sha256';
 import { evaluateSelect, parseSqlStatement, type SqlRow, type SqlValue } from '../hosted/memory-sql';
 import type { ChatEntityReferenceIpcRow } from '../shared/chat-turn-ipc';
 import {
@@ -1107,11 +1108,7 @@ ${'ATCGATCGAT'.repeat(5000)}`;
   },
   sha256File: async (path: string) => {
     const bytes = await MockFsModule.readFile(path);
-    const digest = await crypto.subtle.digest('SHA-256', bytes);
-    const hex = Array.from(new Uint8Array(digest))
-      .map((byte) => byte.toString(16).padStart(2, '0'))
-      .join('');
-    return `sha256:${hex}`;
+    return `sha256:${await sha256BufferHex(bytes)}`;
   },
   writeTextFile: async (path: string, contents: string) => {
     setMockFileContent(path, contents);

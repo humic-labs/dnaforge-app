@@ -21,6 +21,7 @@ import {
   fileTreeItemByName,
 } from './electron-fixtures';
 import { expectScientificMolstarDraw } from './helpers/expect-scientific-molstar-draw';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 const TEST_API_PORT = '8099';
 
@@ -379,7 +380,7 @@ test('managed workspace: an old compute result folder stays indexed in place and
     expect(committed('compute/boltz/r1/scores.json')).toBe(scores);
     expect(committed('compute/boltz/r1/compute-job.json')).toBe(record);
     expect(readFileSync(join(repoPath, modelPath), 'utf8')).toBe(coordinates);
-    await page.evaluate((root) => window.__test.waitForWorkspaceReconcileIdle(root), repoPath);
+    await page.evaluate(waitForWorkspaceReconciliation, repoPath);
     expect(existsSync(join(repoPath, 'M744 prediction.dnaforge-molecular.json'))).toBe(false);
     expect(readFileSync(join(repoPath, modelPath), 'utf8')).toBe(coordinates);
     await expect(fileTreeItemByName(page, 'compute').first()).toBeVisible({ timeout: 30_000 });

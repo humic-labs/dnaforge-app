@@ -26,9 +26,9 @@ import {
   assemblyAnnotationSceneScopeMatchesChromosomes,
   buildAssemblyCompiledBroadRasterSurfaceManifestV1,
 } from '../../shared/indexed-genome';
-import { processAssemblyOverviewChromosomeFeatures } from '../../features/sequence/assembly-annotation-feature-pipeline';
-import { collapseToCanonicalIsoforms } from '../../features/sequence/components/isoform-collapse';
-import type { TranscriptCarrierFeature } from '../../features/sequence/components/indexed-genome-legacy-adapter';
+import { processAssemblyOverviewChromosomeFeatures } from '../../shared/genome/assembly-annotation-feature-pipeline';
+import { collapseToCanonicalIsoforms } from '../../shared/genome/isoform-collapse';
+import type { TranscriptCarrierFeature } from '../../shared/genome/indexed-genome-legacy-adapter';
 import { rendererFeatureCandidateFromAnnotationGlyph } from '../../shared/indexed-genome-annotation-feature-mapper';
 import { readAssemblyOverviewCaches } from './assembly-overview-cache';
 import {
@@ -47,7 +47,7 @@ import {
 } from './assembly-overview-texture-cache';
 import { sha256BoundedNodeV1 } from './bounded-binary-sha256';
 import { referencePreparationTiming } from '../reference-assets/reference-prep-timing';
-import { isUserAnnotationLayer } from '../../features/sequence/annotation-layer-identity';
+import { isUserAnnotationLayer } from '../../shared/annotation-layer-identity';
 import {
   COMPILED_BROAD_RASTER_OCCUPANCY_RGBA8_V1,
   COMPILED_BROAD_RASTER_OCCUPANCY_TRANSPARENT_V1,

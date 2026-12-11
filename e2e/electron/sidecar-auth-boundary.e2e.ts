@@ -1,5 +1,10 @@
 // @electron-lane linux
-import { collectPageErrors, test, expect } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  test,
+  expect,
+} from './electron-fixtures';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,13 +39,7 @@ async function assertSidecarBelongsToThisApp(
   electronApp: ElectronApplication
 ): Promise<void> {
   const mainSession = await electronApp.evaluate(() => {
-    const bridge = (
-      globalThis as typeof globalThis & {
-        __waypointTest?: {
-          getSidecarSessionState(): { token: string; state: string };
-        };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
     if (!bridge) throw new Error('main-process test bridge unavailable');
     const snapshot = bridge.getSidecarSessionState();
     return {

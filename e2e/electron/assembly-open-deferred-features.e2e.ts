@@ -3,6 +3,7 @@ import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-te
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import type { WebGLSnapshot } from '../../packages/core/genome-renderer/src/index';
 import {
   assertFixtureLaunchCustody,
   closeAndVerifyExited,
@@ -213,9 +214,7 @@ test.describe('assembly open — deferred features + texture overview', () => {
         () => {
           const snap = (
             window as unknown as {
-              __webglStateSnapshot?: () => {
-                instances?: Array<{ genome?: { length?: number } | null }>;
-              };
+              __webglStateSnapshot?: () => Partial<Pick<WebGLSnapshot, 'instances'>>;
             }
           ).__webglStateSnapshot?.();
           let max = 0;
@@ -320,12 +319,7 @@ test.describe('assembly open — deferred features + texture overview', () => {
       page.evaluate(() => {
         const snap = (
           window as unknown as {
-            __webglStateSnapshot?: () => {
-              instances?: Array<{
-                state?: { viewportRange?: [number, number] | null };
-                genome?: { length?: number } | null;
-              }>;
-            };
+            __webglStateSnapshot?: () => Partial<Pick<WebGLSnapshot, 'instances'>>;
           }
         ).__webglStateSnapshot?.();
         for (const i of snap?.instances ?? []) {
@@ -338,9 +332,7 @@ test.describe('assembly open — deferred features + texture overview', () => {
     const assemblyLength = await page.evaluate(() => {
       const snap = (
         window as unknown as {
-          __webglStateSnapshot?: () => {
-            instances?: Array<{ genome?: { length?: number } | null }>;
-          };
+          __webglStateSnapshot?: () => Partial<Pick<WebGLSnapshot, 'instances'>>;
         }
       ).__webglStateSnapshot?.();
       return Math.max(0, ...(snap?.instances ?? []).map((i) => i.genome?.length ?? 0));

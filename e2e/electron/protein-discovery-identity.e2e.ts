@@ -5,7 +5,10 @@ import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { collectPageErrors, expect, test as base } from './electron-fixtures';
 import { workspaceFixture } from './fixtures/git-workspace';
-import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
+import {
+  mountRendererWorkspace,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 import {
   NATIVE_WORKSPACE_MANIFEST_PATH,
   NATIVE_WORKSPACE_MANIFEST_V2_SCHEMA,
@@ -165,10 +168,7 @@ async function openNativeSource(
 
 async function mountNativeWorkspace(page: Page, root: string) {
   await mountRendererWorkspace(page, root);
-  await page.evaluate(
-    (path) => (window as unknown as NativeRuntime).__test!.waitForWorkspaceReconcileIdle(path),
-    root
-  );
+  await page.evaluate(waitForWorkspaceReconciliation, root);
 }
 
 test('protein discovery preserves loose and manifest identities across reopening the native workspace', async ({

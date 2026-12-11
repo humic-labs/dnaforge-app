@@ -1,7 +1,7 @@
+import { createTemporaryDirectory } from '../test/fixtures/temporary-directories';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
 import { createSchemaTestDb } from './__tests__/schema-test-db';
@@ -291,29 +291,26 @@ describe('portable record reconstruction', () => {
   });
 
   it('reads the authoritative file and refuses a stale renderer snapshot before projection', () => {
-    const folder = mkdtempSync(join(tmpdir(), 'record-reconcile-'));
-    try {
-      mkdirSync(join(folder, '.forge'));
-      const path = join(folder, '.forge/catalog.json');
-      const bytes = JSON.stringify(fixture());
-      writeFileSync(path, bytes);
-      db.prepare('UPDATE workspaces SET path=? WHERE path=?').run(folder, root);
-      const expectedManifestSha256 = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-      expect(() =>
-        reconcileNativeCatalogRecordsFromFile(db, {
-          workspaceRoot: folder,
-          expectedManifestSha256: 'sha256:' + '0'.repeat(64),
-        })
-      ).toThrow(/changed/i);
-      expect(state('a')).toBeNull();
-      expect(
-        reconcileNativeCatalogRecordsFromFile(db, { workspaceRoot: folder, expectedManifestSha256 })
-      ).toBe(2);
-      expect(readFileSync(path, 'utf8')).toBe(bytes);
-      expect(state('a')?.fields.amount).toBe(0);
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
+    using temporaryDirectory = createTemporaryDirectory('record-reconcile-');
+    const folder = temporaryDirectory.path;
+    mkdirSync(join(folder, '.forge'));
+    const path = join(folder, '.forge/catalog.json');
+    const bytes = JSON.stringify(fixture());
+    writeFileSync(path, bytes);
+    db.prepare('UPDATE workspaces SET path=? WHERE path=?').run(folder, root);
+    const expectedManifestSha256 = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+    expect(() =>
+      reconcileNativeCatalogRecordsFromFile(db, {
+        workspaceRoot: folder,
+        expectedManifestSha256: 'sha256:' + '0'.repeat(64),
+      })
+    ).toThrow(/changed/i);
+    expect(state('a')).toBeNull();
+    expect(
+      reconcileNativeCatalogRecordsFromFile(db, { workspaceRoot: folder, expectedManifestSha256 })
+    ).toBe(2);
+    expect(readFileSync(path, 'utf8')).toBe(bytes);
+    expect(state('a')?.fields.amount).toBe(0);
   });
 
   it('preserves an unowned local relationship absent from an unchanged manifest', () => {

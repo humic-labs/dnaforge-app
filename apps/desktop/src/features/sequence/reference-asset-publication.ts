@@ -1,4 +1,4 @@
-import { joinProjectPath } from './reference-catalog';
+import { joinProjectPath } from '../../shared/genome/reference-catalog';
 
 export const REFERENCE_ASSET_PUBLICATION_V1 = 'reference-asset-publication.v1' as const;
 export const REFERENCE_ASSET_PUBLICATION_FILE = 'current-reference-assets.v1.json';

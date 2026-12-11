@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 import type {
   ReferenceAssemblyEntry,
   ReferenceAssemblyMember,
-} from '../../features/sequence/reference-catalog';
+} from '../../shared/genome/reference-catalog';
 import {
   REFERENCE_PREPARATION_MANIFEST_V2,
   type LoadedReferencePreparationManifestV2,

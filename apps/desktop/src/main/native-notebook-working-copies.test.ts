@@ -646,6 +646,28 @@ describe('native notebook legacy package boundary', () => {
       restarted.executePublic({ ...input, operation: { ...input.operation, title: 'Different' } })
     ).rejects.toMatchObject({ code: 'NOTEBOOK_REQUEST_ID_REUSED', stateChanged: false });
   });
+  it('search returns only the advertised entity fields', async () => {
+    const native = owner();
+    const notebook = await native.create({
+      title: 'Search host',
+      workspaceRoot: root,
+      requestId: 'search-host-create',
+    });
+    const target = await native.create({
+      title: 'Plasmid planning',
+      workspaceRoot: root,
+      requestId: 'search-target-create',
+    });
+    const found = await native.executePublic({
+      pageId: notebook.documentId,
+      operation: { kind: 'search', type: 'page', query: 'Plasmid planning', limit: 10 },
+    });
+    expect(found).toEqual({
+      items: [{ entityId: target.documentId, type: 'page', name: 'Plasmid planning' }],
+    });
+    await native.close();
+  });
+
   it('creates a human-selected package in its exact folder with contextual catalog and existing project memory', async () => {
     const folder = join(root, 'Selected folder');
     await mkdir(folder);

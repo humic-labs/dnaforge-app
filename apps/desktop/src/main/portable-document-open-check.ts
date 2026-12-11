@@ -23,8 +23,8 @@ import {
 import { objectValue, parseWorkspaceArtifact } from '../db/workspace-artifact-parser';
 import { normalizeAssemblySlots } from '../features/design/assembly-slots';
 import { parseScientificDocument } from '../features/scientific-document/model';
-import { buildGenomeAssembly } from '../features/sequence/reference-catalog';
-import { savedReferenceContentIdentity } from '../features/sequence/reference-view-compatibility';
+import { buildGenomeAssembly } from '../shared/genome/reference-catalog';
+import { savedReferenceContentIdentity } from '../shared/reference-content-identity';
 import { isDeveloperImportSourcePath } from '../shared/developer-import-sources';
 import { DocumentReadError, documentReadError } from '../shared/document-read-failure';
 import {

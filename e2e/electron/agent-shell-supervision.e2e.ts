@@ -14,8 +14,7 @@ import { canonicalToolCalls } from './helpers/agent-trace-oracle';
 import { createAgentUnixBrokerProbe } from './helpers/agent-unix-broker-probe';
 import { jsonAttachment } from '../helpers/test-attachments';
 
-const UNCONFIRMED_STOP_NOTICE = 'Stop was requested. The assistant did not confirm it.';
-const LOCAL_STOP_NOTICE = '[Stopped. Send a follow-up to resume.]';
+const STOPPED_NOTICE = '[Stopped. Send a follow-up to resume.]';
 
 test.describe('default shell supervision', () => {
   let fakeCli: ReturnType<typeof createShellReadingCodexCli>;
@@ -269,8 +268,8 @@ test.describe('default shell supervision', () => {
 
     const assistantMessages = page.getByTestId('assistant-message');
     await expect(assistantMessages).toHaveCount(3, { timeout: 60_000 });
-    await expect(assistantMessages.nth(0)).toContainText(UNCONFIRMED_STOP_NOTICE);
-    await expect(assistantMessages.nth(1)).toContainText(UNCONFIRMED_STOP_NOTICE);
+    await expect(assistantMessages.nth(0)).toContainText(STOPPED_NOTICE);
+    await expect(assistantMessages.nth(1)).toContainText(STOPPED_NOTICE);
     await expect(assistantMessages.nth(2)).toContainText(QUEUE_ONE_SENTINEL);
     await expect(
       page.getByText(/Skill descriptions were shortened to fit the skills context budget/)
@@ -329,15 +328,15 @@ test.describe('default shell supervision', () => {
 
     const assistantMessages = page.getByTestId('assistant-message');
     await expect(assistantMessages).toHaveCount(2);
-    await expect(assistantMessages.nth(0)).toContainText(UNCONFIRMED_STOP_NOTICE);
-    await expect(assistantMessages.nth(1)).toContainText(LOCAL_STOP_NOTICE);
+    await expect(assistantMessages.nth(0)).toContainText(STOPPED_NOTICE);
+    await expect(assistantMessages.nth(1)).toContainText(STOPPED_NOTICE);
 
     await page.keyboard.press('Escape');
     await expect(queued).toHaveCount(0, { timeout: 60_000 });
     await expect(userMessages).toHaveCount(4, { timeout: 60_000 });
     await expect(userMessages.nth(3)).toContainText('[QUEUE_ONE]');
     await expect(assistantMessages).toHaveCount(4, { timeout: 60_000 });
-    await expect(assistantMessages.nth(2)).toContainText(UNCONFIRMED_STOP_NOTICE);
+    await expect(assistantMessages.nth(2)).toContainText(STOPPED_NOTICE);
     await expect(assistantMessages.nth(3)).toContainText(QUEUE_ONE_SENTINEL);
     await expect(page.getByTestId('ai-error')).toHaveCount(0);
   });
@@ -376,7 +375,7 @@ test.describe('default shell supervision', () => {
     await expect(page.getByTestId('queued-chat-message')).toHaveCount(0);
     await expect(page.getByTestId('user-message')).toHaveCount(1);
     await expect(page.getByTestId('assistant-message')).toHaveCount(1);
-    await expect(page.getByTestId('assistant-message')).toContainText(UNCONFIRMED_STOP_NOTICE);
+    await expect(page.getByTestId('assistant-message')).toContainText(STOPPED_NOTICE);
     await expect(page.getByTestId('ai-error')).toHaveCount(0);
   });
 

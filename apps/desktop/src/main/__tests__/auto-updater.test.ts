@@ -397,16 +397,16 @@ describe('auto-updater', () => {
 
   it('keeps downloaded state consistent on matching update-available and routes events to a dynamic window getter', async () => {
     const listeners = new Map<string, (...args: unknown[]) => void>();
-    const handlers = new Map<string, (...args: unknown[]) => unknown>();
-    mockAutoUpdater.on.mockImplementation((event: string, listener: (...args: unknown[]) => void) => {
-      listeners.set(event, listener);
-    });
-    const electron = await import('electron');
-    vi.mocked(electron.ipcMain.handle).mockImplementation(
-      (channel: string, handler: (...args: unknown[]) => unknown) => {
-        handlers.set(channel, handler);
+    const handlers = new Map<string, Parameters<typeof import('electron').ipcMain.handle>[1]>();
+    mockAutoUpdater.on.mockImplementation(
+      (event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, listener);
       }
     );
+    const electron = await import('electron');
+    vi.mocked(electron.ipcMain.handle).mockImplementation((channel, handler) => {
+      handlers.set(channel, handler);
+    });
 
     const firstWindow = {
       destroyed: false,
@@ -440,7 +440,7 @@ describe('auto-updater', () => {
       firstWindow.destroyed = true;
       activeWindow = secondWindow;
 
-      await handlers.get('update:check-manual')?.({});
+      await handlers.get('update:check-manual')?.({} as Electron.IpcMainInvokeEvent);
       expect(mockAutoUpdater.checkForUpdates).not.toHaveBeenCalled();
       expect(secondWindow.webContents.send).toHaveBeenCalledWith('update:downloaded', {
         version: '2.1.0',

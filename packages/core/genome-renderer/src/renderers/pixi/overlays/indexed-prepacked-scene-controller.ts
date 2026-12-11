@@ -90,165 +90,191 @@ export type ResidentPrepackedAnnotationScene = {
   visibleInstanceCount: number;
 };
 
-export type PrepackedSceneOverlayGlue = {
-  pixiRenderer: { type?: number } | null;
-  currentGenomeIdentity: string;
-  genomeLength: number;
-  features: Feature[];
-  compiledBroadAnnotationInteractionResidents: {
-    get(ownerKey: string): PrepackedMaterializeCompiledInteraction | undefined;
+type PrepackedDrawingSources = {
+  retained: {
+    pixiRenderer: { type?: number } | null;
+    lastDrawAudit: unknown;
+    renderCallCount: number;
+    lastRenderMode: string;
+    lastRenderKey: string;
+    lastRenderKeyParts: unknown;
+    lastGeometryRebuildReasons: unknown;
+    retainedOverviewMode: string;
+    retainedOverviewStyle: RetainedOverviewAnnotationStyle | null;
+    retainedOverviewCameraUpdates: number;
+    retainedOverviewFallbackReason: unknown;
+    retainedOverviewInstanceCount: number;
+    retainedOverviewVisibleInstanceCount: number;
+    lastRetainedTranscriptDecorationsDrawn: boolean;
+    resetAllPresentersToHidden(): void;
+    clearImmediateStateForCompiledAnnotationOwner(): void;
+    beginDrawAuditIfDiagnosticsEnabled(
+      path: RetainedOverlayCameraState['path'],
+      state: RetainedOverlayCameraState['state'],
+      features: readonly unknown[],
+      useOverviewAggregation: boolean,
+      forcedStyle: unknown
+    ): unknown;
+  };
+  layout: {
+    currentGenomeIdentity: string;
+    genomeLength: number;
+    features: Feature[];
+    _layout: UnifiedLayout | null;
+    _contract: TrackContract | null;
+    maxAnnotationLane: number;
+    maxCdsLane: number;
+    maxLane: number;
+    annotationLayerTypesForPresentation(): readonly string[];
+    scaledBarHeight(): number;
+    cdsDetailProgress(): number;
+    prepackedAnnotationTrackBaseOffsetPx(): number | null;
+    prepackedAnnotationCenterScreenY(path: PathMapper, offsetPx: number): number | null;
+    reconcileAnnotationLaneEnvelopeAuthority(): void;
+  };
+  compiledBroad: {
+    compiledBroadAnnotationInteractionResidents:
+      | typeof EMPTY_INTERACTION_RESIDENTS
+      | OverlayPresenterCollaborators['compiledBroad']['compiledBroadAnnotationInteractionResidents'];
+    compiledBroadSurfaceLastPresentationCamera: PrepackedPolicyPresentationCamera | null;
+    compiledBroadSurfaceLastCameraRequest: PrepackedPolicyCameraRequest | null;
+    compiledBroadSurfaceRequirement: CompiledBroadSurfaceRequirementV1 | null;
+    compiledBroadSurfaceManifest: unknown;
+    compiledBroadSurfaceCandidateManifest: unknown;
+    compiledBroadSurfaceTrackOwners: {
+      readonly size: number;
+      values(): Iterable<{ presenter: { hide(): void } }>;
+    };
+    compiledBroadSurfaceTrackCandidateOwners: {
+      readonly size: number;
+      values(): Iterable<{ presenter: { hide(): void } }>;
+    };
+    compiledBroadSurfacePlanDerivationCount: number;
+    compiledBroadSurfacePresenter: { hide(): void } | null;
+    compiledBroadSurfaceCandidatePresenter: { hide(): void } | null;
+    compiledBroadSurfaceOwnerRosterForTheme(
+      requestedLayerTypes: readonly string[],
+      requestedThemeMode: 'light' | 'dark'
+    ): PrepackedPolicyThemeOwnerRoster;
+    compiledBroadSurfaceProvenanceIsCurrent(
+      manifest: CompiledBroadSurfaceManifestV2,
+      provenance: CompiledBroadSurfaceAdmissionProvenanceV1
+    ): boolean;
+    compiledBroadSurfaceCandidateRegistrationMatches(
+      owner: CompiledBroadSurfaceTrackOwnerV2
+    ): boolean;
+    compiledBroadSurfaceLaneStart(
+      trackType: string,
+      requestedLayerTypes: readonly string[],
+      policy: AnnotationPolicyGpuRuntimeV1
+    ): number;
+    compiledBroadSurfaceOwnerForTrack(trackType: string): CompiledBroadSurfaceTrackOwnerV2 | null;
+    compiledBroadSurfaceCandidateOwnerForTrack(
+      trackType: string
+    ): CompiledBroadSurfaceTrackOwnerV2 | null;
+    annotationTrackStackMaxLane(policy: AnnotationPolicyGpuRuntimeV1): number;
+    finalizeCompiledBroadSurfaceCandidateOwner(owner: CompiledBroadSurfaceTrackOwnerV2): void;
   };
   container: {
     children: { readonly length: number };
     addChildAt(child: unknown, index: number): void;
     removeChild(child: unknown): void;
   };
-  compiledBroadSurfaceLastPresentationCamera: PrepackedPolicyPresentationCamera | null;
-  compiledBroadSurfaceLastCameraRequest: PrepackedPolicyCameraRequest | null;
-  compiledBroadSurfaceRequirement: CompiledBroadSurfaceRequirementV1 | null;
-  _layout: UnifiedLayout | null;
-  _contract: TrackContract | null;
-  annotationBodyPresentationGeneration: unknown;
-  compiledBroadSurfaceManifest: unknown;
-  compiledBroadSurfaceCandidateManifest: unknown;
-  compiledBroadSurfaceTrackOwners: {
-    readonly size: number;
-    values(): Iterable<{ presenter: { hide(): void } }>;
+  bodyFrame: {
+    annotationBodyPresentationGeneration: unknown;
+    noteAnnotationBodyPresentationCommit(input: {
+      orderedVisibleTrackIds: readonly string[];
+    }): void;
   };
-  compiledBroadSurfaceTrackCandidateOwners: {
-    readonly size: number;
-    values(): Iterable<{ presenter: { hide(): void } }>;
+  residentPages: {
+    residentAnnotationViewportSelectionCache: unknown;
   };
-  compiledBroadSurfacePlanDerivationCount: number;
-  compiledBroadSurfacePresenter: { hide(): void } | null;
-  compiledBroadSurfaceCandidatePresenter: { hide(): void } | null;
-  maxAnnotationLane: number;
-  maxCdsLane: number;
-  maxLane: number;
-  residentAnnotationViewportSelectionCache: unknown;
-  lastDrawAudit: unknown;
-  renderCallCount: number;
-  lastRenderMode: string;
-  lastRenderKey: string;
-  lastRenderKeyParts: unknown;
-  lastGeometryRebuildReasons: unknown;
-  retainedOverviewMode: string;
-  retainedOverviewStyle: RetainedOverviewAnnotationStyle | null;
-  retainedOverviewCameraUpdates: number;
-  retainedOverviewFallbackReason: unknown;
-  retainedOverviewInstanceCount: number;
-  retainedOverviewVisibleInstanceCount: number;
-  lastRetainedTranscriptDecorationsDrawn: boolean;
-  annotationLayerTypesForPresentation(): readonly string[];
-  scaledBarHeight(): number;
-  cdsDetailProgress(): number;
-  prepackedAnnotationTrackBaseOffsetPx(): number | null;
-  prepackedAnnotationCenterScreenY(path: PathMapper, offsetPx: number): number | null;
-  compiledBroadSurfaceOwnerRosterForTheme(
-    requestedLayerTypes: readonly string[],
-    requestedThemeMode: 'light' | 'dark'
-  ): PrepackedPolicyThemeOwnerRoster;
-  compiledBroadSurfaceProvenanceIsCurrent(
-    manifest: CompiledBroadSurfaceManifestV2,
-    provenance: CompiledBroadSurfaceAdmissionProvenanceV1
-  ): boolean;
-  compiledBroadSurfaceCandidateRegistrationMatches(
-    owner: CompiledBroadSurfaceTrackOwnerV2
-  ): boolean;
-  compiledBroadSurfaceLaneStart(
-    trackType: string,
-    requestedLayerTypes: readonly string[],
-    policy: AnnotationPolicyGpuRuntimeV1
-  ): number;
-  compiledBroadSurfaceOwnerForTrack(trackType: string): CompiledBroadSurfaceTrackOwnerV2 | null;
-  compiledBroadSurfaceCandidateOwnerForTrack(
-    trackType: string
-  ): CompiledBroadSurfaceTrackOwnerV2 | null;
-  annotationTrackStackMaxLane(policy: AnnotationPolicyGpuRuntimeV1): number;
-  reconcileAnnotationLaneEnvelopeAuthority(): void;
-  resetAllPresentersToHidden(): void;
-  clearImmediateStateForCompiledAnnotationOwner(): void;
-  finalizeCompiledBroadSurfaceCandidateOwner(owner: CompiledBroadSurfaceTrackOwnerV2): void;
-  noteAnnotationBodyPresentationCommit(input: { orderedVisibleTrackIds: readonly string[] }): void;
-  beginDrawAuditIfDiagnosticsEnabled(
-    path: RetainedOverlayCameraState['path'],
-    state: RetainedOverlayCameraState['state'],
-    features: readonly unknown[],
-    useOverviewAggregation: boolean,
-    forcedStyle: unknown
-  ): unknown;
-  renderInteractionOutlines(
-    path: RetainedOverlayCameraState['path'],
-    state: RetainedOverlayCameraState['state']
-  ): void;
+  outlines: {
+    renderInteractionOutlines(
+      path: RetainedOverlayCameraState['path'],
+      state: RetainedOverlayCameraState['state']
+    ): void;
+  };
 };
 
 const EMPTY_INTERACTION_RESIDENTS = new Map<string, PrepackedMaterializeCompiledInteraction>();
 
-export function idlePrepackedSceneOverlayGlue(): PrepackedSceneOverlayGlue {
+function detachedPrepackedDrawingSources(): PrepackedDrawingSources {
   const children: unknown[] = [];
   const compiledOwners = new Map<string, { presenter: { hide(): void } }>();
   const compiledCandidates = new Map<string, { presenter: { hide(): void } }>();
   return {
-    pixiRenderer: null,
-    currentGenomeIdentity: '',
-    genomeLength: 0,
-    features: [],
-    compiledBroadAnnotationInteractionResidents: EMPTY_INTERACTION_RESIDENTS,
+    retained: {
+      pixiRenderer: null,
+      lastDrawAudit: null,
+      renderCallCount: 0,
+      lastRenderMode: 'none',
+      lastRenderKey: '',
+      lastRenderKeyParts: null,
+      lastGeometryRebuildReasons: [],
+      retainedOverviewMode: 'inactive',
+      retainedOverviewStyle: 'retained',
+      retainedOverviewCameraUpdates: 0,
+      retainedOverviewFallbackReason: null,
+      retainedOverviewInstanceCount: 0,
+      retainedOverviewVisibleInstanceCount: 0,
+      lastRetainedTranscriptDecorationsDrawn: false,
+      resetAllPresentersToHidden() {},
+      clearImmediateStateForCompiledAnnotationOwner() {},
+      beginDrawAuditIfDiagnosticsEnabled: () => null,
+    },
+    layout: {
+      currentGenomeIdentity: '',
+      genomeLength: 0,
+      features: [],
+      _layout: null,
+      _contract: null,
+      maxAnnotationLane: 0,
+      maxCdsLane: -1,
+      maxLane: 0,
+      annotationLayerTypesForPresentation: () => ['mRNA'],
+      scaledBarHeight: () => 8,
+      cdsDetailProgress: () => 0,
+      prepackedAnnotationTrackBaseOffsetPx: () => 0,
+      prepackedAnnotationCenterScreenY: () => null,
+      reconcileAnnotationLaneEnvelopeAuthority() {},
+    },
+    compiledBroad: {
+      compiledBroadAnnotationInteractionResidents: EMPTY_INTERACTION_RESIDENTS,
+      compiledBroadSurfaceLastPresentationCamera: null,
+      compiledBroadSurfaceLastCameraRequest: null,
+      compiledBroadSurfaceRequirement: null,
+      compiledBroadSurfaceManifest: null,
+      compiledBroadSurfaceCandidateManifest: null,
+      compiledBroadSurfaceTrackOwners: compiledOwners,
+      compiledBroadSurfaceTrackCandidateOwners: compiledCandidates,
+      compiledBroadSurfacePlanDerivationCount: 0,
+      compiledBroadSurfacePresenter: null,
+      compiledBroadSurfaceCandidatePresenter: null,
+      compiledBroadSurfaceOwnerRosterForTheme: () => [],
+      compiledBroadSurfaceProvenanceIsCurrent: () => false,
+      compiledBroadSurfaceCandidateRegistrationMatches: () => false,
+      compiledBroadSurfaceLaneStart: () => 0,
+      compiledBroadSurfaceOwnerForTrack: () => null,
+      compiledBroadSurfaceCandidateOwnerForTrack: () => null,
+      annotationTrackStackMaxLane: () => 0,
+      finalizeCompiledBroadSurfaceCandidateOwner() {},
+    },
     container: {
       children,
       addChildAt() {},
       removeChild() {},
     },
-    compiledBroadSurfaceLastPresentationCamera: null,
-    compiledBroadSurfaceLastCameraRequest: null,
-    compiledBroadSurfaceRequirement: null,
-    _layout: null,
-    _contract: null,
-    annotationBodyPresentationGeneration: null,
-    compiledBroadSurfaceManifest: null,
-    compiledBroadSurfaceCandidateManifest: null,
-    compiledBroadSurfaceTrackOwners: compiledOwners,
-    compiledBroadSurfaceTrackCandidateOwners: compiledCandidates,
-    compiledBroadSurfacePlanDerivationCount: 0,
-    compiledBroadSurfacePresenter: null,
-    compiledBroadSurfaceCandidatePresenter: null,
-    maxAnnotationLane: 0,
-    maxCdsLane: -1,
-    maxLane: 0,
-    residentAnnotationViewportSelectionCache: null,
-    lastDrawAudit: null,
-    renderCallCount: 0,
-    lastRenderMode: 'none',
-    lastRenderKey: '',
-    lastRenderKeyParts: null,
-    lastGeometryRebuildReasons: [],
-    retainedOverviewMode: 'inactive',
-    retainedOverviewStyle: 'retained',
-    retainedOverviewCameraUpdates: 0,
-    retainedOverviewFallbackReason: null,
-    retainedOverviewInstanceCount: 0,
-    retainedOverviewVisibleInstanceCount: 0,
-    lastRetainedTranscriptDecorationsDrawn: false,
-    annotationLayerTypesForPresentation: () => ['mRNA'],
-    scaledBarHeight: () => 8,
-    cdsDetailProgress: () => 0,
-    prepackedAnnotationTrackBaseOffsetPx: () => 0,
-    prepackedAnnotationCenterScreenY: () => null,
-    compiledBroadSurfaceOwnerRosterForTheme: () => [],
-    compiledBroadSurfaceProvenanceIsCurrent: () => false,
-    compiledBroadSurfaceCandidateRegistrationMatches: () => false,
-    compiledBroadSurfaceLaneStart: () => 0,
-    compiledBroadSurfaceOwnerForTrack: () => null,
-    compiledBroadSurfaceCandidateOwnerForTrack: () => null,
-    annotationTrackStackMaxLane: () => 0,
-    reconcileAnnotationLaneEnvelopeAuthority() {},
-    resetAllPresentersToHidden() {},
-    clearImmediateStateForCompiledAnnotationOwner() {},
-    finalizeCompiledBroadSurfaceCandidateOwner() {},
-    noteAnnotationBodyPresentationCommit() {},
-    beginDrawAuditIfDiagnosticsEnabled: () => null,
-    renderInteractionOutlines() {},
+    bodyFrame: {
+      annotationBodyPresentationGeneration: null,
+      noteAnnotationBodyPresentationCommit() {},
+    },
+    residentPages: {
+      residentAnnotationViewportSelectionCache: null,
+    },
+    outlines: {
+      renderInteractionOutlines() {},
+    },
   };
 }
 
@@ -306,232 +332,9 @@ export class PrepackedAnnotationSceneController
   private presentFrameHostCache: PrepackedPresentFrameHost<ResidentPrepackedAnnotationScene> | null =
     null;
 
-  private overlay: PrepackedSceneOverlayGlue = idlePrepackedSceneOverlayGlue();
-
-  constructor() {}
+  private sources: PrepackedDrawingSources = detachedPrepackedDrawingSources();
   attach(collaborators: OverlayPresenterCollaborators): void {
-    this.overlay = {
-      get pixiRenderer() {
-        return collaborators.retained.pixiRenderer;
-      },
-      get currentGenomeIdentity() {
-        return collaborators.layout.currentGenomeIdentity;
-      },
-      get genomeLength() {
-        return collaborators.layout.genomeLength;
-      },
-      get features() {
-        return collaborators.layout.features;
-      },
-      get compiledBroadAnnotationInteractionResidents() {
-        return collaborators.compiledBroad
-          .compiledBroadAnnotationInteractionResidents as PrepackedSceneOverlayGlue['compiledBroadAnnotationInteractionResidents'];
-      },
-      get container() {
-        return collaborators.container;
-      },
-      get compiledBroadSurfaceLastPresentationCamera() {
-        return collaborators.compiledBroad.compiledBroadSurfaceLastPresentationCamera;
-      },
-      get compiledBroadSurfaceLastCameraRequest() {
-        return collaborators.compiledBroad.compiledBroadSurfaceLastCameraRequest;
-      },
-      get compiledBroadSurfaceRequirement() {
-        return collaborators.compiledBroad.compiledBroadSurfaceRequirement;
-      },
-      get _layout() {
-        return collaborators.layout._layout;
-      },
-      get _contract() {
-        return collaborators.layout._contract;
-      },
-      set _contract(value) {
-        collaborators.layout._contract = value;
-      },
-      get annotationBodyPresentationGeneration() {
-        return collaborators.bodyFrame.annotationBodyPresentationGeneration;
-      },
-      get compiledBroadSurfaceManifest() {
-        return collaborators.compiledBroad.compiledBroadSurfaceManifest;
-      },
-      get compiledBroadSurfaceCandidateManifest() {
-        return collaborators.compiledBroad.compiledBroadSurfaceCandidateManifest;
-      },
-      get compiledBroadSurfaceTrackOwners() {
-        return collaborators.compiledBroad.compiledBroadSurfaceTrackOwners;
-      },
-      get compiledBroadSurfaceTrackCandidateOwners() {
-        return collaborators.compiledBroad.compiledBroadSurfaceTrackCandidateOwners;
-      },
-      get compiledBroadSurfacePlanDerivationCount() {
-        return collaborators.compiledBroad.compiledBroadSurfacePlanDerivationCount;
-      },
-      set compiledBroadSurfacePlanDerivationCount(value) {
-        collaborators.compiledBroad.compiledBroadSurfacePlanDerivationCount = value;
-      },
-      get compiledBroadSurfacePresenter() {
-        return collaborators.compiledBroad.compiledBroadSurfacePresenter;
-      },
-      get compiledBroadSurfaceCandidatePresenter() {
-        return collaborators.compiledBroad.compiledBroadSurfaceCandidatePresenter;
-      },
-      get maxAnnotationLane() {
-        return collaborators.layout.maxAnnotationLane;
-      },
-      set maxAnnotationLane(value) {
-        collaborators.layout.maxAnnotationLane = value;
-      },
-      get maxCdsLane() {
-        return collaborators.layout.maxCdsLane;
-      },
-      set maxCdsLane(value) {
-        collaborators.layout.maxCdsLane = value;
-      },
-      get maxLane() {
-        return collaborators.layout.maxLane;
-      },
-      set maxLane(value) {
-        collaborators.layout.maxLane = value;
-      },
-      get residentAnnotationViewportSelectionCache() {
-        return collaborators.residentPages.residentAnnotationViewportSelectionCache;
-      },
-      set residentAnnotationViewportSelectionCache(value) {
-        collaborators.residentPages.residentAnnotationViewportSelectionCache = value;
-      },
-      get lastDrawAudit() {
-        return collaborators.retained.lastDrawAudit;
-      },
-      set lastDrawAudit(value) {
-        collaborators.retained.lastDrawAudit = value;
-      },
-      get renderCallCount() {
-        return collaborators.retained.renderCallCount;
-      },
-      set renderCallCount(value) {
-        collaborators.retained.renderCallCount = value;
-      },
-      get lastRenderMode() {
-        return collaborators.retained.lastRenderMode;
-      },
-      set lastRenderMode(value) {
-        collaborators.retained.lastRenderMode = value;
-      },
-      get lastRenderKey() {
-        return collaborators.retained.lastRenderKey;
-      },
-      set lastRenderKey(value) {
-        collaborators.retained.lastRenderKey = value;
-      },
-      get lastRenderKeyParts() {
-        return collaborators.retained.lastRenderKeyParts;
-      },
-      set lastRenderKeyParts(value) {
-        collaborators.retained.lastRenderKeyParts = value;
-      },
-      get lastGeometryRebuildReasons() {
-        return collaborators.retained.lastGeometryRebuildReasons;
-      },
-      set lastGeometryRebuildReasons(value) {
-        collaborators.retained.lastGeometryRebuildReasons = value;
-      },
-      get retainedOverviewMode() {
-        return collaborators.retained.retainedOverviewMode;
-      },
-      set retainedOverviewMode(value) {
-        collaborators.retained.retainedOverviewMode = value;
-      },
-      get retainedOverviewStyle() {
-        return collaborators.retained.retainedOverviewStyle;
-      },
-      set retainedOverviewStyle(value) {
-        collaborators.retained.retainedOverviewStyle = value;
-      },
-      get retainedOverviewCameraUpdates() {
-        return collaborators.retained.retainedOverviewCameraUpdates;
-      },
-      set retainedOverviewCameraUpdates(value) {
-        collaborators.retained.retainedOverviewCameraUpdates = value;
-      },
-      get retainedOverviewFallbackReason() {
-        return collaborators.retained.retainedOverviewFallbackReason;
-      },
-      set retainedOverviewFallbackReason(value) {
-        collaborators.retained.retainedOverviewFallbackReason = value;
-      },
-      get retainedOverviewInstanceCount() {
-        return collaborators.retained.retainedOverviewInstanceCount;
-      },
-      set retainedOverviewInstanceCount(value) {
-        collaborators.retained.retainedOverviewInstanceCount = value;
-      },
-      get retainedOverviewVisibleInstanceCount() {
-        return collaborators.retained.retainedOverviewVisibleInstanceCount;
-      },
-      set retainedOverviewVisibleInstanceCount(value) {
-        collaborators.retained.retainedOverviewVisibleInstanceCount = value;
-      },
-      get lastRetainedTranscriptDecorationsDrawn() {
-        return collaborators.retained.lastRetainedTranscriptDecorationsDrawn;
-      },
-      set lastRetainedTranscriptDecorationsDrawn(value) {
-        collaborators.retained.lastRetainedTranscriptDecorationsDrawn = value;
-      },
-      annotationLayerTypesForPresentation: () =>
-        collaborators.layout.annotationLayerTypesForPresentation(),
-      scaledBarHeight: () => collaborators.layout.scaledBarHeight(),
-      cdsDetailProgress: () => collaborators.layout.cdsDetailProgress(),
-      prepackedAnnotationTrackBaseOffsetPx: () =>
-        collaborators.layout.prepackedAnnotationTrackBaseOffsetPx(),
-      prepackedAnnotationCenterScreenY: (path, offsetPx) =>
-        collaborators.layout.prepackedAnnotationCenterScreenY(path, offsetPx),
-      compiledBroadSurfaceOwnerRosterForTheme: (requestedLayerTypes, requestedThemeMode) =>
-        collaborators.compiledBroad.compiledBroadSurfaceOwnerRosterForTheme(
-          requestedLayerTypes,
-          requestedThemeMode
-        ),
-      compiledBroadSurfaceProvenanceIsCurrent: (manifest, provenance) =>
-        collaborators.compiledBroad.compiledBroadSurfaceProvenanceIsCurrent(manifest, provenance),
-      compiledBroadSurfaceCandidateRegistrationMatches: (owner) =>
-        collaborators.compiledBroad.compiledBroadSurfaceCandidateRegistrationMatches(owner),
-      compiledBroadSurfaceLaneStart: (trackType, requestedLayerTypes, policy) =>
-        collaborators.compiledBroad.compiledBroadSurfaceLaneStart(
-          trackType,
-          requestedLayerTypes,
-          policy
-        ),
-      compiledBroadSurfaceOwnerForTrack: (trackType) =>
-        collaborators.compiledBroad.compiledBroadSurfaceOwnerForTrack(trackType),
-      compiledBroadSurfaceCandidateOwnerForTrack: (trackType) =>
-        collaborators.compiledBroad.compiledBroadSurfaceCandidateOwnerForTrack(trackType),
-      annotationTrackStackMaxLane: (policy) =>
-        collaborators.compiledBroad.annotationTrackStackMaxLane(policy),
-      reconcileAnnotationLaneEnvelopeAuthority: () =>
-        collaborators.layout.reconcileAnnotationLaneEnvelopeAuthority(),
-      resetAllPresentersToHidden: () => collaborators.retained.resetAllPresentersToHidden(),
-      clearImmediateStateForCompiledAnnotationOwner: () =>
-        collaborators.retained.clearImmediateStateForCompiledAnnotationOwner(),
-      finalizeCompiledBroadSurfaceCandidateOwner: (owner) =>
-        collaborators.compiledBroad.finalizeCompiledBroadSurfaceCandidateOwner(owner),
-      noteAnnotationBodyPresentationCommit: (input) =>
-        collaborators.bodyFrame.noteAnnotationBodyPresentationCommit(input),
-      beginDrawAuditIfDiagnosticsEnabled: (
-        path,
-        state,
-        features,
-        useOverviewAggregation,
-        forcedStyle
-      ) =>
-        collaborators.retained.beginDrawAuditIfDiagnosticsEnabled(
-          path,
-          state,
-          features as readonly Feature[],
-          useOverviewAggregation,
-          forcedStyle as never
-        ),
-      renderInteractionOutlines: (path, state) =>
-        collaborators.outlines.renderInteractionOutlines(path, state as RenderState),
-    } as PrepackedSceneOverlayGlue;
+    this.sources = collaborators;
   }
 
   get size(): number {
@@ -547,188 +350,190 @@ export class PrepackedAnnotationSceneController
   }
 
   get pixiRenderer() {
-    return this.overlay.pixiRenderer;
+    return this.sources.retained.pixiRenderer;
   }
   get currentGenomeIdentity() {
-    return this.overlay.currentGenomeIdentity;
+    return this.sources.layout.currentGenomeIdentity;
   }
   get genomeLength() {
-    return this.overlay.genomeLength;
+    return this.sources.layout.genomeLength;
   }
   get features() {
-    return this.overlay.features;
+    return this.sources.layout.features;
   }
   get compiledBroadAnnotationInteractionResidents() {
-    return this.overlay.compiledBroadAnnotationInteractionResidents;
+    return this.sources.compiledBroad.compiledBroadAnnotationInteractionResidents as {
+      get(ownerKey: string): PrepackedMaterializeCompiledInteraction | undefined;
+    };
   }
   get container() {
-    return this.overlay.container;
+    return this.sources.container;
   }
   get compiledBroadSurfaceLastPresentationCamera() {
-    return this.overlay.compiledBroadSurfaceLastPresentationCamera;
+    return this.sources.compiledBroad.compiledBroadSurfaceLastPresentationCamera;
   }
   get compiledBroadSurfaceLastCameraRequest() {
-    return this.overlay.compiledBroadSurfaceLastCameraRequest;
+    return this.sources.compiledBroad.compiledBroadSurfaceLastCameraRequest;
   }
   get compiledBroadSurfaceRequirement() {
-    return this.overlay.compiledBroadSurfaceRequirement;
+    return this.sources.compiledBroad.compiledBroadSurfaceRequirement;
   }
   get _layout() {
-    return this.overlay._layout;
+    return this.sources.layout._layout;
   }
   get _contract() {
-    return this.overlay._contract;
+    return this.sources.layout._contract;
   }
   set _contract(value) {
-    this.overlay._contract = value;
+    this.sources.layout._contract = value;
   }
   get annotationBodyPresentationGeneration() {
-    return this.overlay.annotationBodyPresentationGeneration;
+    return this.sources.bodyFrame.annotationBodyPresentationGeneration;
   }
   get compiledBroadSurfaceManifest() {
-    return this.overlay.compiledBroadSurfaceManifest;
+    return this.sources.compiledBroad.compiledBroadSurfaceManifest;
   }
   get compiledBroadSurfaceCandidateManifest() {
-    return this.overlay.compiledBroadSurfaceCandidateManifest;
+    return this.sources.compiledBroad.compiledBroadSurfaceCandidateManifest;
   }
   get compiledBroadSurfaceTrackOwners() {
-    return this.overlay.compiledBroadSurfaceTrackOwners;
+    return this.sources.compiledBroad.compiledBroadSurfaceTrackOwners;
   }
   get compiledBroadSurfaceTrackCandidateOwners() {
-    return this.overlay.compiledBroadSurfaceTrackCandidateOwners;
+    return this.sources.compiledBroad.compiledBroadSurfaceTrackCandidateOwners;
   }
   get compiledBroadSurfacePlanDerivationCount() {
-    return this.overlay.compiledBroadSurfacePlanDerivationCount;
+    return this.sources.compiledBroad.compiledBroadSurfacePlanDerivationCount;
   }
   set compiledBroadSurfacePlanDerivationCount(value) {
-    this.overlay.compiledBroadSurfacePlanDerivationCount = value;
+    this.sources.compiledBroad.compiledBroadSurfacePlanDerivationCount = value;
   }
   get compiledBroadSurfacePresenter() {
-    return this.overlay.compiledBroadSurfacePresenter;
+    return this.sources.compiledBroad.compiledBroadSurfacePresenter;
   }
   get compiledBroadSurfaceCandidatePresenter() {
-    return this.overlay.compiledBroadSurfaceCandidatePresenter;
+    return this.sources.compiledBroad.compiledBroadSurfaceCandidatePresenter;
   }
   get maxAnnotationLane() {
-    return this.overlay.maxAnnotationLane;
+    return this.sources.layout.maxAnnotationLane;
   }
   set maxAnnotationLane(value) {
-    this.overlay.maxAnnotationLane = value;
+    this.sources.layout.maxAnnotationLane = value;
   }
   get maxCdsLane() {
-    return this.overlay.maxCdsLane;
+    return this.sources.layout.maxCdsLane;
   }
   set maxCdsLane(value) {
-    this.overlay.maxCdsLane = value;
+    this.sources.layout.maxCdsLane = value;
   }
   get maxLane() {
-    return this.overlay.maxLane;
+    return this.sources.layout.maxLane;
   }
   set maxLane(value) {
-    this.overlay.maxLane = value;
+    this.sources.layout.maxLane = value;
   }
   get residentAnnotationViewportSelectionCache() {
-    return this.overlay.residentAnnotationViewportSelectionCache;
+    return this.sources.residentPages.residentAnnotationViewportSelectionCache;
   }
   set residentAnnotationViewportSelectionCache(value) {
-    this.overlay.residentAnnotationViewportSelectionCache = value;
+    this.sources.residentPages.residentAnnotationViewportSelectionCache = value;
   }
   get lastDrawAudit() {
-    return this.overlay.lastDrawAudit;
+    return this.sources.retained.lastDrawAudit;
   }
   set lastDrawAudit(value) {
-    this.overlay.lastDrawAudit = value;
+    this.sources.retained.lastDrawAudit = value;
   }
   get renderCallCount() {
-    return this.overlay.renderCallCount;
+    return this.sources.retained.renderCallCount;
   }
   set renderCallCount(value) {
-    this.overlay.renderCallCount = value;
+    this.sources.retained.renderCallCount = value;
   }
   get lastRenderMode() {
-    return this.overlay.lastRenderMode;
+    return this.sources.retained.lastRenderMode;
   }
   set lastRenderMode(value) {
-    this.overlay.lastRenderMode = value;
+    this.sources.retained.lastRenderMode = value;
   }
   get lastRenderKey() {
-    return this.overlay.lastRenderKey;
+    return this.sources.retained.lastRenderKey;
   }
   set lastRenderKey(value) {
-    this.overlay.lastRenderKey = value;
+    this.sources.retained.lastRenderKey = value;
   }
   get lastRenderKeyParts() {
-    return this.overlay.lastRenderKeyParts;
+    return this.sources.retained.lastRenderKeyParts;
   }
   set lastRenderKeyParts(value) {
-    this.overlay.lastRenderKeyParts = value;
+    this.sources.retained.lastRenderKeyParts = value;
   }
   get lastGeometryRebuildReasons() {
-    return this.overlay.lastGeometryRebuildReasons;
+    return this.sources.retained.lastGeometryRebuildReasons;
   }
   set lastGeometryRebuildReasons(value) {
-    this.overlay.lastGeometryRebuildReasons = value;
+    this.sources.retained.lastGeometryRebuildReasons = value;
   }
   get retainedOverviewMode() {
-    return this.overlay.retainedOverviewMode;
+    return this.sources.retained.retainedOverviewMode;
   }
   set retainedOverviewMode(value) {
-    this.overlay.retainedOverviewMode = value;
+    this.sources.retained.retainedOverviewMode = value;
   }
   get retainedOverviewStyle() {
-    return this.overlay.retainedOverviewStyle;
+    return this.sources.retained.retainedOverviewStyle;
   }
   set retainedOverviewStyle(value) {
-    this.overlay.retainedOverviewStyle = value;
+    this.sources.retained.retainedOverviewStyle = value;
   }
   get retainedOverviewCameraUpdates() {
-    return this.overlay.retainedOverviewCameraUpdates;
+    return this.sources.retained.retainedOverviewCameraUpdates;
   }
   set retainedOverviewCameraUpdates(value) {
-    this.overlay.retainedOverviewCameraUpdates = value;
+    this.sources.retained.retainedOverviewCameraUpdates = value;
   }
   get retainedOverviewFallbackReason() {
-    return this.overlay.retainedOverviewFallbackReason;
+    return this.sources.retained.retainedOverviewFallbackReason;
   }
   set retainedOverviewFallbackReason(value) {
-    this.overlay.retainedOverviewFallbackReason = value;
+    this.sources.retained.retainedOverviewFallbackReason = value;
   }
   get retainedOverviewInstanceCount() {
-    return this.overlay.retainedOverviewInstanceCount;
+    return this.sources.retained.retainedOverviewInstanceCount;
   }
   set retainedOverviewInstanceCount(value) {
-    this.overlay.retainedOverviewInstanceCount = value;
+    this.sources.retained.retainedOverviewInstanceCount = value;
   }
   get retainedOverviewVisibleInstanceCount() {
-    return this.overlay.retainedOverviewVisibleInstanceCount;
+    return this.sources.retained.retainedOverviewVisibleInstanceCount;
   }
   set retainedOverviewVisibleInstanceCount(value) {
-    this.overlay.retainedOverviewVisibleInstanceCount = value;
+    this.sources.retained.retainedOverviewVisibleInstanceCount = value;
   }
   get lastRetainedTranscriptDecorationsDrawn() {
-    return this.overlay.lastRetainedTranscriptDecorationsDrawn;
+    return this.sources.retained.lastRetainedTranscriptDecorationsDrawn;
   }
   set lastRetainedTranscriptDecorationsDrawn(value) {
-    this.overlay.lastRetainedTranscriptDecorationsDrawn = value;
+    this.sources.retained.lastRetainedTranscriptDecorationsDrawn = value;
   }
 
   annotationLayerTypesForPresentation(): readonly string[] {
-    return this.overlay.annotationLayerTypesForPresentation();
+    return this.sources.layout.annotationLayerTypesForPresentation();
   }
   scaledBarHeight(): number {
-    return this.overlay.scaledBarHeight();
+    return this.sources.layout.scaledBarHeight();
   }
   cdsDetailProgress(): number {
-    return this.overlay.cdsDetailProgress();
+    return this.sources.layout.cdsDetailProgress();
   }
   prepackedAnnotationTrackBaseOffsetPx(): number | null {
-    return this.overlay.prepackedAnnotationTrackBaseOffsetPx();
+    return this.sources.layout.prepackedAnnotationTrackBaseOffsetPx();
   }
   compiledBroadSurfaceOwnerRosterForTheme(
     requestedLayerTypes: readonly string[],
     requestedThemeMode: 'light' | 'dark'
   ): PrepackedPolicyThemeOwnerRoster {
-    return this.overlay.compiledBroadSurfaceOwnerRosterForTheme(
+    return this.sources.compiledBroad.compiledBroadSurfaceOwnerRosterForTheme(
       requestedLayerTypes,
       requestedThemeMode
     );
@@ -737,45 +542,49 @@ export class PrepackedAnnotationSceneController
     manifest: CompiledBroadSurfaceManifestV2,
     provenance: CompiledBroadSurfaceAdmissionProvenanceV1
   ): boolean {
-    return this.overlay.compiledBroadSurfaceProvenanceIsCurrent(manifest, provenance);
+    return this.sources.compiledBroad.compiledBroadSurfaceProvenanceIsCurrent(manifest, provenance);
   }
   compiledBroadSurfaceCandidateRegistrationMatches(
     owner: CompiledBroadSurfaceTrackOwnerV2
   ): boolean {
-    return this.overlay.compiledBroadSurfaceCandidateRegistrationMatches(owner);
+    return this.sources.compiledBroad.compiledBroadSurfaceCandidateRegistrationMatches(owner);
   }
   compiledBroadSurfaceLaneStart(
     trackType: string,
     requestedLayerTypes: readonly string[],
     policy: AnnotationPolicyGpuRuntimeV1
   ): number {
-    return this.overlay.compiledBroadSurfaceLaneStart(trackType, requestedLayerTypes, policy);
+    return this.sources.compiledBroad.compiledBroadSurfaceLaneStart(
+      trackType,
+      requestedLayerTypes,
+      policy
+    );
   }
   compiledBroadSurfaceOwnerForTrack(trackType: string): CompiledBroadSurfaceTrackOwnerV2 | null {
-    return this.overlay.compiledBroadSurfaceOwnerForTrack(trackType);
+    return this.sources.compiledBroad.compiledBroadSurfaceOwnerForTrack(trackType);
   }
   compiledBroadSurfaceCandidateOwnerForTrack(
     trackType: string
   ): CompiledBroadSurfaceTrackOwnerV2 | null {
-    return this.overlay.compiledBroadSurfaceCandidateOwnerForTrack(trackType);
+    return this.sources.compiledBroad.compiledBroadSurfaceCandidateOwnerForTrack(trackType);
   }
   annotationTrackStackMaxLane(policy: AnnotationPolicyGpuRuntimeV1): number {
-    return this.overlay.annotationTrackStackMaxLane(policy);
+    return this.sources.compiledBroad.annotationTrackStackMaxLane(policy);
   }
   reconcileAnnotationLaneEnvelopeAuthority(): void {
-    this.overlay.reconcileAnnotationLaneEnvelopeAuthority();
+    this.sources.layout.reconcileAnnotationLaneEnvelopeAuthority();
   }
   resetAllPresentersToHidden(): void {
-    this.overlay.resetAllPresentersToHidden();
+    this.sources.retained.resetAllPresentersToHidden();
   }
   clearImmediateStateForCompiledAnnotationOwner(): void {
-    this.overlay.clearImmediateStateForCompiledAnnotationOwner();
+    this.sources.retained.clearImmediateStateForCompiledAnnotationOwner();
   }
   finalizeCompiledBroadSurfaceCandidateOwner(owner: CompiledBroadSurfaceTrackOwnerV2): void {
-    this.overlay.finalizeCompiledBroadSurfaceCandidateOwner(owner);
+    this.sources.compiledBroad.finalizeCompiledBroadSurfaceCandidateOwner(owner);
   }
   noteAnnotationBodyPresentationCommit(input: { orderedVisibleTrackIds: readonly string[] }): void {
-    this.overlay.noteAnnotationBodyPresentationCommit(input);
+    this.sources.bodyFrame.noteAnnotationBodyPresentationCommit(input);
   }
   beginDrawAuditIfDiagnosticsEnabled(
     path: RetainedOverlayCameraState['path'],
@@ -784,7 +593,7 @@ export class PrepackedAnnotationSceneController
     useOverviewAggregation: boolean,
     forcedStyle: unknown
   ): unknown {
-    return this.overlay.beginDrawAuditIfDiagnosticsEnabled(
+    return this.sources.retained.beginDrawAuditIfDiagnosticsEnabled(
       path,
       state,
       features,
@@ -796,7 +605,7 @@ export class PrepackedAnnotationSceneController
     path: RetainedOverlayCameraState['path'],
     state: RetainedOverlayCameraState['state']
   ): void {
-    this.overlay.renderInteractionOutlines(path, state);
+    this.sources.outlines.renderInteractionOutlines(path, state);
   }
 
   materializeHost(): PrepackedMaterializeHost<ResidentPrepackedAnnotationScene> {
@@ -923,7 +732,7 @@ export class PrepackedAnnotationSceneController
       prepackedPolicyTrackLaneForPrimitive: (primitiveIndex, input) =>
         this.prepackedPolicyTrackLaneForPrimitive(primitiveIndex, input),
       prepackedAnnotationCenterScreenY: (path, offsetPx) =>
-        this.overlay.prepackedAnnotationCenterScreenY(path, offsetPx),
+        this.sources.layout.prepackedAnnotationCenterScreenY(path, offsetPx),
     };
   }
 

@@ -76,7 +76,7 @@ import {
   resolveMigratedFixtureSequence,
   sequenceFixtureCatalogPath,
 } from './helpers/workspace-file-tree-readiness';
-import { mountRendererWorkspace } from './helpers/renderer-workspace-mount';
+import { mountRendererWorkspace, isWorkspaceRootMounted } from './helpers/renderer-workspace-mount';
 import { applyExternalReplayPolicy } from './helpers/external-replay-policy';
 import {
   describeElectronWindowTargets,
@@ -97,6 +97,7 @@ declare global {
 }
 
 export { ELECTRON_E2E_API_PORT } from './helpers/e2e-api-port';
+export type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 function electronScaleArgs(deviceScaleFactor: number | undefined): string[] {
   return deviceScaleFactor === undefined
@@ -1896,18 +1897,7 @@ export const test = base.extend<ElectronTestFixtures>({
     await page.waitForSelector('[data-testid="files-button"]', { timeout: 20000 });
 
     await mountRendererWorkspace(page, workspace.dir);
-    await page.waitForFunction(
-      (wsPath) => {
-        const bridge = (
-          window as unknown as {
-            __test?: { getWorkspaceRootPaths?: () => string[] };
-          }
-        ).__test;
-        return bridge?.getWorkspaceRootPaths?.().includes(wsPath) ?? false;
-      },
-      workspace.dir,
-      { timeout: 30_000 }
-    );
+    await page.waitForFunction(isWorkspaceRootMounted, workspace.dir, { timeout: 30_000 });
 
     await page.evaluate(async (root) => {
       const bridge = window.__test as unknown as {
@@ -2040,14 +2030,7 @@ export const test = base.extend<ElectronTestFixtures>({
         await mountRendererWorkspace(relaunchedPage, selectedWorkspace);
         assertRelaunchAllowed();
         await relaunchedPage.waitForFunction(
-          (workspacePath) =>
-            (
-              window as unknown as {
-                __test?: { getWorkspaceRootPaths?: () => string[] };
-              }
-            ).__test
-              ?.getWorkspaceRootPaths?.()
-              .includes(workspacePath) ?? false,
+          isWorkspaceRootMounted,
           selectedWorkspace,
           { timeout: 30_000 }
         );

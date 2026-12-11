@@ -3,6 +3,35 @@ import type { Page } from '@playwright/test';
 import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
 import { mountedFixtureSequencePath } from '../helpers/mounted-fixture-sequence';
 
+export const PLATFORM_COMMAND_KEY = process.platform === 'darwin' ? 'Meta' : 'Control';
+
+export async function withKeyDown(
+  page: Page,
+  key: string,
+  action: () => Promise<void>
+): Promise<void> {
+  await page.keyboard.down(key);
+  let actionFailed = false;
+  try {
+    await action();
+  } catch (error) {
+    actionFailed = true;
+    throw error;
+  } finally {
+    if (!page.isClosed()) {
+      if (actionFailed) await page.keyboard.up(key).catch(() => undefined);
+      else await page.keyboard.up(key);
+    }
+  }
+}
+
+export async function withPlatformCommandKey(
+  page: Page,
+  action: () => Promise<void>
+): Promise<void> {
+  await withKeyDown(page, PLATFORM_COMMAND_KEY, action);
+}
+
 export async function resetCrossSurfaceTestPage(page: Page): Promise<void> {
   const associationPrompt = page.getByRole('status').filter({
     hasText: 'Make DNAForge the default app for',
@@ -40,7 +69,6 @@ export type StructureHoverResidue = {
   entityId?: string;
   operator?: string;
 } | null;
-
 export type HoveredResidueSnapshot = {
   structureId: string;
   chain: string;
@@ -50,16 +78,85 @@ export type HoveredResidueSnapshot = {
   authAsymId?: string;
   entityId?: string;
 } | null;
-
+export type CodingDnaSelectionSnapshot = { start: number; end: number; strand: 1 | -1 };
+export type ResidueSelectionSnapshot = {
+  selectionId?: string;
+  source?: { kind: string; id?: string; surface?: string; label?: string };
+  target: {
+    moleculeId?: string;
+    moleculeKind: string;
+    coordinateSystem: string;
+    intervals: ReadonlyArray<{ start: number; end: number }>;
+    label?: string;
+  };
+  mappings?: ReadonlyArray<
+    | {
+        kind: 'coding-dna';
+        referenceId: string;
+        featureId?: string;
+        strand: 1 | -1;
+        intervals: ReadonlyArray<{ start: number; end: number }>;
+      }
+    | {
+        kind: 'structure';
+        structureId: string;
+        chain: string;
+        position: number;
+        residueStart: number;
+        residueEnd: number;
+        baseChain?: string;
+        labelAsymId?: string;
+        authAsymId?: string;
+        entityId?: string;
+        operator?: string;
+      }
+    | { kind: string }
+  >;
+};
+export type PixelStats = {
+  width: number;
+  height: number;
+  pixels: number;
+  nonWhite: number;
+  saturatedGreen: number;
+  greenTint: number;
+  canonicalMolstarSelectionGreen: number;
+  hash: number;
+};
+export type PixelDiffStats = {
+  pixels: number;
+  changed: number;
+  big: number;
+  sum: number;
+};
 export type CameraSnapshot = {
   position?: number[];
   target?: number[];
   up?: number[];
   radius?: number;
 };
-
 export type CameraSnapshotResult =
   | { ok: true; snapshot: CameraSnapshot | null }
+  | { ok: false; code?: string; message: string; details?: unknown };
+export type MolstarSelectedResidueReadback =
+  | {
+      ok: true;
+      residues: Array<{
+        chain: string;
+        position: number;
+        labelSeqId: number | null;
+        compId: string;
+        selectedAtomCount: number;
+        totalResidueAtomCount: number;
+        baseChain?: string;
+        labelAsymId?: string;
+        authAsymId?: string;
+        entityId?: string;
+        operator?: string;
+      }>;
+      elementCount: number | null;
+      statsLabel: string | null;
+    }
   | { ok: false; code?: string; message: string; details?: unknown };
 
 export function sameStructureHover(a: StructureHoverResidue, b: StructureHoverResidue): boolean {
@@ -158,6 +255,60 @@ export async function readActiveStructureCameraSnapshot(
   return snapshot as CameraSnapshot;
 }
 
+export function vectorDelta(left: number[] | undefined, right: number[] | undefined): number {
+  if (!left || !right || left.length !== right.length) return 0;
+  return left.reduce((sum, value, index) => sum + Math.abs(value - right[index]), 0);
+}
+
+export function cameraDelta(left: CameraSnapshot | null, right: CameraSnapshot | null): number {
+  if (!left || !right) return 0;
+  return (
+    vectorDelta(left.position, right.position) +
+    vectorDelta(left.target, right.target) +
+    vectorDelta(left.up, right.up) +
+    Math.abs((left.radius ?? 0) - (right.radius ?? 0))
+  );
+}
+
+export async function waitForCameraDeltaGreaterThan(
+  page: import('playwright').Page,
+  structureKey: string,
+  baseline: CameraSnapshot,
+  threshold: number
+): Promise<CameraSnapshot> {
+  let latest = await readActiveStructureCameraSnapshot(page, structureKey);
+  await expect
+    .poll(
+      async () => {
+        latest = await readActiveStructureCameraSnapshot(page, structureKey);
+        return cameraDelta(baseline, latest);
+      },
+      { timeout: 5_000, intervals: [100, 250, 500] }
+    )
+    .toBeGreaterThan(threshold);
+  return latest;
+}
+
+export async function waitForStableStructureCamera(
+  page: import('playwright').Page,
+  structureKey: string
+): Promise<CameraSnapshot> {
+  let latest = await readActiveStructureCameraSnapshot(page, structureKey);
+  await expect
+    .poll(
+      async () => {
+        const first = await readActiveStructureCameraSnapshot(page, structureKey);
+        await page.waitForTimeout(250);
+        const second = await readActiveStructureCameraSnapshot(page, structureKey);
+        latest = second;
+        return cameraDelta(first, second);
+      },
+      { timeout: 6_000, intervals: [250, 500] }
+    )
+    .toBeLessThan(0.001);
+  return latest;
+}
+
 export async function registerSelectionBridge(
   page: import('playwright').Page,
   entityId: string,
@@ -245,4 +396,126 @@ export async function expectSequenceResidueBpRange(
       { timeout: 10_000, intervals: [100, 250, 500] }
     )
     .toEqual(args.expected);
+}
+
+declare global {
+  interface Window {
+    __test?: {
+      openFile: (path: string) => Promise<string | null>;
+      registerStructureLink: (entry: {
+        structureId: string;
+        ownerId?: string;
+        sequenceDocumentId: string;
+        cdsLabel: string;
+        cdsFeatureId?: string;
+        translation: string;
+        cdsStart: number;
+        cdsEnd: number;
+        strand: 1 | -1;
+        residueTarget?: {
+          chain: string;
+          baseChain?: string;
+          labelAsymId?: string;
+          authAsymId?: string;
+          entityId?: string;
+          operator?: string;
+          residueMappingKind?: 'identity';
+          residues?: Array<{ residueIndex: number; position: number }>;
+        };
+        residueTargets?: Array<{
+          chain: string;
+          baseChain?: string;
+          labelAsymId?: string;
+          authAsymId?: string;
+          entityId?: string;
+          operator?: string;
+          residueMappingKind?: 'identity';
+          residues?: Array<{ residueIndex: number; position: number }>;
+        }>;
+        residueMolecule?: {
+          moleculeId: string;
+          moleculeKind: string;
+          label?: string;
+        };
+      }) => Promise<void>;
+      getStructureLinksForTest: () => Promise<Record<string, unknown>>;
+      clearStructureLinks: () => Promise<void>;
+      setHoveredResidue: (
+        entityId: string,
+        key: HoveredResidueSnapshot
+      ) => Promise<{ ok: boolean; reason?: string }>;
+      getHoveredResidue: (entityId: string) => Promise<HoveredResidueSnapshot>;
+      setSequenceCodonHover: (
+        entityId: string,
+        codon: { start: number; end: number; strand: 1 | -1 } | null
+      ) => Promise<{ ok: boolean; reason?: string }>;
+      getSequenceCodonHover: (entityId: string) => Promise<{
+        start: number;
+        end: number;
+        strand: 1 | -1;
+        source?: 'sequence' | 'structure';
+      } | null>;
+      getResidueLinkBpRange: (entityId: string) => Promise<{ start: number; end: number } | null>;
+      getStructureInteractionState: (structureId: string) => Promise<{
+        hovered: StructureHoverResidue;
+        selected: Exclude<StructureHoverResidue, null>[];
+        selectedCount: number;
+      } | null>;
+      getActiveStructureCameraSnapshotForTest: (
+        structureKey: string
+      ) => Promise<CameraSnapshotResult>;
+      getActiveMolstarSelectedResiduesForTest: (
+        structureKey: string
+      ) => Promise<MolstarSelectedResidueReadback>;
+      getStructureDrawerSelectedResidueDomForTest: (structureId?: string) => Array<{
+        testId: string | null;
+        chain: string | null;
+        position: number;
+        baseChain?: string;
+        labelAsymId?: string;
+        authAsymId?: string;
+        entityId?: string;
+        operator?: string;
+        text: string | null;
+      }>;
+      setStructureHovered: (structureId: string, residue: StructureHoverResidue) => Promise<void>;
+      registerStructureHoverBridge: (
+        entityId: string,
+        structureId: string
+      ) => Promise<{ ok: boolean; reason?: string }>;
+      clearStructureHoverBridges: () => void;
+      setSequenceResidueSelections: (
+        entityId: string,
+        selections: ReadonlyArray<ResidueSelectionSnapshot>
+      ) => Promise<{ ok: boolean; reason?: string }>;
+      getSequenceResidueSelections: (
+        entityId: string
+      ) => Promise<ReadonlyArray<ResidueSelectionSnapshot>>;
+      getSequenceSelectedCodons: (
+        entityId: string
+      ) => Promise<ReadonlyArray<CodingDnaSelectionSnapshot>>;
+      selectStructureResidue: (
+        structureId: string,
+        residue: Exclude<StructureHoverResidue, null>,
+        extend?: boolean
+      ) => Promise<void>;
+      registerStructureSelectionBridge: (
+        entityId: string,
+        structureId: string,
+        ownerId?: string
+      ) => Promise<{ ok: boolean; reason?: string }>;
+      clearStructureSelectionBridges: () => void;
+      getStructureAttrsForTest: (structureId: string) => Promise<Record<string, unknown> | null>;
+      updateStructureAttrsForTest: (
+        structureId: string,
+        attrs: Record<string, unknown>
+      ) => Promise<{ ok: boolean; reason?: string }>;
+      setStructureDrawerResolverResultForTest: (result: unknown, delayMs?: number) => void;
+      openStructureDrawerForCdsLabel: (
+        filePath: string,
+        labelToken: string
+      ) => Promise<{ ok: boolean; reason?: string; request?: unknown }>;
+      getStructureDrawerState: () => { status: string; request?: unknown };
+    };
+  }
 }

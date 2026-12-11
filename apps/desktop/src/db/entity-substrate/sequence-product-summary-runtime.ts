@@ -1,3 +1,4 @@
+import { sha256Hex } from '../../shared/sha256';
 import { parseGenBankFull, resolveSequenceGeneticCode } from '@waypoint/sequence-utils';
 import type { ManagedSequenceContentSummary } from '../../shared/managed-sequence-document';
 
@@ -7,10 +8,7 @@ const summaries = new Map<string, ManagedSequenceContentSummary>();
 export async function readSequenceProductSummary(
   content: string
 ): Promise<ManagedSequenceContentSummary> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content));
-  const hash = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('');
+  const hash = await sha256Hex(content);
   let summary = summaries.get(hash);
   if (summary) {
     summaries.delete(hash);

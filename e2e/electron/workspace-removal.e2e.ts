@@ -10,6 +10,7 @@ import { collectPageErrors, test, expect } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { readLimsWorkspaceRetentionSnapshot } from './helpers/lims-audit-oracle';
 import { dblclickOpenableFileTreeRow } from './helpers/openable-workspace-sequence';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 type TestBridge = {
   openWorkspaceFolder?: (path: string) => Promise<unknown>;
@@ -955,11 +956,7 @@ test.describe('Workspace Archive (replaces casual Remove)', () => {
     await expectManagedProjectsMounted(noWorkspacePage, [originalPath, row.path]);
     const sequence = managedPlasmidPaths(row.path, workspace.gbFile);
     await openFileFromTree(noWorkspacePage, sequence.packageRoot);
-    await noWorkspacePage.evaluate(
-      (path) =>
-        (window as unknown as { __test: TestBridge }).__test.waitForWorkspaceReconcileIdle!(path),
-      row.path
-    );
+    await noWorkspacePage.evaluate(waitForWorkspaceReconciliation, row.path);
     const documentId = managedPlasmidDocumentId(sequence.packageRoot);
     await expect(noWorkspacePage.getByTestId('sequence-viewer-container')).toBeVisible();
     await expect

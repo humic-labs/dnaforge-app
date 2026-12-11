@@ -11,7 +11,7 @@ import {
   buildPrimerArtifact,
   parsePrimerArtifact,
 } from '../../apps/desktop/src/features/primers/public/primer-artifact';
-import { parseIdtOligoNotation } from '../../apps/desktop/src/features/primers/public/oligo-modifications';
+import { parseIdtOligoNotation } from '../../packages/core/scientific-artifacts/src/shared/primers/oligo-modifications';
 import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 import { restoreCapturedScientificWorkspace } from './fixtures/captured-scientific-workspace';
 import { standaloneGenBankTest } from './fixtures/standalone-genbank';

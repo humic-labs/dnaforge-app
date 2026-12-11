@@ -27,7 +27,10 @@ import { createNativeNotebookWorkingCopies } from './native-notebook-working-cop
 import { bindCatalogEntityFileInDb } from './catalog-file-binding';
 import { notebookPackagePaths, parseNotebookPackageDocument } from '../db/notebook-package';
 import { readCanonicalNotebookPackage } from '../db/notebook-package-migration';
-import { NotebookDocumentModel } from '../shared/notebook-model/document';
+import {
+  NotebookDocumentModel,
+  notebookDocumentModelSchema,
+} from '../shared/notebook-model/document';
 import { canonicalNotebookJson } from '../db/notebook-markdown-codec';
 import { contentFingerprint } from '../shared/content-fingerprint';
 
@@ -103,7 +106,8 @@ describe('native notebook automatic legacy migration', () => {
         documentId: fixture.id,
         operation: { kind: 'inspect-copy' },
       });
-      const expected = new NotebookDocumentModel(fixture.document.content, fixture.document.title);
+      const document = notebookDocumentModelSchema().nodeFromJSON(fixture.document.content);
+      const expected = new NotebookDocumentModel(document.toJSON(), fixture.document.title);
 
       expect(opened.documentId).toBe(fixture.id);
       expect(opened.dirty).toBe(false);

@@ -56,31 +56,27 @@ const feature: GenomeFeature = {
   attributes: { ID: ['source-gene'], Name: ['source gene'] },
 };
 function fixture() {
-  const entries = Object.fromEntries(
-    ['target', 'query'].map((side) => [
-      side,
+  const prepared = (side: 'target' | 'query'): PreparedReferenceAssemblyEntryV1 => ({
+    id: `${side}-prepared`,
+    name: side,
+    organism: side,
+    description: '',
+    assetCacheKey: side,
+    referenceIdentity: identity,
+    members: [
       {
-        id: `${side}-prepared`,
-        name: side,
-        organism: side,
-        description: '',
-        assetCacheKey: side,
-        referenceIdentity: identity,
-        members: [
-          {
-            chrom: 'puc19',
-            lengthBp: 2686,
-            manifest: {
-              fastaPath: `/${side}.fa`,
-              faiPath: `/${side}.fa.fai`,
-              gffPath: `/${side}.gff.gz`,
-              tbiPath: `/${side}.gff.gz.tbi`,
-            },
-          },
-        ],
+        chrom: 'puc19',
+        lengthBp: 2686,
+        manifest: {
+          fastaPath: `/${side}.fa`,
+          faiPath: `/${side}.fa.fai`,
+          gffPath: `/${side}.gff.gz`,
+          tbiPath: `/${side}.gff.gz.tbi`,
+        },
       },
-    ])
-  ) as Record<'target' | 'query', PreparedReferenceAssemblyEntryV1>;
+    ],
+  });
+  const entries = { target: prepared('target'), query: prepared('query') };
   const sources = ['target', 'query'].map(() => ({
     getChromosomeLength: vi.fn(async () => 2686),
     getSequence: vi.fn(async (_chrom: string, start: number, end: number) =>

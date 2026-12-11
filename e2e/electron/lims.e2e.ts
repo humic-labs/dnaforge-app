@@ -31,10 +31,10 @@ import {
 import { expect, resolveSequenceDocumentId, test } from './electron-fixtures';
 import { sequenceFixtureCatalogPath } from './helpers/workspace-file-tree-readiness';
 import { createTestWorkspace, fixturePath } from './fixtures/git-workspace';
+import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { declareStandaloneGenBank, standaloneGenBankTest } from './fixtures/standalone-genbank';
 import {
   TEST_USERDATA_ROOT,
-  BUILD_ENV_LOCAL,
   collectLimsRuntimeFailures,
   ensureOriginalProjectForRegistryFixture,
   launchRestartProofElectron,
@@ -191,24 +191,24 @@ test.describe('LIMS slice workflows', () => {
         runtimeFailures.push(first.failures);
         await openLimsRegistry(first.page);
         await loadDevScenario(first.page, 'demo');
-        await expect(registryRow(first.page, 'demo-e2e509-strain-argf')).toBeVisible({
+        await expect(registryRow(first.page, 'demo-dna509-strain-argf')).toBeVisible({
           timeout: 20000,
         });
 
         const beforeRestart = await first.page.evaluate(() =>
           Promise.all([
             window.electronAPI.lims.queryEntities({
-              id: 'demo-e2e509-strain-argf',
+              id: 'demo-dna509-strain-argf',
               includeArchived: true,
               limit: 5,
             }),
             window.electronAPI.lims.queryEntities({
-              id: 'demo-e2e509-plasmid-puc19',
+              id: 'demo-dna509-plasmid-puc19',
               includeArchived: true,
               limit: 5,
             }),
             window.electronAPI.lims.getStrainGenomeSummary({
-              strainEntityId: 'demo-e2e509-strain-argf',
+              strainEntityId: 'demo-dna509-strain-argf',
             }),
           ])
         );
@@ -232,17 +232,17 @@ test.describe('LIMS slice workflows', () => {
         const afterRestart = await second.page.evaluate(() =>
           Promise.all([
             window.electronAPI.lims.queryEntities({
-              id: 'demo-e2e509-strain-argf',
+              id: 'demo-dna509-strain-argf',
               includeArchived: true,
               limit: 5,
             }),
             window.electronAPI.lims.queryEntities({
-              id: 'demo-e2e509-plasmid-puc19',
+              id: 'demo-dna509-plasmid-puc19',
               includeArchived: true,
               limit: 5,
             }),
             window.electronAPI.lims.getStrainGenomeSummary({
-              strainEntityId: 'demo-e2e509-strain-argf',
+              strainEntityId: 'demo-dna509-strain-argf',
             }),
             window.electronAPI.lims.queryRegistrySummaries({
               search: 'pUC19',
@@ -261,13 +261,13 @@ test.describe('LIMS slice workflows', () => {
         });
         expect(afterRestart[3].summaries).toHaveLength(1);
         expect(afterRestart[3].summaries[0]).toMatchObject({
-          id: 'demo-e2e509-plasmid-puc19',
+          id: 'demo-dna509-plasmid-puc19',
           name: 'pUC19',
           representation: expect.objectContaining({ kind: 'file_sequence', canOpen: true }),
         });
 
         await second.page.locator('[data-testid="lims-registry-search"]').fill('Demo argF');
-        await registryRow(second.page, 'demo-e2e509-strain-argf').click();
+        await registryRow(second.page, 'demo-dna509-strain-argf').click();
         await expect(second.page.locator('[data-testid="lims-registry-preview"]')).toContainText(
           'Genome hypothesis disagrees with WGS',
           { timeout: 20000 }
@@ -276,7 +276,7 @@ test.describe('LIMS slice workflows', () => {
         await second.page.locator('[data-testid="lims-registry-collapse"]').click();
         await second.page.locator('[data-testid="lims-registry-compact-search"]').fill('pUC19');
         await second.page
-          .locator('[data-testid="lims-registry-compact-open-demo-e2e509-plasmid-puc19"]')
+          .locator('[data-testid="lims-registry-compact-open-demo-dna509-plasmid-puc19"]')
           .click();
         await expect(second.page.locator('[data-testid="sequence-loaded"]')).toBeVisible({
           timeout: 30000,
@@ -607,23 +607,23 @@ test.describe('LIMS slice workflows', () => {
     await openLimsRegistry(page);
     await loadDevScenario(page, 'demo');
     await expandLimsRegistry(page);
-    await expect(registryRow(page, 'demo-e2e509-strain-argf')).toBeVisible({
+    await expect(registryRow(page, 'demo-dna509-strain-argf')).toBeVisible({
       timeout: 20000,
     });
 
     const exactIdRows = await page.evaluate(() =>
       window.electronAPI.lims.queryEntities({
-        id: 'demo-e2e509-plasmid-puc19',
+        id: 'demo-dna509-plasmid-puc19',
         includeArchived: true,
         limit: 1,
       })
     );
-    expect(exactIdRows.map((row) => row.id)).toEqual(['demo-e2e509-plasmid-puc19']);
+    expect(exactIdRows.map((row) => row.id)).toEqual(['demo-dna509-plasmid-puc19']);
     expect(exactIdRows[0].kind).toBe('plasmid');
 
     const plasmids = await page.evaluate(() =>
       window.electronAPI.lims.queryEntities({
-        id: 'demo-e2e509-plasmid-puc19',
+        id: 'demo-dna509-plasmid-puc19',
         kind: 'plasmid',
       })
     );
@@ -640,18 +640,18 @@ test.describe('LIMS slice workflows', () => {
     );
 
     await page.locator('[data-testid="lims-registry-search"]').fill('pUC19');
-    await expect(registryRow(page, 'demo-e2e509-plasmid-puc19')).toContainText('pUC19', {
+    await expect(registryRow(page, 'demo-dna509-plasmid-puc19')).toContainText('pUC19', {
       timeout: 20000,
     });
-    await registryRow(page, 'demo-e2e509-plasmid-puc19').click();
+    await registryRow(page, 'demo-dna509-plasmid-puc19').click();
     const pUC19Preview = await page.evaluate(() =>
       window.electronAPI.lims.getRegistryPreview({
-        entityId: 'demo-e2e509-plasmid-puc19',
+        entityId: 'demo-dna509-plasmid-puc19',
       })
     );
     expect(pUC19Preview.summary.representation.openTarget).toMatchObject({
       kind: 'sequence_file',
-      entityId: 'demo-e2e509-plasmid-puc19',
+      entityId: 'demo-dna509-plasmid-puc19',
       label: 'pUC19',
     });
     expect(pUC19Preview.summary.sequenceSummary).toMatchObject({
@@ -670,7 +670,7 @@ test.describe('LIMS slice workflows', () => {
     ).toContainText(/circular/i);
     await expect(page.getByRole('region', { name: 'Sequence properties' })).toContainText('2,686');
     const m13ForwardLink = pUC19Preview.incomingLinks.find(
-      (entry) => entry.entity.id === 'demo-e2e509-oligo-m13-forward'
+      (entry) => entry.entity.id === 'demo-dna509-oligo-m13-forward'
     );
     expect(m13ForwardLink?.summary.representation).toMatchObject({
       kind: 'inline_sequence',
@@ -679,20 +679,20 @@ test.describe('LIMS slice workflows', () => {
     });
 
     await expect(
-      page.locator('[data-testid="lims-registry-link-preview-demo-e2e509-oligo-m13-forward"]')
+      page.locator('[data-testid="lims-registry-link-preview-demo-dna509-oligo-m13-forward"]')
     ).toBeVisible();
     await expect(
-      page.locator('[data-testid="lims-registry-link-open-demo-e2e509-oligo-m13-forward"]')
+      page.locator('[data-testid="lims-registry-link-open-demo-dna509-oligo-m13-forward"]')
     ).toBeDisabled();
     await page
-      .locator('[data-testid="lims-registry-link-preview-demo-e2e509-oligo-m13-forward"]')
+      .locator('[data-testid="lims-registry-link-preview-demo-dna509-oligo-m13-forward"]')
       .click();
     await expect(page.locator('[data-testid="lims-registry-preview"]')).toContainText(
       'M13-Forward',
       { timeout: 20000 }
     );
     const m13Preview = await page.evaluate(() =>
-      window.electronAPI.lims.getRegistryPreview({ entityId: 'demo-e2e509-oligo-m13-forward' })
+      window.electronAPI.lims.getRegistryPreview({ entityId: 'demo-dna509-oligo-m13-forward' })
     );
     const sequenceField = m13Preview.schemaSnapshot.fields.find(
       (field) => field.key === 'sequence'
@@ -725,10 +725,10 @@ test.describe('LIMS slice workflows', () => {
     await expect(page.locator('[data-testid="lims-registry-preview-open"]')).toHaveCount(0);
 
     await page
-      .locator('[data-testid="lims-registry-link-preview-demo-e2e509-plasmid-puc19"]')
+      .locator('[data-testid="lims-registry-link-preview-demo-dna509-plasmid-puc19"]')
       .click();
-    await expect(registryRow(page, 'demo-e2e509-plasmid-puc19')).toBeVisible({ timeout: 20000 });
-    await registryRow(page, 'demo-e2e509-plasmid-puc19').click();
+    await expect(registryRow(page, 'demo-dna509-plasmid-puc19')).toBeVisible({ timeout: 20000 });
+    await registryRow(page, 'demo-dna509-plasmid-puc19').click();
     await expect(recordFields).toContainText(pUC19Preview.schemaSnapshot.displayName);
     await expect(
       recordFields
@@ -740,7 +740,7 @@ test.describe('LIMS slice workflows', () => {
     await page.locator('[data-testid="lims-registry-collapse"]').click();
     await page.locator('[data-testid="lims-registry-compact-search"]').fill('pUC19');
     await page
-      .locator('[data-testid="lims-registry-compact-open-demo-e2e509-plasmid-puc19"]')
+      .locator('[data-testid="lims-registry-compact-open-demo-dna509-plasmid-puc19"]')
       .click();
     await expect(page.locator('[data-testid="sequence-loaded"]')).toBeVisible({
       timeout: 30000,
@@ -902,22 +902,22 @@ test.describe('LIMS slice workflows', () => {
     await loadDevScenario(page, 'demo');
     await expandLimsRegistry(page);
 
-    await expect(registryRow(page, 'demo-e2e509-strain-argf')).toBeVisible({
+    await expect(registryRow(page, 'demo-dna509-strain-argf')).toBeVisible({
       timeout: 20000,
     });
     await page.locator('[data-testid="lims-registry-search"]').fill('M13-Forward');
-    await expect(registryRow(page, 'demo-e2e509-oligo-m13-forward')).toBeVisible({
+    await expect(registryRow(page, 'demo-dna509-oligo-m13-forward')).toBeVisible({
       timeout: 20000,
     });
     await page.getByTestId('lims-registry-filter-toggle-kind').click();
     await page.getByTestId('lims-registry-filter-option-kind-oligo').check();
     await page.getByTestId('lims-registry-filter-toggle-kind').click();
     await expect(
-      await registryDeclaredFieldCell(page, 'demo-e2e509-oligo-m13-forward', 'Sequence')
+      await registryDeclaredFieldCell(page, 'demo-dna509-oligo-m13-forward', 'Sequence')
     ).toHaveText('GTAAAACGACGGCCAGT', { timeout: 20000 });
     await page.getByTestId('lims-registry-clear-filters').click();
     await page.locator('[data-testid="lims-registry-search"]').fill('Demo argF');
-    await registryRow(page, 'demo-e2e509-strain-argf').click();
+    await registryRow(page, 'demo-dna509-strain-argf').click();
     await expect(page.locator('[data-testid="lims-registry-preview"]')).toContainText(
       'WGS verified with mismatch',
       { timeout: 20000 }
@@ -953,10 +953,10 @@ test.describe('LIMS slice workflows', () => {
     await openLimsRegistry(page);
     await expandLimsRegistry(page);
     await page.locator('[data-testid="lims-registry-search"]').fill('Demo argF');
-    await expect(registryRow(page, 'demo-e2e509-strain-argf')).toBeVisible({
+    await expect(registryRow(page, 'demo-dna509-strain-argf')).toBeVisible({
       timeout: 20000,
     });
-    await registryRow(page, 'demo-e2e509-strain-argf').click();
+    await registryRow(page, 'demo-dna509-strain-argf').click();
     await expect(page.locator('[data-testid="lims-registry-preview"]')).toContainText(
       'Genome hypothesis disagrees with WGS',
       { timeout: 20000 }

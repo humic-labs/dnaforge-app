@@ -4,7 +4,7 @@ import { constants } from 'node:fs';
 import { open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { buildIndexedGenomePaths } from '../features/sequence/indexed-genome-paths';
+import { buildIndexedGenomePaths } from '../shared/indexed-genome-paths';
 import { DocumentReadError, documentReadError } from '../shared/document-read-failure';
 import { isPathInsideBoundary } from '../shared/path-boundary';
 import type { IndexedFastaSourcePositionRequest } from '../shared/sequence-text-range';

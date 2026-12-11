@@ -18,6 +18,7 @@ import {
   serializeNotebookPackageMetadata,
 } from '../../apps/desktop/src/db/notebook-package';
 import { pngAttachment } from '../helpers/test-attachments';
+import { readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
 const projectName = 'Pownall Figure 4N — Evo2 regulatory pilot';
 const legacyTitle = 'Evo2 legacy workspace references';
@@ -142,7 +143,7 @@ test('the same native agent grant survives adding and hiding a registered projec
   try {
     await call(client, 'get_workspace', {});
     await capture(page, 'before-project-attachment', {
-      roots: await page.evaluate(() => window.__test!.getWorkspaceRootPaths()),
+      roots: await page.evaluate(readWorkspaceRoots),
     });
     await page.evaluate(async (name) => {
       const created = await window.electronAPI.workspace.createEmptyWorkspace({ name });
@@ -185,7 +186,7 @@ test('the same native agent grant survives adding and hiding a registered projec
     await capture(page, 'same-grant-reads-undisplayed-project', {
       created,
       hidden,
-      roots: await page.evaluate(() => window.__test!.getWorkspaceRootPaths()),
+      roots: await page.evaluate(readWorkspaceRoots),
     });
     expect(readFileSync(workspace.gbFile).byteLength).toBeGreaterThan(0);
     expect(errors).toEqual([]);

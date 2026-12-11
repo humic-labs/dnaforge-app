@@ -1,0 +1,77 @@
+name: Sequence complement checks
+on:
+  schedule:
+    - cron: '5 10 * * 0'
+  workflow_dispatch:
+  pull_request:
+    branches: [dev]
+    paths:
+      - '.github/workflows/sequence-complement-checks.yml'
+      - 'scripts/ci/sequence-utils/**'
+permissions:
+  contents: read
+concurrency:
+  group: sequence-complement-checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  helpers:
+    uses: ./.github/workflows/rust-helpers.yml
+    with:
+      runner: ubuntu-latest
+  check:
+    needs: helpers
+    name: Complement checks for ${{ matrix.base }} variant ${{ matrix.alternative }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        base: [A, C, G, T]
+        alternative: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: 0.13.5
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+          cache-suffix: dev
+      - name: Install the pinned Python runtime
+        run: node scripts/ci-setup-secure-python.mjs --version "$(cat apps/api/.python-version)" --arch "$RUNNER_ARCH"
+      - name: Install locked test dependencies
+        working-directory: apps/api
+        run: uv sync --frozen --extra dev --python "$VIRTUAL_ENV/bin/python"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: rust-helpers-Linux
+          path: ${{ runner.temp }}/sequence-indexer
+      - name: Prepare indexed genome fixtures
+        run: |
+          indexer="$RUNNER_TEMP/sequence-indexer/dna-indexer-x86_64-unknown-linux-musl"
+          chmod +x "$indexer"
+          "$indexer" --version
+          echo "DNA_INDEXER_PATH=$indexer" >> "$GITHUB_ENV"
+          echo "GENOME_INDEXER_PYTHON=$PWD/apps/api/.venv/bin/python" >> "$GITHUB_ENV"
+          apps/api/.venv/bin/python scripts/ci/sequence-utils/prepare-indexed-fixture.py
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node scripts/ci/sequence-utils/check-complements.mjs "$BASE" "$ALTERNATIVE" "$RUNNER_TEMP/complements.json"
+        env:
+          BASE: ${{ matrix.base }}
+          ALTERNATIVE: ${{ matrix.alternative }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: complements-${{ matrix.base }}-${{ matrix.alternative }}
+          path: ${{ runner.temp }}/complements.json
+          if-no-files-found: error
+          retention-days: 14

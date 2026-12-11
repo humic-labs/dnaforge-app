@@ -1,9 +1,9 @@
+import { createTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 import './workspace-sync-test-environment';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 vi.mock('@sentry/electron/main', () => ({
@@ -102,54 +102,51 @@ describe('workspace sync share links', () => {
   });
 
   it('shares an acknowledged native HEAD with only local Registry exports, while protecting actual edits and staged ownership', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'native-share-registry-'));
+    using temporaryDirectory = createTemporaryDirectory('native-share-registry-');
+    const root = temporaryDirectory.path;
     const git = (...args: string[]) =>
       execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-    try {
-      git('init', '-q');
-      git('config', 'user.name', 'Native share fixture');
-      git('config', 'user.email', '23063109+pnciaccia@users.noreply.github.com');
-      writeFileSync(join(root, 'shared.txt'), 'accepted shared bytes\n');
-      git('add', 'shared.txt');
-      git('commit', '-q', '-m', 'Accepted shared content');
-      const head = git('rev-parse', 'HEAD');
-      db.prepare('UPDATE workspaces SET path = ? WHERE id = 1').run(root);
-      db.prepare(
-        'UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1'
-      ).run(head);
-      db.prepare(
-        'UPDATE workspace_sync_versions SET local_head_sha = ? WHERE workspace_id = 1'
-      ).run(head);
-      const projection = join(root, '.waypoint', 'lims', 'log');
-      mkdirSync(projection, { recursive: true });
-      const exportPath = join(projection, '2026-10.jsonl');
-      const exportBytes = '{"localRegistryProjection":"retain exact bytes"}\n';
-      writeFileSync(exportPath, exportBytes);
-      expect(git('status', '--porcelain')).not.toBe('');
-      await expect(
-        copyWorkspaceSyncShareLink(db, { workspaceUuid: 'workspace-a', client })
-      ).resolves.toMatchObject({ ok: true, versionId: REMOTE_VERSION_A });
-      expect(git('rev-parse', 'HEAD')).toBe(head);
-      expect(readFileSync(exportPath, 'utf8')).toBe(exportBytes);
-      writeFileSync(join(root, 'shared.txt'), 'real unsynced change\n');
-      await expect(
-        copyWorkspaceSyncShareLink(db, { workspaceUuid: 'workspace-a', client })
-      ).resolves.toMatchObject({
-        ok: false,
-        message: expect.stringContaining('Sync this project'),
-      });
-      writeFileSync(join(root, 'shared.txt'), 'accepted shared bytes\n');
-      git('add', '-f', '.waypoint/lims/log/2026-10.jsonl');
-      await expect(
-        copyWorkspaceSyncShareLink(db, { workspaceUuid: 'workspace-a', client })
-      ).resolves.toMatchObject({
-        ok: false,
-        message: expect.stringContaining('Sync this project'),
-      });
-      expect(createPinnedShare).toHaveBeenCalledTimes(1);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    git('init', '-q');
+    git('config', 'user.name', 'Native share fixture');
+    git('config', 'user.email', '23063109+pnciaccia@users.noreply.github.com');
+    writeFileSync(join(root, 'shared.txt'), 'accepted shared bytes\n');
+    git('add', 'shared.txt');
+    git('commit', '-q', '-m', 'Accepted shared content');
+    const head = git('rev-parse', 'HEAD');
+    db.prepare('UPDATE workspaces SET path = ? WHERE id = 1').run(root);
+    db.prepare(
+      'UPDATE workspace_sync_bindings SET last_acked_local_head_sha = ? WHERE workspace_id = 1'
+    ).run(head);
+    db.prepare('UPDATE workspace_sync_versions SET local_head_sha = ? WHERE workspace_id = 1').run(
+      head
+    );
+    const projection = join(root, '.waypoint', 'lims', 'log');
+    mkdirSync(projection, { recursive: true });
+    const exportPath = join(projection, '2026-10.jsonl');
+    const exportBytes = '{"localRegistryProjection":"retain exact bytes"}\n';
+    writeFileSync(exportPath, exportBytes);
+    expect(git('status', '--porcelain')).not.toBe('');
+    await expect(
+      copyWorkspaceSyncShareLink(db, { workspaceUuid: 'workspace-a', client })
+    ).resolves.toMatchObject({ ok: true, versionId: REMOTE_VERSION_A });
+    expect(git('rev-parse', 'HEAD')).toBe(head);
+    expect(readFileSync(exportPath, 'utf8')).toBe(exportBytes);
+    writeFileSync(join(root, 'shared.txt'), 'real unsynced change\n');
+    await expect(
+      copyWorkspaceSyncShareLink(db, { workspaceUuid: 'workspace-a', client })
+    ).resolves.toMatchObject({
+      ok: false,
+      message: expect.stringContaining('Sync this project'),
+    });
+    writeFileSync(join(root, 'shared.txt'), 'accepted shared bytes\n');
+    git('add', '-f', '.waypoint/lims/log/2026-10.jsonl');
+    await expect(
+      copyWorkspaceSyncShareLink(db, { workspaceUuid: 'workspace-a', client })
+    ).resolves.toMatchObject({
+      ok: false,
+      message: expect.stringContaining('Sync this project'),
+    });
+    expect(createPinnedShare).toHaveBeenCalledTimes(1);
   });
 
   it('fails closed instead of sharing a stale uploaded version when local HEAD moved', async () => {

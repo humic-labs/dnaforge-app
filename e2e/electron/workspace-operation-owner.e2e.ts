@@ -8,11 +8,17 @@ import type {
   workspaceOperationFailureState,
 } from '../../apps/desktop/src/services/workspace-operation-test-injection';
 import type { WorkspaceSyncRuntime } from '../../apps/desktop/src/main/workspace-sync-runtime';
-import { collectPageErrors, test, expect } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  test,
+  expect,
+} from './electron-fixtures';
 import { injectReadyAssembly } from './helpers/ready-assembly';
 import { runNativeFixtureStatements } from './helpers/native-fixture-sql';
 import { openLimsRegistry, registryRow } from './lims-shared';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
 type OperationStage = WorkspaceOperationStage;
 type FailureState = ReturnType<typeof workspaceOperationFailureState>;
@@ -54,13 +60,7 @@ function ownerBridge(page: Page) {
           ).__test.workspaceDisplayParticipantCount() as Promise<number>
       ),
     waitForReconcileIdle: (workspaceRoot: string) =>
-      page.evaluate(
-        (root) =>
-          (window as unknown as DesktopTestWindow).__test.waitForWorkspaceReconcileIdle(
-            root
-          ) as Promise<void>,
-        workspaceRoot
-      ),
+      page.evaluate(waitForWorkspaceReconciliation, workspaceRoot),
     constructIdFor: async (designId: string) => {
       const constructId = await page.evaluate(
         (id) =>
@@ -169,11 +169,7 @@ async function replayPendingDelivery(
   return electronApp.evaluate(
     (_electron, id) =>
       (
-        globalThis as unknown as {
-          __waypointTest: {
-            replayPendingRendererRefreshForTest(workspaceId: number): Promise<ReplayResult>;
-          };
-        }
+        globalThis as unknown as InstalledMainTestGlobals
       ).__waypointTest.replayPendingRendererRefreshForTest(id),
     workspaceId
   );

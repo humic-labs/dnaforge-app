@@ -62,6 +62,7 @@ import {
   serializeSequencePackageDocument,
 } from '../../apps/desktop/src/db/sequence-package';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { isWorkspaceMountReady, mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 type F27PreidentityOwner = NonNullable<
   ReturnType<
@@ -835,21 +836,8 @@ test.describe('consent regime boundaries', () => {
             await owner.dispose();
           }
         });
-        await page.waitForFunction(
-          () =>
-            typeof (
-              window as unknown as {
-                __test?: { mountFolderInPlace?: unknown };
-              }
-            ).__test?.mountFolderInPlace === 'function'
-        );
-        await page.evaluate(async (path) => {
-          await (
-            window as unknown as {
-              __test: { mountFolderInPlace(path: string): Promise<void> };
-            }
-          ).__test.mountFolderInPlace(path);
-        }, workspace.dir);
+        await page.waitForFunction(isWorkspaceMountReady);
+        await page.evaluate(mountWorkspaceFolder, workspace.dir);
 
         const consentToast = page
           .locator('[data-testid="toast-info"]')
@@ -1954,6 +1942,21 @@ test.describe('consent regime boundaries', () => {
   }
 });
 
+async function openNativeFindDocument(page: Page, workspaceRoot: string): Promise<void> {
+  await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
+  const sourcePath = join(workspaceRoot, PRIVATE_FILE_NAME);
+  await mountWorkspaceSequence(page, workspaceRoot, sourcePath);
+  await waitForPackagedSequence(workspaceRoot, sourcePath);
+  await page.getByTestId('files-button').click();
+  if ((await page.getByTestId('files-sidebar').getAttribute('aria-hidden')) === 'true')
+    await page.getByTestId('files-button').click();
+  const root = page.locator(`[data-workspace-root-path=${JSON.stringify(workspaceRoot)}]`);
+  const rootRow = root.getByRole('treeitem').first();
+  await expect(rootRow).toBeVisible();
+  if ((await rootRow.getAttribute('aria-expanded')) !== 'true') await rootRow.click();
+  await dblclickOpenableFileTreeRow(sequenceFixtureTreeItem(page, workspaceRoot, sourcePath));
+}
+
 test.describe('native sequence query observation', () => {
   test.use({ consentRegime: 'opt_out' });
 
@@ -1966,32 +1969,7 @@ test.describe('native sequence query observation', () => {
     const { collector, startupCursor } = privacyRuntime;
     try {
       const page = await app.firstWindow();
-      await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-      await page.waitForFunction(
-        () =>
-          typeof (
-            window as unknown as {
-              __test?: { mountFolderInPlace?: unknown };
-            }
-          ).__test?.mountFolderInPlace === 'function'
-      );
-      await page.evaluate(async (root) => {
-        await (
-          window as unknown as {
-            __test: { mountFolderInPlace(root: string): Promise<void> };
-          }
-        ).__test.mountFolderInPlace(root);
-      }, workspace.dir);
-      await page.getByTestId('files-button').click();
-      if ((await page.getByTestId('files-sidebar').getAttribute('aria-hidden')) === 'true')
-        await page.getByTestId('files-button').click();
-      const root = page.locator(`[data-workspace-root-path=${JSON.stringify(workspace.dir)}]`);
-      const rootRow = root.getByRole('treeitem').first();
-      await expect(rootRow).toBeVisible();
-      if ((await rootRow.getAttribute('aria-expanded')) !== 'true') await rootRow.click();
-      const file = fileTreeItemByName(page, PRIVATE_FILE_NAME);
-      await expect(file).toBeVisible();
-      await file.dblclick();
+      await openNativeFindDocument(page, workspace.dir);
       const viewer = page.getByTestId('sequence-viewer-container');
       await expect(viewer).toBeVisible();
       const session = await collector.waitForEvent('app_session_started', {
@@ -2303,18 +2281,7 @@ test.describe('native Find target presentation', () => {
     const { collector, startupCursor } = privacyRuntime;
     try {
       const page = await app.firstWindow();
-      await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-      const sourcePath = join(workspace.dir, PRIVATE_FILE_NAME);
-      await mountWorkspaceSequence(page, workspace.dir, sourcePath);
-      await waitForPackagedSequence(workspace.dir, sourcePath);
-      await page.getByTestId('files-button').click();
-      if ((await page.getByTestId('files-sidebar').getAttribute('aria-hidden')) === 'true')
-        await page.getByTestId('files-button').click();
-      const root = page.locator(`[data-workspace-root-path=${JSON.stringify(workspace.dir)}]`);
-      const rootRow = root.getByRole('treeitem').first();
-      await expect(rootRow).toBeVisible();
-      if ((await rootRow.getAttribute('aria-expanded')) !== 'true') await rootRow.click();
-      await dblclickOpenableFileTreeRow(sequenceFixtureTreeItem(page, workspace.dir, sourcePath));
+      await openNativeFindDocument(page, workspace.dir);
       await selectNativeOrfSurface(page, 'sequence_canvas');
       const viewer = page.getByTestId('sequence-viewer-container');
       await expect(viewer.getByTestId('sequence-canvas-main')).toBeVisible();
@@ -2364,16 +2331,8 @@ test.describe('native Tracks Find target presentation', () => {
     try {
       const page = await app.firstWindow();
       await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-      await page.waitForFunction(
-        () =>
-          typeof (window as unknown as { __test?: { mountFolderInPlace?: unknown } }).__test
-            ?.mountFolderInPlace === 'function'
-      );
-      await page.evaluate(async (root) => {
-        await (
-          window as unknown as { __test: { mountFolderInPlace(root: string): Promise<void> } }
-        ).__test.mountFolderInPlace(root);
-      }, workspace.dir);
+      await page.waitForFunction(isWorkspaceMountReady);
+      await page.evaluate(mountWorkspaceFolder, workspace.dir);
       const assembly = await injectReadyAssembly(page, 'realAssemblyGibsonPcrPcr', workspace.dir);
       const design = await page.evaluate((id): SequenceDesign => {
         const bridge = window as unknown as InstalledRendererTestWindow;
@@ -2459,11 +2418,7 @@ test.describe('native ORF detection observation', () => {
     };
     try {
       await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-      await page.waitForFunction(
-        () =>
-          typeof (window as unknown as { __test?: { mountFolderInPlace?: unknown } }).__test
-            ?.mountFolderInPlace === 'function'
-      );
+      await page.waitForFunction(isWorkspaceMountReady);
       await page.evaluate(() => {
         const target = window as typeof window & {
           __webglExposeForTests?: boolean;
@@ -2485,13 +2440,7 @@ test.describe('native ORF detection observation', () => {
         localStorage.setItem('waypoint-orf-visible', 'false');
         localStorage.setItem('waypoint-orf-min-length', '100');
       });
-      await page.evaluate(async (root) => {
-        await (
-          window as unknown as {
-            __test: { mountFolderInPlace(root: string): Promise<void> };
-          }
-        ).__test.mountFolderInPlace(root);
-      }, workspace.dir);
+      await page.evaluate(mountWorkspaceFolder, workspace.dir);
       await waitForWorkspaceReconcileIdle(page, workspace.dir);
       await acceptUsageAnalyticsInSettings(page);
       await page.getByTestId('files-button').click();
@@ -2708,21 +2657,8 @@ test.describe('native translation copy observation', () => {
     try {
       const page = await app.firstWindow();
       await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-      await page.waitForFunction(
-        () =>
-          typeof (
-            window as unknown as {
-              __test?: { mountFolderInPlace?: unknown };
-            }
-          ).__test?.mountFolderInPlace === 'function'
-      );
-      await page.evaluate(async (root) => {
-        await (
-          window as unknown as {
-            __test: { mountFolderInPlace(root: string): Promise<void> };
-          }
-        ).__test.mountFolderInPlace(root);
-      }, workspace.dir);
+      await page.waitForFunction(isWorkspaceMountReady);
+      await page.evaluate(mountWorkspaceFolder, workspace.dir);
       await waitForWorkspaceReconcileIdle(page, workspace.dir);
       await acceptUsageAnalyticsInSettings(page);
       await page.getByTestId('files-button').click();
@@ -3870,11 +3806,7 @@ test('F27 native access lifecycle separates committed authority execution consen
   try {
     await expect(page.getByTestId('files-button')).toBeVisible({ timeout: 30_000 });
     await expect.poll(async () => (await request('/ready')).status, { timeout: 20_000 }).toBe(200);
-    await page.evaluate(async (path) => {
-      await (
-        window as unknown as { __test: { mountFolderInPlace(path: string): Promise<void> } }
-      ).__test.mountFolderInPlace(path);
-    }, workspace.dir);
+    await page.evaluate(mountWorkspaceFolder, workspace.dir);
     await acceptUsageAnalyticsInSettings(page);
     const start = collector.cursor();
     const trafficStart = collector.trafficCursor();
@@ -4333,13 +4265,7 @@ tableReceiptTest(
       return node.attrs.data as TableData;
     };
     await acceptUsageAnalyticsInSettings(page);
-    await page.evaluate(async (root) => {
-      const bridge = window.__test as typeof window.__test & {
-        setAnalyticsConsent(value: boolean): Promise<boolean>;
-        mountFolderInPlace(path: string): Promise<void>;
-      };
-      await bridge.mountFolderInPlace(root);
-    }, workspace.dir);
+    await page.evaluate(mountWorkspaceFolder, workspace.dir);
     const open = async (target: Page) => {
       await waitForWorkspaceReconcileIdle(target, workspace.dir);
       const file = target
@@ -5033,11 +4959,7 @@ test.describe('native ORF display observation', () => {
       let assemblyTitle: string | undefined;
       try {
         await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-        await page.waitForFunction(
-          () =>
-            typeof (window as unknown as { __test?: { mountFolderInPlace?: unknown } }).__test
-              ?.mountFolderInPlace === 'function'
-        );
+        await page.waitForFunction(isWorkspaceMountReady);
         await page.evaluate(() => {
           const target = window as typeof window & {
             __webglExposeForTests?: boolean;
@@ -5344,11 +5266,7 @@ test.describe('native ORF display observation', () => {
     const page = await app.firstWindow();
     try {
       await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
-      await page.waitForFunction(
-        () =>
-          typeof (window as unknown as { __test?: { mountFolderInPlace?: unknown } }).__test
-            ?.mountFolderInPlace === 'function'
-      );
+      await page.waitForFunction(isWorkspaceMountReady);
       await page.evaluate(
         ({ oldSequence, currentSequence }) => {
           const target = window as typeof window & {

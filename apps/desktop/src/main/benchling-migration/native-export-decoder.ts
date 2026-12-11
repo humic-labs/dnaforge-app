@@ -251,8 +251,36 @@ export class NativeExportDecodeError extends Error {
   }
 }
 
-export async function decodeBenchlingNativeExport(
+export function decodeBenchlingNativeExport(
   input: DecodeLocalBenchlingNativeExportInput,
+  onProgress?: NativeExportDecodeProgressListener
+): Promise<DecodedLocalNativeExportEvidence> {
+  return decodeNativeExport(input, onProgress);
+}
+
+export function decodeSyntheticReplayBytes(
+  input: Omit<
+    DecodeLocalBenchlingNativeExportInput,
+    'source' | 'controlMetadata' | 'inspectedArchive'
+  > & {
+    source: Extract<NativeExportArchiveSource, { kind: 'bytes' }>;
+  }
+): Promise<DecodedLocalNativeExportEvidence> {
+  if (process.env.NODE_ENV !== 'test' || input.source.kind !== 'bytes') {
+    throw new Error('Synthetic replay requires test archive bytes.');
+  }
+  return decodeNativeExport({
+    source: input.source,
+    context: input.context,
+    archiveLimits: input.archiveLimits,
+    controlMetadata: { source: 'archive', trust: 'synthetic_replay_fixture' },
+  });
+}
+
+async function decodeNativeExport(
+  input: Omit<DecodeLocalBenchlingNativeExportInput, 'controlMetadata'> & {
+    controlMetadata: NativeExportControlMetadata;
+  },
   onProgress?: NativeExportDecodeProgressListener
 ): Promise<DecodedLocalNativeExportEvidence> {
   const context = validateContext(input.context);
@@ -1936,7 +1964,10 @@ function parseDelimited(text: string, delimiter: string): Record<string, unknown
   });
 }
 
-function disambiguateDelimitedHeaders(rawHeaders: readonly string[], columnCount: number): string[] {
+function disambiguateDelimitedHeaders(
+  rawHeaders: readonly string[],
+  columnCount: number
+): string[] {
   const used = new Set<string>();
   const resolved: string[] = [];
   for (let index = 0; index < columnCount; index += 1) {

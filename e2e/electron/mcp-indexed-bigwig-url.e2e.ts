@@ -3,7 +3,12 @@ import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-te
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { HOSTED_REFERENCE_CATALOG_V1 } from '../../apps/desktop/src/main/reference-assets/hosted-reference-catalog';
-import { collectPageErrors, expect, test } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  expect,
+  test,
+} from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { listAllTools } from './helpers/mcp-tool-list';
 
@@ -349,11 +354,7 @@ async function sidecarConnection(
 ): Promise<{ apiUrl: string; sessionToken: string }> {
   const apiUrl = await page.evaluate(() => window.electronAPI?.config?.getApiUrl?.());
   const sessionToken = await electronApp.evaluate(() => {
-    const bridge = (
-      globalThis as typeof globalThis & {
-        __waypointTest?: { getSidecarSessionState(): { token: string } };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
     return bridge?.getSidecarSessionState().token ?? null;
   });
   if (!apiUrl || !sessionToken) throw new Error('E2E-2485 sidecar connection is unavailable.');

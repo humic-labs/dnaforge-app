@@ -3,7 +3,13 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { basename, join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { test, expect, fileTreeItemByName, resolveSequenceDocumentId } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  test,
+  expect,
+  fileTreeItemByName,
+  resolveSequenceDocumentId,
+} from './electron-fixtures';
 import { createMcpTestClient, useStdioClient } from './helpers/mcp-client-lifecycle';
 import {
   createDevMcpStdioTransport,
@@ -249,10 +255,21 @@ test.describe('primer lifecycle over real MCP', () => {
       expect(defaultTools).toEqual(expect.arrayContaining(lifecycleTools));
       const fullTools = (await listAllTools(fullClient)).tools.map((entry) => entry.name);
       expect(fullTools).toEqual(expect.arrayContaining(['configure_primer_tm', ...lifecycleTools]));
+      // A client lists only the tools its grant can run; the read-only grant sees no writes.
       const narrowTools = (await listAllTools(narrowClient)).tools.map((entry) => entry.name);
       expect(narrowTools).toEqual(
-        expect.arrayContaining(['configure_primer_tm', ...lifecycleTools])
+        expect.arrayContaining(['design_primers', 'list_oligo_modifications', 'get_primer'])
       );
+      for (const writeTool of [
+        'configure_primer_tm',
+        'create_primer',
+        'save_designed_primer',
+        'update_primer',
+        'add_primer_binding',
+        'update_primer_binding',
+      ]) {
+        expect(narrowTools).not.toContain(writeTool);
+      }
 
       const sequenceUri = `waypoint://sequence/${encodeURIComponent(targetDocumentId)}`;
       const sequenceResource = await fullClient.readResource({ uri: sequenceUri });
@@ -881,11 +898,7 @@ async function sidecarConnection(
 ): Promise<{ apiUrl: string; sessionToken: string }> {
   const apiUrl = await page.evaluate(() => window.electronAPI?.config?.getApiUrl?.());
   const sessionToken = await electronApp.evaluate(() => {
-    const bridge = (
-      globalThis as typeof globalThis & {
-        __waypointTest?: { getSidecarSessionState(): { token: string } };
-      }
-    ).__waypointTest;
+    const bridge = (globalThis as Partial<InstalledMainTestGlobals>).__waypointTest;
     return bridge?.getSidecarSessionState().token ?? null;
   });
   if (!apiUrl || !sessionToken) throw new Error('E2E-2049 sidecar connection is unavailable.');

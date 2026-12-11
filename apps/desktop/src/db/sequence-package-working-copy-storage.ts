@@ -1,3 +1,4 @@
+import { sha256Hex } from '../shared/sha256';
 import type { SequenceDesign } from '../features/design/types';
 import {
   designContentIdentity,
@@ -38,11 +39,6 @@ function workspaceRootFor(packageRoot: string): string {
   )?.path;
   if (!root) throw new Error('The sequence package is not inside an open writable project.');
   return root;
-}
-
-async function sha256Text(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function parseWorkingCopy(raw: string, packageId: string, draftId: string): SequenceDesign {
@@ -169,7 +165,7 @@ export async function createPackageAssemblyWorkingCopy(input: {
     path: metaPath,
     content: serializeSequencePackageDocument(next),
     mode: 'replace',
-    expectedContentHash: await sha256Text(raw),
+    expectedContentHash: await sha256Hex(raw),
     artifactNoun: 'sequence package',
     mutationToken: input.mutationToken,
   });
@@ -230,7 +226,7 @@ export async function writePackageAssemblyWorkingCopySnapshot(input: {
         path,
         content: next,
         mode: 'replace',
-        expectedContentHash: await sha256Text(raw),
+        expectedContentHash: await sha256Hex(raw),
         artifactNoun: 'assembly working copy',
         mutationToken,
       });
@@ -267,10 +263,18 @@ export async function consumePackageAssemblyWorkingCopy(input: {
       withoutSequenceAssemblyWorkingCopy(document, member.id)
     ),
     mode: 'replace',
-    expectedContentHash: await sha256Text(raw),
+    expectedContentHash: await sha256Hex(raw),
     artifactNoun: 'sequence package',
     mutationToken: input.mutationToken,
   });
-  await platform().shell.trashItem(path, input.mutationToken);
+  await platform().shell.retireDesignWorkingCopy(
+    {
+      designId: member.id,
+      constructId: document.id,
+      draftPath: path,
+      packageRoot: input.packageRoot,
+    },
+    input.mutationToken
+  );
   return path;
 }

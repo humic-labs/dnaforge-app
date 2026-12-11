@@ -1,10 +1,6 @@
+import { withPuc19Tab } from './helpers/sequence-fixtures';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
-import { readFileSync } from 'fs';
-import { join, resolve } from 'path';
 import { test, expect, type Page } from './scenario-fixtures';
-import { parseGenBankFull } from '@waypoint/sequence-utils';
-import { withSequenceFile } from '../../apps/desktop/src/test/scenarios/sequence-files';
-import { withSequenceTab } from '../../apps/desktop/src/test/scenarios/canvas';
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
 import { sequenceViewMemoryKey } from '../../apps/desktop/src/features/sequence/view-state/sequence-view-state';
 import {
@@ -16,27 +12,8 @@ import {
   viewerHeights,
 } from '../helpers/sequence-view-controls';
 
-const REPO_ROOT = resolve(__dirname, '../..');
-const PUC19_FIXTURE = join(REPO_ROOT, 'test-fixtures/sequences/circular/pUC19.gb');
 const MOCK_PATH = '/workspace/E2E-1156-pUC19.gb';
 const DOCUMENT_ID = 'fixture:sequence:e2e1156-puc19';
-
-function puc19Scenario(): AppScenario {
-  const text = readFileSync(PUC19_FIXTURE, 'utf-8');
-  const sequence = parseGenBankFull(text);
-  return withSequenceTab(
-    withSequenceFile(
-      {},
-      {
-        documentId: DOCUMENT_ID,
-        sourcePath: MOCK_PATH,
-        sequence,
-        fileContent: text,
-      }
-    ),
-    { documentId: DOCUMENT_ID, sourcePath: MOCK_PATH, label: 'pUC19.gb' }
-  );
-}
 
 async function clearViewMemory(page: Page): Promise<void> {
   await page.evaluate((key) => localStorage.removeItem(key), sequenceViewMemoryKey(DOCUMENT_ID));
@@ -86,7 +63,7 @@ async function openPuc19(
   page: Page,
   applyScenario: (scenario: AppScenario) => Promise<void>
 ): Promise<void> {
-  await applyScenario(puc19Scenario());
+  await applyScenario(withPuc19Tab({}, DOCUMENT_ID, MOCK_PATH));
   await expect(page.locator('[data-testid="sequence-loaded"]')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('[data-testid="sequence-wrap-mode"]')).toBeVisible({
     timeout: 10000,

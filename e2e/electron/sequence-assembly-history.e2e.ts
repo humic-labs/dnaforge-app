@@ -19,7 +19,12 @@ import {
 } from '../../apps/desktop/src/db/sequence-package';
 import { prepareSequencePackageRevision } from '../../apps/desktop/src/db/sequence-package-versioning';
 import type { AppendSequenceEvidenceStateRequest } from '../../apps/desktop/src/shared/sequence-package-evidence';
-import { collectPageErrors, test, expect } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  test,
+  expect,
+} from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
@@ -1262,9 +1267,7 @@ test('agent attachment Preview and Apply use the real bridge and package publish
         const state = await electronApp.evaluate(
           () =>
             (
-              globalThis as unknown as {
-                __waypointTest: { getSidecarSessionState(): { state: string } };
-              }
+              globalThis as unknown as InstalledMainTestGlobals
             ).__waypointTest.getSidecarSessionState().state
         );
         if (state !== 'ready') return { state, healthy: false };
@@ -1284,11 +1287,7 @@ test('agent attachment Preview and Apply use the real bridge and package publish
   const call = (toolName: string, args: unknown) =>
     electronApp.evaluate(
       async (_electron, request) => {
-        const bridge = (
-          globalThis as unknown as {
-            __waypointTest: { callRendererToolForTest(input: typeof request): Promise<unknown> };
-          }
-        ).__waypointTest;
+        const bridge = (globalThis as unknown as InstalledMainTestGlobals).__waypointTest;
         return bridge.callRendererToolForTest(request);
       },
       {

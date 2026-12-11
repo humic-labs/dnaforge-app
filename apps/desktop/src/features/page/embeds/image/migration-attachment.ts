@@ -1,3 +1,4 @@
+import { sha256BufferHex } from '../../../../shared/sha256';
 const CAPTURED_ATTACHMENT_PATH =
   /^\.dnaforge\/migration\/archive\/blobs\/sha256\/([a-f0-9]{2})\/([a-f0-9]{64})$/;
 const MIGRATION_WORKSPACE_MARKER_RELATIVE_PATH = '.dnaforge/migration/workspace.json';
@@ -187,10 +188,7 @@ export async function readVerifiedCapturedMigrationAttachment(input: {
   }
   const bytes = await input.readFileBounded(input.path, input.maxBytes);
   assertCapturedMigrationAttachmentReadSize(bytes, input.maxBytes);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  const sha256 = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('');
+  const sha256 = await sha256BufferHex(bytes);
   if (sha256 !== input.expectedSha256) {
     throw new Error('Captured attachment failed SHA-256 verification');
   }

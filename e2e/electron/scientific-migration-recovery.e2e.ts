@@ -40,6 +40,11 @@ import { declareStandaloneGenBank } from './fixtures/standalone-genbank';
 import { readLimsStrainProjectionInReadonlyDb } from './helpers/lims-audit-oracle';
 import { ScientificRecoveryAttempt } from './helpers/scientific-recovery-lifecycle';
 import { stopE2eOwnedElectronProcesses } from './helpers/e2e-owned-processes';
+import {
+  isWorkspaceMountReady,
+  mountWorkspaceFolder,
+  waitForWorkspaceReconciliation,
+} from './helpers/renderer-workspace-mount';
 
 const captureRoot = process.env.DNAFORGE_SCIENTIFIC_RECOVERY_CAPTURE;
 const sourceCapture = process.env.DNAFORGE_SCIENTIFIC_RECOVERY_SOURCE;
@@ -167,8 +172,8 @@ const recoveryTest = test.extend<{ recoveryLifecycle: ScientificRecoveryAttempt 
 
 async function mount(page: Page, root: string) {
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForFunction(() => typeof window.__test?.mountFolderInPlace === 'function');
-  await page.evaluate((root) => window.__test!.mountFolderInPlace(root), root);
+  await page.waitForFunction(isWorkspaceMountReady);
+  await page.evaluate(mountWorkspaceFolder, root);
   await page.waitForFunction((root) => window.__test?.getWorkspaceRootPaths().includes(root), root);
 }
 
@@ -272,10 +277,7 @@ recoveryTest(
         )
       )
       .not.toBeNull();
-    await page.evaluate(
-      (root) => window.__test!.waitForWorkspaceReconcileIdle(root),
-      workspace.dir
-    );
+    await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
     const owner = await waitForScientificSequenceIdentity(page, workspace.dir, workspace.gbFile);
     const identity = parseWorkspaceIdentity(workspaceScopeKey(owner.repo_uuid, owner.id));
     const realPrimerPaths = workspace.files.filter((path) => path.endsWith('.primer.json'));
@@ -413,10 +415,7 @@ recoveryTest(
     observe(page);
 
     await mount(page, workspace.dir);
-    await page.evaluate(
-      (root) => window.__test!.waitForWorkspaceReconcileIdle(root),
-      workspace.dir
-    );
+    await page.evaluate(waitForWorkspaceReconciliation, workspace.dir);
     expect((await list()).head).toBeNull();
     expect(readFileSync(workspace.gbFile, 'utf8')).toBe(originalSequence);
     expect(readFileSync(primerPath, 'utf8')).toBe(originalPrimer);
@@ -721,10 +720,7 @@ recoveryTest(
         const oldPage = await oldApp.firstWindow();
         observe(oldPage);
         await mount(oldPage, legacy.projectPath);
-        await oldPage.evaluate(
-          (root) => window.__test!.waitForWorkspaceReconcileIdle(root),
-          legacy.projectPath
-        );
+        await oldPage.evaluate(waitForWorkspaceReconciliation, legacy.projectPath);
         for (const legacyStrain of legacyStrains) {
           expect(
             await oldPage.evaluate(

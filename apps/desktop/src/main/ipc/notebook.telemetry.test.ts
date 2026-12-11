@@ -4,7 +4,7 @@ import type {
   NativeNotebookRequest,
   NotebookDocumentSnapshot,
 } from '../../shared/notebook-document';
-import type { NativeNotebookWorkingCopyOwner } from '../notebook-document-owner';
+import { createNotebookPackageFixture } from '../__tests__/notebook-package-fixture';
 import type { MarkdownNotebookImporter } from '../markdown-notebook-import';
 import { NativeDocumentCommandError } from '../../shared/native-document-error';
 import { registerNotebookOwnerHandlers } from './notebook';
@@ -39,10 +39,11 @@ describe('caught native notebook operation telemetry', () => {
       'PRIVATE_NOTEBOOK /Users/private/notebook',
       false
     );
-    const owner = {
-      execute: vi.fn().mockRejectedValue(failure),
-      subscribe: vi.fn(() => () => {}),
-    } as NativeNotebookWorkingCopyOwner;
+    const { owner } = await createNotebookPackageFixture('book', 'Book', {
+      type: 'doc',
+      content: [],
+    });
+    vi.spyOn(owner, 'execute').mockRejectedValue(failure);
     registerNotebookOwnerHandlers(owner, () => sender, {} as MarkdownNotebookImporter);
     for (let index = 0; index < 8; index++) {
       await expect(
@@ -77,20 +78,15 @@ describe('caught native notebook operation telemetry', () => {
 
   it('does not turn an observer failure into a notebook command failure', async () => {
     const sender = { isDestroyed: () => false } as WebContents;
-    const snapshot = {
-      documentId: 'PRIVATE_DOCUMENT',
-      dirty: false,
-      saving: false,
-      readOnly: false,
-      recovery: null,
-    };
     capture.mockImplementation(() => {
       throw new Error('PRIVATE_OBSERVER');
     });
-    const owner = {
-      execute: vi.fn().mockResolvedValue(snapshot),
-      subscribe: () => () => {},
-    } as NativeNotebookWorkingCopyOwner;
+    const { owner, inspect } = await createNotebookPackageFixture('PRIVATE_DOCUMENT', 'Book', {
+      type: 'doc',
+      content: [],
+    });
+    const snapshot = await inspect();
+    vi.spyOn(owner, 'execute').mockResolvedValue(snapshot);
     registerNotebookOwnerHandlers(owner, () => sender, {} as MarkdownNotebookImporter);
     await expect(
       handlers.get('execute')!(

@@ -30,6 +30,7 @@ export const designWorkingCopyRetirementRequestSchema = z
     constructId: z.string().min(1),
     draftPath: z.string().min(1),
     packageRoot: z.string().min(1),
+    reason: z.enum(['published', 'reopened']).optional(),
   })
   .strict();
 export type DesignWorkingCopyRetirementRequest = z.infer<

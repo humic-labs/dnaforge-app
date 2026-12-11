@@ -1,0 +1,144 @@
+name: Native runtime checks
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        type: choice
+        default: all
+        options: [all, sidecar, notebook, ngs-tools]
+  pull_request:
+    branches: [dev, staging, prod]
+    paths:
+      - .github/workflows/native-runtime-checks.yml
+      - .ci/ngs-tools-source.lock.json
+      - apps/desktop/scripts/build-ngs-tools.mjs
+      - apps/desktop/scripts/lib/ngs-tools.cjs
+      - apps/api/src/services/ngs_tool_runtime.py
+      - scripts/ci/verify-ngs-roundtrip.py
+      - test-fixtures/indexed/pUC19/pUC19.fa
+      - apps/api/tests/*sidecar*
+      - apps/api/tests/conftest.py
+      - apps/api/tests/test_annotation_e2e.py
+      - apps/api/scripts/smoke-test.sh
+      - apps/desktop/src/db/*notebook*
+permissions:
+  contents: read
+jobs:
+  ngs-tools:
+    if: github.event_name == 'pull_request' || inputs.component == 'all' || inputs.component == 'ngs-tools'
+    name: Native NGS tools (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version-file: .python-version
+      - name: Build and verify pinned native tools
+        env:
+          TOOL_ARCH: ${{ matrix.arch }}
+        run: node apps/desktop/scripts/build-ngs-tools.mjs --arch "$TOOL_ARCH" --output-dir "$RUNNER_TEMP/ngs-tools"
+      - name: Align and retrieve an indexed BAM record using the built binaries
+        env:
+          DNAFORGE_HELPERS_DIR: ${{ runner.temp }}/ngs-tools
+        run: python scripts/ci/verify-ngs-roundtrip.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ngs-tools-${{ matrix.arch }}
+          path: ${{ runner.temp }}/ngs-tools
+          if-no-files-found: error
+          retention-days: 14
+  sidecar:
+    if: github.event_name == 'pull_request' || inputs.component == 'all' || inputs.component == 'sidecar'
+    name: Sidecar process ownership and HTTP prerequisites
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: 0.13.5
+      - name: Install the sidecar test environment
+        working-directory: apps/api
+        run: uv sync --frozen --extra dev
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/dnaforge/python-integration
+          key: python-integration-${{ runner.os }}-${{ hashFiles('.ci/release-assets.lock.json', 'scripts/ci/provision-python-integration.sh', 'apps/api/src/annotation/tools.py') }}
+      - name: Prepare the offline sidecar runtime
+        run: scripts/ci/provision-python-integration.sh
+      - name: Exercise the real subprocess and HTTP cases
+        working-directory: apps/api
+        env:
+          DNAFORGE_OFFLINE_ANNOTATION: '1'
+          DNAFORGE_SIDECAR_PROOF_COMMIT: ${{ github.sha }}
+          DNAFORGE_SIDECAR_PROOF_DIR: ${{ runner.temp }}/sidecar-results/ownership
+          DNAFORGE_PREFLIGHT_PROOF_DIR: ${{ runner.temp }}/sidecar-results/http
+        run: |
+          mkdir -p "$RUNNER_TEMP/sidecar-results"
+          uv run --frozen pytest -m slow -o addopts='' -v --tb=short \
+            tests/test_sidecar_fixture_subprocess.py tests/test_live_sidecar_preflight_subprocess.py \
+            --junitxml="$RUNNER_TEMP/sidecar-results/junit.xml"
+      - name: Require the subprocess cases to run without skips
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+          root = Path(os.environ['RUNNER_TEMP']) / 'sidecar-results'
+          cases = ElementTree.parse(root / 'junit.xml').findall('.//testcase')
+          ownership = {case.get('name') for case in cases if 'test_sidecar_fixture_subprocess' in case.get('classname', '')}
+          expected = {
+              'test_sentinel_snapshot_detects_uncheckpointed_wal',
+              'test_real_sidecars_own_distinct_databases',
+              'test_real_startup_failure_retires_only_owned_child',
+              'test_real_foreign_listener_survives_collision_and_attach',
+          }
+          if ownership != expected or not list((root / 'http').glob('*.json')):
+              raise SystemExit('Missing sidecar ownership or HTTP observations')
+          if any(case.find(tag) is not None for case in cases for tag in ['skipped', 'failure', 'error']):
+              raise SystemExit('A selected subprocess case did not pass')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sidecar-subprocess-results
+          path: ${{ runner.temp }}/sidecar-results
+          if-no-files-found: warn
+          retention-days: 14
+  notebook:
+    if: github.event_name == 'pull_request' || inputs.component == 'all' || inputs.component == 'notebook'
+    name: Notebook Markdown codec performance
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: node apps/desktop/scripts/install-test-sqlite.cjs
+      - name: Measure the shipped notebook and rich document fixture
+        env:
+          DNAFORGE_NOTEBOOK_CODEC_PERF: '1'
+        run: pnpm --dir apps/desktop exec vitest run src/db/notebook-markdown-codec.perf.test.ts --reporter=verbose

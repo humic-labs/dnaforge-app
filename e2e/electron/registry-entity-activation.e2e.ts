@@ -18,6 +18,7 @@ import {
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { seedHistoricalUnassignedRegistryPrimer } from './helpers/lims-audit-oracle';
 import { nativeWorkspaceSchemaVersionFixture } from './helpers/workspace-identity-fixture';
+import { isWorkspaceMountReady, mountWorkspaceFolder } from './helpers/renderer-workspace-mount';
 
 type NativeStatement = { sql: string; params: Array<string | number | null> };
 
@@ -112,17 +113,8 @@ for (const source of ['Registry', 'legacy library'] as const) {
         registryId: fixture.entity.registryId,
       });
     }
-    await page.waitForFunction(
-      () =>
-        typeof (window as unknown as { __test?: { mountFolderInPlace?: unknown } }).__test
-          ?.mountFolderInPlace === 'function'
-    );
-    await page.evaluate(async (root) => {
-      const bridge = window.__test as unknown as {
-        mountFolderInPlace(root: string): Promise<void>;
-      };
-      await bridge.mountFolderInPlace(root);
-    }, fixture.original.rootPath);
+    await page.waitForFunction(isWorkspaceMountReady);
+    await page.evaluate(mountWorkspaceFolder, fixture.original.rootPath);
     await expect
       .poll(async () =>
         page.evaluate(async (id) => {
@@ -201,11 +193,7 @@ for (const source of ['Registry', 'legacy library'] as const) {
         stockLocation: 'Freezer A / box 12',
         concentration: 17.5,
       });
-      await page.evaluate(async (root) => {
-        await (
-          window.__test as unknown as { mountFolderInPlace(root: string): Promise<void> }
-        ).mountFolderInPlace(root);
-      }, original.project.rootPath);
+      await page.evaluate(mountWorkspaceFolder, original.project.rootPath);
       await expect
         .poll(() =>
           page.evaluate(async (id) => {

@@ -72,7 +72,7 @@ test.describe('LIMS slice workflows (part 2)', () => {
 
     await openLimsRegistry(page);
     await loadDevScenario(page, 'demo');
-    await expect(registryRow(page, 'demo-e2e509-strain-argf')).toBeVisible({
+    await expect(registryRow(page, 'demo-dna509-strain-argf')).toBeVisible({
       timeout: 20000,
     });
 
@@ -172,14 +172,14 @@ test.describe('LIMS slice workflows (part 2)', () => {
     const linkedPreviews = await page.evaluate((strainEntityId) => {
       return Promise.all([
         window.electronAPI.lims.getRegistryPreview({ entityId: strainEntityId }),
-        window.electronAPI.lims.getRegistryPreview({ entityId: 'demo-e2e509-plasmid-puc19' }),
+        window.electronAPI.lims.getRegistryPreview({ entityId: 'demo-dna509-plasmid-puc19' }),
       ]);
     }, strain.id);
     expect(linkedPreviews[0].incomingLinks).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           link: expect.objectContaining({ type: 'carried_by' }),
-          entity: expect.objectContaining({ id: 'demo-e2e509-plasmid-puc19', name: 'pUC19' }),
+          entity: expect.objectContaining({ id: 'demo-dna509-plasmid-puc19', name: 'pUC19' }),
         }),
       ])
     );

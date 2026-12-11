@@ -1018,7 +1018,11 @@ describe('Benchling migration ZIP-only IPC boundary', () => {
       const archivePath = join(root, 'prepared-lifecycle.zip');
       await writeFile(archivePath, 'zip-data');
       const listeners = new Set<
-        (event: { kind: 'progress'; progress: { run: MigrationRun } } | { kind: 'discarded'; runId: string }) => void
+        (
+          event:
+            | { kind: 'progress'; progress: { run: MigrationRun } }
+            | { kind: 'discarded'; runId: string }
+        ) => void
       >();
       const initialRun: MigrationRun = {
         ...run(),
@@ -1028,7 +1032,8 @@ describe('Benchling migration ZIP-only IPC boundary', () => {
         externalZipSource: {
           schema: 'dnaforge.benchling.external-zip-source.v1',
           originalPath: archivePath,
-          logicalFilename: 'prepared-lifecycle.zip',
+          sourceId: 'external-source',
+          displayName: 'prepared-lifecycle.zip',
           zipSha256: `sha256:${'1'.repeat(64)}`,
           sizeBytes: 8,
           selectedAt: '2026-07-17T00:00:00.000Z',

@@ -587,7 +587,7 @@ describe('rich table file working copy', () => {
     await expect(
       f.owner.execute({
         target: { documentId: f.pending.documentId },
-        operation: { kind: 'inspect' },
+        operation: defaultFileInspectOperation(),
       })
     ).rejects.toThrow();
   });
@@ -598,7 +598,7 @@ describe('rich table file working copy', () => {
     await expect(
       f.owner.execute({
         target: { documentId: f.pending.documentId },
-        operation: { kind: 'inspect' },
+        operation: defaultFileInspectOperation(),
       })
     ).rejects.toThrow();
     expect((await readTablePackageInMain(f)).headText).toBe(f.active.headText);

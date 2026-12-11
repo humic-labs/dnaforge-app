@@ -1,3 +1,4 @@
+import { createTemporaryDirectory } from '../test/fixtures/temporary-directories';
 import './__tests__/workspace-sync-test-environment';
 import { syncBundle, syncTextFile } from './__tests__/workspace-sync-bundle-fixture';
 import { createHash } from 'node:crypto';
@@ -156,79 +157,76 @@ function bundle(): WorkspaceSyncBundleV1 {
 
 describe('workspace-sync manifest/blob upload', () => {
   it('uploads historical CAS bytes separately from current placements and refuses a corrupt archive', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-scientific-wire-'));
-    try {
-      const archive = Buffer.from('supplied scientific archive');
-      const historical = Buffer.from('retained historical bytes');
-      const archiveBlob = defineBlob(archive),
-        oldBlob = defineBlob(historical);
-      const archivePath = join(root, 'archive'),
-        oldPath = join(root, 'historical');
-      writeFileSync(archivePath, archive);
-      writeFileSync(oldPath, historical);
-      const source = bundle(),
-        manifest = workspaceSyncManifestFromBundle(source);
-      const scientificHistory = parseScientificCloudHistory({
-        formatVersion: 1,
-        logicalWorkspaceId: 'portable-project',
-        acceptedHead: null,
-        archive: archiveBlob,
-      });
-      const requestJson = vi.fn(async (path: string, options: DesktopSyncRequestOptions) => {
-        if (path.endsWith('/blobs/reserve')) {
-          const blob = options.body as { contentSha256: string; sizeBytes: number };
-          return { status: 'ready', blobId: BLOB_ID, ...blob };
-        }
-        if (path.endsWith('/versions')) return { status: 'in_progress' };
-        throw new Error('Unexpected scientific transport route.');
-      });
-      const client: DesktopSyncClient = {
-        requestJson: requestJson as DesktopSyncClient['requestJson'],
-        requestStream: vi.fn(async () => {
-          throw new Error('Unexpected stream.');
-        }),
-      };
-      const request = {
-        remoteWorkspaceId: REMOTE_WORKSPACE_ID,
-        ownerAccountId: 'account-a',
-        idempotencyKey: 'scientific-version',
-        baseVersionId: null,
-        bundle: source,
-        manifest,
-        scientificHistory,
-        scientificBlobRefs: [oldBlob],
-        scientificBlobSources: new Map([
-          [archiveBlob.hash, archivePath],
-          [oldBlob.hash, oldPath],
-        ]),
-        fileManifestSha256: createHash('sha256')
-          .update(workspaceSyncManifestHashInput(manifest))
-          .digest('hex'),
-      };
-      await createManifestWorkspaceSyncVersion(client, request);
-      expect(
-        requestJson.mock.calls.filter(([path]) => path.endsWith('/blobs/reserve'))
-      ).toHaveLength(4);
-      const body = requestJson.mock.calls.find(([path]) => path.endsWith('/versions'))![1].body;
-      expect(body).toEqual({
-        representation: 'scientific_manifest_v1',
-        baseVersionId: null,
-        fileSelectionVersion: 0,
-        manifest,
-        excludedSummary: {},
-        scientificHistory,
-        scientificBlobRefs: [oldBlob],
-      });
-      expect(JSON.stringify(body)).not.toContain(root);
-      requestJson.mockClear();
-      writeFileSync(archivePath, Buffer.alloc(archive.byteLength, 0x78));
-      await expect(createManifestWorkspaceSyncVersion(client, request)).rejects.toThrow(
-        /bytes do not match/
-      );
-      expect(requestJson.mock.calls.some(([path]) => path.endsWith('/versions'))).toBe(false);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    using temporaryDirectory = createTemporaryDirectory('dnaforge-scientific-wire-');
+    const root = temporaryDirectory.path;
+    const archive = Buffer.from('supplied scientific archive');
+    const historical = Buffer.from('retained historical bytes');
+    const archiveBlob = defineBlob(archive),
+      oldBlob = defineBlob(historical);
+    const archivePath = join(root, 'archive'),
+      oldPath = join(root, 'historical');
+    writeFileSync(archivePath, archive);
+    writeFileSync(oldPath, historical);
+    const source = bundle(),
+      manifest = workspaceSyncManifestFromBundle(source);
+    const scientificHistory = parseScientificCloudHistory({
+      formatVersion: 1,
+      logicalWorkspaceId: 'portable-project',
+      acceptedHead: null,
+      archive: archiveBlob,
+    });
+    const requestJson = vi.fn(async (path: string, options: DesktopSyncRequestOptions) => {
+      if (path.endsWith('/blobs/reserve')) {
+        const blob = options.body as { contentSha256: string; sizeBytes: number };
+        return { status: 'ready', blobId: BLOB_ID, ...blob };
+      }
+      if (path.endsWith('/versions')) return { status: 'in_progress' };
+      throw new Error('Unexpected scientific transport route.');
+    });
+    const client: DesktopSyncClient = {
+      requestJson: requestJson as DesktopSyncClient['requestJson'],
+      requestStream: vi.fn(async () => {
+        throw new Error('Unexpected stream.');
+      }),
+    };
+    const request = {
+      remoteWorkspaceId: REMOTE_WORKSPACE_ID,
+      ownerAccountId: 'account-a',
+      idempotencyKey: 'scientific-version',
+      baseVersionId: null,
+      bundle: source,
+      manifest,
+      scientificHistory,
+      scientificBlobRefs: [oldBlob],
+      scientificBlobSources: new Map([
+        [archiveBlob.hash, archivePath],
+        [oldBlob.hash, oldPath],
+      ]),
+      fileManifestSha256: createHash('sha256')
+        .update(workspaceSyncManifestHashInput(manifest))
+        .digest('hex'),
+    };
+    await createManifestWorkspaceSyncVersion(client, request);
+    expect(requestJson.mock.calls.filter(([path]) => path.endsWith('/blobs/reserve'))).toHaveLength(
+      4
+    );
+    const body = requestJson.mock.calls.find(([path]) => path.endsWith('/versions'))![1].body;
+    expect(body).toEqual({
+      representation: 'scientific_manifest_v1',
+      baseVersionId: null,
+      fileSelectionVersion: 0,
+      manifest,
+      excludedSummary: {},
+      scientificHistory,
+      scientificBlobRefs: [oldBlob],
+    });
+    expect(JSON.stringify(body)).not.toContain(root);
+    requestJson.mockClear();
+    writeFileSync(archivePath, Buffer.alloc(archive.byteLength, 0x78));
+    await expect(createManifestWorkspaceSyncVersion(client, request)).rejects.toThrow(
+      /bytes do not match/
+    );
+    expect(requestJson.mock.calls.some(([path]) => path.endsWith('/versions'))).toBe(false);
   });
 
   it('publishes selection version outside portable manifest bytes and keeps ignore counts local', async () => {
@@ -266,7 +264,8 @@ describe('workspace-sync manifest/blob upload', () => {
   });
 
   it('preserves concurrent resumable upload receipts from separate uploader instances', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'dnaforge-tus-concurrent-'));
+    using temporaryDirectory = createTemporaryDirectory('dnaforge-tus-concurrent-');
+    const root = temporaryDirectory.path;
     const statePath = join(root, 'tus-uploads.json');
     const upload = {
       size: 12,
@@ -275,21 +274,17 @@ describe('workspace-sync manifest/blob upload', () => {
       uploadUrl: 'http://127.0.0.1:54321/uploads/one',
       parallelUploadUrls: null,
     };
-    try {
-      const keys = await Promise.all(
-        Array.from({ length: 16 }, (_, index) =>
-          new WorkspaceSyncTusUrlStorage(statePath).addUpload(`file-${index}`, upload)
-        )
-      );
-      const receipts = await new WorkspaceSyncTusUrlStorage(statePath).findAllUploads();
-      expect(receipts.map((receipt) => receipt.urlStorageKey).sort()).toEqual(keys.sort());
-      await Promise.all(
-        keys.map((key) => new WorkspaceSyncTusUrlStorage(statePath).removeUpload(key))
-      );
-      expect(await new WorkspaceSyncTusUrlStorage(statePath).findAllUploads()).toEqual([]);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    const keys = await Promise.all(
+      Array.from({ length: 16 }, (_, index) =>
+        new WorkspaceSyncTusUrlStorage(statePath).addUpload(`file-${index}`, upload)
+      )
+    );
+    const receipts = await new WorkspaceSyncTusUrlStorage(statePath).findAllUploads();
+    expect(receipts.map((receipt) => receipt.urlStorageKey).sort()).toEqual(keys.sort());
+    await Promise.all(
+      keys.map((key) => new WorkspaceSyncTusUrlStorage(statePath).removeUpload(key))
+    );
+    expect(await new WorkspaceSyncTusUrlStorage(statePath).findAllUploads()).toEqual([]);
   });
 
   it('reports the Storage rejection when no resumable upload was created', async () => {
@@ -325,7 +320,8 @@ describe('workspace-sync manifest/blob upload', () => {
   });
 
   it('keeps the resumable TUS URL across uploader instances', async () => {
-    const stagingRoot = mkdtempSync(join(tmpdir(), 'dnaforge-tus-state-'));
+    using temporaryDirectory = createTemporaryDirectory('dnaforge-tus-state-');
+    const stagingRoot = temporaryDirectory.path;
     const statePath = join(stagingRoot, 'tus-uploads.json');
     const upload = {
       size: 12,
@@ -335,21 +331,17 @@ describe('workspace-sync manifest/blob upload', () => {
       parallelUploadUrls: null,
     };
 
-    try {
-      const firstProcess = new WorkspaceSyncTusUrlStorage(statePath);
-      const key = await firstProcess.addUpload('workspace-blob:fingerprint', upload);
-      const secondProcess = new WorkspaceSyncTusUrlStorage(statePath);
-      await expect(
-        secondProcess.findUploadsByFingerprint('workspace-blob:fingerprint')
-      ).resolves.toEqual([{ ...upload, urlStorageKey: key }]);
+    const firstProcess = new WorkspaceSyncTusUrlStorage(statePath);
+    const key = await firstProcess.addUpload('workspace-blob:fingerprint', upload);
+    const secondProcess = new WorkspaceSyncTusUrlStorage(statePath);
+    await expect(
+      secondProcess.findUploadsByFingerprint('workspace-blob:fingerprint')
+    ).resolves.toEqual([{ ...upload, urlStorageKey: key }]);
 
-      await secondProcess.removeUpload(key);
-      await expect(
-        secondProcess.findUploadsByFingerprint('workspace-blob:fingerprint')
-      ).resolves.toEqual([]);
-    } finally {
-      rmSync(stagingRoot, { recursive: true, force: true });
-    }
+    await secondProcess.removeUpload(key);
+    await expect(
+      secondProcess.findUploadsByFingerprint('workspace-blob:fingerprint')
+    ).resolves.toEqual([]);
   });
 
   it('resumes a direct TUS blob after the first uploader is interrupted', async () => {

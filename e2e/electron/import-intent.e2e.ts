@@ -12,6 +12,7 @@ import {
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import { readWorkspaceRoots } from './helpers/renderer-workspace-mount';
 
 const strainSource = 'Name,Genotype\nE2E-4180 retained strain,deltaA\n';
 
@@ -254,11 +255,7 @@ test('Import project creates or reopens its own project with the source contents
   const marker = 'e2e4180-project-marker.txt';
   writeFileSync(join(sourcePath, marker), '# Imported project\n');
   const roots = () =>
-    page.evaluate(() =>
-      (
-        window as unknown as { __test: { getWorkspaceRootPaths(): string[] } }
-      ).__test.getWorkspaceRootPaths()
-    );
+    page.evaluate(readWorkspaceRoots);
   const before = await roots();
   await installOpenDialogQueue(electronApp, [[sourcePath], [sourcePath]]);
   try {
