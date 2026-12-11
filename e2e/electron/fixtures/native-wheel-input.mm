@@ -138,9 +138,18 @@ static napi_value Dispatch(napi_env env, napi_callback_info info) {
                                          untilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]
                                             inMode:NSDefaultRunLoopMode
                                            dequeue:YES];
-    if (!queued || CGEventGetIntegerValueField(queued.CGEvent, kCGEventSourceUserData) != packet) {
+    const int64_t queuedPacket =
+        queued ? CGEventGetIntegerValueField(queued.CGEvent, kCGEventSourceUserData) : 0;
+    if (!queued || (queued != event && queuedPacket != packet)) {
       if (queued) [NSApp postEvent:queued atStart:YES];
-      napi_throw_error(env, nullptr, "AppKit did not dequeue the task's wheel packet");
+      char message[256];
+      std::snprintf(message, sizeof(message),
+                    "AppKit did not dequeue wheel packet %lld for window %ld, phase %lu, "
+                    "momentum %lu (received=%d, tag=%lld, window=%ld, phase=%lu)",
+                    (long long)packet, (long)window.windowNumber, (unsigned long)phase,
+                    (unsigned long)momentumRaw, queued != nil, (long long)queuedPacket,
+                    (long)queued.windowNumber, (unsigned long)queued.phase);
+      napi_throw_error(env, nullptr, message);
       return nullptr;
     }
     [NSApp sendEvent:queued];
