@@ -22,6 +22,8 @@ export function applyPixiTheme(app: Application, mode: WebGLThemeMode): void {
 export function installWebGLThemeObserver(params: {
   stateRef: { current: RenderState };
   appRef: { current: Application | null };
+  /** Called after the theme mode changes, so the caller can draw a frame in the new theme. */
+  onThemeChange?: () => void;
 }): (() => void) | undefined {
   if (typeof document === 'undefined') return undefined;
   const applyCurrentTheme = () => {
@@ -29,7 +31,10 @@ export function installWebGLThemeObserver(params: {
     const previousMode = params.stateRef.current.themeMode;
     params.stateRef.current.themeMode = mode;
     if (params.appRef.current) applyPixiTheme(params.appRef.current, mode);
-    if (previousMode !== mode) recordWebGLTrace('theme-mode-change', { mode });
+    if (previousMode !== mode) {
+      recordWebGLTrace('theme-mode-change', { mode });
+      params.onThemeChange?.();
+    }
   };
   applyCurrentTheme();
   if (typeof MutationObserver === 'undefined') return undefined;

@@ -117,11 +117,6 @@
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"accepted package attachments, retained evidence and item Restore use their native owners\": fs:prepareSequenceEvidenceRun failed with WORKSPACE_SYNC_DATABASE_BUSY.",
       "since": "2026-12-09"
     },
-    "e2e/electron/sequence-feature-parity-audit.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "1 of 3 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"wrapped scientific surface repaints dark/light theme and remains selectable\": Error: expect(received).toBeLessThan(expected) / Expected: < 110 / Received:   148.7608684802707."
-    },
     "e2e/electron/sleep-wake-recovery.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
