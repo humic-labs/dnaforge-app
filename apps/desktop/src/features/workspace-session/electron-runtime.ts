@@ -1,4 +1,5 @@
 import { sha256BufferHex, sha256Hex } from '../../shared/sha256';
+import { stripWorkspaceScope } from '../../shared/workspace-scoped-identity';
 import {
   mergeWorkspaceSessionFiles,
   type WorkspaceSessionAdapter,
@@ -98,7 +99,11 @@ export function createElectronWorkspaceRuntime(
         file.path,
         maxBytes
       );
-      if (accepted && file.resourceId && accepted.resourceId !== file.resourceId)
+      if (
+        accepted &&
+        file.resourceId &&
+        stripWorkspaceScope(accepted.resourceId) !== stripWorkspaceScope(file.resourceId)
+      )
         throw new Error(
           `Accepted project file identity changed before it could be opened: ${file.path}.`
         );

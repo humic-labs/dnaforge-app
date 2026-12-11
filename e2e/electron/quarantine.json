@@ -112,11 +112,6 @@
       "reason": "The Not Responding prompt waits until the window has focus, and the test window is not focused on standard macOS runners. After the spec emits unresponsive, no prompt appears, its Reload choice never runs and the expected renderer crash never comes (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723). blank-window-recovery.e2e.ts handles the same condition by overriding isFocused from the main process; this spec needs the window focused in a way the test rules allow.",
       "since": "2026-12-10"
     },
-    "e2e/electron/scientific-loose-revision.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"ordinary sequence Save accepts the version and edit history together and reopens exact earlier bytes\": Error: expect(locator).toBeVisible() failed. Locator: locator('[data-testid=\"sequence-viewer-container\"] canvas').first() Expected: visible",
-      "since": "2026-12-10"
-    },
     "e2e/electron/scientific-managed-revision.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"accepted package attachments, retained evidence and item Restore use their native owners\": fs:prepareSequenceEvidenceRun failed with WORKSPACE_SYNC_DATABASE_BUSY.",

@@ -150,6 +150,28 @@ describe('Electron workspace runtime', () => {
     expect(deps.readFileBounded).not.toHaveBeenCalled();
   });
 
+  it('opens an accepted file recorded under its project-scoped id', async () => {
+    const deps = {
+      ...dependencies(),
+      readAcceptedFile: vi.fn(async () => ({
+        bytes: new Uint8Array([1, 1, 1]),
+        resourceId: 'ws1::resource-first',
+      })),
+    };
+    const runtime = createElectronWorkspaceRuntime(deps);
+    const snapshot = await runtime.loadWorkspace((await runtime.listWorkspaces()).workspaces[0]);
+    await expect(runtime.readFile({ snapshot, file: snapshot.files[0] })).resolves.toEqual(
+      new Uint8Array([1, 1, 1])
+    );
+    deps.readAcceptedFile.mockResolvedValueOnce({
+      bytes: new Uint8Array([1, 1, 1]),
+      resourceId: 'ws1::another-resource',
+    });
+    await expect(runtime.readFile({ snapshot, file: snapshot.files[0] })).rejects.toThrow(
+      'identity changed'
+    );
+  });
+
   it('retains accepted read failure rather than falling back to valid working bytes', async () => {
     const deps = {
       ...dependencies(),
