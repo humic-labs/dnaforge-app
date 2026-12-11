@@ -77,6 +77,12 @@ jobs:
       - name: Install the sidecar test environment
         working-directory: apps/api
         run: uv sync --frozen --extra dev
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.cache/dnaforge/python-integration
+          key: python-integration-${{ runner.os }}-${{ hashFiles('.ci/release-assets.lock.json', 'scripts/ci/provision-python-integration.sh', 'apps/api/src/annotation/tools.py') }}
+      - name: Prepare the offline sidecar runtime
+        run: scripts/ci/provision-python-integration.sh
       - name: Exercise the real subprocess and HTTP cases
         working-directory: apps/api
         env:
