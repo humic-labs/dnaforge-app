@@ -201,7 +201,9 @@ test('repairs an existing hosted cache in the background and never installs abse
       .toBe('retry-scheduled');
 
     await expect(repairRow).toContainText('Retry setup');
-    await expect(repairRow).toContainText('Could not download hosted FASTA: HTTP 404');
+    // The origin refuses both source files; whichever refusal arrives first stops the repair.
+    await expect(repairRow).toContainText(/Could not download hosted (FASTA|GFF3): HTTP 404/u);
+    await expect(repairRow).not.toContainText('download was cancelled');
     await expect(repairRow).not.toContainText('Background repair');
     await expect(page.getByTestId('indexed-genome-tab')).toHaveCount(0);
 

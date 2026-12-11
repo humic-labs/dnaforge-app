@@ -1780,6 +1780,8 @@ async function downloadHostedSourcesConcurrently(input: {
   readonly onDownloadedBytes: (bytes: number) => void;
 }): Promise<void> {
   const abortController = new AbortController();
+  // The first failure cancels the other downloads; report it, not the cancellations it caused.
+  const failures: unknown[] = [];
   const downloads = input.downloads.map(async (download) => {
     try {
       await streamHostedSourceToFile({
@@ -1793,15 +1795,12 @@ async function downloadHostedSourcesConcurrently(input: {
         onDownloadedBytes: input.onDownloadedBytes,
       });
     } catch (error) {
+      failures.push(error);
       abortController.abort();
-      throw error;
     }
   });
-  const settled = await Promise.allSettled(downloads);
-  const failure = settled.find(
-    (result): result is PromiseRejectedResult => result.status === 'rejected'
-  );
-  if (failure) throw failure.reason;
+  await Promise.all(downloads);
+  if (failures.length > 0) throw failures[0];
 }
 
 async function streamHostedSourceToFile(input: {
