@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
   TOAST_DEFINITIONS,
-  TOAST_REVIEW_ENTRIES,
+  listToastReviewEntries,
   TOAST_TIMING_POLICIES,
   resolveToastDefinition,
 } from './toast-definitions';
@@ -23,6 +23,8 @@ function sourceFiles(directory: string): string[] {
   });
 }
 
+const reviewEntries = listToastReviewEntries();
+
 describe('toast catalog coverage', () => {
   it('normalizes every lifetime through a named timing policy, including variants', () => {
     expect(
@@ -35,7 +37,7 @@ describe('toast catalog coverage', () => {
       announcement: 10000,
       persistent: 0,
     });
-    for (const entry of TOAST_REVIEW_ENTRIES) {
+    for (const entry of reviewEntries) {
       expect(entry.duration).toBe(TOAST_TIMING_POLICIES[entry.timing].duration);
     }
     expect(resolveToastDefinition({ definition: 'post-update' })).toMatchObject({
@@ -146,10 +148,8 @@ describe('toast catalog coverage', () => {
   }, 30_000);
 
   it('has a review example for every definition and declared behavior variant', () => {
-    expect(new Set(TOAST_REVIEW_ENTRIES.map((entry) => entry.id)).size).toBe(
-      TOAST_REVIEW_ENTRIES.length
-    );
-    for (const entry of TOAST_REVIEW_ENTRIES) {
+    expect(new Set(reviewEntries.map((entry) => entry.id)).size).toBe(reviewEntries.length);
+    for (const entry of reviewEntries) {
       expect(entry.message.trim()).not.toBe('');
       expect(Number.isFinite(entry.duration) && entry.duration >= 0).toBe(true);
       expect(resolveToastDefinition(entry).type).toBe(entry.type);

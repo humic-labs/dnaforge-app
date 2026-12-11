@@ -1,22 +1,23 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { toUserMessage } from '@waypoint/user-messages';
 import { useMemo, useState } from 'react';
-import { TOAST_REVIEW_ENTRIES, TOAST_TIMING_POLICIES } from '../stores/toast-definitions';
+import { listToastReviewEntries, TOAST_TIMING_POLICIES } from '../stores/toast-definitions';
 import { useToastStore } from '../stores/toast-store';
 
 export function ToastReviewPanel() {
+  const [reviewEntries] = useState(listToastReviewEntries);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('post-update/default');
   const [seen, setSeen] = useState(new Set<string>());
   const [lastAction, setLastAction] = useState<string | null>(null);
   const entries = useMemo(
     () =>
-      TOAST_REVIEW_ENTRIES.filter((entry) =>
+      reviewEntries.filter((entry) =>
         `${entry.id} ${entry.category} ${entry.message} ${entry.duration === 0 ? 'persistent' : 'timed'}`
           .toLowerCase()
           .includes(query.toLowerCase())
       ),
-    [query]
+    [query, reviewEntries]
   );
   const entry = entries.find((e) => e.id === selected) ?? entries[0];
   const clear = () => {
@@ -24,7 +25,7 @@ export function ToastReviewPanel() {
     for (const toast of store.toasts) if (toast.preview) store.removeToast(toast.id);
   };
   const show = (id = entry?.id) => {
-    const next = TOAST_REVIEW_ENTRIES.find((e) => e.id === id);
+    const next = reviewEntries.find((e) => e.id === id);
     if (!next) return;
     clear();
     setSelected(next.id);
@@ -59,7 +60,7 @@ export function ToastReviewPanel() {
         className="rounded border border-border bg-bg-subtle p-2"
       />
       <div data-testid="toast-review-progress" className="text-fg-muted">
-        {seen.size} of {TOAST_REVIEW_ENTRIES.length} previews triggered · {entries.length} match
+        {seen.size} of {reviewEntries.length} previews triggered · {entries.length} match
       </div>
       <span className="inline-block min-w-0">
         <MenuNativeSelect
