@@ -10,6 +10,7 @@ import { MANAGED_SEQUENCE_CONTENT_FIELD } from '../../apps/desktop/src/shared/ma
 import { WORKSPACE_SYNC_DATABASE_BUSY_MESSAGE } from '../../apps/desktop/src/shared/workspace-sync-errors';
 import { homedir } from 'os';
 import { join } from 'path';
+import { applyScenarioPreset } from '../helpers/desktop-test-window';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from './electron-fixtures';
@@ -1067,14 +1068,7 @@ test.describe('LIMS slice workflows (part 2)', () => {
       { timeout: 30000 }
     );
 
-    await page.evaluate(async () => {
-      const scenarios = (
-        window as unknown as {
-          __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-        }
-      ).__scenarios;
-      await scenarios.applyDevScenarioPreset('lims-headerless-primer-tsv-import');
-    });
+    await page.evaluate(applyScenarioPreset, 'lims-headerless-primer-tsv-import');
 
     const headerlessRows = await page.evaluate(() =>
       window.electronAPI.lims.queryEntities({

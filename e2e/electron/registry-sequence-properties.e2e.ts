@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 
 test('shows sequence Size as a property across Metadata and Registry without a tracked label', async ({
@@ -13,14 +14,7 @@ test('shows sequence Size as a property across Metadata and Registry without a t
       errors.push(message.text());
     }
   });
-  await page.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __scenarios?: { applyDevScenarioPreset?: unknown };
-        }
-      ).__scenarios?.applyDevScenarioPreset === 'function'
-  );
+  await page.waitForFunction(isScenarioPresetReady);
   const workspaceRoot = await page.evaluate(async () => {
     await (
       window as unknown as {

@@ -146,3 +146,19 @@ export interface DesktopTestWindow extends Omit<Window, DesktopTestWindowReserve
 export function getDesktopTestWindow(win: Window = window): DesktopTestWindow {
   return win as unknown as DesktopTestWindow;
 }
+
+export function isScenarioPresetReady(): boolean {
+  return (
+    typeof (window as unknown as DesktopTestWindow).__scenarios?.applyDevScenarioPreset ===
+    'function'
+  );
+}
+
+export function isScenarioPresetAndTestBridgeReady(): boolean {
+  const target = window as unknown as DesktopTestWindow;
+  return typeof target.__scenarios?.applyDevScenarioPreset === 'function' && Boolean(target.__test);
+}
+
+export async function applyScenarioPreset(presetId: string): Promise<void> {
+  await (window as unknown as DesktopTestWindow).__scenarios.applyDevScenarioPreset(presetId);
+}

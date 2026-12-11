@@ -3,6 +3,7 @@ import { test as base, expect, type ElectronApplication, type Page } from '@play
 import { webglElectronFixture, webglPageFixture } from './fixtures/webgl-electron';
 import { expectSettled } from '../helpers/wait-for-settled';
 import { fixturePath, type TestWorkspace } from './fixtures/git-workspace';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import {
   createFixtureSequenceProject,
@@ -422,16 +423,7 @@ async function applyManyTabsPreset(
   page: Page,
   presetId: 'real-assembly-many-tabs' | 'real-assembly-many-tabs-stress'
 ): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __scenarios?: { applyDevScenarioPreset?: unknown };
-        }
-      ).__scenarios?.applyDevScenarioPreset === 'function',
-    undefined,
-    { timeout: 30_000 }
-  );
+  await page.waitForFunction(isScenarioPresetReady, undefined, { timeout: 30_000 });
   await page.evaluate(async (id) => {
     const scenarios = (
       window as unknown as {

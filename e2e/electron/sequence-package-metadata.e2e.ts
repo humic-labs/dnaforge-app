@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GENBANK_LOCUS_ENCODING_COMMENT, parseGenBankFull } from '@waypoint/sequence-utils';
+import { applyScenarioPreset, isScenarioPresetReady } from '../helpers/desktop-test-window';
 import { test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { collectLimsRuntimeFailures } from './lims-shared';
@@ -17,18 +18,8 @@ test.describe('sequence package metadata', () => {
   }) => {
     test.setTimeout(90_000);
 
-    await page.waitForFunction(
-      () =>
-        typeof (window as unknown as { __scenarios?: ScenarioBridge }).__scenarios
-          ?.applyDevScenarioPreset === 'function',
-      null,
-      { timeout: 15_000 }
-    );
-    await page.evaluate(async () => {
-      await (
-        window as unknown as { __scenarios: ScenarioBridge }
-      ).__scenarios.applyDevScenarioPreset('sequence-package-metadata');
-    });
+    await page.waitForFunction(isScenarioPresetReady, null, { timeout: 15_000 });
+    await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
     const workspaceRoot = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
 
     const packageRoot = join(workspaceRoot, 'sequences', 'pUC19-package');
@@ -331,18 +322,8 @@ test.describe('sequence package metadata', () => {
   }) => {
     test.setTimeout(90_000);
     const failures = collectLimsRuntimeFailures(page);
-    await page.waitForFunction(
-      () =>
-        typeof (window as unknown as { __scenarios?: ScenarioBridge }).__scenarios
-          ?.applyDevScenarioPreset === 'function',
-      null,
-      { timeout: 15_000 }
-    );
-    await page.evaluate(async () => {
-      await (
-        window as unknown as { __scenarios: ScenarioBridge }
-      ).__scenarios.applyDevScenarioPreset('sequence-package-metadata');
-    });
+    await page.waitForFunction(isScenarioPresetReady, null, { timeout: 15_000 });
+    await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
     const workspaceRoot = (await mountedScenarioFolder(page, 'sequence-metadata')).path;
     const metaPath = join(workspaceRoot, 'sequences', 'pUC19-package', '.forge', 'plasmid.json');
     const drawer = page.getByTestId('sequence-metadata-drawer');
@@ -488,18 +469,8 @@ test.describe('sequence package metadata', () => {
   test('tab Rename opens metadata with the current name selected', async ({ page }) => {
     test.setTimeout(60_000);
 
-    await page.waitForFunction(
-      () =>
-        typeof (window as unknown as { __scenarios?: ScenarioBridge }).__scenarios
-          ?.applyDevScenarioPreset === 'function',
-      null,
-      { timeout: 15_000 }
-    );
-    await page.evaluate(async () => {
-      await (
-        window as unknown as { __scenarios: ScenarioBridge }
-      ).__scenarios.applyDevScenarioPreset('sequence-package-metadata');
-    });
+    await page.waitForFunction(isScenarioPresetReady, null, { timeout: 15_000 });
+    await page.evaluate(applyScenarioPreset, 'sequence-package-metadata');
 
     await expect(page.getByTestId('sequence-loaded')).toBeVisible({ timeout: 15_000 });
     const drawer = page.getByTestId('sequence-metadata-drawer');

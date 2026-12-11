@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { test, expect, type Page } from './evidence-fixtures';
+import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 const JOBS_SCENARIO_ID = 'jobs-annotation-workspace';
 const DOCUMENT_LABEL = 'pUC19.gb';
@@ -19,16 +20,7 @@ type RectSnapshot = {
 };
 
 async function applyJobsScenario(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      typeof (
-        window as unknown as {
-          __scenarios?: { applyDevScenarioPreset?: (presetId: string) => Promise<void> };
-        }
-      ).__scenarios?.applyDevScenarioPreset === 'function',
-    null,
-    { timeout: 10_000 }
-  );
+  await page.waitForFunction(isScenarioPresetReady, null, { timeout: 10_000 });
 
   await page.evaluate(async (presetId) => {
     const scenarios = (
