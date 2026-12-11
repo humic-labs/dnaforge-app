@@ -3,7 +3,6 @@ import { prepareHostedNativeShellLaunch } from '../hosted-native-shell-confineme
 import { withHostedNativeWritablePaths } from '../hosted-native-write-admission';
 import { resolvePublicTelemetryActorRequestContext } from '../telemetry-runtime';
 import { app, BrowserWindow, shell } from 'electron';
-import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { isHostedNativeToolName, type HostedStreamEvent } from '@waypoint/hosted-ai-contract';
 import { userMessagePayload, userMessageValue, userToolLabel } from '@waypoint/user-messages';
@@ -42,7 +41,6 @@ import {
 import { terminalizeStoppedHostedWorkflow } from '../hosted-codex/interstep-stop';
 import {
   projectHostedCodexError,
-  type HostedCodexDiagnosticStage,
   type HostedCodexVisibleError,
   type HostedCodexVisibleErrorCode,
 } from '../hosted-codex/user-visible-projection';
@@ -243,10 +241,6 @@ type HostedCodexFailedResultCode =
   | Extract<HostedCodexTurnResult, { ok: false }>['code']
   | Extract<HostedCodexContributionResult, { ok: false }>['code'];
 
-function supportReference(source: string = randomUUID()): string {
-  return source.replaceAll('-', '').slice(0, 8).toUpperCase();
-}
-
 function visibleCodeForResult(code: HostedCodexFailedResultCode): HostedCodexVisibleErrorCode {
   switch (code) {
     case 'legal_acceptance_missing':
@@ -318,151 +312,39 @@ function visibleCodeForResult(code: HostedCodexFailedResultCode): HostedCodexVis
   }
 }
 
-function resultIsRetryable(code: HostedCodexFailedResultCode): boolean {
-  switch (code) {
-    case 'legal_acceptance_missing':
-    case 'contribution_policy_stale':
-    case 'contribution_choice_rejected':
-    case 'allowance_exhausted':
-    case 'provider_exposure_reconciliation_required':
-    case 'invalid_request':
-    case 'context_window_exceeded':
-    case 'request_too_large':
-    case 'session_budget_exceeded':
-    case 'usage_limit_exceeded':
-    case 'policy_blocked':
-    case 'unauthorized':
-    case 'bad_request':
-    case 'thread_rollback_failed':
-    case 'active_turn_not_steerable':
-    case 'other':
-    case 'not_configured':
-    case 'signed_out':
-      return false;
-    case 'not_prepared':
-    case 'gateway_paused':
-    case 'rate_limited':
-    case 'allowance_or_policy_rejected':
-    case 'gateway_unavailable':
-    case 'app_server_unavailable':
-    case 'tool_failed':
-    case 'server_overloaded':
-    case 'http_connection_failed':
-    case 'response_stream_connection_failed':
-    case 'internal_server_error':
-    case 'sandbox_error':
-    case 'response_stream_disconnected':
-    case 'response_too_many_failed_attempts':
-    case 'provider_rate_limited':
-    case 'provider_service_unavailable':
-    case 'provider_http_error':
-    case 'provider_stream_disconnected':
-    case 'provider_stream_failed':
-    case 'workflow_lease_lost':
-    case 'gateway_processing_failed':
-    case 'turn_failed':
-      return true;
-    case 'provider_authentication_failed':
-    case 'provider_request_rejected':
-    case 'provider_continuity_missing':
-    case 'provider_continuity_mismatch':
-    case 'provider_start_budget_exhausted':
-    case 'provider_spend_budget_exhausted':
-      return false;
-  }
-}
-
-function stageForResult(
+function projectTurnFailure(
   code: HostedCodexFailedResultCode,
-  failure: HostedTurnFailure | undefined,
-  provenance?: ReturnType<ReturnType<typeof createHostedCodexGatewayWorkflow>['provenance']>
-): HostedCodexDiagnosticStage {
-  if (failure?.code === 'sandbox_error' || code === 'tool_failed') return 'local_tool';
-  if (code === 'app_server_unavailable' || code === 'not_configured') return 'local_runtime';
-  if (code === 'not_prepared' || code === 'invalid_request') return 'turn_preparation';
-  if (code === 'signed_out' || code === 'legal_acceptance_missing') return 'sign_in';
-  if (code === 'contribution_policy_stale' || code === 'contribution_choice_rejected') {
-    return 'turn_preparation';
-  }
-  if (code === 'provider_exposure_reconciliation_required') return 'gateway_request';
-  if (
-    provenance &&
-    (provenance.completedToolCallIds.length > 0 || provenance.reservationIds.length > 1)
-  ) {
-    return 'final_response_after_local_tools';
-  }
-  return 'provider_response';
-}
-
-function projectTurnFailure(options: {
-  readonly code: HostedCodexFailedResultCode;
-  readonly turnId?: string;
-  readonly failure?: HostedTurnFailure;
-  readonly provenance?: ReturnType<
-    ReturnType<typeof createHostedCodexGatewayWorkflow>['provenance']
-  >;
-  readonly transportTraces?: readonly ResponsesTransportTrace[];
-  readonly requestSizeTraces?: readonly ResponsesRequestSizeTrace[];
-}): Pick<HostedCodexVisibleError, 'message' | 'userMessageKey'> {
+  options: {
+    readonly failure?: HostedTurnFailure;
+    readonly gatewayFailureCode?: string;
+    readonly transportTraces?: readonly ResponsesTransportTrace[];
+    readonly requestSizeTraces?: readonly ResponsesRequestSizeTrace[];
+  } = {}
+): Pick<HostedCodexVisibleError, 'message' | 'userMessageKey'> {
   const childFailure = options.failure;
   const hasSpecificChildFailure =
     childFailure !== undefined &&
     (childFailure.code !== 'other' || childFailure.httpStatusCode === 413);
-  const gatewayFailure = options.provenance?.terminalError ?? null;
-  const gatewayPresentation = gatewayFailure
-    ? hostedGatewayTerminalFailurePresentation(gatewayFailure.code)
-    : undefined;
-  const childPresentation =
-    !gatewayFailure && hasSpecificChildFailure
-      ? hostedTurnFailurePresentation(childFailure.code, childFailure.httpStatusCode)
-      : undefined;
-  const requestSizePresentation = gatewayFailure
-    ? undefined
-    : hostedRequestSizeFailurePresentation(options.requestSizeTraces ?? []);
-  const transportPresentation = gatewayFailure
-    ? undefined
-    : hostedTransportFailurePresentation(options.transportTraces ?? []);
-  const visibleCode =
-    gatewayPresentation?.visibleCode ??
-    requestSizePresentation?.visibleCode ??
-    transportPresentation?.visibleCode ??
-    childPresentation?.visibleCode ??
-    visibleCodeForResult(options.code);
-  const technicalCode =
-    gatewayPresentation?.technicalCode ??
-    (gatewayFailure ? 'TURN_FAILED' : undefined) ??
-    requestSizePresentation?.technicalCode ??
-    transportPresentation?.technicalCode ??
-    (hasSpecificChildFailure
-      ? childFailure.code.toUpperCase()
-      : childFailure
-        ? 'TURN_FAILED'
-        : options.code.toUpperCase());
+  if (options.gatewayFailureCode !== undefined) {
+    return visibleFailure(
+      hostedGatewayTerminalFailurePresentation(options.gatewayFailureCode)?.visibleCode ??
+        visibleCodeForResult(code)
+    );
+  }
   return visibleFailure(
-    projectHostedCodexError(visibleCode, {
-      technicalCode,
-      stage:
-        requestSizePresentation?.stage ??
-        transportPresentation?.stage ??
-        stageForResult(options.code, options.failure, options.provenance),
-      retryable:
-        (gatewayPresentation ? gatewayFailure?.retryable : undefined) ??
-        requestSizePresentation?.retryable ??
-        transportPresentation?.retryable ??
-        childPresentation?.retryable ??
-        resultIsRetryable(options.code),
-      referenceId: supportReference(options.turnId),
-      httpStatusCode:
-        (gatewayPresentation ? gatewayFailure?.httpStatusCode : undefined) ??
-        childFailure?.httpStatusCode,
-    })
+    hostedRequestSizeFailurePresentation(options.requestSizeTraces ?? [])?.visibleCode ??
+      hostedTransportFailurePresentation(options.transportTraces ?? [])?.visibleCode ??
+      (hasSpecificChildFailure
+        ? hostedTurnFailurePresentation(childFailure.code, childFailure.httpStatusCode).visibleCode
+        : visibleCodeForResult(code))
   );
 }
 
 function visibleFailure(
-  visible: HostedCodexVisibleError
+  code: HostedCodexVisibleErrorCode
 ): Pick<HostedCodexVisibleError, 'message' | 'userMessageKey'> {
-  return { message: visible.message, userMessageKey: visible.userMessageKey };
+  const { message, userMessageKey } = projectHostedCodexError(code);
+  return { message, userMessageKey };
 }
 
 export function registerHostedAiGatewayHandlers(
@@ -607,7 +489,7 @@ export function registerHostedAiGatewayHandlers(
         return {
           ok: false,
           code: 'invalid_request',
-          message: projectTurnFailure({ code: 'invalid_request' }).message,
+          message: projectTurnFailure('invalid_request').message,
         };
       }
       const result = await contributionGate.prepare(event.sender.id, {
@@ -617,7 +499,7 @@ export function registerHostedAiGatewayHandlers(
       if (!result.ok) {
         const projected: HostedCodexContributionResult = {
           ...result,
-          message: projectTurnFailure({ code: result.code, turnId: request.turnId }).message,
+          message: projectTurnFailure(result.code).message,
         };
         await appendHostedCodexAdmissionJournal({
           userDataRoot: app.getPath('userData'),
@@ -639,10 +521,7 @@ export function registerHostedAiGatewayHandlers(
           const failed: HostedCodexContributionResult = {
             ok: false,
             code: 'gateway_unavailable',
-            message: projectTurnFailure({
-              code: 'gateway_unavailable',
-              turnId: request.turnId,
-            }).message,
+            message: projectTurnFailure('gateway_unavailable').message,
           };
           await appendHostedCodexAdmissionJournal({
             userDataRoot: app.getPath('userData'),
@@ -705,14 +584,14 @@ export function registerHostedAiGatewayHandlers(
         return {
           ok: false,
           code: 'not_prepared',
-          ...projectTurnFailure({ code: 'not_prepared', turnId: request.turnId }),
+          ...projectTurnFailure('not_prepared'),
         };
       }
       if (activeCodexTurns.has(key)) {
         return {
           ok: false,
           code: 'invalid_request',
-          ...projectTurnFailure({ code: 'invalid_request', turnId: request.turnId }),
+          ...projectTurnFailure('invalid_request'),
         };
       }
       pendingCodexBindings.delete(key);
@@ -1073,14 +952,7 @@ export function registerHostedAiGatewayHandlers(
           return {
             ok: false,
             code: 'turn_failed',
-            ...visibleFailure(
-              projectHostedCodexError('HOSTED_COMPLETION_UNGROUNDED', {
-                technicalCode: completionValidation.code.toUpperCase(),
-                stage: 'turn_finalization',
-                retryable: true,
-                referenceId: supportReference(request.turnId),
-              })
-            ),
+            ...visibleFailure('HOSTED_COMPLETION_UNGROUNDED'),
           };
         }
         if (result.outcome !== 'completed' && result.outcome !== 'stopped') {
@@ -1088,14 +960,7 @@ export function registerHostedAiGatewayHandlers(
             return {
               ok: false,
               code: 'turn_failed',
-              ...visibleFailure(
-                projectHostedCodexError('HOSTED_RECONCILIATION_REQUIRED', {
-                  technicalCode: 'RECONCILIATION_REQUIRED',
-                  stage: 'reconciliation',
-                  retryable: false,
-                  referenceId: supportReference(request.turnId),
-                })
-              ),
+              ...visibleFailure('HOSTED_RECONCILIATION_REQUIRED'),
             };
           }
           const resultCode =
@@ -1118,11 +983,9 @@ export function registerHostedAiGatewayHandlers(
           return {
             ok: false,
             code: resultCode,
-            ...projectTurnFailure({
-              code: resultCode,
-              turnId: request.turnId,
+            ...projectTurnFailure(resultCode, {
               failure: result.failure,
-              provenance,
+              gatewayFailureCode: provenance.terminalError?.code,
               transportTraces,
               requestSizeTraces,
             }),
@@ -1140,24 +1003,21 @@ export function registerHostedAiGatewayHandlers(
           return {
             ok: false,
             code: cause.code,
-            ...projectTurnFailure({ code: cause.code, turnId: request.turnId }),
+            ...projectTurnFailure(cause.code),
           };
         }
         if (cause instanceof HostedCodexGatewayWorkflowError) {
           return {
             ok: false,
             code: 'tool_failed',
-            ...projectTurnFailure({ code: 'tool_failed', turnId: request.turnId }),
+            ...projectTurnFailure('tool_failed'),
           };
         }
         console.error('[HostedCodex] Fixed turn failed:', cause);
         return {
           ok: false,
           code: 'app_server_unavailable',
-          ...projectTurnFailure({
-            code: 'app_server_unavailable',
-            turnId: request.turnId,
-          }),
+          ...projectTurnFailure('app_server_unavailable'),
         };
       } finally {
         active.approvalController.abort();
