@@ -435,8 +435,18 @@ describe('native documents main feature', () => {
     documents.startRendererPublisher(() => ({}) as WebContents);
     expect(documents.rendererPublisher()).toBe(mocks.publisher);
 
+    const order: string[] = [];
+    mocks.flush.mockImplementationOnce(async () => {
+      order.push('editing client flushed');
+      throw new Error('FILE_DOCUMENT_CLIENT_SYNC_TIMEOUT');
+    });
+    mocks.serverClose.mockImplementationOnce(async () => {
+      order.push('server closed');
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     await documents.closeServerAndRecovery();
     await documents.closeServerAndRecovery();
+    expect(order).toEqual(['editing client flushed', 'server closed']);
     expect(mocks.serverClose).toHaveBeenCalledTimes(1);
     expect(mocks.recoveries[0]?.close).toHaveBeenCalledTimes(1);
 
