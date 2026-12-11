@@ -26,14 +26,7 @@ export const legacyFileDraftSchema = z.discriminatedUnion('kind', [
 ]);
 export type LegacyFileDraft = z.infer<typeof legacyFileDraftSchema>;
 
-export function legacyFileDraftFingerprint(text: string): string {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return `${text.length}:${(hash >>> 0).toString(16)}`;
-}
+export { fingerprintText as legacyFileDraftFingerprint } from './content-fingerprint';
 
 export interface LegacyFileDraftRetention {
   retained: true;

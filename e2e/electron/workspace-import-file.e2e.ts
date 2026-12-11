@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath } from './helpers/project-files';
 import { waitForFilesWindow } from './helpers/standalone-electron';
 import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { test, expect, type ElectronApplication } from '@playwright/test';
@@ -161,9 +162,7 @@ test('single-file import copies a loose file into the managed repo, commits it, 
 
     await page.reload();
     await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
-    const importedRow = page.locator(
-      `[data-testid="file-tree-item"][data-entry-path="${join(repoPath, 'two-exon')}"]`
-    );
+    const importedRow = fileTreeItemByPath(page, join(repoPath, 'two-exon'));
     await expect(importedRow).toHaveAttribute(
       'data-document-availability',
       /^(ready|needs-index)$/,

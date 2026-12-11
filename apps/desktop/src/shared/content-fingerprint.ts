@@ -12,3 +12,7 @@ export function contentFingerprint(text: string): string {
   const b = fnv1a(text, 0x01000193 ^ text.length);
   return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
 }
+
+export function fingerprintText(text: string): string {
+  return `${text.length}:${fnv1a(text, 0x811c9dc5).toString(16)}`;
+}

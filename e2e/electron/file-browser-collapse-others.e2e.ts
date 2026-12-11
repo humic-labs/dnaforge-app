@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { fileTreeItemByPath, showProjectFiles } from './helpers/project-files';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -53,11 +54,9 @@ test('context menus collapse other projects and folders without changing the sel
       otherProject.dir
     )
   ).toBe(true);
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
+  await showProjectFiles(page);
   const root = (path: string) => page.locator(`button[role="treeitem"][data-entry-path="${path}"]`);
-  const row = (path: string) =>
-    page.locator(`[data-testid="file-tree-item"][data-entry-path="${path}"]`);
+  const row = (path: string) => fileTreeItemByPath(page, path);
   const expandRoot = async (path: string) => {
     await expect(root(path)).toBeVisible();
     if ((await root(path).getAttribute('aria-expanded')) !== 'true') await root(path).click();
@@ -124,8 +123,7 @@ test('context menus collapse other projects and folders without changing the sel
     .attach('collapsed-result', { body: await page.screenshot(), contentType: 'image/png' });
   await page.reload();
   await expect(page.getByTestId('files-button')).toBeVisible();
-  if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
-    await page.getByTestId('files-button').click();
+  await showProjectFiles(page);
   await expandRoot(workspace.dir);
   await expect(row(join(workspace.dir, 'alpha/nested/deep/notes.txt'))).toBeVisible();
   for (const folder of ['alphabet', 'beta'])

@@ -1,3 +1,4 @@
+import type { JSONContent } from '@tiptap/core';
 import { createWorkingCopyMigration, writeWorkingCopyRecord } from './working-copy-records';
 import { TABLE_REFERENCE_NOTEBOOK_BLOCK } from '../shared/table-reference-notebook-contract';
 import { notebookTableReference, tableDocumentKey } from '../shared/table-document-reference';
@@ -24,7 +25,7 @@ import {
   type PublishNotebookPackageResult,
 } from '../db/notebook-package-migration';
 import { notebookPackagePaths, parseNotebookPackageDocument } from '../db/notebook-package';
-import { contentFingerprint } from '../shared/content-fingerprint';
+import { contentFingerprint, fingerprintText } from '../shared/content-fingerprint';
 import {
   canonicalNotebookJson,
   notebookMarkdownPreamble,
@@ -67,7 +68,7 @@ import {
   readNotebookPublicationInDb,
   settleNotebookPublicationInMain,
 } from './notebook-publication';
-import { NotebookDocumentModel } from '../shared/notebook-model/document';
+import { parseNotebookDocument } from '../shared/notebook-model/document';
 import {
   createArtifactCreatedProjectMemoryEvent,
   createArtifactRenamedProjectMemoryEvent,
@@ -89,6 +90,17 @@ import type {
   RelocateEntityFileResult,
 } from '../shared/workspace-relocate-types';
 
+function notebookSourceContent(raw: JSONContent) {
+  const content = parseNotebookDocument(raw).toJSON();
+  return {
+    content,
+    legacyBaselines: [
+      fingerprintText(JSON.stringify(raw)),
+      fingerprintText(JSON.stringify(content)),
+    ],
+  };
+}
+
 export function createNativeNotebookWorkingCopies(options: {
   db(): Database.Database;
   workspaceRoots(): readonly string[];
@@ -102,15 +114,6 @@ export function createNativeNotebookWorkingCopies(options: {
 }): NativeNotebookWorkingCopyOwner {
   const resourceReferences = createNotebookResourceReferences(options);
   const tableAliases = createNotebookTableAliases(options);
-  const legacyFingerprint = (content: unknown) => {
-    const text = JSON.stringify(content);
-    let hash = 0x811c9dc5;
-    for (let index = 0; index < text.length; index++) {
-      hash ^= text.charCodeAt(index);
-      hash = Math.imul(hash, 0x01000193);
-    }
-    return `${text.length}:${(hash >>> 0).toString(16)}`;
-  };
   const directory = () => join(options.profileDirectory(), 'notebook-working-copies');
   const recordPath = (id: string) =>
     join(directory(), createHash('sha256').update(id).digest('hex') + '.json');
@@ -254,22 +257,10 @@ export function createNativeNotebookWorkingCopies(options: {
         throw new Error('The legacy notebook belongs to another identity.');
       scope.assertCurrent();
       return {
-        content: new NotebookDocumentModel(
-          document.content as import('@tiptap/core').JSONContent,
-          document.title
-        ).content,
+        ...notebookSourceContent(document.content as JSONContent),
         title: document.title,
         updatedAt: document.updatedAt,
         sizeBytes: Buffer.byteLength(metadataRaw),
-        legacyBaselines: [
-          legacyFingerprint(document.content),
-          legacyFingerprint(
-            new NotebookDocumentModel(
-              document.content as import('@tiptap/core').JSONContent,
-              document.title
-            ).content
-          ),
-        ],
         fingerprint: contentFingerprint(metadataRaw),
         metadataRaw,
         preservedPreamble: '',
@@ -311,16 +302,10 @@ export function createNativeNotebookWorkingCopies(options: {
     }
     scope.assertCurrent();
     return {
-      content: new NotebookDocumentModel(result.parsed.content, result.parsed.title).content,
+      ...notebookSourceContent(result.parsed.content),
       title: result.parsed.title,
       updatedAt: result.metadata.updatedAt,
       sizeBytes: Buffer.byteLength(result.markdown),
-      legacyBaselines: [
-        legacyFingerprint(result.parsed.content),
-        legacyFingerprint(
-          new NotebookDocumentModel(result.parsed.content, result.parsed.title).content
-        ),
-      ],
       fingerprint: contentFingerprint(result.markdown),
       sourceFileHashes: Object.fromEntries(
         [...reads].map(([path, bytes]) => [
@@ -507,7 +492,7 @@ export function createNativeNotebookWorkingCopies(options: {
   const planMigration = async (
     scope: NativeNotebookScope,
     raw: string,
-    content: import('@tiptap/core').JSONContent,
+    content: JSONContent,
     title: string
   ) => {
     const bytes = JSON.stringify({
@@ -678,7 +663,7 @@ export function createNativeNotebookWorkingCopies(options: {
             documentId: string;
             package: string;
             originalRaw: string;
-            content: import('@tiptap/core').JSONContent;
+            content: JSONContent;
             title: string;
           };
           if (
@@ -801,10 +786,7 @@ export function createNativeNotebookWorkingCopies(options: {
         if (legacy.id !== stripWorkspaceScope(scope.documentId))
           throw new Error('The legacy notebook belongs to another identity.');
         let preamble = '';
-        const content = new NotebookDocumentModel(
-          legacy.content as import('@tiptap/core').JSONContent,
-          legacy.title
-        ).content;
+        const content = parseNotebookDocument(legacy.content as JSONContent).toJSON();
         const plan = await planMigration(scope, raw, content, legacy.title);
         try {
           preamble = notebookMarkdownPreamble(await readFile(paths.markdownPath, 'utf8'));
