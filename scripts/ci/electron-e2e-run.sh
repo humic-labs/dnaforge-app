@@ -13,6 +13,10 @@ if [ "$#" -lt 1 ] || [[ ! $1 =~ ^[0-9]+/[0-9]+$ ]]; then
 fi
 shard="$1"
 shift
+if [[ "${1:-}" == e2e/electron/sequence-read-wheel.e2e.ts ]]; then
+  set -- "$@" --grep "pairwise alignment document"
+  export DNAFORGE_FRAME_BUDGETS=enforce
+fi
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
