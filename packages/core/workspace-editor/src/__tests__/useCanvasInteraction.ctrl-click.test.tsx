@@ -3,22 +3,13 @@
  */
 
 import { installInputOwnership } from '@waypoint/platform/input-ownership';
-import { useMemo, useRef } from 'react';
+import { useCanvasInteractionTestState } from './canvas-interaction-test-state';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useCanvasInteraction } from '../hooks/useCanvasInteraction';
 import { DEFAULT_EDITOR_CONFIG } from '../types';
-import type {
-  DeletedRange,
-  InsertedRange,
-  LayoutSnapshot2D,
-  PrimerDisplay,
-  RenderedGGProductLabel,
-  Selection,
-  WorkspaceEditorConfig,
-} from '../types';
-import type { RenderedCutSite } from '../restriction-enzymes/drawCutSites';
+import type { LayoutSnapshot2D, Selection, WorkspaceEditorConfig } from '../types';
 
 const TEST_SEQUENCE = 'A'.repeat(20);
 const TEST_CONFIG: WorkspaceEditorConfig = {
@@ -76,94 +67,17 @@ function HookHarness({
   onViewCursorChange,
   onContextMenu,
 }: HookHarnessProps) {
-  const selectionCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const viewportRef = useRef({ scrollTop: 0, height: TEST_LAYOUT.totalHeight });
-  const drawFnRef = useRef<(() => void) | null>(null);
-  const drawRafRef = useRef<number | null>(null);
-  const canvasRectRef = useRef<DOMRect | null>(null);
-  const hoverCursorRef = useRef<{ x: number; lineIdx: number } | null>(null);
-  const drawSelectionAndCursorRef = useRef<
-    (
-      sel: Selection | null,
-      cursorPos: number | undefined,
-      showCursor: boolean,
-      ranges?: InsertedRange[],
-      delRanges?: DeletedRange[],
-      hoverCursor?: { x: number; lineIdx: number } | null
-    ) => void
-  >(() => {});
-  const isSelectingRef = useRef(false);
-  const selectionAnchorRef = useRef<number | null>(null);
-  const liveSelectionRef = useRef<Selection | null>(null);
-  const editLastDragPositionRef = useRef<number | null>(null);
-  const editCumulativeDragDeltaRef = useRef(0);
-  const isHighlightingRef = useRef(false);
-  const highlightAnchorRef = useRef<number | null>(null);
-  const lastDragPositionRef = useRef<number | null>(null);
-  const cumulativeDragDeltaRef = useRef(0);
-  const highlightedRangeRef = useRef<Selection | null>(null);
-  const isDraggingHandleRef = useRef<'start' | 'end' | null>(null);
-  const handleDragAnchorRef = useRef<number | null>(null);
-  const mouseDownPosRef = useRef<{ x: number; y: number } | null>(null);
-  const cursorRef = useRef<number | undefined>(undefined);
-  const cursorVisibleRef = useRef(true);
-  const insertedRangesRef = useRef<InsertedRange[]>([]);
-  const deletedRangesRef = useRef<DeletedRange[]>([]);
-  const renderedPrimersRef = useRef<
-    Array<{ primer: PrimerDisplay; x: number; y: number; width: number; height: number }>
-  >([]);
-  const renderedGGLabelsRef = useRef<RenderedGGProductLabel[]>([]);
-  const renderedCutSitesRef = useRef<RenderedCutSite[]>([]);
-  const shiftPreviewRef = useRef<{
-    hoverPosition: number;
-    anchorPosition: number;
-    isOptionHeld: boolean;
-  } | null>(null);
-  const linePrimerFlagsMap = useMemo(
-    () =>
-      new Map<
-        LayoutSnapshot2D['lines'][0],
-        { hasForwardPrimers: boolean; hasReversePrimers: boolean }
-      >(),
-    []
-  );
+  const state = useCanvasInteractionTestState(TEST_LAYOUT.totalHeight);
 
-  highlightedRangeRef.current = highlightedRange;
+  state.highlightedRangeRef.current = highlightedRange;
 
   const handlers = useCanvasInteraction({
-    selectionCanvasRef,
-    viewportRef,
-    drawFnRef,
-    drawRafRef,
-    canvasRectRef,
-    hoverCursorRef,
-    drawSelectionAndCursorRef,
+    ...state,
     drawSelectionDirect: () => {},
-    isSelectingRef,
-    selectionAnchorRef,
-    liveSelectionRef,
-    editLastDragPositionRef,
-    editCumulativeDragDeltaRef,
-    isHighlightingRef,
-    highlightAnchorRef,
-    lastDragPositionRef,
-    cumulativeDragDeltaRef,
-    highlightedRangeRef,
-    isDraggingHandleRef,
-    handleDragAnchorRef,
-    mouseDownPosRef,
-    cursorRef,
-    cursorVisibleRef,
-    insertedRangesRef,
-    deletedRangesRef,
-    renderedPrimersRef,
-    renderedGGLabelsRef,
     renderedCdsExtensionArrowsRef: { current: [] },
-    renderedCutSitesRef,
     layout: TEST_LAYOUT,
     config: TEST_CONFIG,
     precomputedLinePositions: [],
-    linePrimerFlagsMap,
     sequenceLength: TEST_SEQUENCE.length,
     editable,
     selection,
@@ -177,12 +91,11 @@ function HookHarness({
     onHighlightedRangeChange,
     onViewCursorChange,
     onContextMenu,
-    shiftPreviewRef,
   });
 
   return (
     <canvas
-      ref={selectionCanvasRef}
+      ref={state.selectionCanvasRef}
       data-testid="sequence-canvas-interactive"
       onMouseDown={handlers.handleMouseDown}
       onMouseUp={handlers.handleMouseUp}
