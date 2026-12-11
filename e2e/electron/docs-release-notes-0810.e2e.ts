@@ -3,7 +3,7 @@ import { expect, test } from './electron-fixtures';
 import { execFileSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { createSuiteTelemetry } from './helpers/suite-telemetry';
 import {
   BUILD_SOURCE_GIT_EXECUTABLE,
   RUNTIME_SOURCE_FINGERPRINT_GIT_PATHS,
@@ -12,64 +12,19 @@ import {
 import { getReleaseNote, VERSION_HISTORY } from '../../apps/desktop/src/lib/release-notes';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
 
-type NoteEvent = { event?: string; properties?: Record<string, unknown> };
-interface NotesCollector {
-  url: string;
-  cursor(): number;
-  trafficCursor(): number;
-  findLeaks(values: string[], options?: { after?: number; trafficAfter?: number }): unknown[];
-  eventsSince(after?: number): NoteEvent[];
-  waitForAcceptedEvent(
-    predicate: (event: NoteEvent) => boolean,
-    options?: { after?: number; timeoutMs?: number }
-  ): Promise<NoteEvent>;
-  close(): Promise<void>;
-}
-let collector: NotesCollector;
-let originalTelemetryEnv: Record<string, string | undefined>;
-// eslint-disable-next-line no-empty-pattern -- Playwright requires fixture destructuring.
-test.beforeAll(async ({}, info) => {
-  const ingestionLedger = info.outputPath('posthog-ingestion.jsonl');
-  writeFileSync(ingestionLedger, '', { mode: 0o600 });
-
-  const load = new Function('url', 'return import(url)') as (url: string) => Promise<{
-    startPostHogTestCollector(options: {
-      apiKey: string;
-      allowedOrigin: string;
-      ledgerPath: string;
-    }): Promise<NotesCollector>;
-  }>;
-  const module = await load(
-    pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs')).href
-  );
-  const apiKey = ['phc', 'e2e3379', 'native', 'notes'].join('_');
-  collector = await module.startPostHogTestCollector({
-    apiKey,
-    allowedOrigin: 'file://',
-    ledgerPath: ingestionLedger,
-  });
-  const env = {
-    POSTHOG_API_KEY: apiKey,
-    POSTHOG_HOST: collector.url,
-    DNAFORGE_TELEMETRY_CANARY_ID: '33790000-0000-4000-8000-000000000001',
-  };
-  originalTelemetryEnv = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
-  Object.assign(process.env, env);
-});
-test.afterAll(async () => {
-  for (const [key, value] of Object.entries(originalTelemetryEnv ?? {})) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-  await collector?.close();
-});
+const telemetry = createSuiteTelemetry(
+  ['phc', 'e2e3379', 'native', 'notes'].join('_'),
+  '33790000-0000-4000-8000-000000000001'
+);
+test.beforeAll(telemetry.start);
+test.afterAll(telemetry.stop);
 // eslint-disable-next-line no-empty-pattern -- Playwright requires fixture destructuring.
 test.afterEach(async ({}, info) => {
-  if (info.status === info.expectedStatus || !collector) return;
+  if (info.status === info.expectedStatus || !telemetry.collector) return;
   writeFileSync(
     info.outputPath('notes-observations.json'),
     JSON.stringify(
-      collector
+      telemetry.collector
         .eventsSince(0)
         .filter((row) => row.event === 'release_notes_observed')
         .map((row) =>
@@ -85,7 +40,7 @@ test.afterEach(async ({}, info) => {
   );
 });
 async function noteEvent(phase: string, after: number, presentationId?: unknown) {
-  return collector.waitForAcceptedEvent(
+  return telemetry.collector.waitForAcceptedEvent(
     (event) =>
       event.event === 'release_notes_observed' &&
       event.properties?.notes_phase === phase &&
@@ -162,8 +117,8 @@ test('Settings identifies a test artifact and browses release notes without an i
     sourceRelease && getReleaseNote(sourceRelease) ? sourceRelease : VERSION_HISTORY[0];
 
   expect(await page.evaluate(() => window.__test!.setAnalyticsConsent(true))).toBe(true);
-  const cursor = collector.cursor();
-  const trafficAfter = collector.trafficCursor();
+  const cursor = telemetry.collector.cursor();
+  const trafficAfter = telemetry.collector.trafficCursor();
   const trigger = section.getByTestId('settings-open-release-notes');
   await trigger.click();
   const modal = page.getByTestId('release-notes-modal');
@@ -224,7 +179,7 @@ test('Settings identifies a test artifact and browses release notes without an i
     notes_displayed_version: currentVersion,
   });
   expect(
-    collector
+    telemetry.collector
       .eventsSince(cursor)
       .filter(
         (event) =>
@@ -234,7 +189,7 @@ test('Settings identifies a test artifact and browses release notes without an i
       )
   ).toHaveLength(1);
 
-  const reopenCursor = collector.cursor();
+  const reopenCursor = telemetry.collector.cursor();
   await trigger.press('Enter');
   await expect(modal).toBeVisible();
   await expect(heading).toBeFocused();
@@ -250,7 +205,7 @@ test('Settings identifies a test artifact and browses release notes without an i
     notes_displayed_version: currentVersion,
   });
   expect(
-    collector.findLeaks([root, 'Search complete reference genomes'], {
+    telemetry.collector.findLeaks([root, 'Search complete reference genomes'], {
       after: cursor,
       trafficAfter,
     })
@@ -286,8 +241,8 @@ test('contains keyboard focus and long-note scrolling through the real Settings 
   const trigger = page.getByTestId('settings-open-release-notes');
   await trigger.focus();
   expect(await page.evaluate(() => window.__test!.setAnalyticsConsent(true))).toBe(true);
-  const cursor = collector.cursor();
-  const trafficAfter = collector.trafficCursor();
+  const cursor = telemetry.collector.cursor();
+  const trafficAfter = telemetry.collector.trafficCursor();
   await trigger.press('Space');
   const modal = page.getByTestId('release-notes-modal');
   await expect(modal).toBeVisible();
@@ -324,7 +279,7 @@ test('contains keyboard focus and long-note scrolling through the real Settings 
     (await noteEvent('closed', cursor, presented.properties!.presentation_id)).properties
   ).toMatchObject({ notes_close_reason: 'backdrop' });
   expect(
-    collector.findLeaks([resolve(__dirname, '../..')], { after: cursor, trafficAfter })
+    telemetry.collector.findLeaks([resolve(__dirname, '../..')], { after: cursor, trafficAfter })
   ).toEqual([]);
 });
 
@@ -335,8 +290,8 @@ test('keeps a deferred notes presentation bound to its original common consent e
   await page.getByTestId('settings-nav').getByRole('button', { name: 'About' }).click();
   const trigger = page.getByTestId('settings-open-release-notes');
   expect(await page.evaluate(() => window.__test!.setAnalyticsConsent(true))).toBe(true);
-  const cursor = collector.cursor();
-  const trafficAfter = collector.trafficCursor();
+  const cursor = telemetry.collector.cursor();
+  const trafficAfter = telemetry.collector.trafficCursor();
   await trigger.click();
   const modal = page.getByTestId('release-notes-modal');
   await expect(modal).toBeVisible();
@@ -355,7 +310,7 @@ test('keeps a deferred notes presentation bound to its original common consent e
   await expect(modal).toHaveCount(0);
   await expect(trigger).toBeFocused();
 
-  const restartedCursor = collector.cursor();
+  const restartedCursor = telemetry.collector.cursor();
   await trigger.press('Enter');
   await expect(modal).toBeVisible();
   const second = await noteEvent('presented', restartedCursor);
@@ -365,7 +320,7 @@ test('keeps a deferred notes presentation bound to its original common consent e
   await expect(trigger).toBeFocused();
   await noteEvent('closed', restartedCursor, second.properties!.presentation_id);
   expect(
-    collector
+    telemetry.collector
       .eventsSince(cursor)
       .filter(
         (event) =>
@@ -375,6 +330,6 @@ test('keeps a deferred notes presentation bound to its original common consent e
       )
   ).toEqual([]);
   expect(
-    collector.findLeaks([resolve(__dirname, '../..')], { after: cursor, trafficAfter })
+    telemetry.collector.findLeaks([resolve(__dirname, '../..')], { after: cursor, trafficAfter })
   ).toEqual([]);
 });
