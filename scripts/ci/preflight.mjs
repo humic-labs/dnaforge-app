@@ -148,6 +148,20 @@ function defaultDesktopShards() {
   return existsSync(policyFile) ? read(policyFile).desktop.shards : 4;
 }
 
+function selectDesktopWork(changedPaths, root, maxShards, required, fullWhenEmpty) {
+  if (!required) return { mode: 'none', reason: 'not-required', files: [], shards: [] };
+  if (root) {
+    const selection = selectAffectedDesktopTests({ root, changedPaths, maxShards });
+    if (selection.mode !== 'none' || !fullWhenEmpty) return selection;
+  }
+  return {
+    mode: 'full',
+    reason: root ? 'controls-or-global-input' : 'no-root-provided',
+    files: null,
+    shards: Array.from({ length: maxShards }, (_, index) => index + 1),
+  };
+}
+
 export function selectPreflightWork(changedPaths, projects, { root, policy } = {}) {
   assert.ok(Array.isArray(changedPaths) && changedPaths.length > 0, 'Changed paths are missing');
   assert.ok(
@@ -210,44 +224,15 @@ export function selectPreflightWork(changedPaths, projects, { root, policy } = {
         file.startsWith('e2e/')
     );
   const maxShards = policy?.desktop?.shards ?? defaultDesktopShards();
-  const fullShards = Array.from({ length: maxShards }, (_, index) => index + 1);
-  let desktopRequired = baseDesktopRequired;
-  let desktopSelection = { mode: 'none', reason: 'not-required', files: [] };
-  let desktopShards = [];
-  if (baseDesktopRequired) {
-    if (root) {
-      const affected = selectAffectedDesktopTests({ root, changedPaths, maxShards });
-      if (affected.mode === 'none') {
-        if (global || unknown || controlsRequired) {
-          desktopRequired = true;
-          desktopSelection = { mode: 'full', reason: 'controls-or-global-input', files: null };
-          desktopShards = fullShards;
-        } else {
-          desktopRequired = false;
-          desktopSelection = { mode: 'none', reason: affected.reason, files: [] };
-          desktopShards = [];
-        }
-      } else if (affected.mode === 'affected') {
-        desktopRequired = true;
-        desktopSelection = {
-          mode: 'affected',
-          reason: affected.reason,
-          files: affected.files,
-        };
-        desktopShards = affected.shards;
-      } else {
-        desktopRequired = true;
-        desktopSelection = { mode: 'full', reason: affected.reason, files: null };
-        desktopShards = affected.shards;
-      }
-    } else {
-      desktopRequired = true;
-      desktopSelection = { mode: 'full', reason: 'no-root-provided', files: null };
-      desktopShards = fullShards;
-    }
-  }
+  const { shards: desktopShards, ...desktopSelection } = selectDesktopWork(
+    changedPaths,
+    root,
+    maxShards,
+    baseDesktopRequired,
+    global || unknown || controlsRequired
+  );
   return {
-    desktopRequired,
+    desktopRequired: desktopSelection.mode !== 'none',
     desktopSelection,
     desktopShards,
     rustRequired,
