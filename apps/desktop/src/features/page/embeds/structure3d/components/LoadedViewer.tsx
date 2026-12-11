@@ -977,8 +977,6 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
                   scene={attrs.scene}
                   view={effectiveView}
                   focusableMembers={focusableMembers}
-                  highlightGroups={mergedHighlightGroups}
-                  selectionLoadErrors={durableSelections.errors}
                   sideChains={sideChains}
                   onColorModeChange={handleColorModeChange}
                   onShowWaterChange={handleShowWaterChange}
