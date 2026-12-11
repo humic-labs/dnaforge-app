@@ -13,7 +13,7 @@ test('a failing Electron test compilation returns its file, location and diagnos
     join(dir, 'tsconfig.json'),
     JSON.stringify({ compilerOptions: { strict: true, types: [] }, files: ['diagnostic.test.ts'] })
   );
-  const script = new URL('./electron-type-health.mjs', import.meta.url).href;
+  const script = new URL('../electron-type-health.mjs', import.meta.url).href;
   const command =
     'import { checkTestDiagnostics } from ' +
     JSON.stringify(script) +

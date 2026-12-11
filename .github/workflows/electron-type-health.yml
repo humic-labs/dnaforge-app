@@ -7,7 +7,8 @@ on:
     branches: [dev]
     paths:
       - '.github/workflows/electron-type-health.yml'
-      - 'scripts/ci/electron-type-health*'
+      - 'scripts/ci/electron-type-health.mjs'
+      - 'scripts/ci/electron-type-health/**'
 permissions:
   contents: read
 concurrency:
@@ -29,5 +30,5 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: node --test scripts/ci/electron-type-health.test.mjs
+      - run: node --test scripts/ci/electron-type-health/diagnostics.test.mjs
       - run: node scripts/ci/electron-type-health.mjs

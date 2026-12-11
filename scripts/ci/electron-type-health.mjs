@@ -34,6 +34,7 @@ export function checkTestDiagnostics(project) {
 function projectInputs(config) {
   const resolved = JSON.parse(compiler(['-p', config, '--showConfig']));
   assert.ok(Array.isArray(resolved.include) && resolved.include.length, config + ' has no include');
+  if (config === production) assert.ok(Array.isArray(resolved.exclude), config + ' has no exclude');
   assert.ok(Object.keys(resolved.compilerOptions).length, config + ' has no compiler options');
   return {
     options: resolved.compilerOptions,
@@ -53,7 +54,7 @@ function checkSource(files) {
       file
     );
     const seen = new Set();
-    function inspect(node) {
+    const inspect = (node) => {
       for (const range of [
         ...(ts.getLeadingCommentRanges(text, node.pos) ?? []),
         ...(ts.getTrailingCommentRanges(text, node.end) ?? []),
@@ -77,7 +78,7 @@ function checkSource(files) {
           doubleCasts++;
       }
       for (const child of node.getChildren(source)) inspect(child);
-    }
+    };
     inspect(source);
   }
   for (const [pattern, limit] of commentRules)
@@ -93,14 +94,21 @@ function checkImports() {
     .trim()
     .split(/\r?\n/)
     .map((f) => f.replaceAll('\\', '/'));
+  const limitsExceeded = [];
   for (const [pattern, limit] of [
     [/\/lib\.dom[^/]*\.d\.ts$/, 0],
     [/\/apps\/desktop\/src\/features\//, 14],
     [/\/renderers\/pixi\//, 29],
   ]) {
     const count = closure.filter((file) => pattern.test(file)).length;
-    assert.ok(count <= limit, pattern + ' import count ' + count + ' exceeds ' + limit);
+    if (count > limit)
+      limitsExceeded.push(pattern + ' import count ' + count + ' exceeds ' + limit);
   }
+  assert.deepEqual(
+    limitsExceeded,
+    [],
+    'Privileged import budgets exceeded: ' + limitsExceeded.join(', ')
+  );
 }
 
 function checkTestCoverage(tracked) {
