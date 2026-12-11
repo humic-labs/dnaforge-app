@@ -23,8 +23,13 @@ capabilities=apps/desktop/src/main/sidecar-capabilities.json
 
 export CI=true
 export NODE_ENV=test
-# Without a spec argument the run is the CI suite: manual and quarantined specs stay out.
-if [ "$#" -eq 0 ]; then export DNAFORGE_E2E_SUITE=1; fi
+DNAFORGE_E2E_SUITE="$(node -e '
+  const command = require("playwright/lib/program").program.commands.find((item) => item.name() === "test");
+  const { operands } = command.parseOptions(process.argv.slice(1));
+  const selected = operands.length || command.opts().testList;
+  process.stdout.write(selected ? (process.env.DNAFORGE_E2E_SUITE ?? "") : "1");
+' -- "$@")"
+export DNAFORGE_E2E_SUITE
 export PLAYWRIGHT_BLOB_OUTPUT_DIR="$root/blob-report"
 export DNAFORGE_E2E_EXTERNAL_SIDECAR=1
 export ELECTRON_E2E_API_PORT="$sidecar_port"
