@@ -1,4 +1,7 @@
-import type { ShellTestBridges } from '../../../apps/desktop/src/hooks/useAppTestBridges';
+import type {
+  createShellTestUtilities,
+  createWorkspaceTestMethods,
+} from '../../../apps/desktop/src/hooks/app-test-methods';
 import type { BrowserTestMocks } from '../../../apps/desktop/src/test/mock-setup';
 import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import type * as scenarios from '../../../apps/desktop/src/test/scenarios/apply-dev';
@@ -9,7 +12,7 @@ declare global {
       typeof scenarios,
       'applyDevScenarioPreset' | 'applyScenarioDev' | 'resetToLiveState'
     >;
-    __e2eTestUtils?: ShellTestBridges['__e2eTestUtils'];
+    __e2eTestUtils?: ReturnType<typeof createShellTestUtilities>;
     __test?: Pick<
       RendererTestApi,
       | 'openSequenceTab'
@@ -33,7 +36,7 @@ declare global {
           | 'getAssemblyState'
         > &
           Pick<
-            ShellTestBridges['__test'],
+            ReturnType<typeof createWorkspaceTestMethods>,
             | 'reconcileWorkspaceRootForTest'
             | 'createNotebookArtifact'
             | 'mountFolderInPlace'
