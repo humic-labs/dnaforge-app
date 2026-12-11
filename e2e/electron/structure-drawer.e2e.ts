@@ -1,7 +1,7 @@
 // @electron-lane macos-gpu
+import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { basename, join } from 'path';
 import { readFileSync } from 'fs';
-import { pathToFileURL } from 'url';
 import {
   elementScreenshotPaintDiagnostic,
   presentedElementScreenshotPaintDiagnostic,
@@ -5833,17 +5833,7 @@ thrLTest.describe('structure lifecycle receipts', () => {
   let previous: { POSTHOG_HOST?: string; POSTHOG_API_KEY?: string };
   const key = ['phc', 'e2e3351', 'structure', 'fixture'].join('_');
   thrLTest.beforeAll(async () => {
-    const importEsm = new Function('specifier', 'return import(specifier)') as (
-      specifier: string
-    ) => Promise<{
-      startPostHogTestCollector(options: {
-        apiKey: string;
-        allowedOrigin: string;
-      }): Promise<Collector>;
-    }>;
-    const { startPostHogTestCollector } = await importEsm(
-      pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs')).href
-    );
+    const { startPostHogTestCollector } = await loadPostHogTestCollector();
     collector = await startPostHogTestCollector({ apiKey: key, allowedOrigin: 'file://' });
     previous = {
       POSTHOG_HOST: process.env.POSTHOG_HOST,

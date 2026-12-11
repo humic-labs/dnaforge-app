@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { _electron, type ElectronApplication } from '@playwright/test';
 import {
@@ -13,7 +14,6 @@ import {
 import { homedir } from 'os';
 import { join } from 'path';
 import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
-import { pathToFileURL } from 'url';
 import { expect, test } from './electron-fixtures';
 import { openImportWizard } from './lims-shared';
 import {
@@ -42,15 +42,6 @@ interface PostHogTestCollector {
   findLeaks(sentinels: string[]): unknown[];
   close(): Promise<void>;
 }
-
-type StartPostHogTestCollector = (options: {
-  apiKey: string;
-  allowedOrigin?: string;
-}) => Promise<PostHogTestCollector>;
-
-const importEsm = new Function('specifier', 'return import(specifier)') as (
-  specifier: string
-) => Promise<{ startPostHogTestCollector: StartPostHogTestCollector }>;
 
 const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
 const POSTHOG_API_KEY = ['phc', 'e2e2045', 'import', 'e2e'].join('_');
@@ -122,10 +113,8 @@ DEFINITION  DNAFORGE_SEQUENCE_PARSE_CANARY_8A21
   const failedSequencePath = join(sourceDir, failedSequenceName);
   writeFileSync(failedSequencePath, failedSequenceContent);
 
-  const { startPostHogTestCollector } = await importEsm(
-    pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs')).href
-  );
-  const collector = await startPostHogTestCollector({
+  const { startPostHogTestCollector } = await loadPostHogTestCollector();
+  const collector: PostHogTestCollector = await startPostHogTestCollector({
     apiKey: POSTHOG_API_KEY,
     allowedOrigin: 'file://',
   });

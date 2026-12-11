@@ -126,26 +126,15 @@ test('@tripwire managed workspace: mount imports a private git copy, indexes HEA
     const readRow = () =>
       page.evaluate(
         (p) =>
-          (
-            window as unknown as {
-              electronAPI: {
-                db: {
-                  select: (
-                    sql: string,
-                    params: unknown[]
-                  ) => Promise<
-                    Array<{
-                      entity_id: string;
-                      name: string;
-                      file_kind: string;
-                      object_uuid: string | null;
-                      status: string;
-                    }>
-                  >;
-                };
-              };
-            }
-          ).electronAPI.db.select(
+          window.electronAPI.db.select<
+            Array<{
+              entity_id: string;
+              name: string;
+              file_kind: string;
+              object_uuid: string | null;
+              status: string;
+            }>
+          >(
             `SELECT f.entity_id, e.name, f.file_kind, f.object_uuid, f.status
              FROM catalog_entity_files f
              JOIN catalog_entities e ON e.id = f.entity_id
@@ -166,13 +155,10 @@ test('@tripwire managed workspace: mount imports a private git copy, indexes HEA
     expect(row.status).toBe('current');
     const payloadRows = await page.evaluate(
       (p) =>
-        (
-          window as unknown as {
-            electronAPI: {
-              db: { select: (sql: string, params: unknown[]) => Promise<Array<{ id: string }>> };
-            };
-          }
-        ).electronAPI.db.select('SELECT id FROM catalog_entity_files WHERE path = ?', [p]),
+        window.electronAPI.db.select<Array<{ id: string }>>(
+          'SELECT id FROM catalog_entity_files WHERE path = ?',
+          [p]
+        ),
       managedGb
     );
     expect(payloadRows).toEqual([]);

@@ -1,6 +1,5 @@
+import { loadPostHogTestCollector } from './load-posthog-test-collector';
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type { TestInfo } from '@playwright/test';
 
 type TelemetryEvent = { event: string; properties?: Record<string, unknown> };
@@ -24,17 +23,7 @@ export function createSuiteTelemetry(apiKey: string, canaryId: string) {
   async function start({}: object, info: TestInfo) {
     const ingestionLedger = info.outputPath('posthog-ingestion.jsonl');
     writeFileSync(ingestionLedger, '', { mode: 0o600 });
-    const load = new Function('url', 'return import(url)') as (url: string) => Promise<{
-      startPostHogTestCollector(options: {
-        apiKey: string;
-        allowedOrigin: string;
-        ledgerPath: string;
-      }): Promise<SuiteCollector>;
-    }>;
-    const module = await load(
-      pathToFileURL(join(__dirname, '../../../tools/devops/analytics/posthog-test-collector.mjs'))
-        .href
-    );
+    const module = await loadPostHogTestCollector();
     collector = await module.startPostHogTestCollector({
       apiKey,
       allowedOrigin: 'file://',

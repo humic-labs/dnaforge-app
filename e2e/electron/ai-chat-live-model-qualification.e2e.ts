@@ -108,15 +108,7 @@ async function waitForTerminalTurn(
     .poll(
       () =>
         page.evaluate(async (id) => {
-          const rows = await (
-            window as unknown as {
-              electronAPI: {
-                db: {
-                  select: (sql: string, params: unknown[]) => Promise<Array<{ status: string }>>;
-                };
-              };
-            }
-          ).electronAPI.db.select(
+          const rows = await window.electronAPI.db.select<Array<{ status: string }>>(
             `SELECT status
                FROM chat_turns
               WHERE conversation_id = ?

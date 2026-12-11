@@ -4,6 +4,7 @@ import { expect, test, fileTreeItemByName } from './electron-fixtures';
 import type { Page } from '@playwright/test';
 import { createTextSSE } from './helpers/ai-chat-mock';
 import { rightClickInsideSelection } from './helpers/ask-ai-gesture';
+import { relayMainProviderRequestsToRenderer } from './helpers/main-provider-relay';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 const ASK_AI_LABEL = 'Ask Agent';
@@ -80,6 +81,7 @@ async function sequenceTabEntityId(page: Page): Promise<string> {
 }
 
 async function setupCapturingProvider(page: Page): Promise<void> {
+  await relayMainProviderRequestsToRenderer(page);
   await page.evaluate((sse) => {
     /* eslint-disable @typescript-eslint/no-explicit-any */
     const aiSettingsStore = (window as unknown as DesktopTestWindow).__aiSettingsStore;

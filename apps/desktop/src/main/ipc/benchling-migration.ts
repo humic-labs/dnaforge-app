@@ -686,7 +686,7 @@ export function registerBenchlingMigrationHandlers({
         sourcePaths,
         ...(parsed.reviewedTables ? [parsed.reviewedTables] : [])
       );
-      watchPreparedArchivesUntilAttemptFinishes(sourcePaths, run);
+      watchPreparedArchives(sourcePaths, run, 'linked-items');
       return {
         run: toBenchlingMigrationRunView(run),
       };
@@ -758,108 +758,66 @@ export function registerBenchlingMigrationHandlers({
           : workspaceName
             ? await coordinator.importLocalBundle(archivePath, undefined, workspaceName)
             : await coordinator.importLocalBundle(archivePath);
-    watchPreparedArchiveUntilConsumed(archivePath, run);
+    watchPreparedArchives([archivePath], run, 'import');
     return { run: toBenchlingMigrationRunView(run) };
   }
 
-  function watchPreparedArchiveUntilConsumed(archivePath: string, initialRun: MigrationRun): void {
-    if (!managedPreparedArchives.has(archivePath)) return;
-    unclaimedPreparedArchives.delete(archivePath);
-    let unsubscribe: (() => void) | null = null;
-    let released = false;
-    const trackedRunIds = new Set<string>([initialRun.id]);
-    const hasPendingFallback = (run: MigrationRun) =>
-      run.state === 'failed' &&
-      Array.isArray(run.lastError?.details?.bestEffortFallbackEntryPaths) &&
-      run.lastError.details.bestEffortFallbackEntryPaths.length > 0;
-    const release = () => {
-      if (released) return;
-      released = true;
-      unsubscribe?.();
-      unsubscribe = null;
-      void releasePreparedArchive(archivePath);
-    };
-    const isTrackedSuccessor = (run: MigrationRun) => {
-      const fallback = run.localBestEffortFallback;
-      if (!fallback) return false;
-      return (
-        fallback.rootRunId === initialRun.id ||
-        fallback.priorRunId === initialRun.id ||
-        trackedRunIds.has(fallback.priorRunId)
-      );
-    };
-    const inspect = (run: MigrationRun) => {
-      if (released) return;
-      if (run.id === initialRun.id) {
-        if (run.localExportArtifact || (run.externalZipSource && run.state === 'unlocked')) {
-          release();
-        } else if (run.state === 'failed' && !hasPendingFallback(run)) {
-          release();
-        } else if (run.state === 'discarded') {
-          trackedRunIds.delete(run.id);
-          if (trackedRunIds.size === 0) release();
-        }
-        return;
-      }
-      if (!isTrackedSuccessor(run)) return;
-      trackedRunIds.add(run.id);
-      if (run.state === 'unlocked' || (run.state === 'failed' && !hasPendingFallback(run))) {
-        release();
-      } else if (run.state === 'discarded') {
-        trackedRunIds.delete(run.id);
-        if (trackedRunIds.size === 0) release();
-      }
-    };
-    inspect(initialRun);
-    if (released || !managedPreparedArchives.has(archivePath)) return;
-    unsubscribe = coordinator.subscribeLifecycle
-      ? coordinator.subscribeLifecycle((event) => {
-          if (event.kind === 'progress') {
-            inspect(event.progress.run);
-            return;
-          }
-          if (!trackedRunIds.has(event.runId)) return;
-          trackedRunIds.delete(event.runId);
-          if (trackedRunIds.size === 0) release();
-        })
-      : coordinator.subscribeProgress(initialRun.id, ({ run }) => inspect(run));
-    void coordinator.getRun(initialRun.id).then(inspect, () => {
-      trackedRunIds.delete(initialRun.id);
-      if (trackedRunIds.size === 0) release();
-    });
-  }
-
-  function watchPreparedArchivesUntilAttemptFinishes(
+  function watchPreparedArchives(
     archivePaths: readonly string[],
-    initialRun: MigrationRun
+    initialRun: MigrationRun,
+    operation: 'import' | 'linked-items'
   ): void {
     const managedPaths = archivePaths.filter((path) => managedPreparedArchives.has(path));
-    if (managedPaths.length === 0) return;
+    if (!managedPaths.length) return;
     managedPaths.forEach((path) => unclaimedPreparedArchives.delete(path));
-    let unsubscribe: (() => void) | null = null;
+    const trackedRunIds = new Set([initialRun.id]);
+    let unsubscribe: (() => void) | undefined;
     let released = false;
     const release = () => {
       if (released) return;
       released = true;
       unsubscribe?.();
-      unsubscribe = null;
       void Promise.all(managedPaths.map(releasePreparedArchive));
     };
+    const discard = (runId: string) => {
+      if (trackedRunIds.delete(runId) && !trackedRunIds.size) release();
+    };
     const inspect = (run: MigrationRun) => {
-      if (released || run.id !== initialRun.id) return;
-      const state = run.linkedItemRecovery?.state;
-      if (state !== 'completed' && state !== 'failed' && run.state !== 'discarded') return;
-      release();
+      if (released) return;
+      const isInitial = run.id === initialRun.id;
+      if (!isInitial) {
+        const fallback = run.localBestEffortFallback;
+        if (operation === 'linked-items' || !fallback) return;
+        if (
+          fallback.rootRunId !== initialRun.id &&
+          fallback.priorRunId !== initialRun.id &&
+          !trackedRunIds.has(fallback.priorRunId)
+        ) {
+          return;
+        }
+        trackedRunIds.add(run.id);
+      }
+      if (operation === 'linked-items') {
+        const state = run.linkedItemRecovery?.state;
+        if (state === 'completed' || state === 'failed') return release();
+      } else if (
+        (isInitial && run.localExportArtifact) ||
+        (run.state === 'unlocked' && (!isInitial || run.externalZipSource)) ||
+        (run.state === 'failed' && !hasPendingFallback(run))
+      ) {
+        return release();
+      }
+      if (run.state === 'discarded') discard(run.id);
     };
     inspect(initialRun);
     if (released || !managedPaths.some((path) => managedPreparedArchives.has(path))) return;
     unsubscribe = coordinator.subscribeLifecycle
       ? coordinator.subscribeLifecycle((event) => {
           if (event.kind === 'progress') inspect(event.progress.run);
-          else if (event.runId === initialRun.id) release();
+          else discard(event.runId);
         })
       : coordinator.subscribeProgress(initialRun.id, ({ run }) => inspect(run));
-    void coordinator.getRun(initialRun.id).then(inspect, release);
+    void coordinator.getRun(initialRun.id).then(inspect, () => discard(initialRun.id));
   }
 
   async function cleanupUnclaimedPreparedArchives(
@@ -913,14 +871,15 @@ export function toBenchlingMigrationRunView(run: MigrationRun): BenchlingMigrati
         }
       : {}),
     ...(canRetryWithoutFailedFile(run) ? { retryWithoutFileAvailable: true } : {}),
-    ...(run.state === 'failed' &&
-    Array.isArray(run.lastError?.details?.bestEffortFallbackEntryPaths) &&
-    run.lastError.details.bestEffortFallbackEntryPaths.length > 0
-      ? { bestEffortRecoveryPending: true }
-      : {}),
+    ...(hasPendingFallback(run) ? { bestEffortRecoveryPending: true } : {}),
     linkedItemRecovery: run.linkedItemRecovery ? structuredClone(run.linkedItemRecovery) : null,
     ...(sourceArtifact ? { sourceArtifact } : {}),
   };
+}
+
+function hasPendingFallback(run: MigrationRun): boolean {
+  const paths = run.lastError?.details?.bestEffortFallbackEntryPaths;
+  return run.state === 'failed' && Array.isArray(paths) && paths.length > 0;
 }
 
 function canRetryWithoutFailedFile(run: MigrationRun): boolean {

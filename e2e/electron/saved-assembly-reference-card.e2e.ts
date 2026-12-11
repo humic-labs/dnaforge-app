@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { SequenceDesign } from '../../apps/desktop/src/features/design/types';
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import {
+  approveExpectedToolMutations,
   createTextSSE,
   createToolCallSSE,
   sendWhenReady,
@@ -66,6 +67,7 @@ test('a saved-file assembly card opens its canonical native design', async ({
     createTextSSE('The saved assembly card is ready.'),
   ]);
   await sendWhenReady(page, 'Add the saved assembly as a native reference card here.');
+  await approveExpectedToolMutations(page, ['create_reference']);
   const result = page
     .locator(
       '[data-testid="tool-result"][data-tool-name="create_reference"][data-tool-status="completed"]'

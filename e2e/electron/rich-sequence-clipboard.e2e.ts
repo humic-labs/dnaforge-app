@@ -91,13 +91,7 @@ async function sequenceIdForPath(page: Page, path: string): Promise<number> {
     .poll(
       () =>
         page.evaluate(async (targetPath) => {
-          const rows = await (
-            window as unknown as {
-              electronAPI: {
-                db: { select: (sql: string, params: unknown[]) => Promise<Array<{ id: number }>> };
-              };
-            }
-          ).electronAPI.db.select(
+          const rows = await window.electronAPI.db.select<Array<{ id: number }>>(
             `SELECT s.id FROM sequences s
                JOIN indexed_files f ON f.id = s.file_id
               WHERE f.path = ?`,
@@ -110,13 +104,7 @@ async function sequenceIdForPath(page: Page, path: string): Promise<number> {
     .not.toBeNull();
 
   return page.evaluate(async (targetPath) => {
-    const rows = await (
-      window as unknown as {
-        electronAPI: {
-          db: { select: (sql: string, params: unknown[]) => Promise<Array<{ id: number }>> };
-        };
-      }
-    ).electronAPI.db.select(
+    const rows = await window.electronAPI.db.select<Array<{ id: number }>>(
       `SELECT s.id FROM sequences s
          JOIN indexed_files f ON f.id = s.file_id
         WHERE f.path = ?`,
@@ -258,13 +246,7 @@ test.describe('Rich sequence clipboard', () => {
 
     const targetBindingCount = await page.evaluate(
       async ({ primerId, sequenceId }) => {
-        const rows = await (
-          window as unknown as {
-            electronAPI: {
-              db: { select: (sql: string, params: unknown[]) => Promise<Array<{ count: number }>> };
-            };
-          }
-        ).electronAPI.db.select(
+        const rows = await window.electronAPI.db.select<Array<{ count: number }>>(
           `SELECT COUNT(*) AS count FROM primer_bindings WHERE primer_id = ? AND sequence_id = ?`,
           [primerId, sequenceId]
         );

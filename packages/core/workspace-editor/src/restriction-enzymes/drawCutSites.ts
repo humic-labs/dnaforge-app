@@ -669,27 +669,6 @@ export function drawCutSites(
   return renderedSites;
 }
 
-export function hitTestLabel(
-  x: number,
-  y: number,
-  renderedSites: RenderedCutSite[],
-  _viewport: { scrollTop: number } | undefined
-): ColoredCutSite | null {
-  for (const rendered of renderedSites) {
-    const bounds = rendered.labelBounds;
-
-    if (
-      x >= bounds.x &&
-      x <= bounds.x + bounds.width &&
-      y >= bounds.y &&
-      y <= bounds.y + bounds.height
-    ) {
-      return rendered.cutSite;
-    }
-  }
-  return null;
-}
-
 export function hitTestCutLine(
   x: number,
   y: number,

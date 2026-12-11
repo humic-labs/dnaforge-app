@@ -30,6 +30,18 @@ export function resolvePostHogStaticAsset(pathname) {
   return assetPath;
 }
 
+/**
+ * @param {{
+ *   port?: number,
+ *   apiKey?: string,
+ *   flags?: Record<string, unknown>,
+ *   ledgerPath?: string,
+ *   allowedOrigin?: string,
+ *   allowLoopbackOrigins?: boolean,
+ *   onAllocated?: (metadata: { pid: number }) => void,
+ *   onListening?: (metadata: { pid: number, port: number }) => void
+ * }} [options]
+ */
 export async function startPostHogTestCollector({
   port = 0,
   apiKey = 'dnaforge-e2e-key',

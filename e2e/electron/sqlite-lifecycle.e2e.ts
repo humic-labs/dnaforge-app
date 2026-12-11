@@ -74,16 +74,7 @@ test.describe('SQLite Lifecycle', () => {
 
   test('db:execute + db:select round-trip works through IPC', async ({ page }) => {
     await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              execute: (sql: string, params?: unknown[]) => Promise<{ changes: number }>;
-              select: <T>(sql: string, params?: unknown[]) => Promise<T>;
-            };
-          };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
 
       const key = `native-round-trip-${crypto.randomUUID()}`;
       const ts = Date.now();
@@ -105,15 +96,7 @@ test.describe('SQLite Lifecycle', () => {
 
   test('db:select rejects mutating queries', async ({ page }) => {
     const error = await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              select: <T>(sql: string, params?: unknown[]) => Promise<T>;
-            };
-          };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
 
       try {
         await api.db.select('INSERT INTO settings (key, value) VALUES (?, ?)', [
@@ -159,16 +142,7 @@ test.describe('SQLite Lifecycle', () => {
 
   test('settings table exists and supports read/write', async ({ page }) => {
     await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              execute: (sql: string, params?: unknown[]) => Promise<{ changes: number }>;
-              select: <T>(sql: string, params?: unknown[]) => Promise<T>;
-            };
-          };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
 
       await api.db.execute(
         `INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, strftime('%s','now'))`,

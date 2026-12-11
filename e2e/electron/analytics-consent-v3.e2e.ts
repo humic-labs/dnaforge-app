@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { API_DIR } from './helpers/electron-application-paths';
@@ -12,7 +13,6 @@ import type { BrowserWindow } from 'electron';
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { withElectronMainContextRetry } from './custom-reference-import/native-open-dialog';
 import { sidecarControlPlaneEnv } from '../../apps/desktop/src/main/sidecar-control-plane-env';
@@ -204,21 +204,7 @@ function acceptedReplayAttribute(
     );
 }
 
-type StartPostHogTestCollector = (options: {
-  apiKey: string;
-  allowedOrigin: string;
-  ledgerPath?: string;
-  onAllocated?: (metadata: { pid: number }) => void;
-  onListening?: (metadata: { pid: number; port: number }) => void;
-}) => Promise<PostHogTestCollector>;
 type IsReplayPayload = (parsed: unknown) => boolean;
-
-const importEsm = new Function('specifier', 'return import(specifier)') as (
-  specifier: string
-) => Promise<{
-  startPostHogTestCollector: StartPostHogTestCollector;
-  isReplayPayload: IsReplayPayload;
-}>;
 
 const POSTHOG_API_KEY = ['phc', 'e2e2001', 'electron', 'e2e'].join('_');
 const CANARY_ID = '20010000-0000-4000-8000-000000000001';
@@ -263,10 +249,7 @@ const test = base.extend<{ privacyRuntime: PrivacyRuntime; consentRegime: 'opt_i
     } = {};
     let feedbackPosts = 0;
     try {
-      const imported = await importEsm(
-        pathToFileURL(join(__dirname, '../../tools/devops/analytics/posthog-test-collector.mjs'))
-          .href
-      );
+      const imported = await loadPostHogTestCollector();
       const ledgerPath = testInfo.outputPath('private-posthog-wire-ledger.jsonl');
       writeFileSync(ledgerPath, '', { flag: 'wx', mode: 0o600 });
       collector = await imported.startPostHogTestCollector({
@@ -423,13 +406,7 @@ const sdkTest = test.extend({
 
 async function readSettings(page: Page): Promise<Record<string, string>> {
   return page.evaluate(async () => {
-    const api = (
-      window as unknown as {
-        electronAPI: {
-          db: { select: <T>(sql: string, params?: unknown[]) => Promise<T> };
-        };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     const rows = await api.db.select<Array<{ key: string; value: string }>>(
       "SELECT key, value FROM settings WHERE key IN ('analytics_consent', 'analytics_consent_version', 'analytics_consent_basis', 'analytics_banner_seen')"
     );
@@ -4566,11 +4543,7 @@ tableReceiptTest(
           try {
             const receipts = await page.evaluate(
               async ({ actionId, revision }) => {
-                const api = (
-                  window as unknown as {
-                    electronAPI: { db: { select<T>(sql: string, params: unknown[]): Promise<T> } };
-                  }
-                ).electronAPI;
+                const api = window.electronAPI;
                 const prefix = 'table_notebook_reopen_v1:';
                 const rows = await api.db.select<Array<{ value: string }>>(
                   'SELECT value FROM settings WHERE substr(key, 1, ?) = ? LIMIT 256',

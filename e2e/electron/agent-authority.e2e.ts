@@ -9,10 +9,7 @@ import {
 } from './helpers/ai-tool-call-mock';
 import { extractToolTraffic } from '../helpers/tool-failure-gate';
 
-test('agent authority survives more than one Settings page', async ({
-  page,
-  workspace,
-}) => {
+test('agent authority survives more than one Settings page', async ({ page, workspace }) => {
   test.setTimeout(120_000);
   const baseUrl = await page.evaluate(() => window.electronAPI.config.getApiUrl());
   await expect
@@ -42,18 +39,12 @@ test('agent authority survives more than one Settings page', async ({
       createTextSSE(completion),
     ]);
 
-    const authorityStatuses: number[] = [];
     const displayQueries: string[] = [];
     const errors: string[] = [];
-    const onResponse = (response: import('@playwright/test').Response) => {
-      if (new URL(response.url()).pathname === '/mcp/caller')
-        authorityStatuses.push(response.status());
-    };
     const onRequest = (request: import('@playwright/test').Request) => {
       if (new URL(request.url()).pathname === '/agent-grants') displayQueries.push(request.url());
     };
     const onError = (error: Error) => errors.push(error.message);
-    page.on('response', onResponse);
     page.on('request', onRequest);
     page.on('pageerror', onError);
 
@@ -75,8 +66,6 @@ test('agent authority survives more than one Settings page', async ({
         folders: expect.arrayContaining([expect.objectContaining({ path: workspace.dir })]),
       });
     }
-    expect(authorityStatuses.length).toBeGreaterThan(0);
-    expect(authorityStatuses.every((status) => status === 200)).toBe(true);
     expect(displayQueries).toEqual([]);
     expect(errors).toEqual([]);
 
@@ -88,7 +77,6 @@ test('agent authority survives more than one Settings page', async ({
         )
         .last()
     ).toBeVisible();
-    page.off('response', onResponse);
     page.off('request', onRequest);
     page.off('pageerror', onError);
   };

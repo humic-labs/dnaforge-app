@@ -8,6 +8,7 @@ import type { SequenceDesign } from '../../apps/desktop/src/features/design/type
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import { projectResourceReferenceHref } from '../../apps/desktop/src/shared/project-resource-reference';
 import {
+  approveExpectedToolMutations,
   createTextSSE,
   createToolCallSSE,
   sendWhenReady,
@@ -23,6 +24,7 @@ async function attachSavedFile(page: Page, entityType: string, path: string, lab
     createTextSSE('The saved reference is attached.'),
   ]);
   await sendWhenReady(page, 'Attach the saved file here.');
+  await approveExpectedToolMutations(page, ['create_reference']);
   await expect(
     page.locator(
       '[data-testid="tool-result"][data-tool-name="create_reference"][data-tool-status="completed"]'

@@ -1,7 +1,6 @@
+import { loadPostHogTestCollector } from './load-posthog-test-collector';
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { appendFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 export interface ObservedWorkflowEvent {
   event?: string;
@@ -46,14 +45,8 @@ export async function startPackagedIngestionOutage(
   ) {
     throw new Error('Owned outage upstream must be a loopback origin');
   }
-  const load = new Function('url', 'return import(url)') as (url: string) => Promise<{
-    startPostHogTestCollector(options: { apiKey: string }): Promise<Observer>;
-  }>;
-  const { startPostHogTestCollector } = await load(
-    pathToFileURL(join(__dirname, '../../../tools/devops/analytics/posthog-test-collector.mjs'))
-      .href
-  );
-  const observer = await startPostHogTestCollector({ apiKey });
+  const { startPostHogTestCollector } = await loadPostHogTestCollector();
+  const observer: Observer = await startPostHogTestCollector({ apiKey });
   const records: OutageRequest[] = [];
   const errors: string[] = [];
   const sockets = new Set<import('node:net').Socket>();
