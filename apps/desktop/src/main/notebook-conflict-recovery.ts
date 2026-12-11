@@ -2,7 +2,7 @@ import { withUserMessage } from '@waypoint/user-messages';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
-import { copyFile, lstat, mkdir, open, readdir, readFile, rename } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, open, readdir, readFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
@@ -21,7 +21,7 @@ import { publishNotebookPackageV2InMain } from './notebook-package-authority';
 import { settleNotebookPublicationInMain } from './notebook-publication';
 import { stripWorkspaceScope, workspaceScopeKey } from '../shared/workspace-scoped-identity';
 import type { NativeNotebookScope } from './notebook-document-owner';
-import { syncDirectory } from './fs-durability';
+import { syncDirectory, replacePrivateJournal } from './fs-durability';
 import { withKnownWorkspacePathMutation } from './workspace-sync-mutation-lease';
 
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -172,17 +172,7 @@ export function createNotebookConflictRecovery(options: {
     };
   }
   async function writeDurable(path: string, value: unknown) {
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-    const temporary = path + '.tmp';
-    const file = await open(temporary, 'w', 0o600);
-    try {
-      await file.writeFile(JSON.stringify(value));
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    await rename(temporary, path);
-    await syncDirectory(dirname(path));
+    await replacePrivateJournal(path, () => JSON.stringify(value));
   }
   return {
     async inspect(scope: NativeNotebookScope): Promise<NotebookConflictComparison> {

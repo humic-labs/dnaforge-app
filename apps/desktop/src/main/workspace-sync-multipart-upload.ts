@@ -5,7 +5,7 @@ import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { dirname } from 'node:path';
 import { Readable } from 'node:stream';
-import { syncDirectory } from './fs-durability';
+import { syncDirectory, writeSyncedPrivateFile } from './fs-durability';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 
 const PART_BYTES = 16 * 1024 ** 2;
@@ -129,13 +129,7 @@ async function* readRange(file: FileHandle, start: number, size: number): AsyncG
 async function saveState(path: string, state: LocalState): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const temporary = `${path}.${randomUUID()}.tmp`;
-  const file = await open(temporary, 'wx', 0o600);
-  try {
-    await file.writeFile(`${JSON.stringify(state)}\n`);
-    await file.sync();
-  } finally {
-    await file.close();
-  }
+  await writeSyncedPrivateFile(temporary, 'wx', () => `${JSON.stringify(state)}\n`);
   await rename(temporary, path);
   await syncDirectory(dirname(path));
 }
