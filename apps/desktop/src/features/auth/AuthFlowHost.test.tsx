@@ -1,6 +1,7 @@
 import { userMessagePayload, userMessageValue } from '@waypoint/user-messages';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import type { DesktopAuthState } from '../../shared/auth-types';
 
 const h = vi.hoisted(() => ({
@@ -230,6 +231,32 @@ describe('AuthFlowHost', () => {
     h.state = { status: 'email-sent', email: 'me@lab.edu' };
     rerender(<AuthFlowHost />);
     expect((screen.getByTestId('auth-code-input') as HTMLInputElement).value).toBe('');
+  });
+
+  it('a new chooser shows an empty email field from its first frame', () => {
+    const shown: string[] = [];
+    function EmailFieldAtCommit() {
+      useLayoutEffect(() => {
+        const input = document.querySelector<HTMLInputElement>('[data-testid="auth-email-input"]');
+        if (input) shown.push(input.value);
+      });
+      return null;
+    }
+    const host = () => (
+      <>
+        <AuthFlowHost />
+        <EmailFieldAtCommit />
+      </>
+    );
+    h.state = { status: 'choosing' };
+    const { rerender } = render(host());
+    fireEvent.change(screen.getByTestId('auth-email-input'), { target: { value: 'me@lab.edu' } });
+    h.state = { status: 'signed-out' };
+    rerender(host());
+    shown.length = 0;
+    h.state = { status: 'choosing' };
+    rerender(host());
+    expect(shown).toEqual(['']);
   });
 
   it('email submit shows a "Sending…" loading state after click', () => {
