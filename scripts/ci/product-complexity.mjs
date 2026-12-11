@@ -11,7 +11,7 @@ const files = execFileSync('git', ['ls-files', '-z', '--', 'apps', 'packages'], 
   .filter((file) => /\.(?:[cm]?[jt]sx?|py)$/.test(file))
   .filter(
     (file) =>
-      !/(?:^|\/)(?:__tests__|tests|__fixtures__|generated|vendor|test-fixtures)(?:\/|$)|\.(?:test|spec|e2e)\.|\.d\.ts$/.test(
+      !/(?:^|\/)(?:__tests__|tests|__fixtures__|generated|vendor|test-fixtures|benchling-migration)(?:\/|$)|\.(?:test|spec|e2e)\.|\.d\.ts$/.test(
         file
       )
   );
