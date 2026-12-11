@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { readSangerTrackPaint } from './helpers/sanger-track-paint';
 import {
   UUID,
   properties,
@@ -270,31 +271,6 @@ test('same corrupt AB1 refuses on reopen and its corrected owned source recovers
     await close.click();
     await expect(close).toHaveCount(0);
   };
-  const readPaint = (laneId: string) =>
-    page.evaluate((id) => {
-      const registry: unknown = Reflect.get(window, '__webglRendererByProduct');
-      if (!registry || typeof registry !== 'object') return null;
-      const renderer: unknown = Reflect.get(registry, 'indexed');
-      if (!renderer || typeof renderer !== 'object') return null;
-      const inspect: unknown = Reflect.get(renderer, 'getTrackDiagnostics');
-      if (typeof inspect !== 'function') return null;
-      const diagnostics: unknown = Reflect.apply(inspect, renderer, [id]);
-      if (!diagnostics || typeof diagnostics !== 'object') return null;
-      const kind: unknown = Reflect.get(diagnostics, 'kind');
-      const paintCount: unknown = Reflect.get(diagnostics, 'paintCount');
-      const channelStrokes: unknown = Reflect.get(diagnostics, 'channelStrokes');
-      const qualityBars: unknown = Reflect.get(diagnostics, 'qualityBars');
-      const baseGlyphs: unknown = Reflect.get(diagnostics, 'baseGlyphs');
-      if (
-        typeof kind !== 'string' ||
-        typeof paintCount !== 'number' ||
-        typeof channelStrokes !== 'number' ||
-        typeof qualityBars !== 'number' ||
-        typeof baseGlyphs !== 'number'
-      )
-        return null;
-      return { kind, paintCount, channelStrokes, qualityBars, baseGlyphs };
-    }, laneId);
   const requirePaint = async (sequenceId: string) => {
     await expect(failure).toHaveCount(0);
     await expect(viewer.getByTestId('indexed-genome-webgl-map').locator('canvas')).toBeVisible();
@@ -303,7 +279,7 @@ test('same corrupt AB1 refuses on reopen and its corrected owned source recovers
     await expect
       .poll(
         async () => {
-          const current = await readPaint(laneId);
+          const current = await readSangerTrackPaint(page, laneId);
           return Boolean(
             current &&
             current.kind === 'sanger' &&
@@ -316,7 +292,7 @@ test('same corrupt AB1 refuses on reopen and its corrected owned source recovers
         { timeout: 15_000 }
       )
       .toBe(true);
-    return readPaint(laneId);
+    return readSangerTrackPaint(page, laneId);
   };
 
   await fileTreeItemByName(page, READ_NAME).dblclick();

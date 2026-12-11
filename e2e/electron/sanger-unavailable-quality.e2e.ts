@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import { readSangerTrackPaint } from './helpers/sanger-track-paint';
 import { properties, sangerRows, closedWire } from './helpers/sanger-workflow-events';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -192,34 +193,9 @@ test('a genuine AB1 without quality records preserves unavailable quality while 
   expect(owner.version).toBe(owner.savedVersion);
   const laneId = `sanger-direct-${owner.sequenceId}`;
   await expect(viewer).toHaveAttribute('data-read-lane-ids', laneId);
-  const readPaint = () =>
-    page.evaluate((id) => {
-      const registry: unknown = Reflect.get(window, '__webglRendererByProduct');
-      if (!registry || typeof registry !== 'object') return null;
-      const renderer: unknown = Reflect.get(registry, 'indexed');
-      if (!renderer || typeof renderer !== 'object') return null;
-      const inspect: unknown = Reflect.get(renderer, 'getTrackDiagnostics');
-      if (typeof inspect !== 'function') return null;
-      const diagnostics: unknown = Reflect.apply(inspect, renderer, [id]);
-      if (!diagnostics || typeof diagnostics !== 'object') return null;
-      const kind: unknown = Reflect.get(diagnostics, 'kind');
-      const paintCount: unknown = Reflect.get(diagnostics, 'paintCount');
-      const channelStrokes: unknown = Reflect.get(diagnostics, 'channelStrokes');
-      const qualityBars: unknown = Reflect.get(diagnostics, 'qualityBars');
-      const baseGlyphs: unknown = Reflect.get(diagnostics, 'baseGlyphs');
-      if (
-        typeof kind !== 'string' ||
-        typeof paintCount !== 'number' ||
-        typeof channelStrokes !== 'number' ||
-        typeof qualityBars !== 'number' ||
-        typeof baseGlyphs !== 'number'
-      )
-        return null;
-      return { kind, paintCount, channelStrokes, qualityBars, baseGlyphs };
-    }, laneId);
   await expect
     .poll(async () => {
-      const current = await readPaint();
+      const current = await readSangerTrackPaint(page, laneId);
       return Boolean(
         current &&
         current.kind === 'sanger' &&
@@ -230,7 +206,7 @@ test('a genuine AB1 without quality records preserves unavailable quality while 
       );
     })
     .toBe(true);
-  const painted = await readPaint();
+  const painted = await readSangerTrackPaint(page, laneId);
   expect(painted).toMatchObject({ kind: 'sanger', channelStrokes: 4, qualityBars: 0 });
   expect(painted?.paintCount).toBeGreaterThan(0);
   expect(painted?.baseGlyphs).toBe(6);
