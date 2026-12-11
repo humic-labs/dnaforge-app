@@ -1,13 +1,12 @@
 // @electron-lane linux
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 test('mutation rows and position controls highlight exact gapped columns in the native viewer', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (
       message.type() === 'error' &&
@@ -140,8 +139,7 @@ test('mutation rows and position controls highlight exact gapped columns in the 
 test('CDS chevrons translate inserted query bases and update when the query changes', async ({
   page,
 }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (
       message.type() === 'error' &&

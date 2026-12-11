@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseAb1 } from '@waypoint/sequence-utils';
 import { captureQualityBarRaster, measureQualityBars } from './helpers/sanger-quality-bar-raster';
-import { fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import {
   test as base,
@@ -121,8 +121,7 @@ test('native low and high Sanger qualities paint their own frozen colors and bar
   const readPath = join(workspace.dir, READ_NAME);
   const input = readFileSync(readPath);
   const reference = readFileSync(workspace.gbFile);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   try {
     await workflowConsent(page);
     await page.evaluate(() => {

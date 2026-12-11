@@ -3,7 +3,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { join } from 'node:path';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { test as base, expect } from './electron-fixtures';
+import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
@@ -59,8 +59,7 @@ test('human and agent workspace search share exact paged identities across proje
   workspace,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   async function callTool(name: string, input: Record<string, unknown>) {
     const client = new Client({ name: 'e2e3215-workspace-search-proof', version: '1.0.0' });
     try {

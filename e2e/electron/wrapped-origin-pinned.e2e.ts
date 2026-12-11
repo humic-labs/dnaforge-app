@@ -1,6 +1,6 @@
 // @electron-lane linux
 import { resolve } from 'node:path';
-import { test as base, expect } from './electron-fixtures';
+import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import type { TestWorkspace } from './fixtures/git-workspace';
 import {
   createSequenceSourceWorkspace,
@@ -28,8 +28,7 @@ test('linear Wrap keeps base one at the top-left through button and slider zoom'
   page,
   regionWorkspace,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.waitForFunction(
     () => typeof (window as unknown as DesktopTestWindow).__test?.openSequenceTab === 'function'
   );

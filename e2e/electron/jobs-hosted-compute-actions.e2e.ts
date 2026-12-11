@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import type { AgentJobCollection, OperationList } from '@waypoint/api-client';
 
-import { expect, test } from './electron-fixtures';
+import { collectPageErrors, expect, test } from './electron-fixtures';
 import { getApiUrl } from './helpers/accepted-assembly-mcp';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 
@@ -479,8 +479,7 @@ test.describe('Jobs hosted-compute actions', () => {
     relaunchElectron,
   }, testInfo) => {
     test.setTimeout(2 * 60_000);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     const ids = await page.evaluate(async () => {
       const rows: string[] = [];
       for (let i = 0; i < 206; i++) {

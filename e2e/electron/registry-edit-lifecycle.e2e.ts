@@ -1,7 +1,7 @@
 // @electron-lane linux
 import { readFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { setMetadataProjectAccess } from './helpers/metadata-project-access';
 import { seedLegacyStartupProjects } from './helpers/search-native-fixture-oracles';
 
@@ -10,8 +10,7 @@ test('Registry selection never writes and Details shares Metadata’s durable pa
   electronApp,
 }) => {
   test.setTimeout(90_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (message.type() === 'error' && /registry|metadata|sequence|lims/i.test(message.text())) {
       errors.push(message.text());

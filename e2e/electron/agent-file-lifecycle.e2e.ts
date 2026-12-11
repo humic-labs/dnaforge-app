@@ -3,7 +3,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, testWithWorkspace } from './electron-fixtures';
+import { collectPageErrors, expect, testWithWorkspace } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 
 const fileName = 'Recover this.txt';
@@ -19,8 +19,7 @@ test('human Trash, agent restore and confirmed permanent deletion share exact na
   workspace,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const path = join(workspace.dir, fileName);
   if (!(await page.getByRole('tree', { name: 'Project files' }).isVisible()))
     await page.getByTestId('files-button').click();

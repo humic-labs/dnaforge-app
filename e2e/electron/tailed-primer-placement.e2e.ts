@@ -2,7 +2,7 @@
 import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { reverseComplement } from '@waypoint/sequence-utils';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool } from './helpers/accepted-assembly-mcp';
 
@@ -11,8 +11,7 @@ for (const strand of [1, -1] as const) {
     page,
   }, testInfo) => {
     test.setTimeout(120_000);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     await page.waitForFunction(() => Boolean(window.__scenarios?.applyDevScenarioPreset));
     await page.evaluate(async () => {
       Object.assign(window, { __webglExposeForTests: true });

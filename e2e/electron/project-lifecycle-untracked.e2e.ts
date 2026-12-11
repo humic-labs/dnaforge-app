@@ -2,7 +2,7 @@
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 
 for (const action of ['archive', 'trash'] as const) {
   test(`registered project without Git can ${action} and restore after reload`, async ({
@@ -14,8 +14,7 @@ for (const action of ['archive', 'trash'] as const) {
     const name = basename(root);
     const contents = 'Retain the original experiment bytes.\n';
     writeFileSync(join(root, 'experiment.txt'), contents);
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     page.on('console', (message) => {
       if (
         message.type() === 'error' &&

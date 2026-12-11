@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { createEmptyTestWorkspace } from './fixtures/empty-git-workspace';
 
 const filename = 'status-ownership.txt';
@@ -24,8 +24,7 @@ statusTest(
   'switching project tabs ignores an older completed native Git status',
   async ({ isolatedElectronApp, statusProjects: projects }, testInfo) => {
     const page = await isolatedElectronApp.firstWindow();
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     const git = (root: string, args: string[]) =>
       execFileSync('git', args, { cwd: root, encoding: 'utf8' });
     writeFileSync(join(projects.a, filename), 'committed A\n');

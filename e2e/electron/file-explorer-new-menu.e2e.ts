@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileS
 import { basename, extname, join } from 'path';
 import type { Locator, Page } from '@playwright/test';
 
-import { expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
+import { collectPageErrors, expect, fileTreeItemByName, testWithWorkspace } from './electron-fixtures';
 import { sequenceDisplayName } from '../../apps/desktop/src/shared/sequence-presentation';
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
@@ -337,8 +337,7 @@ test.describe('File explorer New menu', () => {
     page,
     workspace,
   }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const errors = collectPageErrors(page);
     page.on('console', (message) => {
       if (
         message.type() === 'error' ||

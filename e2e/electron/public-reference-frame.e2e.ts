@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseGenBankFull, type Annotation } from '@waypoint/sequence-utils';
-import { expect, openSequenceDocument, type Page } from './electron-fixtures';
+import { collectPageErrors, expect, openSequenceDocument, type Page } from './electron-fixtures';
 import { historicalAcceptanceTest as test } from './helpers/historical-acceptance';
 
 const PUBLIC_REFERENCE = resolve(__dirname, '../../test-fixtures/sequences/circular/pUC19.gb');
@@ -130,8 +130,7 @@ test('public reference frame survives native DevPanel activation and reopen', as
 }, info) => {
   test.setTimeout(240_000);
   const originalPublicBytes = readFileSync(PUBLIC_REFERENCE, 'utf8');
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   await page.addInitScript(() => {
     Reflect.set(window, '__webglExposeForTests', true);
   });

@@ -1,14 +1,13 @@
 // @electron-lane linux
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 
 test('damaged .dnas recovers a preserved copy with explicit unknown bases and reopens', async ({
   page,
 }, testInfo) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const original = readFileSync(
     join(__dirname, '../../test-fixtures/loose-sequences/dnaforge-damaged-sequence.dnas')
   );

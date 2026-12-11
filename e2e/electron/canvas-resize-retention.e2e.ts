@@ -1,6 +1,6 @@
 // @electron-lane linux
 import { basename } from 'node:path';
-import { expect, fileTreeItemByName, test } from './electron-fixtures';
+import { collectPageErrors, expect, fileTreeItemByName, test } from './electron-fixtures';
 import { FIXTURE_FILES } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
@@ -8,8 +8,7 @@ test('Files resizing preserves unchanged canvas dimensions', async ({
   page,
   workspace,
 }, info) => {
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const original = workspace.readFile();
   await fileTreeItemByName(page, basename(FIXTURE_FILES.smallCircular)).dblclick();
   const main = page.getByTestId('sequence-canvas-main');

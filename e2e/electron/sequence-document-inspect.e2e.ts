@@ -3,7 +3,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { join } from 'node:path';
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { test as base, expect } from './electron-fixtures';
+import { collectPageErrors, test as base, expect } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
@@ -48,8 +48,7 @@ test('workspace search sequence inspect returns schema-valid bases', async ({
   workspace,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const client = new Client({ name: 'e2e4217-sequence-document-inspect', version: '1.0.0' });
   await client.connect(await createElectronMcpStdioTransport(page));
   const call = async <T>(name: string, input: Record<string, unknown>): Promise<T> => {

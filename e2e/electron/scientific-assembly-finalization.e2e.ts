@@ -9,7 +9,7 @@ import { workspaceScopeKey } from '../../apps/desktop/src/shared/workspace-scope
 import { parseSequencePackageDocument } from '../../apps/desktop/src/db/sequence-package';
 import { SEQUENCE_PACKAGE_FORMAT_VERSION } from '../../apps/desktop/src/db/sequence-package-contract';
 import { scientificIdentityPath } from '../../packages/core/scientific-objects/src/workspace';
-import { ELECTRON_E2E_API_PORT, expect, fileTreeItemByName } from './electron-fixtures';
+import { collectPageErrors, ELECTRON_E2E_API_PORT, expect, fileTreeItemByName } from './electron-fixtures';
 import { standaloneGenBankTest as test } from './fixtures/standalone-genbank';
 import { e2eSessionHeaders } from './fixtures/session-token';
 import {
@@ -97,8 +97,7 @@ test('real assembly Finalize accepts its native package, primers and exact const
   relaunchElectron,
 }) => {
   test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const owner = await waitForScientificSequenceIdentity(page, workspace.dir, workspace.gbFile);
   const scientificWorkspace = parseWorkspaceIdentity(workspaceScopeKey(owner.repo_uuid, owner.id));
   const source = readFileSync(workspace.gbFile, 'utf8');

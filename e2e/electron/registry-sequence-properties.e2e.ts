@@ -1,14 +1,13 @@
 // @electron-lane linux
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect } from './electron-fixtures';
+import { collectPageErrors, test, expect } from './electron-fixtures';
 
 test('shows sequence Size as a property across Metadata and Registry without a tracked label', async ({
   page,
 }) => {
   expect(new URL(page.url()).protocol).toBe('file:');
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   page.on('console', (message) => {
     if (message.type() === 'error' && /metadata|registry|sequence|lims/i.test(message.text())) {
       errors.push(message.text());

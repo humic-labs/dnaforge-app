@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { basename } from 'node:path';
 import {
+  collectPageErrors,
   test as base,
   expect,
   fileTreeItemByName,
@@ -39,8 +40,7 @@ test('selection Tm updates while the mouse stays down through extension, shrink 
     (id) => window.__test!.getSequenceStore().sequences[id].sequence,
     documentId
   );
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const errors = collectPageErrors(page);
   const positions = [30, 45, 55, 38, 18];
   const points = await wrapNucleotidePoints(page, positions);
   const box = await page.getByTestId('sequence-canvas-interactive').boundingBox();
