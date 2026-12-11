@@ -1,6 +1,6 @@
 // @electron-lane linux
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
+import { ELECTRON_MAIN } from './helpers/electron-application-paths';
 import { type ElectronApplication, type Page } from '@playwright/test';
 import { createHash } from 'crypto';
 import {
@@ -829,7 +829,6 @@ async function launchHostedApp(
       }
     )
     .toBe(true);
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${HOSTED_SIDECAR_PORT}\n`);
   const app = await launchFixtureElectron(userDataDir, {
     args: [
       '--password-store=basic',
@@ -1181,7 +1180,6 @@ test('real Electron offers the DNAForge Hosted tiers in the composer route picke
   } finally {
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
@@ -1213,7 +1211,6 @@ test('@evidence bounded Hosted tool offer reaches the first provider request', a
   } finally {
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
@@ -1301,7 +1298,6 @@ test('@evidence Hosted discovers the exact list_files contract and executes the 
     );
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
@@ -1640,7 +1636,6 @@ for (const restoreDecision of ['approved', 'denied', 'mismatched-preview'] as co
       );
       await closeHostedApp(app);
       await gateway.close();
-      rmSync(BUILD_ENV_LOCAL, { force: true });
       rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
@@ -1780,7 +1775,6 @@ test('first signed-in Hosted send streams and executes list_files without a part
     }
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
@@ -1848,139 +1842,63 @@ test('loopback missing provider continuity fails before a local tool or second H
     }
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
-test('failed Hosted continuation keeps the safe gateway cause in the visible diagnostic', async ({
-  workspace,
-}) => {
-  const userDataDir = createUserDataDir('hosted-safe-terminal-diagnostic-');
-  const gateway = await startStubGateway({
-    initialContribution: 'joined',
-    terminalError: {
-      stepSequence: 1,
-      code: 'provider_service_unavailable',
-      httpStatusCode: 503,
-      retryable: true,
-    },
+const budgetExceededMessage = 'This response reached its safety limit for model steps or tool calls.';
+for (const scenario of [
+  {
+    title: 'failed Hosted continuation keeps the safe gateway cause in the visible diagnostic',
+    profilePrefix: 'hosted-safe-terminal-diagnostic-',
+    terminalError: { code: 'provider_service_unavailable', httpStatusCode: 503, retryable: true },
+    message: 'The AI service is overloaded right now. Wait a moment, then retry this message.',
+    hidden: ['PROVIDER_SERVICE_UNAVAILABLE', 'HTTP status: 503'],
+  },
+  {
+    title: 'exhausted staging campaign tells the user that retry cannot help',
+    profilePrefix: 'hosted-exhausted-staging-campaign-',
+    terminalError: { code: 'provider_start_budget_exhausted', retryable: false },
+    message: budgetExceededMessage,
+    hidden: [/staging|campaign|PROVIDER_START_BUDGET_EXHAUSTED/iu],
+  },
+  {
+    title: 'exhausted staging spend ceiling names the run budget and disables retry',
+    profilePrefix: 'hosted-exhausted-staging-spend-',
+    terminalError: { code: 'provider_spend_budget_exhausted', retryable: false },
+    message: budgetExceededMessage,
+    hidden: [/staging|campaign|PROVIDER_SPEND_BUDGET_EXHAUSTED/iu],
+  },
+] as const) {
+  test(scenario.title, async ({ workspace }) => {
+    const userDataDir = createUserDataDir(scenario.profilePrefix);
+    const gateway = await startStubGateway({
+      initialContribution: 'joined',
+      terminalError: { stepSequence: 1, ...scenario.terminalError },
+    });
+    let app: ElectronApplication | undefined;
+    try {
+      app = await launchHostedApp(gateway.url, workspace.dir, userDataDir);
+      const page = await app.firstWindow();
+      await signIn(app, page, gateway);
+      await selectHostedAuto(page);
+      await page.getByTestId('ai-input').fill('List the files in this workspace.');
+      await page.getByTestId('chat-send-button').click();
+
+      await expect.poll(() => gateway.responsesRequests.length, { timeout: 30_000 }).toBe(2);
+      await expect.poll(() => gateway.observations.length, { timeout: 30_000 }).toBe(1);
+      const diagnostic = page.getByTestId('ai-error');
+      await expect(diagnostic).toContainText(scenario.message, { timeout: 30_000 });
+      for (const hidden of scenario.hidden) await expect(diagnostic).not.toContainText(hidden);
+      expect(gateway.responsesRequests.map((request) => request.stepSequence)).toEqual([0, 1]);
+      expect(gateway.legacyRequests).toEqual([]);
+    } finally {
+      await closeHostedApp(app);
+      await gateway.close();
+      rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   });
-  let app: ElectronApplication | undefined;
-
-  try {
-    app = await launchHostedApp(gateway.url, workspace.dir, userDataDir);
-    const runningApp = app;
-    const page = await runningApp.firstWindow();
-    await signIn(runningApp, page, gateway);
-    await selectHostedAuto(page);
-
-    await page.getByTestId('ai-input').fill('List the files in this workspace.');
-    await page.getByTestId('chat-send-button').click();
-
-    await expect.poll(() => gateway.responsesRequests.length, { timeout: 30_000 }).toBe(2);
-    await expect.poll(() => gateway.observations.length, { timeout: 30_000 }).toBe(1);
-    const diagnostic = page.getByTestId('ai-error');
-    await expect(diagnostic).toContainText(
-      'The AI service is overloaded right now. Wait a moment, then retry this message.',
-      { timeout: 30_000 }
-    );
-    await expect(diagnostic).not.toContainText('PROVIDER_SERVICE_UNAVAILABLE');
-    await expect(diagnostic).not.toContainText('HTTP status: 503');
-    expect(gateway.responsesRequests.map((request) => request.stepSequence)).toEqual([0, 1]);
-    expect(gateway.legacyRequests).toEqual([]);
-  } finally {
-    await closeHostedApp(app);
-    await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
-    rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-});
-
-test('exhausted staging campaign tells the user that retry cannot help', async ({ workspace }) => {
-  const userDataDir = createUserDataDir('hosted-exhausted-staging-campaign-');
-  const gateway = await startStubGateway({
-    initialContribution: 'joined',
-    terminalError: {
-      stepSequence: 1,
-      code: 'provider_start_budget_exhausted',
-      retryable: false,
-    },
-  });
-  let app: ElectronApplication | undefined;
-
-  try {
-    app = await launchHostedApp(gateway.url, workspace.dir, userDataDir);
-    const runningApp = app;
-    const page = await runningApp.firstWindow();
-    await signIn(runningApp, page, gateway);
-    await selectHostedAuto(page);
-
-    await page.getByTestId('ai-input').fill('List the files in this workspace.');
-    await page.getByTestId('chat-send-button').click();
-
-    await expect.poll(() => gateway.responsesRequests.length, { timeout: 30_000 }).toBe(2);
-    await expect.poll(() => gateway.observations.length, { timeout: 30_000 }).toBe(1);
-    const diagnostic = page.getByTestId('ai-error');
-    await expect(diagnostic).toContainText(
-      'This response reached its safety limit for model steps or tool calls.',
-      { timeout: 30_000 }
-    );
-    await expect(diagnostic).not.toContainText(
-      /staging|campaign|PROVIDER_START_BUDGET_EXHAUSTED/iu
-    );
-    expect(gateway.responsesRequests.map((request) => request.stepSequence)).toEqual([0, 1]);
-    expect(gateway.legacyRequests).toEqual([]);
-  } finally {
-    await closeHostedApp(app);
-    await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
-    rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-});
-
-test('exhausted staging spend ceiling names the run budget and disables retry', async ({
-  workspace,
-}) => {
-  const userDataDir = createUserDataDir('hosted-exhausted-staging-spend-');
-  const gateway = await startStubGateway({
-    initialContribution: 'joined',
-    terminalError: {
-      stepSequence: 1,
-      code: 'provider_spend_budget_exhausted',
-      retryable: false,
-    },
-  });
-  let app: ElectronApplication | undefined;
-
-  try {
-    app = await launchHostedApp(gateway.url, workspace.dir, userDataDir);
-    const runningApp = app;
-    const page = await runningApp.firstWindow();
-    await signIn(runningApp, page, gateway);
-    await selectHostedAuto(page);
-
-    await page.getByTestId('ai-input').fill('List the files in this workspace.');
-    await page.getByTestId('chat-send-button').click();
-
-    await expect.poll(() => gateway.responsesRequests.length, { timeout: 30_000 }).toBe(2);
-    await expect.poll(() => gateway.observations.length, { timeout: 30_000 }).toBe(1);
-    const diagnostic = page.getByTestId('ai-error');
-    await expect(diagnostic).toContainText(
-      'This response reached its safety limit for model steps or tool calls.',
-      { timeout: 30_000 }
-    );
-    await expect(diagnostic).not.toContainText(
-      /staging|campaign|PROVIDER_SPEND_BUDGET_EXHAUSTED/iu
-    );
-    expect(gateway.responsesRequests.map((request) => request.stepSequence)).toEqual([0, 1]);
-    expect(gateway.legacyRequests).toEqual([]);
-  } finally {
-    await closeHostedApp(app);
-    await gateway.close();
-    rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-});
+}
 
 test('a missing sign-in acceptance is repaired from the native Host row without a policy popup', async ({
   workspace,
@@ -2020,7 +1938,6 @@ test('a missing sign-in acceptance is repaired from the native Host row without 
   } finally {
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
@@ -2054,7 +1971,6 @@ test('signed-in private Hosted access continues after the old trial limit withou
   } finally {
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
@@ -2242,7 +2158,6 @@ test('@tripwire Hosted, MCP, and raw API keys execute the same external NCBI imp
   } finally {
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
@@ -2330,7 +2245,6 @@ test('Account Privacy starts checked by default and withdrawal preserves the nex
   } finally {
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
@@ -2406,7 +2320,6 @@ test('fixed Hosted App Server route offers, approves, and receipts native Write'
   } finally {
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
@@ -2668,7 +2581,6 @@ test('Hosted resolves one open basename across multiple roots, writes, and reloa
   } finally {
     await closeHostedApp(app);
     await gateway.close();
-    rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     rmSync(secondaryRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
@@ -2777,7 +2689,6 @@ for (const stallStopIntent of [false, true]) {
       }
       await closeHostedApp(app);
       await gateway.close();
-      rmSync(BUILD_ENV_LOCAL, { force: true });
       rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
