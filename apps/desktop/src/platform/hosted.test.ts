@@ -118,6 +118,11 @@ describe('hosted browser platform', () => {
     await expect((async () => hostedBrowserBridge)()).resolves.toBe(hostedBrowserBridge);
   });
 
+  it('lets async file readers return the hosted filesystem', async () => {
+    const fs = hostedBrowserBridge.fs;
+    await expect((async () => fs)()).resolves.toBe(fs);
+  });
+
   it('lets the application shell start and refuses desktop-only capabilities', async () => {
     await expect(hostedBrowserBridge.startup.acknowledge('hosted-browser')).resolves.toBe(true);
     await expect(hostedBrowserBridge.config.getSidecarStatus()).resolves.toBe('unavailable');
@@ -140,6 +145,10 @@ describe('hosted browser platform', () => {
 
   it('leaves the optional native project event writer unset so the shared owner runs', () => {
     expect(hostedBrowserBridge.fs.appendProjectMemoryEvent).toBeUndefined();
+  });
+
+  it('leaves the optional desktop document check unset so hosted files open unchecked', () => {
+    expect(hostedBrowserBridge.workspace.checkDocument).toBeUndefined();
   });
 
   it('accepts hosted file watches without crashing sequence tabs', async () => {

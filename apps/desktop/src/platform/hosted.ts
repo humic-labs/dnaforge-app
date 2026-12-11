@@ -103,6 +103,7 @@ const hostedWorkspaceTarget = hostedSectionTarget<PlatformBridge['workspace']>({
     },
   }),
 });
+hostedWorkspaceTarget.checkDocument = undefined;
 
 const browserFallbacks = createBrowserPlatformFallbacks();
 
@@ -394,6 +395,7 @@ const hostedImplemented: Partial<PlatformBridge> = {
   fs: new Proxy(hostedFsTarget, {
     get(target, prop, receiver) {
       if (typeof prop === 'symbol') return Reflect.get(target, prop, receiver);
+      if (prop === 'then') return undefined;
       if (prop in target) return Reflect.get(target, prop, receiver);
       if (typeof prop === 'string' && prop.endsWith('InMain')) return undefined;
       return failClosed(`fs.${String(prop)}`);
