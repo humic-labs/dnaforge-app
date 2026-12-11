@@ -172,15 +172,7 @@ test.describe('Update toast IPC pipeline', () => {
       await interceptDialog(electronApp, 0, 1000);
 
       await page.evaluate(() => {
-        (
-          window as unknown as {
-            electronAPI: {
-              app: {
-                reportDirtyState: (s: { hasDirtyWork: boolean; details: string }) => void;
-              };
-            };
-          }
-        ).electronAPI.app.reportDirtyState({
+        window.electronAPI.app.reportDirtyState({
           hasDirtyWork: true,
           details: '1 test page',
         });
@@ -296,11 +288,7 @@ test.describe('Preload allowlist', () => {
   test('E2E-12 update:retry invoke channel registered', async ({ page }) => {
     const result = await page.evaluate(async () => {
       try {
-        await (
-          window as unknown as {
-            electronAPI: { update: { retry: () => Promise<void> } };
-          }
-        ).electronAPI.update.retry();
+        await window.electronAPI.update.retry();
         return 'ok';
       } catch (e) {
         const msg = (e as Error).message;
@@ -312,13 +300,7 @@ test.describe('Preload allowlist', () => {
 
   test('E2E-13 app:dirtyStateChanged fire-and-forget works', async ({ electronApp, page }) => {
     await page.evaluate(() => {
-      (
-        window as unknown as {
-          electronAPI: {
-            app: { reportDirtyState: (s: { hasDirtyWork: boolean; details: string }) => void };
-          };
-        }
-      ).electronAPI.app.reportDirtyState({
+      window.electronAPI.app.reportDirtyState({
         hasDirtyWork: true,
         details: 'e2e test',
       });
@@ -398,19 +380,7 @@ test.describe('Migration safety in a real process', () => {
     await page.waitForLoadState('domcontentloaded');
 
     const connection = await page.evaluate(async () => {
-      const health = await (
-        window as unknown as {
-          electronAPI: {
-            db: {
-              health(): Promise<{
-                ok: boolean;
-                error: string | null;
-                connection: { schemaVersion: number } | null;
-              }>;
-            };
-          };
-        }
-      ).electronAPI.db.health();
+      const health = await window.electronAPI.db.health();
       if (!health.ok || health.error)
         throw new Error(health.error ?? 'Native database is unhealthy');
       return health.connection;
@@ -429,13 +399,7 @@ test.describe('Unsaved-work guard', () => {
     page,
   }) => {
     await page.evaluate(() => {
-      (
-        window as unknown as {
-          electronAPI: {
-            app: { reportDirtyState: (s: { hasDirtyWork: boolean; details: string }) => void };
-          };
-        }
-      ).electronAPI.app.reportDirtyState({
+      window.electronAPI.app.reportDirtyState({
         hasDirtyWork: true,
         details: '3 pages',
       });
@@ -465,15 +429,7 @@ test.describe('Unsaved-work guard', () => {
       await interceptDialog(electronApp, 0);
 
       await page.evaluate(() => {
-        (
-          window as unknown as {
-            electronAPI: {
-              app: {
-                reportDirtyState: (s: { hasDirtyWork: boolean; details: string }) => void;
-              };
-            };
-          }
-        ).electronAPI.app.reportDirtyState({
+        window.electronAPI.app.reportDirtyState({
           hasDirtyWork: true,
           details: '2 pages',
         });
@@ -546,15 +502,7 @@ test.describe('Unsaved-work guard', () => {
       await interceptDialog(electronApp, 0);
 
       await page.evaluate(() => {
-        (
-          window as unknown as {
-            electronAPI: {
-              app: {
-                reportDirtyState: (s: { hasDirtyWork: boolean; details: string }) => void;
-              };
-            };
-          }
-        ).electronAPI.app.reportDirtyState({ hasDirtyWork: false, details: '' });
+        window.electronAPI.app.reportDirtyState({ hasDirtyWork: false, details: '' });
       });
       await expect
         .poll(

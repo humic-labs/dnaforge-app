@@ -1,3 +1,4 @@
+import type { AppDevTestWindow } from '../../../apps/desktop/src/test/app-dev-bridge';
 import { Page, Route, expect } from '@playwright/test';
 import { dismissWhatsNewDialog, dismissConsentBanner } from '../base-fixtures';
 import { extractToolTraffic } from '../../helpers/tool-failure-gate';
@@ -137,7 +138,7 @@ export async function ensureLiveAnthropicModelConfigured(page: Page): Promise<st
       };
     };
 
-    const store = (window as unknown as { __aiSettingsStore?: AISettingsStore }).__aiSettingsStore;
+    const store = (window as unknown as AppDevTestWindow).__aiSettingsStore;
     if (!store) throw new Error('window.__aiSettingsStore is not available');
 
     await store.getState().refreshProviderStatuses();
@@ -212,11 +213,7 @@ export async function expandAIPanel(page: Page): Promise<void> {
     }
   } else {
     await page.evaluate(() => {
-      const store = (
-        window as unknown as {
-          __canvasStore?: { getState: () => { openChatTab?: () => void } };
-        }
-      ).__canvasStore;
+      const store = (window as unknown as AppDevTestWindow).__canvasStore;
       store?.getState().openChatTab?.();
     });
   }
@@ -657,7 +654,7 @@ export async function setupMockLLM(page: Page): Promise<MockLLM> {
           type ChatStore = {
             getState: () => { isLoading: boolean; isStreaming: boolean };
           };
-          const store = (window as unknown as { __chatStore?: ChatStore }).__chatStore;
+          const store = (window as unknown as AppDevTestWindow).__chatStore;
           if (!store) throw new Error('window.__chatStore is not available');
           const state = store.getState();
           return !state.isLoading && !state.isStreaming;

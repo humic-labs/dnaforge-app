@@ -1376,21 +1376,7 @@ async function waitForAnnotationReadiness(input: {
               const sessionId = document
                 .querySelector('[data-testid="indexed-genome-tab"]')
                 ?.getAttribute('data-session-id');
-              const genome = (
-                window as unknown as {
-                  electronAPI?: {
-                    genome?: {
-                      getSession?: (id: string) => Promise<{
-                        openReady?: boolean;
-                        coordinateReady?: boolean;
-                        validationState?: string;
-                        assemblyAnnotationProductsReadiness?: string;
-                        assemblySearchReadiness?: string;
-                      }>;
-                    };
-                  };
-                }
-              ).electronAPI?.genome;
+              const genome = window.electronAPI?.genome;
               if (!sessionId || !genome?.getSession) return null;
               try {
                 const session = await genome.getSession(sessionId);

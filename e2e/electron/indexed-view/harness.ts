@@ -74,13 +74,7 @@ async function assertIndexedRuntimeProvenance(
 ): Promise<RuntimeProvenance> {
   const expectedSourceFingerprint = currentRuntimeSourceFingerprint();
   const provenance = await page.evaluate(async () => {
-    const api = (
-      window as unknown as {
-        electronAPI?: {
-          runtime?: { getProvenance?: () => Promise<RuntimeProvenance> };
-        };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     return api?.runtime?.getProvenance ? api.runtime.getProvenance() : null;
   });
   const rendererBuild = await page.evaluate(() => {

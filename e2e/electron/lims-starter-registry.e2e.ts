@@ -9,15 +9,9 @@ test.describe('LIMS starter registry — organism/strain/genome graph', () => {
   }) => {
     const failures = collectLimsRuntimeFailures(page);
 
-    await page.waitForFunction(
-      () =>
-        Boolean(
-          (window as unknown as { electronAPI?: { lims?: { queryEntities?: unknown } } })
-            .electronAPI?.lims?.queryEntities
-        ),
-      undefined,
-      { timeout: 30000 }
-    );
+    await page.waitForFunction(() => Boolean(window.electronAPI?.lims?.queryEntities), undefined, {
+      timeout: 30000,
+    });
 
     await page.locator('[data-testid="lims-button"]').click();
     await expect(page.locator('[data-testid="lims-panel"]')).toBeVisible();
@@ -27,13 +21,7 @@ test.describe('LIMS starter registry — organism/strain/genome graph', () => {
       .poll(
         () =>
           page.evaluate(() =>
-            (
-              window as unknown as {
-                electronAPI: {
-                  lims: { queryEntities: (i: Record<string, unknown>) => Promise<unknown[]> };
-                };
-              }
-            ).electronAPI.lims
+            window.electronAPI.lims
               .queryEntities({ kind: 'strain', limit: 50 })
               .then((r) => r.length)
           ),
@@ -102,15 +90,9 @@ test.describe('LIMS starter registry — organism/strain/genome graph', () => {
     page,
   }) => {
     const failures = collectLimsRuntimeFailures(page);
-    await page.waitForFunction(
-      () =>
-        Boolean(
-          (window as unknown as { electronAPI?: { lims?: { queryEntities?: unknown } } })
-            .electronAPI?.lims?.queryEntities
-        ),
-      undefined,
-      { timeout: 30000 }
-    );
+    await page.waitForFunction(() => Boolean(window.electronAPI?.lims?.queryEntities), undefined, {
+      timeout: 30000,
+    });
     await page.locator('[data-testid="lims-button"]').click();
     await expect(page.locator('[data-testid="lims-panel"]')).toBeVisible();
     await page.locator('[data-testid="lims-dev-scenario-picker"]').selectOption('starter-registry');

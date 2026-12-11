@@ -2964,16 +2964,7 @@ test.describe('Molstar MCP tools live bridge', () => {
     const imported = await page.evaluate(
       ({ targetRoot, sourcePath }) =>
         (
-          window as unknown as {
-            electronAPI: {
-              workspace: {
-                importFile: (request: {
-                  targetRoot: string;
-                  sourcePath: string;
-                }) => Promise<{ destPath: string; relPath: string }>;
-              };
-            };
-          }
+          window
         ).electronAPI.workspace.importFile({ targetRoot, sourcePath }),
       {
         targetRoot: workspace.dir,
@@ -3669,9 +3660,7 @@ async function expectScreenshotHasVisibleStructure(
 async function getApiUrl(page: Page): Promise<string> {
   return page.evaluate(async () => {
     const api = (
-      window as unknown as {
-        electronAPI?: { config?: { getApiUrl?: () => Promise<string> } };
-      }
+      window
     ).electronAPI;
     const url = await api?.config?.getApiUrl?.();
     if (!url) throw new Error('Electron config bridge did not return an API URL.');

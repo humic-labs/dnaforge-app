@@ -36,12 +36,7 @@ async function waitForCliBridgeWindow(
     );
     await page.waitForLoadState('domcontentloaded');
     await page.waitForFunction(
-      () =>
-        typeof (
-          window as unknown as {
-            electronAPI?: { agentSdk?: { detect?: unknown } };
-          }
-        ).electronAPI?.agentSdk?.detect === 'function',
+      () => typeof window.electronAPI?.agentSdk?.detect === 'function',
       undefined,
       { timeout: 30_000 }
     );
@@ -181,29 +176,14 @@ test.describe('packaged-app CLI detection under a stripped (Finder) PATH', () =>
     const page = await waitForCliBridgeWindow(app, userData, mainOutput);
 
     detection = (await page.evaluate(
-      async () =>
-        (await (
-          window as unknown as { electronAPI: { agentSdk: { detect: () => Promise<unknown> } } }
-        ).electronAPI.agentSdk.detect()) as AgentDetection
+      async () => (await window.electronAPI.agentSdk.detect()) as AgentDetection
     )) as AgentDetection;
 
     repairedMainPath = await app.evaluate(() => process.env.PATH ?? '');
 
     gitVersion = (await page.evaluate(
       async (cwd) =>
-        (await (
-          window as unknown as {
-            electronAPI: {
-              shell: {
-                execute: (
-                  p: string,
-                  a: string[],
-                  c: string
-                ) => Promise<{ stdout: string; stderr: string; code: number }>;
-              };
-            };
-          }
-        ).electronAPI.shell.execute('git', ['--version'], cwd)) as typeof gitVersion,
+        (await window.electronAPI.shell.execute('git', ['--version'], cwd)) as typeof gitVersion,
       tempHome as string
     )) as typeof gitVersion;
   });

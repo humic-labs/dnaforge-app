@@ -1,5 +1,6 @@
 // @electron-lane linux
 
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -556,9 +557,7 @@ test('file and entity icons keep one type palette across workspace surfaces and 
             "INSERT INTO messages(id,conversation_id,turn_id,role,content,tool_name,tool_call_id,created_at) VALUES(?,?,NULL,'assistant',?,NULL,NULL,?)",
             [crypto.randomUUID(), id, 'Native results retained.', now + 3]
           );
-          const app = window as unknown as {
-            __chatStore: { getState(): { loadConversations(): Promise<void> } };
-          };
+          const app = window as unknown as AppDevStores;
           await app.__chatStore.getState().loadConversations();
         },
         { id: toolConversationId, title: toolConversationTitle, root: workspace.dir, outputs }

@@ -47,15 +47,9 @@ test.describe('LIMS open-plasmid-at-binding-site', () => {
       }
     });
 
-    await page.waitForFunction(
-      () =>
-        Boolean(
-          (window as unknown as { electronAPI?: { lims?: { queryEntities?: unknown } } })
-            .electronAPI?.lims?.queryEntities
-        ),
-      undefined,
-      { timeout: 30000 }
-    );
+    await page.waitForFunction(() => Boolean(window.electronAPI?.lims?.queryEntities), undefined, {
+      timeout: 30000,
+    });
     await page.locator('[data-testid="lims-button"]').click();
     await expect(page.locator('[data-testid="lims-panel"]')).toBeVisible();
     const scenarioPicker = page.locator('[data-testid="lims-dev-scenario-picker"]');
@@ -69,15 +63,7 @@ test.describe('LIMS open-plasmid-at-binding-site', () => {
         .poll(
           async () => {
             ids = await page.evaluate(() =>
-              (
-                window as unknown as {
-                  electronAPI: {
-                    lims: {
-                      queryEntities: (i: Record<string, unknown>) => Promise<Array<{ id: string }>>;
-                    };
-                  };
-                }
-              ).electronAPI.lims
+              window.electronAPI.lims
                 .queryEntities({ kind: 'oligo', nameLike: 'chrIV', limit: 10 })
                 .then((rows) => rows.map((r) => r.id))
             );
@@ -96,21 +82,7 @@ test.describe('LIMS open-plasmid-at-binding-site', () => {
       async ({ heroIds }) => {
         let best: Hero | null = null;
         for (const heroId of heroIds) {
-          const preview = await (
-            window as unknown as {
-              electronAPI: {
-                lims: {
-                  getRegistryPreview: (i: { entityId: string }) => Promise<{
-                    entity: { name: string };
-                    outgoingLinks: Array<{
-                      entity: { id: string; name: string };
-                      link: { type: string; payload: Record<string, unknown> };
-                    }>;
-                  }>;
-                };
-              };
-            }
-          ).electronAPI.lims.getRegistryPreview({ entityId: heroId });
+          const preview = await window.electronAPI.lims.getRegistryPreview({ entityId: heroId });
           const link = preview.outgoingLinks.find((entry) => entry.link.type === 'amplifies');
           const payload = link?.link.payload ?? {};
           const bindingStart = payload.bindingStart;

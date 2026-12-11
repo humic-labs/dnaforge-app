@@ -558,17 +558,7 @@ test.describe('full GRCh38 visible one-click entry', () => {
       themeMode: 'light',
     });
     const roots = await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: {
-            path: {
-              appDataDir(): Promise<string>;
-              referenceAssetCacheRoot(): Promise<string>;
-              referenceAssetPublicationRoot(): Promise<string>;
-            };
-          };
-        }
-      ).electronAPI;
+      const api = window.electronAPI;
       return {
         userDataRoot: await api.path.appDataDir(),
         cacheRoot: await api.path.referenceAssetCacheRoot(),

@@ -529,19 +529,13 @@ test('shared settings styles and compact navigation work in the native desktop i
 
 async function startSignIn(page: import('@playwright/test').Page): Promise<void> {
   await page.evaluate(() => {
-    const api = (
-      window as unknown as { electronAPI: { auth: { startSignIn(): Promise<unknown> } } }
-    ).electronAPI;
+    const api = window.electronAPI;
     return api.auth.startSignIn();
   });
 }
 async function activeAccountId(page: import('@playwright/test').Page): Promise<string | null> {
   return page.evaluate(() => {
-    const api = (
-      window as unknown as {
-        electronAPI: { auth: { getActiveSession(): Promise<{ accountId?: string } | null> } };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     return api.auth.getActiveSession().then((s) => s?.accountId ?? null);
   });
 }
@@ -556,13 +550,7 @@ async function authState(page: import('@playwright/test').Page): Promise<{
   message?: string;
 }> {
   return page.evaluate(() => {
-    const api = (
-      window as unknown as {
-        electronAPI: {
-          auth: { getState(): Promise<{ status: string; reason?: string; message?: string }> };
-        };
-      }
-    ).electronAPI;
+    const api = window.electronAPI;
     return api.auth.getState();
   });
 }
@@ -820,8 +808,7 @@ test('sign-out revokes server-side and drops the local session', async ({
 
   const revokesBefore = revokeHits;
   await page.evaluate(() => {
-    const api = (window as unknown as { electronAPI: { auth: { signOut(): Promise<void> } } })
-      .electronAPI;
+    const api = window.electronAPI;
     return api.auth.signOut();
   });
 
