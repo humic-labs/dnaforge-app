@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   test as base,
   expect,
@@ -93,8 +94,7 @@ test.describe('linear sequence — last bp must be reachable at viewport center'
     test.setTimeout(120_000);
 
     await page.waitForFunction(
-      () =>
-        !!(window as unknown as { __test?: { openSequenceTab?: unknown } }).__test?.openSequenceTab,
+      () => !!(window as unknown as RendererTestWindow).__test?.openSequenceTab,
       null,
       { timeout: 30_000 }
     );

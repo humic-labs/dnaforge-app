@@ -1,3 +1,4 @@
+import type { InstalledRendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 export async function showStructureSequence(panel: Locator): Promise<void> {
@@ -33,15 +34,7 @@ export async function expectScientificMolstarDraw(
     .poll(
       async () => {
         observed = await page.evaluate(async (key) => {
-          const bridge = (
-            window as unknown as {
-              __test?: {
-                requestStructureDrawDiagnostics: (
-                  key?: string
-                ) => Promise<ScientificDrawDiagnostic[]>;
-              };
-            }
-          ).__test;
+          const bridge = (window as unknown as Partial<InstalledRendererTestWindow>).__test;
           if (!bridge) throw new Error('The real Electron structure draw probe is unavailable.');
           return (await bridge.requestStructureDrawDiagnostics(key)).filter(
             (item) =>

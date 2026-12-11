@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test as base } from './electron-fixtures';
 import { expect } from '@playwright/test';
 import { createTestWorkspace } from './fixtures/git-workspace';
@@ -65,23 +66,7 @@ test('a pre-record reference is repaired on open and opens its file again', asyn
 
   const pageId = await page.evaluate(
     async ({ label, legacyPath, title }) => {
-      const bridge = (
-        window as unknown as {
-          __test: {
-            seedNotebookReferencePage: (input: {
-              title?: string;
-              open?: boolean;
-              refs: Array<{
-                label: string;
-                entityType?: string;
-                entityId?: string | null;
-                path?: string | null;
-                contentHash?: string | null;
-              }>;
-            }) => Promise<string>;
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       return await bridge.seedNotebookReferencePage({
         title,
         open: false,
@@ -118,13 +103,7 @@ test('a pre-record reference is repaired on open and opens its file again', asyn
   const currentCatalogPaths = () =>
     page.evaluate(async (path) => {
       const rows = await (
-        window as unknown as {
-          __test: {
-            queryCatalogFiles: (
-              pattern: string
-            ) => Promise<Array<{ path: string; status: string }>>;
-          };
-        }
+        window as unknown as InstalledRendererTestWindow
       ).__test.queryCatalogFiles(`${path}%`);
       return rows.filter((row) => row.status === 'current').map((row) => row.path);
     }, dirname(from));

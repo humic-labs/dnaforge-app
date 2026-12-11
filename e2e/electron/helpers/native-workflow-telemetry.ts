@@ -1,3 +1,4 @@
+import type { InstalledRendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
@@ -108,11 +109,7 @@ export async function workflowConsent(page: Page, enabled = true): Promise<void>
   expect(
     await page.evaluate(
       async (value) =>
-        (
-          window as unknown as {
-            __test: { setAnalyticsConsent(value: boolean): Promise<boolean> };
-          }
-        ).__test.setAnalyticsConsent(value),
+        (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(value),
       enabled
     )
   ).toBe(true);

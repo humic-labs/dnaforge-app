@@ -1,5 +1,6 @@
 // @electron-lane manual: needs the complete lossless GRCh38 annotation source family under DNAFORGE_E2E_GENOME_ASSETS
 
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, test } from './electron-fixtures';
 import { requireGrch38AnnotationFixtures } from './indexed-view/fixture-preconditions';
 import { frameSpanAroundCenter } from './indexed-view/harness';
@@ -47,15 +48,7 @@ test('complete GRCh38 preserves LGALS12 CDS identity and annotation controls', a
   test.setTimeout(240_000);
 
   const references = await page.evaluate(async () => {
-    const bridge = (
-      window as unknown as {
-        __test?: {
-          getAssemblyOverviewChroms?: (
-            id: string
-          ) => Promise<Array<{ chrom: string; length: number }> | null>;
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as RendererTestWindow).__test;
     return (await bridge?.getAssemblyOverviewChroms?.('grch38')) ?? null;
   });
   expect(references, 'complete GRCh38 chromosome identities are unavailable').not.toBeNull();
@@ -67,13 +60,7 @@ test('complete GRCh38 preserves LGALS12 CDS identity and annotation controls', a
     references?.slice(0, chr11Index).reduce((sum, reference) => sum + reference.length, 0) ?? 0;
 
   const opened = await page.evaluate(async () => {
-    const bridge = (
-      window as unknown as {
-        __test?: {
-          openReferenceAssembly?: (id: string) => Promise<{ ok?: boolean; reason?: string }>;
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as RendererTestWindow).__test;
     return (await bridge?.openReferenceAssembly?.('grch38')) ?? null;
   });
   expect(opened, `openReferenceAssembly(grch38) failed: ${JSON.stringify(opened)}`).toMatchObject({

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   nativeWorkflowPrivacy,
   nativeWorkflowResult,
@@ -204,17 +205,7 @@ test.describe('adversarial — a reference fails visibly, never opens the wrong 
         async () => {
           const rows = await page.evaluate(
             (pattern) =>
-              (
-                window as unknown as {
-                  __test: {
-                    queryCatalogFiles: (
-                      p: string
-                    ) => Promise<
-                      Array<{ path: string; status: string; content_hash: string | null }>
-                    >;
-                  };
-                }
-              ).__test.queryCatalogFiles(pattern),
+              (window as unknown as InstalledRendererTestWindow).__test.queryCatalogFiles(pattern),
             movedAbs
           );
           return rows.find((row) => row.path === movedAbs && row.status === 'current') ?? null;
@@ -225,17 +216,7 @@ test.describe('adversarial — a reference fails visibly, never opens the wrong 
       .then(async () => {
         const rows = await page.evaluate(
           (pattern) =>
-            (
-              window as unknown as {
-                __test: {
-                  queryCatalogFiles: (
-                    p: string
-                  ) => Promise<
-                    Array<{ path: string; status: string; content_hash: string | null }>
-                  >;
-                };
-              }
-            ).__test.queryCatalogFiles(pattern),
+            (window as unknown as InstalledRendererTestWindow).__test.queryCatalogFiles(pattern),
           movedAbs
         );
         return rows.find((row) => row.path === movedAbs && row.status === 'current')!;

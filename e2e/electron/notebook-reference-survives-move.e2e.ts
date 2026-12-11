@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { resolveSequenceDocumentId } from './electron-fixtures';
 import {
   nativeWorkflowPrivacy,
@@ -76,15 +77,7 @@ async function waitForCatalogIndexed(
       async () => {
         const rows = await page.evaluate(
           (pattern) =>
-            (
-              window as unknown as {
-                __test: {
-                  queryCatalogFiles: (
-                    p: string
-                  ) => Promise<Array<{ path: string; status: string; object_uuid: string | null }>>;
-                };
-              }
-            ).__test.queryCatalogFiles(pattern),
+            (window as unknown as InstalledRendererTestWindow).__test.queryCatalogFiles(pattern),
           `%/${PACKAGE_REL}`
         );
         const packageRoot = join(workspaceDir, PACKAGE_REL);

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test as base, expect } from './electron-fixtures';
 import type { Page } from '@playwright/test';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
@@ -28,15 +29,7 @@ const test = base.extend({
 async function openResidentDocument(page: Page, sourcePath: string): Promise<string> {
   const opened = await page.evaluate(
     (path) =>
-      (
-        window as unknown as {
-          __test: {
-            openFileAndGetDocument: (
-              path: string
-            ) => Promise<{ tabId: string; documentId: string } | null>;
-          };
-        }
-      ).__test.openFileAndGetDocument(path),
+      (window as unknown as InstalledRendererTestWindow).__test.openFileAndGetDocument(path),
     sourcePath
   );
   if (!opened) throw new Error(`Could not open sequence source: ${sourcePath}`);
@@ -45,13 +38,7 @@ async function openResidentDocument(page: Page, sourcePath: string): Promise<str
       () =>
         page.evaluate(
           (id) =>
-            (
-              window as unknown as {
-                __test: {
-                  getLoadedSequences: () => { sequences: Array<{ documentId: string }> };
-                };
-              }
-            ).__test
+            (window as unknown as InstalledRendererTestWindow).__test
               .getLoadedSequences()
               .sequences.some((sequence) => sequence.documentId === id),
           opened.documentId
@@ -65,17 +52,7 @@ async function openResidentDocument(page: Page, sourcePath: string): Promise<str
 async function stageSelectionReference(page: Page, documentId: string): Promise<string> {
   const staged = await page.evaluate(
     (locator) =>
-      (
-        window as unknown as {
-          __test: {
-            stageAskAiEvalTurn: (args: {
-              locator: string;
-              range: { start: number; end: number };
-              question: string;
-            }) => Promise<{ refId: string }>;
-          };
-        }
-      ).__test.stageAskAiEvalTurn({
+      (window as unknown as InstalledRendererTestWindow).__test.stageAskAiEvalTurn({
         locator,
         range: { start: 1, end: 40 },
         question: 'Reverse complement this.',

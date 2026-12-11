@@ -1,4 +1,5 @@
 // @electron-lane manual: needs prepared assembly data and WAYPOINT_ASSEMBLY_E2E=1
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -97,9 +98,7 @@ test.describe('assembly open — deferred features + texture overview', () => {
 
     const openAssembly = async () =>
       page.evaluate(async () => {
-        const t = (
-          window as unknown as { __test?: { openReferenceAssembly?: (id: string) => unknown } }
-        ).__test;
+        const t = (window as unknown as RendererTestWindow).__test;
         if (!t?.openReferenceAssembly) return { ok: false, reason: 'no bridge' };
         try {
           return { ok: true, result: await t.openReferenceAssembly('grch38') };
@@ -108,9 +107,7 @@ test.describe('assembly open — deferred features + texture overview', () => {
         }
       });
     const closeAllTabs = async () =>
-      page.evaluate(() =>
-        (window as unknown as { __test?: { closeAllTabs?: () => void } }).__test?.closeAllTabs?.()
-      );
+      page.evaluate(() => (window as unknown as RendererTestWindow).__test?.closeAllTabs?.());
     const texturePngCount = () =>
       existsSync(OVERVIEW_CACHE_DIR)
         ? readdirSync(OVERVIEW_CACHE_DIR).filter((f) => f.endsWith('.png')).length

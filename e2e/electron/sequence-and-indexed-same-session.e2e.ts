@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { basename } from 'node:path';
 import { ELECTRON_E2E_API_PORT, expect, fileTreeItemByName, test } from './electron-fixtures';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
@@ -45,13 +46,7 @@ test('sequence-linear WebGL and indexed-linear both draw in one session', async 
   );
 
   const opened = await page.evaluate(async () => {
-    const bridge = (
-      window as unknown as {
-        __test?: {
-          openReferenceAssembly?: (id: string) => Promise<{ ok?: boolean; reason?: string }>;
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as RendererTestWindow).__test;
     return (await bridge?.openReferenceAssembly?.('grch38')) ?? null;
   });
   expect(opened, `openReferenceAssembly(grch38) failed: ${JSON.stringify(opened)}`).toMatchObject({

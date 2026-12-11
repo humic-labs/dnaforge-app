@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import type { Page } from '@playwright/test';
@@ -60,11 +61,7 @@ test('paper-derived protocol URL capture preserves exact PDF bytes through Elect
 }) => {
   await waitForSidecar(page);
   await page.evaluate(() => {
-    (
-      window as unknown as {
-        __test?: { openChatTab: () => void };
-      }
-    ).__test?.openChatTab();
+    (window as unknown as Partial<InstalledRendererTestWindow>).__test?.openChatTab();
   });
   await setupCapturingToolLLM(page, [
     createToolCallSSE([
@@ -134,11 +131,7 @@ test('paper-derived protocol review opens and revises beside agent chat', async 
   });
   const candidateId = `paper-candidate-${candidateHash.slice('sha256:'.length, 'sha256:'.length + 24)}`;
   await page.evaluate(() => {
-    (
-      window as unknown as {
-        __test?: { openChatTab: () => void };
-      }
-    ).__test?.openChatTab();
+    (window as unknown as Partial<InstalledRendererTestWindow>).__test?.openChatTab();
   });
   await setupCapturingToolLLM(page, [
     createToolCallSSE([

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect } from './electron-fixtures';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -167,9 +168,7 @@ test.afterAll(async () => {
 async function j1Enable(page: Page) {
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(true)
+      (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(true)
     )
   ).toBe(true);
 }

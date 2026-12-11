@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { basename, extname, join } from 'path';
 import type { Locator, Page } from '@playwright/test';
@@ -133,21 +134,13 @@ async function expandNestedFolder(page: Page) {
 
 async function openSyntheticFileTab(page: Page, entityId: string, label: string) {
   await page.waitForFunction(() => {
-    const w = window as unknown as {
-      __test?: { getCanvasStore?: () => unknown };
-    };
+    const w = window as unknown as RendererTestWindow;
     return Boolean(w.__test?.getCanvasStore);
   });
 
   await page.evaluate(
     ({ entityId: tabEntityId, label: tabLabel }) => {
-      const w = window as unknown as {
-        __test?: {
-          getCanvasStore?: () => {
-            openInFocusedPanel: (type: 'file', entityId: string, label: string) => string;
-          };
-        };
-      };
+      const w = window as unknown as RendererTestWindow;
       const canvasStore = w.__test?.getCanvasStore?.();
       if (!canvasStore) throw new Error('window.__test.getCanvasStore is not available');
       canvasStore.openInFocusedPanel('file', tabEntityId, tabLabel);

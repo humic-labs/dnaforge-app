@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   test as base,
   expect,
@@ -86,8 +87,7 @@ const test = base.extend<{
 
 async function openLinear(page: Page, linearFixture: string): Promise<{ seqLen: number }> {
   await page.waitForFunction(
-    () =>
-      !!(window as unknown as { __test?: { openSequenceTab?: unknown } }).__test?.openSequenceTab,
+    () => !!(window as unknown as RendererTestWindow).__test?.openSequenceTab,
     null,
     { timeout: 30_000 }
   );
