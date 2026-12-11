@@ -73,6 +73,8 @@ import {
   type MountedCatalogSearchReader,
 } from '../shared/workspace-search-catalog';
 import {
+  cloneSqlRow as cloneRow,
+  evaluateRowMutation,
   evaluateExpr,
   evaluateSelect,
   getRowValue,
@@ -238,18 +240,6 @@ const LIMS_TABLE_NAMES = new Set([
   'lims_schema',
   'lims_schema_revision',
 ]);
-
-function cloneSqlValue(value: SqlValue): SqlValue {
-  return value instanceof Uint8Array ? value.slice() : value;
-}
-
-function cloneRow(row: SqlRow): SqlRow {
-  const next: SqlRow = {};
-  for (const [key, value] of Object.entries(row)) {
-    next[key] = cloneSqlValue(value);
-  }
-  return next;
-}
 
 function uniqueValueKey(value: SqlValue): string {
   if (typeof value === 'number') return `n:${value}`;
@@ -697,86 +687,33 @@ export function createHostedMemoryDb(
     if (stmt.kind === 'insert') {
       return executeInsertRaw(stmt, params);
     }
-    if (stmt.kind === 'delete') {
+    if (stmt.kind === 'delete' || stmt.kind === 'update') {
       const key = tableKey(stmt.table);
       if (key === 'entity_references' || key === 'entity_reference_revisions') {
         throw new HostedCapabilityError('db.reference-authority.native-command');
       }
-      const alias = stmt.alias ?? key;
-      const rows = table(key);
-      const next = stmt.where
-        ? rows.filter(
-            (row) =>
-              !isSqlTruthy(
-                evaluateExpr(
-                  stmt.where!,
-                  { sources: [{ alias, tableName: key, row }] },
-                  { store: queryStore, params }
-                )
-              )
-          )
-        : [];
-      const changes = rows.length - next.length;
-      if (changes > 0) {
-        tables.set(key, next);
+      if (stmt.kind === 'update') {
+        const allowedTables = new Set([key, (stmt.alias ?? key).toLowerCase()]);
+        const allowedCols = allowedColumnsForTable(
+          key,
+          stmt.assignments.map((item) => item.column)
+        );
+        for (const assignment of stmt.assignments) {
+          validateColumnScopedExpr(
+            assignment.value,
+            allowedTables,
+            allowedCols,
+            'db.update-expression'
+          );
+        }
+      }
+      const result = evaluateRowMutation(stmt, key, table(key), queryStore, params);
+      if (result.changes) {
+        if (stmt.kind === 'update') assertTableConstraints(key, result.rows);
+        tables.set(key, result.rows);
         invalidateTableIndexes(key);
       }
-      return { changes, lastInsertRowid: 0 };
-    }
-    if (stmt.kind === 'update') {
-      const key = tableKey(stmt.table);
-      if (key === 'entity_references' || key === 'entity_reference_revisions') {
-        throw new HostedCapabilityError('db.reference-authority.native-command');
-      }
-      const alias = stmt.alias ?? key;
-      const allowedTables = new Set([key, alias.toLowerCase()]);
-      const allowedCols = allowedColumnsForTable(
-        key,
-        stmt.assignments.map((item) => item.column)
-      );
-      for (const assignment of stmt.assignments) {
-        validateColumnScopedExpr(
-          assignment.value,
-          allowedTables,
-          allowedCols,
-          'db.update-expression'
-        );
-      }
-      const rows = table(key);
-      const targetIndexes: number[] = [];
-      for (let i = 0; i < rows.length; i += 1) {
-        const row = rows[i];
-        if (
-          !stmt.where ||
-          isSqlTruthy(
-            evaluateExpr(
-              stmt.where,
-              { sources: [{ alias, tableName: key, row }] },
-              { store: queryStore, params }
-            )
-          )
-        ) {
-          targetIndexes.push(i);
-        }
-      }
-      if (targetIndexes.length === 0) return { changes: 0, lastInsertRowid: 0 };
-      const targetSet = new Set(targetIndexes);
-      const proposedRows = rows.map((row, index) => {
-        if (!targetSet.has(index)) return row;
-        const next = cloneRow(row);
-        const scope: EvalScope = { sources: [{ alias, tableName: key, row }] };
-        for (const assignment of stmt.assignments) {
-          const value = evaluateExpr(assignment.value, scope, { store: queryStore, params });
-          setRowValue(next, assignment.column, value);
-        }
-        return next;
-      });
-      assertTableConstraints(key, proposedRows);
-      for (const index of targetIndexes) {
-        rows[index] = proposedRows[index];
-      }
-      invalidateTableIndexes(key);
-      return { changes: targetIndexes.length, lastInsertRowid: 0 };
+      return { changes: result.changes, lastInsertRowid: 0 };
     }
     if (stmt.kind === 'create') {
       if (stmt.tableName && stmt.constraints.length > 0) {

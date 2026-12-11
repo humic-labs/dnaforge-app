@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { createConversation, updateConversationTitleIfUnchanged } from '../db';
 import { getReferencesForMessage } from '../db/entity-references';
 import { getCurrentSequenceFileForDocumentId } from '../db/workspace-catalog';
 import { initPlatform } from '../platform';
@@ -39,6 +40,40 @@ describe('browser SQL fixture unsupported operations', () => {
         ['m1', 'r2', 1]
       )
     ).rejects.toThrow(/INSERT OR IGNORE/i);
+  });
+
+  it('retains a locked or manually renamed conversation when an old title suggestion arrives', async () => {
+    seedMockData('conversations', [
+      { id: 'locked', title: 'Notes', title_locked: 1 },
+      { id: 'renamed', title: 'My title', title_locked: 0 },
+    ]);
+    await createConversation('open', 'Notes', null);
+    for (const id of ['locked', 'renamed', 'open']) {
+      await expect(updateConversationTitleIfUnchanged(id, 'Notes', 'Suggestion')).resolves.toBe(
+        id === 'open'
+      );
+    }
+    await expect(db.select('SELECT title FROM conversations ORDER BY id')).resolves.toEqual([
+      { title: 'Notes' },
+      { title: 'Suggestion' },
+      { title: 'My title' },
+    ]);
+  });
+
+  it('deletes only the specified relationship when another row shares the message', async () => {
+    seedMockData('message_references', [
+      { message_id: 'm', reference_id: 'a' },
+      { message_id: 'm', reference_id: 'b' },
+    ]);
+    await expect(
+      db.execute('DELETE FROM message_references WHERE message_id = ? AND reference_id = ?', [
+        'm',
+        'a',
+      ])
+    ).resolves.toMatchObject({ changes: 1 });
+    await expect(db.select('SELECT reference_id FROM message_references')).resolves.toEqual([
+      { reference_id: 'b' },
+    ]);
   });
 
   it('reads only the selected message’s reference rows in their saved order', async () => {

@@ -1190,6 +1190,43 @@ interface EvalContext {
   readonly groupRows?: readonly EvalScope[];
 }
 
+export function cloneSqlRow(row: SqlRow): SqlRow {
+  const next: SqlRow = {};
+  for (const [key, value] of Object.entries(row)) {
+    next[key] = value instanceof Uint8Array ? value.slice() : value;
+  }
+  return next;
+}
+
+export function evaluateRowMutation(
+  stmt: UpdateStmt | DeleteStmt,
+  tableName: string,
+  rows: readonly SqlRow[],
+  store: QueryTableStore,
+  params: readonly SqlValue[]
+): { rows: SqlRow[]; changes: number } {
+  const alias = stmt.alias ?? tableName;
+  const context = { store, params };
+  const proposed: SqlRow[] = [];
+  let changes = 0;
+  for (const row of rows) {
+    const scope = { sources: [{ alias, tableName, row }] };
+    if (stmt.where && !isSqlTruthy(evaluateExpr(stmt.where, scope, context))) {
+      proposed.push(row);
+      continue;
+    }
+    changes++;
+    if (stmt.kind === 'update') {
+      const next = cloneSqlRow(row);
+      for (const assignment of stmt.assignments) {
+        setRowValue(next, assignment.column, evaluateExpr(assignment.value, scope, context));
+      }
+      proposed.push(next);
+    }
+  }
+  return { rows: proposed, changes };
+}
+
 export function isSqlTruthy(value: SqlValue): boolean {
   if (value === null || value === undefined || value === false || value === 0) return false;
   if (typeof value === 'string') return Number(value) !== 0 && value.length > 0;
