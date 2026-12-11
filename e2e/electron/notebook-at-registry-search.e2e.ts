@@ -5,6 +5,7 @@ import { declareStandaloneCoordinateFiles } from './helpers/standalone-coordinat
 import { randomUUID } from 'node:crypto';
 import { cpSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const BUNDLE = join(
   __dirname,
@@ -105,10 +106,7 @@ test('sidebar search recovers entries missed while index maintenance was absent'
   await reopened.getByPlaceholder('Search pages, sequences, primers...').fill('Recovered index');
   const result = reopened.getByRole('button', { name: `Open ${title} (Notebook)`, exact: true });
   await expect(result).toBeEnabled();
-  await test.info().attach('repaired-index-search', {
-    body: await reopened.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('repaired-index-search', pngAttachment(await reopened.screenshot()));
   const after = await reopened.evaluate(
     (id) =>
       window.electronAPI.db.select<Array<{ id: string; name: string }>>(
@@ -196,10 +194,7 @@ test('notebook @ search finds Registry records and project files, and their link
     exact: true,
   });
   await expect(sidebarResult).toBeEnabled();
-  await test.info().attach('indexed-sidebar-search', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('indexed-sidebar-search', pngAttachment(await page.screenshot()));
   await sidebarResult.click();
   await expect(page.locator('[role="tab"][data-tab-type="structure"]')).toHaveAttribute(
     'data-tab-label',
@@ -233,10 +228,7 @@ test('notebook @ search finds Registry records and project files, and their link
   await expect(menu.getByTestId('mention-menu-item').filter({ hasText: '1BNA.pdb' })).toHaveCount(
     1
   );
-  await test.info().attach('indexed-notebook-search', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('indexed-notebook-search', pngAttachment(await page.screenshot()));
   await page.keyboard.press('Enter');
   const structureChip = page.locator('[data-testid="mention-node"][data-entity-type="structure"]');
   await expect(structureChip).toHaveAttribute('data-path', STRUCTURE_REL);
@@ -260,8 +252,5 @@ test('notebook @ search finds Registry records and project files, and their link
     body: Buffer.from(JSON.stringify({ indexEvidence, searchErrors, strainId: strain.id })),
     contentType: 'application/json',
   });
-  await test.info().attach('indexed-search-opened-results', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('indexed-search-opened-results', pngAttachment(await page.screenshot()));
 });

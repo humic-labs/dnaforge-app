@@ -3,10 +3,14 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { basename, relative, sep } from 'node:path';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  test,
+  expect,
+  fileTreeItemByName,
+} from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 test.use({ sidecarOwnership: 'electron' });
 

@@ -18,11 +18,7 @@ import {
   type WorkspaceSyncEnablementTelemetryEvent,
 } from './workspace-sync-enablement-telemetry';
 import { createSchemaTestDb } from './__tests__/schema-test-db';
-import {
-  createFileTestDb,
-  openReadonlyFileTestDb,
-  insertWorkspaceRow,
-} from './__tests__/test-db';
+import { createFileTestDb, openReadonlyFileTestDb, insertWorkspaceRow } from './__tests__/test-db';
 
 const REMOTE = '44444444-4444-4444-8444-444444444444';
 const ORIGIN: OptionalTelemetryOrigin = {
@@ -282,32 +278,28 @@ describe('committed native cloud backup enablement', () => {
   });
 
   it('reads committed WAL data through the readonly owner during a concurrent write', async () => {
-    const file = createFileTestDb('enablement-committed');
-    try {
-      ensureSchema(file.db, file.dbPath);
-      seed(file.db);
-      await enable(file.db);
-      publishWorkspaceSyncEnablementTelemetry(file.db);
-      const reader = readers[0];
-      if (!reader) throw new Error('Expected the committed reader fixture.');
-      expect(() =>
-        file.db.transaction(() => {
-          file.db
-            .prepare(
-              `UPDATE settings SET value = json_set(value, '$.origin.classification', 'private')
+    using file = createFileTestDb('enablement-committed');
+    ensureSchema(file.db, file.dbPath);
+    seed(file.db);
+    await enable(file.db);
+    publishWorkspaceSyncEnablementTelemetry(file.db);
+    const reader = readers[0];
+    if (!reader) throw new Error('Expected the committed reader fixture.');
+    expect(() =>
+      file.db.transaction(() => {
+        file.db
+          .prepare(
+            `UPDATE settings SET value = json_set(value, '$.origin.classification', 'private')
                WHERE substr(key,1,?) = ?`
-            )
-            .run(
-              WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX.length,
-              WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX
-            );
-          expect(reader()?.origin.classification).toBe('synthetic');
-          throw new Error('rollback fixture write');
-        })()
-      ).toThrow('rollback fixture write');
-      expect(reader()?.origin.classification).toBe('synthetic');
-    } finally {
-      file.cleanup();
-    }
+          )
+          .run(
+            WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX.length,
+            WORKSPACE_SYNC_ENABLEMENT_TELEMETRY_PREFIX
+          );
+        expect(reader()?.origin.classification).toBe('synthetic');
+        throw new Error('rollback fixture write');
+      })()
+    ).toThrow('rollback fixture write');
+    expect(reader()?.origin.classification).toBe('synthetic');
   });
 });

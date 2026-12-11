@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { test, expect } from './harness-fixtures';
 import { assertCanvasHasContent, sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const SOURCE = `/@fs${resolve(__dirname, '../../packages/core/workspace-editor/src')}`;
 
@@ -657,14 +658,13 @@ test('complete scientific rows match native painting across every GPU layer @seq
     return result;
   }, SOURCE);
   const { poseImage, ...metrics } = results;
-  await test.info().attach('scientific-retained-pose-native-left-gpu-right', {
-    body: Buffer.from(poseImage.split(',')[1], 'base64'),
-    contentType: 'image/png',
-  });
-  await test.info().attach('scientific-row-native-gpu-metrics', {
-    body: JSON.stringify(metrics, null, 2),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach(
+      'scientific-retained-pose-native-left-gpu-right',
+      pngAttachment(Buffer.from(poseImage.split(',')[1], 'base64'))
+    );
+  await test.info().attach('scientific-row-native-gpu-metrics', jsonAttachment(metrics, 2));
   expect(results.gpuError).toBe(0);
   expect(results.meanDifference).toBeLessThan(3);
   expect(results.inkRatio).toBeGreaterThan(0.94);
@@ -878,10 +878,7 @@ for (const dpr of [1, 2]) {
       },
       { src: SOURCE, dpr }
     );
-    await test.info().attach('native-gpu-metrics', {
-      body: JSON.stringify(results, null, 2),
-      contentType: 'application/json',
-    });
+    await test.info().attach('native-gpu-metrics', jsonAttachment(results, 2));
     for (const result of results) {
       expect(result.gpuError).toBe(0);
       expect(result.vertices).toBeGreaterThan(0);

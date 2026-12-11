@@ -1,6 +1,7 @@
 // @electron-lane linux
 import type { Page } from '@playwright/test';
 import { test, expect } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function controlInventory(page: Page) {
   return page.getByTestId('design-drawer').evaluate((drawer) => {
@@ -121,10 +122,7 @@ test('first-time method and Draft controls follow actual part entry without hidd
       scrollTop: scroll.scrollTop,
     };
   });
-  await testInfo.attach('before-draft-viewport.json', {
-    body: JSON.stringify(geometry),
-    contentType: 'application/json',
-  });
+  await testInfo.attach('before-draft-viewport.json', jsonAttachment(geometry));
   expect(geometry.followsLastPart).toBe(true);
   expect(geometry.action.top).toBeGreaterThanOrEqual(geometry.part.bottom);
   expect(geometry.action.top).toBeGreaterThanOrEqual(geometry.clip.top);
@@ -140,11 +138,11 @@ test('first-time method and Draft controls follow actual part entry without hidd
   await page.getByTestId('assembly-method-option-nebuilder').click();
   await expect(parts.getByTestId('assembly-method-select')).toHaveText('NEBuilder');
   inventory.push(await assertAssemblyActions(page, 'method-switch'));
-  await testInfo.attach('assembly-action-inventory.json', {
-    body: JSON.stringify({
+  await testInfo.attach(
+    'assembly-action-inventory.json',
+    jsonAttachment({
       scope: 'known assembly-level intents; unnamed historical duplicate is not identified',
       inventory,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

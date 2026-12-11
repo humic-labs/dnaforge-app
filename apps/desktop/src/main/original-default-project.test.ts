@@ -105,18 +105,14 @@ describe('original My Project identity', () => {
   it('recognizes a genuinely fresh profile despite its automatic pre-initialization backup', () => {
     const freshPath = join(root, 'fresh', 'dnaforge.db');
     mkdirSync(join(root, 'fresh'));
-    const fresh = openFileTestDb(freshPath);
-    try {
-      fresh.pragma('journal_mode = WAL');
-      ensureSchema(fresh, freshPath, { openDatabase: openReadonlyFileTestDb });
-      const entries = readdirSync(join(root, 'fresh')).sort();
-      expect(
-        resolveOriginalDefaultProject(fresh, { openDatabase: openReadonlyFileTestDb })
-      ).toMatchObject({ status: 'unresolved', reason: 'identity-not-recorded' });
-      expect(readdirSync(join(root, 'fresh')).sort()).toEqual(entries);
-    } finally {
-      fresh.close();
-    }
+    using fresh = openFileTestDb(freshPath);
+    fresh.pragma('journal_mode = WAL');
+    ensureSchema(fresh, freshPath, { openDatabase: openReadonlyFileTestDb });
+    const entries = readdirSync(join(root, 'fresh')).sort();
+    expect(
+      resolveOriginalDefaultProject(fresh, { openDatabase: openReadonlyFileTestDb })
+    ).toMatchObject({ status: 'unresolved', reason: 'identity-not-recorded' });
+    expect(readdirSync(join(root, 'fresh')).sort()).toEqual(entries);
   });
   it('records an explicit choice of the existing original and refuses a later replacement', () => {
     project(1, 'original-project', 'Renamed original');

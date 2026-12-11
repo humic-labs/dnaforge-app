@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { ElectronApplication, Page } from '@playwright/test';
 import * as XLSX from 'xlsx';
-import { expect, test } from './electron-fixtures';
+import { type InstalledMainTestGlobals, expect, test } from './electron-fixtures';
 import { WORKSPACE_SYNC_DATABASE_BUSY_MESSAGE } from '../../apps/desktop/src/shared/workspace-sync-errors';
 import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
@@ -31,7 +31,6 @@ import {
   proceedPastDestination,
 } from './lims-shared';
 import { listAllTools } from './helpers/mcp-tool-list';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 type ProteinProjection = {
   id: string;

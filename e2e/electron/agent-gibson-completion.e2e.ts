@@ -5,6 +5,7 @@ import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool } from './helpers/accepted-assembly-mcp';
 import { runGibsonAgentWorkflow } from '../helpers/gibson-agent-workflow.mjs';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('default local agent drafts, refines and finalizes the exact RAD51 construct in its saved project', async ({
   page,
@@ -22,14 +23,11 @@ test('default local agent drafts, refines and finalizes the exact RAD51 construc
         call: (name: string, args: Record<string, unknown>) => callStdioTool(client, name, args),
         step: async (name: string, assertion: () => Promise<void>) => {
           await assertion();
-          await testInfo.attach(name, { body: await page.screenshot(), contentType: 'image/png' });
+          await testInfo.attach(name, pngAttachment(await page.screenshot()));
         },
       });
       expect(errors).toEqual([]);
-      await testInfo.attach('gibson-completion', {
-        body: JSON.stringify(evidence),
-        contentType: 'application/json',
-      });
+      await testInfo.attach('gibson-completion', jsonAttachment(evidence));
     },
     { label: 'E2E-4083 default authoring grant' }
   );

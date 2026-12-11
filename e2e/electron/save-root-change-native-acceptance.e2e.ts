@@ -29,6 +29,7 @@ import {
   test,
   workflowConsent,
 } from './helpers/native-workflow-telemetry';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const content = readFileSync('test-fixtures/sequences/circular/pUC19.gb', 'utf8');
 const sequence = parseGenBankFull(content);
@@ -390,8 +391,9 @@ test('native pending Save preserves its captured root and newer revision after p
       expect(await pauseControl(app, 'read', source.documentId)).toEqual(checkpoint);
       const otherBeforeRelease = await retainMaterial(testInfo, other, 'other-before-release');
       await retainMaterial(testInfo, source, 'source-after-root-change');
-      await testInfo.attach('root-change-before-release', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'root-change-before-release',
+        jsonAttachment({
           checkpoint,
           firstCapture,
           pendingJournal,
@@ -400,9 +402,8 @@ test('native pending Save preserves its captured root and newer revision after p
           replaced,
           mountedRoots: [other.root],
           legacyCurrentPath: currentPath,
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
       await pauseControl(app, 'release', source.documentId);
       released = true;
       const terminal = await nativeWorkflowResult(collector, after, {
@@ -485,8 +486,9 @@ test('native pending Save preserves its captured root and newer revision after p
         expect(git(source, 'show', `${commit}:${relative(source.root, path)}`)).toBe(
           readFileSync(path, 'utf8')
         );
-      await testInfo.attach('root-change-save-result', {
-        body: JSON.stringify({
+      await testInfo.attach(
+        'root-change-save-result',
+        jsonAttachment({
           sourceDocumentId: source.documentId,
           otherDocumentId: other.documentId,
           capturedRevision: firstCapture.revision,
@@ -497,9 +499,8 @@ test('native pending Save preserves its captured root and newer revision after p
           finalPackageRevision: head.id,
           completedPackageCommits: markerCommits,
           rawWorkspaceCommits: git(source, 'log', '--format=%H %s', `${originalHead}..HEAD`),
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
     })(),
   ]);
   const failures: unknown[] = observed

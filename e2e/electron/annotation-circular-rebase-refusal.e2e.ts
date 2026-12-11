@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -16,6 +17,7 @@ import { expect, openSequenceDocument, test } from './electron-fixtures';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { wrapNucleotidePoints } from '../helpers/wrap-viewer';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const featureSchema = z
   .object({
@@ -69,38 +71,6 @@ async function ownerSnapshot(page: Page) {
         model: store.sequences[documentId],
       };
     })
-  );
-}
-
-async function reconcileImportedProject(page: Page, workspaceRoot: string): Promise<void> {
-  await page.evaluate(
-    (root) =>
-      new Promise<void>((resolve, reject) => {
-        const cleanup = () => {
-          window.removeEventListener('waypoint:workspace-reconciled', onReconciled);
-          window.clearTimeout(timeout);
-        };
-        const onReconciled = (event: Event) => {
-          const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
-          if (
-            typeof detail !== 'object' ||
-            detail === null ||
-            Reflect.get(detail, 'workspaceRoot') !== root
-          )
-            return;
-          cleanup();
-          resolve();
-        };
-        const timeout = window.setTimeout(() => {
-          cleanup();
-          reject(new Error(`Workspace reconcile did not complete for ${root}`));
-        }, 30_000);
-        window.addEventListener('waypoint:workspace-reconciled', onReconciled);
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', { detail: { workspaceRoot: root } })
-        );
-      }),
-    workspaceRoot
   );
 }
 
@@ -162,7 +132,7 @@ test('native retained circular candidates refuse rebase after a managed sequence
       return { productPath: imported.packageProductPaths[0], rootPath: project.rootPath };
     }, content)
   );
-  await reconcileImportedProject(page, opened.rootPath);
+  await reconcileWorkspaceAndWait(page, opened.rootPath);
   const loaded = z
     .object({ documentId: z.string() })
     .parse(await openSequenceDocument(page, opened.productPath));
@@ -262,10 +232,10 @@ test('native retained circular candidates refuse rebase after a managed sequence
       expect(before.candidates[0].sourceFeature).toEqual(feature);
       operations.push({ imported, target, feature, before });
     }
-    await info.attach('circular-rebase-before-save', {
-      body: JSON.stringify({ initial, originalPhysical, operations }),
-      contentType: 'application/json',
-    });
+    await info.attach(
+      'circular-rebase-before-save',
+      jsonAttachment({ initial, originalPhysical, operations })
+    );
     await page.getByTestId('sequence-edit-button').click();
     await expect(page.getByTestId('edit-mode-bar')).toBeVisible();
     const [point] = await wrapNucleotidePoints(page, [7]);
@@ -377,10 +347,10 @@ test('native retained circular candidates refuse rebase after a managed sequence
       expect(git()).toEqual(savedGit);
       refusals.push({ strand: operation.feature.strand, after, applied, actions });
     }
-    await info.attach('circular-rebase-refusals', {
-      body: JSON.stringify({ saved, savedPhysical, savedGit, refusals }),
-      contentType: 'application/json',
-    });
+    await info.attach(
+      'circular-rebase-refusals',
+      jsonAttachment({ saved, savedPhysical, savedGit, refusals })
+    );
     await electronApp.evaluate(({ Menu }) => {
       const find = (items: Electron.MenuItem[]): Electron.MenuItem | undefined => {
         for (const item of items) {
@@ -404,14 +374,14 @@ test('native retained circular candidates refuse rebase after a managed sequence
     await expect.poll(() => ownerSnapshot(page)).toEqual(saved);
     expect(physical()).toEqual(savedPhysical);
     expect(git()).toEqual(savedGit);
-    await info.attach('circular-rebase-reopen', {
-      body: JSON.stringify({
+    await info.attach(
+      'circular-rebase-reopen',
+      jsonAttachment({
         reopened: await ownerSnapshot(page),
         physical: physical(),
         git: git(),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     await client.close();
   }

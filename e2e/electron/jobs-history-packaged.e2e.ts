@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { writeTelemetrySuppressionFence } from '@waypoint/analytics-policy/telemetry-suppression-fence';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const APP_PATH = process.env.WAYPOINT_APP_PATH ? resolve(process.env.WAYPOINT_APP_PATH) : null;
 test.skip(process.platform !== 'darwin', 'Packaged Jobs acceptance currently runs on macOS.');
@@ -150,17 +151,17 @@ test('the packaged CLI and left Jobs sidebar retain the same human action histor
     await expect(page.getByTestId('files-sidebar')).toBeVisible();
     expect(readFileSync(notesPath, 'utf8')).toBe(notes);
     expect(submissions).toEqual([]);
-    await testInfo.attach('receipt', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'receipt',
+      jsonAttachment({
         runtime,
         operationId: operation.id,
         actions: history.actions,
         workspace,
         userData,
         sourceWrites: false,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     await session.app.close();
     await expect.poll(() => cli('runtimes')).toEqual({ runtimes: [] });
     activeSession = await launchPackagedElectronOverCdp({
@@ -190,28 +191,28 @@ test('the packaged CLI and left Jobs sidebar retain the same human action histor
       retainedRow.getByRole('button', { name: 'Release result', exact: true })
     ).toHaveCount(0);
     expect(readFileSync(notesPath, 'utf8')).toBe(notes);
-    await testInfo.attach('restart-receipt', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'restart-receipt',
+      jsonAttachment({
         operationId: operation.id,
         runtimeId: runtime.id,
         retiredOnExit: true,
         retainedAfterRestart: true,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     try {
       if (!activeSession.page.isClosed()) {
         await activeSession.page.screenshot({
           path: testInfo.outputPath('final-sidebar-state.png'),
         });
-        await testInfo.attach('visible-state', {
-          body: JSON.stringify({
+        await testInfo.attach(
+          'visible-state',
+          jsonAttachment({
             tabs: await activeSession.page.locator('[role="tab"][data-tab-id]').allTextContents(),
             body: (await activeSession.page.locator('body').innerText()).slice(0, 5000),
-          }),
-          contentType: 'application/json',
-        });
+          })
+        );
       }
       await testInfo.attach('main-log', { body: session.mainOutput(), contentType: 'text/plain' });
       if (activeSession !== session)

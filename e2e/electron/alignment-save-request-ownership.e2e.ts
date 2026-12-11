@@ -11,6 +11,7 @@ import {
   installOpenDialogQueue,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({ name: 'alignment-save-request-ownership' }, (workspace) => {
   const sequence = parseGenBankFull(readFileSync(workspace.gbFile, 'utf8')).sequence;
@@ -209,10 +210,10 @@ test('a newer session name survives a delayed native save hash and application r
     await rename('Earlier saved name');
     await expect.poll(async () => (await boundary()).held).toBe(true);
     await rename('Latest saved name');
-    await testInfo.attach('newer-name-while-native-hash-held', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach(
+      'newer-name-while-native-hash-held',
+      pngAttachment(await page.screenshot())
+    );
     await page.evaluate(
       () =>
         new Promise<void>((resolve) => {
@@ -252,19 +253,19 @@ test('a newer session name survives a delayed native save hash and application r
       expect.objectContaining({ id: original.id, name: 'Latest saved name' })
     );
     expect(persisted.sessions.find((item) => item.id === original.id)?.tracks).toHaveLength(1);
-    await testInfo.attach('persisted-alignment-before-reload', {
-      body: JSON.stringify({ path, persisted, boundary: completed }, null, 2),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'persisted-alignment-before-reload',
+      jsonAttachment({ path, persisted, boundary: completed }, 2)
+    );
     await page.reload();
     await expect(page.getByTestId('sequence-loaded')).toBeVisible({ timeout: 30_000 });
     const alignmentToggle = page.getByTestId('toolbar-alignments');
     await expect(alignmentToggle).toHaveAttribute('data-active', /^(true|false)$/);
     const restoredPanelActive = await alignmentToggle.getAttribute('data-active');
-    await testInfo.attach('alignment-panel-state-before-reload-interaction', {
-      body: JSON.stringify({ restoredPanelActive, expectedSessionId: original.id }),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'alignment-panel-state-before-reload-interaction',
+      jsonAttachment({ restoredPanelActive, expectedSessionId: original.id })
+    );
     if (restoredPanelActive === 'false') {
       await alignmentToggle.click();
     }
@@ -278,8 +279,9 @@ test('a newer session name survives a delayed native save hash and application r
       .toMatchObject({ id: original.id, name: 'Latest saved name', tracks: [expect.anything()] });
     expect(JSON.parse(readFileSync(path, 'utf8')).sessions).toEqual(persisted.sessions);
     expect(errors).toEqual([]);
-    await testInfo.attach('saved-and-reloaded-alignment-history', {
-      body: JSON.stringify(
+    await testInfo.attach(
+      'saved-and-reloaded-alignment-history',
+      jsonAttachment(
         {
           documentId: original.documentId,
           referencePath: original.referencePath,
@@ -287,15 +289,10 @@ test('a newer session name survives a delayed native save hash and application r
           persisted,
           boundary: completed,
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
-    await testInfo.attach('reloaded-alignment-session', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+      )
+    );
+    await testInfo.attach('reloaded-alignment-session', pngAttachment(await page.screenshot()));
   } finally {
     await electronApp.evaluate(({ ipcMain }) => {
       const state = (globalThis as unknown as { alignmentSaveBoundary?: SaveBoundary })

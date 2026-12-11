@@ -3,14 +3,19 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { basename, join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { test, expect, fileTreeItemByName, resolveSequenceDocumentId } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  test,
+  expect,
+  fileTreeItemByName,
+  resolveSequenceDocumentId,
+} from './electron-fixtures';
 import { createMcpTestClient, useStdioClient } from './helpers/mcp-client-lifecycle';
 import {
   createDevMcpStdioTransport,
   createElectronMcpStdioTransport,
 } from './helpers/mcp-stdio-launch';
 import { listAllTools } from './helpers/mcp-tool-list';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const MCP_AGENT_IDENTITY = 'e2e2049-primer-lifecycle-e2e';
 const FULL_CAPABILITIES = [

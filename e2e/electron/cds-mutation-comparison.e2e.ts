@@ -8,6 +8,7 @@ import { verifyAnnotationMutationSectors } from './helpers/cds-annotation-mutati
 import { assertNonWrappedCdsConnector } from './helpers/cds-connector-workflow.mjs';
 import { presentedView } from './helpers/cds-comparison-pixels.mjs';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 const fixture = JSON.parse(
   readFileSync(
     join(__dirname, '../../test-fixtures/alignments/cds-mutation-gallery/cases.json'),
@@ -33,22 +34,16 @@ test('final CDS chevrons mark non-wild-type residues without original labels or 
   if ((await drawer.getAttribute('data-active')) !== 'true') await drawer.click();
   await expect(page.getByTestId('cds-comparison-controls')).toBeVisible();
   await expect(page.getByTestId('alignment-drop-target').locator('summary')).toHaveCount(0);
-  await test.info().attach('before-cds-feature-navigation', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('before-cds-feature-navigation', pngAttachment(await page.screenshot()));
   const result = await verifyFinalCdsGallery(page, fixture, {
     onCase: async (example: { name: string }, image?: Buffer) => {
-      if (image) await test.info().attach(example.name, { body: image, contentType: 'image/png' });
+      if (image) await test.info().attach(example.name, pngAttachment(image));
       if (example.name === 'Missense substitution') {
         const connector = await assertNonWrappedCdsConnector(page, {
           featureName: example.name,
           expectedColor: 0x9e9e9e,
         });
-        await test.info().attach('non-wrapped-alignment-cds-connector', {
-          body: JSON.stringify(connector),
-          contentType: 'application/json',
-        });
+        await test.info().attach('non-wrapped-alignment-cds-connector', jsonAttachment(connector));
       }
     },
   }).catch(async (error: unknown) => {
@@ -103,10 +98,7 @@ test('final CDS chevrons mark non-wild-type residues without original labels or 
         })
         .then(async (state) => {
           console.log('CDS_FAILED_STATE', JSON.stringify(state));
-          await test.info().attach('cds-gallery-failed-state', {
-            body: JSON.stringify(state),
-            contentType: 'application/json',
-          });
+          await test.info().attach('cds-gallery-failed-state', jsonAttachment(state));
           return state;
         }),
     ]);
@@ -150,29 +142,18 @@ test('final CDS chevrons mark non-wild-type residues without original labels or 
     }
     throw error;
   });
-  await test.info().attach('after-cds-gallery-and-alignment-reload', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await test.info().attach('final-cds-gallery-state', {
-    body: JSON.stringify(result),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach('after-cds-gallery-and-alignment-reload', pngAttachment(await page.screenshot()));
+  await test.info().attach('final-cds-gallery-state', jsonAttachment(result));
   expect(result.results).toHaveLength(19);
   expect(result.errors).toEqual([]);
   const sectors = await verifyAnnotationMutationSectors(page, {
     onCapture: async (name: string, body: Buffer, state?: unknown) => {
       await test.info().attach(name, { body, contentType: 'image/png' });
-      if (state)
-        await test.info().attach(`${name}-state`, {
-          body: JSON.stringify(state),
-          contentType: 'application/json',
-        });
+      if (state) await test.info().attach(`${name}-state`, jsonAttachment(state));
     },
   });
-  await test.info().attach('annotation-mutation-zoom-and-palette-state', {
-    body: JSON.stringify(sectors),
-    contentType: 'application/json',
-  });
+  await test.info().attach('annotation-mutation-zoom-and-palette-state', jsonAttachment(sectors));
   expect(sectors.errors).toEqual([]);
 });

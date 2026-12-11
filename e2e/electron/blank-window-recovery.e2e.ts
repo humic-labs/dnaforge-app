@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import {
+  type InstalledMainTestGlobals,
   testWithWorkspace,
   expect,
   fileTreeItemByName,
@@ -13,7 +14,7 @@ import {
 } from './electron-fixtures';
 import type { TestWorkspace } from './fixtures/git-workspace';
 import { interceptDialog, restoreDialog } from './helpers/dialog-intercept';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = testWithWorkspace({ name: 'blank-window-recovery' });
 
@@ -203,10 +204,7 @@ test('Reload Window in the crash prompt reopens open sequences with their unsave
       );
     await expect.poll(async () => (await prompts()).length, { timeout: 15_000 }).toBe(1);
     const [prompt] = await prompts();
-    await test.info().attach('crash-prompt', {
-      body: JSON.stringify(prompt, null, 2),
-      contentType: 'application/json',
-    });
+    await test.info().attach('crash-prompt', jsonAttachment(prompt, 2));
     expect(prompt).toEqual({
       title: 'Window Stopped Working',
       message: 'The DNAForge window stopped working.',

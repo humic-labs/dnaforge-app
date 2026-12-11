@@ -197,7 +197,7 @@ describe('Benchling migration telemetry durability', () => {
   );
 
   it('keeps acceptance and attempt atomic and refuses publication before commit', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db, false, {}, { captureOrigin: () => null });
     const initial = run();
     expect(() =>
@@ -213,11 +213,10 @@ describe('Benchling migration telemetry durability', () => {
       n: 0,
     });
     store.close();
-    db.close();
   });
 
   it('does not count adoption of an existing project as an initial import', () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const captureOrigin = vi.fn(() => null);
     const store = new MigrationStore(db, false, {}, { captureOrigin });
     store.saveRun({ ...run(), workspaceOrigin: { kind: 'adopted_existing', workspaceDbId: 1 } });
@@ -225,7 +224,6 @@ describe('Benchling migration telemetry durability', () => {
     expect(store.listMigrationTelemetryAcceptances('private-run-id')).toEqual([]);
     expect(captureOrigin).not.toHaveBeenCalled();
     store.close();
-    db.close();
   });
 
   it('freezes analytics authority at accepted start instead of terminal publication', () => {
@@ -236,7 +234,7 @@ describe('Benchling migration telemetry durability', () => {
       classification: 'synthetic' as const,
     };
     const captureOrigin = vi.fn(() => origin);
-    const db = createTestDb();
+    using db = createTestDb();
     const store = new MigrationStore(db, false, {}, { captureOrigin });
     const initial = run();
     store.saveRun(initial);
@@ -272,7 +270,6 @@ describe('Benchling migration telemetry durability', () => {
       origin: { contextId: '44444444-4444-4444-8444-444444444444' },
     });
     store.close();
-    db.close();
   });
 
   it('persists one immutable terminal receipt and allocates monotonic attempt sequences', () => {

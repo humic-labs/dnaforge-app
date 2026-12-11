@@ -3,10 +3,14 @@ import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-te
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { HOSTED_REFERENCE_CATALOG_V1 } from '../../apps/desktop/src/main/reference-assets/hosted-reference-catalog';
-import { collectPageErrors, expect, test } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  expect,
+  test,
+} from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { listAllTools } from './helpers/mcp-tool-list';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const DIRECT_BIGWIG_URL = 'https://hgdownload.soe.ucsc.edu/gbdb/hg38/bbi/gc5BaseBw/gc5Base.bw';
 const DIRECT_BIGWIG_LABEL = 'GC Percent (5-base)';

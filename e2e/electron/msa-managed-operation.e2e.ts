@@ -5,9 +5,8 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
-import { expect, test } from './electron-fixtures';
+import { type InstalledMainTestGlobals, expect, test } from './electron-fixtures';
 import { API_DIR, ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 test.use({ sidecarOwnership: 'electron' });
 

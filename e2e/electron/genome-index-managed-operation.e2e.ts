@@ -3,8 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { expect, testWithWorkspace } from './electron-fixtures';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
+import { type InstalledMainTestGlobals, expect, testWithWorkspace } from './electron-fixtures';
 
 const repoRoot = resolve(__dirname, '../..');
 const originalIndexerPath = process.env.DNA_INDEXER_PATH;

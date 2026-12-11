@@ -15,6 +15,7 @@ import { prepareEntityReferenceRow } from '../../apps/desktop/src/shared/entity-
 import { projectResourceReferenceHref } from '../../apps/desktop/src/shared/project-resource-reference';
 import { savedReferenceHref } from '../../apps/desktop/src/shared/saved-reference-url';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test.use({ sidecarOwnership: 'electron' });
 
@@ -43,10 +44,8 @@ async function appearance(chip: Locator) {
 }
 
 async function capture(page: Page, name: string, state: unknown) {
-  await test.info().attach(name, { body: await page.screenshot(), contentType: 'image/png' });
-  await test
-    .info()
-    .attach(`${name}-state`, { body: JSON.stringify(state), contentType: 'application/json' });
+  await test.info().attach(name, pngAttachment(await page.screenshot()));
+  await test.info().attach(`${name}-state`, jsonAttachment(state));
 }
 
 test('references share the approved stroke-free appearance and saved Track View identity', async ({
@@ -115,10 +114,7 @@ test('references share the approved stroke-free appearance and saved Track View 
   const view = (response.structuredContent as { result: TrackViewCommandResult }).result;
   if (view.operation === 'references')
     throw new Error('The native owner returned no saved Track View.');
-  await test.info().attach('native-view-producer-result', {
-    body: JSON.stringify(view),
-    contentType: 'application/json',
-  });
+  await test.info().attach('native-view-producer-result', jsonAttachment(view));
   const rootName = await page.evaluate((rootPath) => {
     const roots = (window as unknown as AppDevStores).__workspaceStore.getState().folders;
     const root = roots.find((folder) => folder.path === rootPath);

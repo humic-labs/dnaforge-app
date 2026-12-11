@@ -22,6 +22,7 @@ import {
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 import type { ClipboardPreservation } from './helpers/terminal-clipboard-snapshot';
+import { pngAttachment } from '../helpers/test-attachments';
 
 type Receipt = { event?: string; properties?: Record<string, unknown> };
 interface LocalCollector extends NativeWorkflowPrivacyCollector {
@@ -816,10 +817,12 @@ for (const placement of ['button', 'keyboard', 'drag', 'drag-cancel', 'stale-cop
       await row.dragTo(destination.getByTestId('assembly-empty-parts-cue'));
       if (process.env.DNAFORGE_DIGEST_DRAG_GEOMETRY === '1') {
         await page.evaluate(() => document.fonts.ready);
-        await test.info().attach('native-rd-drop-state', {
-          body: await page.screenshot({ type: 'png', animations: 'disabled' }),
-          contentType: 'image/png',
-        });
+        await test
+          .info()
+          .attach(
+            'native-rd-drop-state',
+            pngAttachment(await page.screenshot({ type: 'png', animations: 'disabled' }))
+          );
       }
       const confirm = page.getByRole('dialog', {
         name: 'Add RD Fragment to Assembly?',

@@ -4,9 +4,14 @@ import { copyFileSync, existsSync, readdirSync, realpathSync } from 'fs';
 import { join } from 'path';
 import type { ConsoleMessage, ElectronApplication, Page, Route } from '@playwright/test';
 import ncbiReplay from '../../apps/api/tests/fixtures/external/replay/ncbi-nuccore-nc000000.json';
-import { collectPageErrors, ELECTRON_E2E_API_PORT, test, expect } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  ELECTRON_E2E_API_PORT,
+  test,
+  expect,
+} from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const TEST_API_PORT = ELECTRON_E2E_API_PORT;
 const REPLAY_ACCESSION = 'NC_000000.1';

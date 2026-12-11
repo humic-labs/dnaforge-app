@@ -3,11 +3,9 @@ import { basename } from 'node:path';
 import { collectPageErrors, expect, fileTreeItemByName, test } from './electron-fixtures';
 import { FIXTURE_FILES } from './fixtures/git-workspace';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { pngAttachment } from '../helpers/test-attachments';
 
-test('Files resizing preserves unchanged canvas dimensions', async ({
-  page,
-  workspace,
-}, info) => {
+test('Files resizing preserves unchanged canvas dimensions', async ({ page, workspace }, info) => {
   const errors = collectPageErrors(page);
   const original = workspace.readFile();
   await fileTreeItemByName(page, basename(FIXTURE_FILES.smallCircular)).dblclick();
@@ -89,10 +87,7 @@ test('Files resizing preserves unchanged canvas dimensions', async ({
       body: Buffer.from(JSON.stringify(writes)),
       contentType: 'application/json',
     });
-    await info.attach('resized-sequence', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('resized-sequence', pngAttachment(await page.screenshot()));
     expect(writes.canvasCount).toBe(3);
     expect(writes.unchangedHeight).toBe(0);
     expect(workspace.readFile()).toBe(original);

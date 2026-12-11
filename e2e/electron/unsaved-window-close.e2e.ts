@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
 import { parseGenBankFull } from '@waypoint/sequence-utils';
 import {
+  type InstalledMainTestGlobals,
   expect,
   fileTreeItemByName,
   finishElectronBrowserTrace,
@@ -16,7 +17,6 @@ import {
   getDialogCallCount,
   getDialogResponseCount,
 } from './helpers/dialog-intercept';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const filename = 'unsaved-close.txt';
 const original = 'Saved content before attempting to close.';

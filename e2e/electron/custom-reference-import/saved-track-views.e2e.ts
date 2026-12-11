@@ -21,6 +21,7 @@ import { assertCanvasHasContentEventually } from '../../helpers/canvas-pixel-ass
 import { readLimsEntityProjectionById } from '../helpers/lims-audit-oracle';
 import { openHostedReferenceFromLibrary } from '../fixtures/reference-library';
 import { installOpenDialogQueue, restoreOpenDialog } from './native-open-dialog';
+import { jsonAttachment } from '../../helpers/test-attachments';
 
 const test = base.extend({
   userDataProfile: async ({ userDataProfile }, use) => {
@@ -259,10 +260,9 @@ test.describe('saved Track views', () => {
               .__instantViewFirstPaintEvidence ?? null
         )
         .catch((error: unknown) => ({ unavailable: String(error) }));
-      await test.info().attach('saved-track-view-first-paint-identities', {
-        body: JSON.stringify(firstPaintEvidence, null, 2),
-        contentType: 'application/json',
-      });
+      await test
+        .info()
+        .attach('saved-track-view-first-paint-identities', jsonAttachment(firstPaintEvidence, 2));
       (heldReadResponse as ServerResponse | null)?.end('released');
       readGate.closeAllConnections();
       await new Promise<void>((resolve) => readGate.close(() => resolve()));

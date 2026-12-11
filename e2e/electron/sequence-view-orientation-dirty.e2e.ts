@@ -1,7 +1,6 @@
 // @electron-lane linux
 import type { ElectronApplication, Page } from '@playwright/test';
-import { test, expect } from './electron-fixtures';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
+import { type InstalledMainTestGlobals, test, expect } from './electron-fixtures';
 
 type SequenceTestBridge = {
   openSequenceTab(filePath: string): Promise<string | null>;

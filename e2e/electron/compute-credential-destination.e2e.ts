@@ -4,6 +4,7 @@ import { build } from 'esbuild';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const protectedNames = [
   'x-dnaforge-compute-credential',
@@ -184,8 +185,9 @@ test('trusted Electron image, fetch and redirect hops enforce compute destinatio
     assertNoProtectedHeaders(untrusted);
     expect(await fixtureHandle.evaluate((fixture) => fixture.reads.length)).toBe(before);
     results.push({ case: 'untrusted', status: 'zero-secret-zero-lookup' });
-    await info.attach('credential-boundary-result', {
-      body: JSON.stringify(
+    await info.attach(
+      'credential-boundary-result',
+      jsonAttachment(
         {
           results,
           captures: captures.map(({ endpoint, path, headers }) => ({
@@ -196,11 +198,9 @@ test('trusted Electron image, fetch and redirect hops enforce compute destinatio
             ),
           })),
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
     await page.screenshot({ path: info.outputPath('sentinel-renderer.png') });
     await fixtureHandle.dispose();
   } finally {

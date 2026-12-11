@@ -10,6 +10,7 @@ import { writeTelemetrySuppressionFence } from '@waypoint/analytics-policy/telem
 import { createTestWorkspace } from './fixtures/git-workspace';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 import { preserveTerminalClipboard } from './helpers/terminal-clipboard-snapshot';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const appPath = process.env.WAYPOINT_APP_PATH ? resolve(process.env.WAYPOINT_APP_PATH) : null;
 const electron = "process.getBuiltinModule('module').createRequire(process.execPath)('electron')";
@@ -337,8 +338,9 @@ test('packaged terminal preserves private state, native paste, filename links an
     await closeCleanly(current);
     current = undefined;
     for (const session of restored) await expect.poll(() => alive(session.pid)).toBe(false);
-    await testInfo.attach('package-receipt.json', {
-      body: JSON.stringify({
+    await testInfo.attach(
+      'package-receipt.json',
+      jsonAttachment({
         appPath,
         asarSha256: createHash('sha256')
           .update(readFileSync(join(appPath, 'Contents/Resources/app.asar')))
@@ -346,9 +348,8 @@ test('packaged terminal preserves private state, native paste, filename links an
         shellIds: restored.map((session) => session.id),
         checkpointVersion: 2,
         pageErrors,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     passed = true;
   } catch (error) {
     if (current) {
@@ -356,8 +357,9 @@ test('packaged terminal preserves private state, native paste, filename links an
       const knownFixture =
         native.length > 0 && native.every((session) => session.profileId === 'packaged-bash');
       await testInfo
-        .attach('terminal-failure.json', {
-          body: JSON.stringify({
+        .attach(
+          'terminal-failure.json',
+          jsonAttachment({
             sessions: native.map(
               ({ profileId, shellPath, status, shellState, integration, exitCode, commands }) => ({
                 profileId,
@@ -380,9 +382,8 @@ test('packaged terminal preserves private state, native paste, filename links an
             mainOutput: current.mainOutput(),
             pageErrors,
             protocol,
-          }),
-          contentType: 'application/json',
-        })
+          })
+        )
         .catch(() => undefined);
     }
     throw error;

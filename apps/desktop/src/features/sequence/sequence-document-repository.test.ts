@@ -168,9 +168,8 @@ describe('sequence document identity resolution', () => {
   });
 
   it('follows a historical file UUID to the current package using real SQLite', async () => {
-    const db = createTestDb();
-    try {
-      db.exec(`
+    using db = createTestDb();
+    db.exec(`
         CREATE TABLE catalog_entities (id TEXT, type TEXT, status TEXT);
         CREATE TABLE catalog_entity_files (entity_id TEXT, path TEXT, file_kind TEXT, status TEXT, object_uuid TEXT);
         INSERT INTO catalog_entities VALUES ('sample-4e461e72', 'sequence', 'active');
@@ -178,25 +177,22 @@ describe('sequence document identity resolution', () => {
           ('sample-4e461e72', '/old-project/pYTK009', 'waypoint-sequence', 'historical', '8bbe96e2-d3c3-4fd6-9393-759d5741cffd'),
           ('sample-4e461e72', '/projects/ytk/pYTK009', 'waypoint-sequence', 'current', 'new-file-index-id');
       `);
-      mocks.select.mockImplementation(async (sql: string, params: (string | number | null)[]) =>
-        db.prepare(sql).all(...params)
-      );
-      await expect(
-        resolveSequenceDocument({
-          kind: 'catalog-sequence',
-          entityId: '8bbe96e2-d3c3-4fd6-9393-759d5741cffd',
-        })
-      ).resolves.toMatchObject({ ref });
-      expect(mocks.resolve).toHaveBeenCalledWith(ref, {});
-      db.exec("UPDATE catalog_entity_files SET status = 'historical'");
-      await expect(
-        resolveSequenceDocument({
-          kind: 'catalog-sequence',
-          entityId: '8bbe96e2-d3c3-4fd6-9393-759d5741cffd',
-        })
-      ).rejects.toThrow('no longer available');
-    } finally {
-      db.close();
-    }
+    mocks.select.mockImplementation(async (sql: string, params: (string | number | null)[]) =>
+      db.prepare(sql).all(...params)
+    );
+    await expect(
+      resolveSequenceDocument({
+        kind: 'catalog-sequence',
+        entityId: '8bbe96e2-d3c3-4fd6-9393-759d5741cffd',
+      })
+    ).resolves.toMatchObject({ ref });
+    expect(mocks.resolve).toHaveBeenCalledWith(ref, {});
+    db.exec("UPDATE catalog_entity_files SET status = 'historical'");
+    await expect(
+      resolveSequenceDocument({
+        kind: 'catalog-sequence',
+        entityId: '8bbe96e2-d3c3-4fd6-9393-759d5741cffd',
+      })
+    ).rejects.toThrow('no longer available');
   });
 });

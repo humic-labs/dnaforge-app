@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import { writeFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { waitForCanvasContent, waitForPaintFlush } from '../helpers/wait-for-settled';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const test = base.extend({
   workspace: async ({ workspace }, use) => {
@@ -59,17 +60,11 @@ test.describe('Canvas2D ORF rendering across LOD (real worker pipeline)', () => 
     });
     await page.waitForSelector('[data-testid="sequence-wrap-mode"]');
     await waitForCanvasContent(page, { timeout: 15_000 }).catch(() => waitForPaintFlush(page, 2));
-    await testInfo.attach('orf-initial-canvas-report', {
-      body: JSON.stringify(await readReport(page)),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('orf-initial-canvas-report', jsonAttachment(await readReport(page)));
   });
 
   test.afterEach(async ({ page }, testInfo) => {
-    await testInfo.attach('orf-final-canvas-report', {
-      body: JSON.stringify(await readReport(page)),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('orf-final-canvas-report', jsonAttachment(await readReport(page)));
   });
 
   lodTest('ORFs present at detail must remain present at feature LOD', async ({ page }) => {

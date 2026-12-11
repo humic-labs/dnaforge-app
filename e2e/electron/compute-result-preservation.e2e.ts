@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { collectPageErrors, test, expect } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const PDB =
   'HEADER    LEGACY COMPUTE RESULT\nATOM      1  CA  MET A   1       0.000   0.000   0.000  1.00 90.00           C\nEND\n';
@@ -115,8 +116,8 @@ test('deferred legacy compute results retain bytes, file visibility and saved id
   expect(inventory(folder)).toEqual(before);
   expect(readdirSync(root).filter((name) => /prediction|result\.dnaforge/.test(name))).toEqual([]);
   expect(errors).toEqual([]);
-  await info.attach('legacy-compute-preserved-inventory', {
-    body: JSON.stringify({ root, before, after: inventory(folder), binding }, null, 2),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'legacy-compute-preserved-inventory',
+    jsonAttachment({ root, before, after: inventory(folder), binding }, 2)
+  );
 });

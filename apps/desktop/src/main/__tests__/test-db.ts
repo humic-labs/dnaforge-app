@@ -9,7 +9,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const NATIVE_BINDING = path.join(__dirname, '__fixtures__', 'better_sqlite3_node.node');
 
-export function createTestDb(): Database.Database {
+function disposableDatabase(db: Database.Database) {
+  return Object.assign(db, {
+    [Symbol.dispose]() {
+      db.close();
+    },
+  });
+}
+
+export function createTestDb() {
   const db = new Database(':memory:', { nativeBinding: NATIVE_BINDING });
   let root: string | undefined;
   configureSavedFileBlobRoot(
@@ -22,49 +30,39 @@ export function createTestDb(): Database.Database {
     if (root) rmSync(root, { recursive: true, force: true });
     return result;
   };
-  return db;
+  return disposableDatabase(db);
 }
 
-export function openFileTestDb(filePath: string): Database.Database {
-  return new Database(filePath, { nativeBinding: NATIVE_BINDING });
+export function openFileTestDb(filePath: string) {
+  return disposableDatabase(new Database(filePath, { nativeBinding: NATIVE_BINDING }));
 }
 
-export function openReadonlyFileTestDb(filePath: string): Database.Database {
-  return new Database(filePath, {
-    nativeBinding: NATIVE_BINDING,
-    readonly: true,
-    fileMustExist: true,
-  });
+export function openReadonlyFileTestDb(filePath: string) {
+  return disposableDatabase(
+    new Database(filePath, {
+      nativeBinding: NATIVE_BINDING,
+      readonly: true,
+      fileMustExist: true,
+    })
+  );
 }
 
-export function createFileTestDb(
-  name = 'test',
-  initialDatabase?: Buffer
-): {
-  db: Database.Database;
-  dbPath: string;
-  tmpDir: string;
-  cleanup: () => void;
-} {
+export function createFileTestDb(name = 'test', initialDatabase?: Buffer) {
   const dir = mkdtempSync(path.join(tmpdir(), `waypoint-test-${name}-`));
   const dbPath = path.join(dir, 'dnaforge.db');
   if (initialDatabase) writeFileSync(dbPath, initialDatabase);
   const db = new Database(dbPath, { nativeBinding: NATIVE_BINDING });
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
-  return {
-    db,
-    dbPath,
-    tmpDir: dir,
-    cleanup: () => {
-      try {
-        db.close();
-      } catch {}
-      try {
-        rmSync(dir, { recursive: true, force: true });
-      } catch {}
-    },
-  };
+  function cleanup() {
+    try {
+      db.close();
+    } catch {}
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {}
+  }
+  return { db, dbPath, tmpDir: dir, cleanup, [Symbol.dispose]: cleanup };
 }
 
 export function insertWorkspaceRow(

@@ -9,6 +9,7 @@ import {
 import type { AppScenario } from '../../apps/desktop/src/test/scenarios/types';
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
+import { pngAttachment } from '../helpers/test-attachments';
 
 type IndexGate = { held: number; completed: number; release: () => void; restore: () => void };
 
@@ -155,10 +156,12 @@ test('Files activates the existing sequence while native project indexing is unf
     expect(readFileSync(product, 'utf8')).toBe(originalFile);
     await expect(page.getByTestId('toast-error')).toHaveCount(0);
     expect(errors).toEqual([]);
-    await test.info().attach('existing-sequence-visible-before-index-finishes', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await test
+      .info()
+      .attach(
+        'existing-sequence-visible-before-index-finishes',
+        pngAttachment(await page.screenshot())
+      );
   } finally {
     await electronApp.evaluate(() =>
       (globalThis as unknown as { __E2E4541: IndexGate }).__E2E4541.release()

@@ -87,6 +87,7 @@ import type { useWorkspaceStore } from '../../apps/desktop/src/stores/workspaceS
 import { redactTelemetryText } from '../../apps/desktop/src/shared/redact-telemetry';
 
 import type {} from '../desktop/types/window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 declare global {
   interface Window {
@@ -95,6 +96,7 @@ declare global {
 }
 
 export { ELECTRON_E2E_API_PORT } from './helpers/e2e-api-port';
+export type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 function electronScaleArgs(deviceScaleFactor: number | undefined): string[] {
   return deviceScaleFactor === undefined
@@ -1208,10 +1210,7 @@ async function attachRecordedFeatureFinalState(
             await handle.dispose();
           }
         }
-        await testInfo.attach('recorded-feature-final-state', {
-          body: image,
-          contentType: 'image/png',
-        });
+        await testInfo.attach('recorded-feature-final-state', pngAttachment(image));
       })
     );
   } catch (value) {
@@ -1810,10 +1809,7 @@ export const test = base.extend<ElectronTestFixtures>({
       if (protocolObserver) {
         try {
           const receipt = protocolObserver.finish();
-          await testInfo.attach('electron-protocol-failures', {
-            body: JSON.stringify(receipt),
-            contentType: 'application/json',
-          });
+          await testInfo.attach('electron-protocol-failures', jsonAttachment(receipt));
         } catch (value) {
           if (app) retainElectronDiagnosticFailure(app, 'protocol failure observation', value);
           else console.error('[electron-protocol-failures] Diagnostic retention failed', value);

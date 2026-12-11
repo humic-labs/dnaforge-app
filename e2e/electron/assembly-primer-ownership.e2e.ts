@@ -7,6 +7,7 @@ import { collectPageErrors, test, expect } from './electron-fixtures';
 import { withLocalMcpGrant } from './helpers/mcp-stdio-launch';
 import { callStdioTool } from './helpers/accepted-assembly-mcp';
 import { runGibsonAgentWorkflow } from '../helpers/gibson-agent-workflow.mjs';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 test('assembly drafting and acceptance retain full tailed primers without source attachments', async ({
   page,
@@ -88,14 +89,11 @@ test('assembly drafting and acceptance retain full tailed primers without source
         artifacts.push(read);
       }
       expect(errors).toEqual([]);
-      await testInfo.attach('assembly-primer-ownership', {
-        body: JSON.stringify({ evidence, sourceFiles, saved, artifacts, errors }),
-        contentType: 'application/json',
-      });
-      await testInfo.attach('accepted-assembly', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await testInfo.attach(
+        'assembly-primer-ownership',
+        jsonAttachment({ evidence, sourceFiles, saved, artifacts, errors })
+      );
+      await testInfo.attach('accepted-assembly', pngAttachment(await page.screenshot()));
     },
     { label: 'Assembly primer ownership' }
   );

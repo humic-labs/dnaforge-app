@@ -19,6 +19,7 @@ import {
 import { expect, test, fileTreeItemByName } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { listAllTools } from './helpers/mcp-tool-list';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const ACCESSION = 'P0CG47';
 
@@ -279,8 +280,9 @@ test('real public provider results retain exact identities through MCP and app r
     expect(externalFailures).toEqual([]);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
-    await test.info().attach('live-provider-identities', {
-      body: JSON.stringify({
+    await test.info().attach(
+      'live-provider-identities',
+      jsonAttachment({
         accession: ACCESSION,
         resourceId: fetched.external_resource_id,
         discoveredXrefCount: fetched.xref_count,
@@ -291,9 +293,8 @@ test('real public provider results retain exact identities through MCP and app r
         responseSha256: captured.responseSha256,
         candidateId: created.candidateId,
         graphSource: graph.source_uri,
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   } finally {
     stopObserving();
     await client?.close();

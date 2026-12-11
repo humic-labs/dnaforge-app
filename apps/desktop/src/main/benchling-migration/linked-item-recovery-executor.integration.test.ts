@@ -393,7 +393,7 @@ describe('offline linked-item recovery executor', () => {
       },
     });
 
-    const globalDb = createSchemaTestDb();
+    using globalDb = createSchemaTestDb();
     const unlocked = await unlockMigrationWorkspace({
       workspacePath,
       globalDb,
@@ -440,7 +440,6 @@ describe('offline linked-item recovery executor', () => {
         )
         .get(unlocked.workspaceDbId)
     ).toEqual({ count: 2 });
-    globalDb.close();
   });
 
   it('uses the recovery plan organization when another tenant makes global inference ambiguous', async () => {
@@ -550,7 +549,7 @@ describe('offline linked-item recovery executor', () => {
     ]);
     await recoverLinkedItemsFromLocalExports(original.run, [zipA], fixture.dependencies());
 
-    const globalDb = createSchemaTestDb();
+    using globalDb = createSchemaTestDb();
     await fixture.unlock(globalDb);
     const notebook = globalDb
       .prepare("SELECT id FROM catalog_entities WHERE type = 'notebook'")
@@ -672,7 +671,6 @@ describe('offline linked-item recovery executor', () => {
     ]);
     expect(finalizeUnlockedRecovery).toHaveBeenCalledOnce();
     expect(persistPassedReport).not.toHaveBeenCalled();
-    globalDb.close();
   });
 
   it('rejects an untracked foreign file beside a preserved unlocked destination', async () => {
@@ -682,7 +680,7 @@ describe('offline linked-item recovery executor', () => {
     ]);
     await recoverLinkedItemsFromLocalExports(original.run, [zipA], fixture.dependencies());
 
-    const globalDb = createSchemaTestDb();
+    using globalDb = createSchemaTestDb();
     await fixture.unlock(globalDb);
     const recoveredA = receiptFor(store.listProjectionReceipts(original.run.id), TARGET_A);
     const trackedFiles = await fixture.importedFiles();
@@ -697,13 +695,11 @@ describe('offline linked-item recovery executor', () => {
         listFilesAtHead: async () => trackedFiles,
       })
     ).rejects.toMatchObject({ code: 'linked_item_recovery_validation_failed' });
-
-    globalDb.close();
   });
 
   it('revalidates artifacts staged by a failed attempt when the same ZIP is retried', async () => {
     const original = await prepareReadyOriginalZip();
-    const globalDb = createSchemaTestDb();
+    using globalDb = createSchemaTestDb();
     await fixture.unlock(globalDb);
     const trackedFiles = await fixture.importedFiles();
     const zipA = await fixture.writeZip('retry-after-validation-failure.zip', [
@@ -765,7 +761,6 @@ describe('offline linked-item recovery executor', () => {
       'workspace_append'
     );
     expect(finalizeUnlockedRecovery).toHaveBeenCalledOnce();
-    globalDb.close();
   });
 
   it.each(['linked_item_recovery', 'workspace_append'] as const)(

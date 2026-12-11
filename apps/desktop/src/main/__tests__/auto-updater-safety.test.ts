@@ -526,7 +526,7 @@ describe('download episode ownership  / ', () => {
   it('keeps restart ready when the episode settings cannot be written', async () => {
     vi.stubGlobal('process', { ...process, platform: 'win32' });
     const { createSettingsTestDb } = await import('./settings-test-db');
-    const db = createSettingsTestDb();
+    using db = createSettingsTestDb();
     db.pragma('query_only = ON');
     const { initAutoUpdater, isUpdateDownloaded } = await import('../auto-updater');
     const win = makeMockWindow();
@@ -535,7 +535,6 @@ describe('download episode ownership  / ', () => {
     expect(() => autoUpdaterEvents.get('update-downloaded')!(candidate())).not.toThrow();
     expect(isUpdateDownloaded()).toBe(true);
     expect(win.webContents.send).toHaveBeenCalledWith('update:downloaded', { version: '2.1.0' });
-    db.close();
   });
 
   it.each([
@@ -2309,7 +2308,7 @@ describe('Task 4: PostHog events (auto-updater)', () => {
 
   it('4.4 app_update_installed detects version change via settings._last_app_version', async () => {
     const { createSettingsTestDb } = await import('./settings-test-db');
-    const db = createSettingsTestDb({
+    using db = createSettingsTestDb({
       _last_app_version: '1.0.0',
       _downloaded_update_target: '2.0.0',
     });
@@ -2332,13 +2331,11 @@ describe('Task 4: PostHog events (auto-updater)', () => {
     expect(
       db.prepare('SELECT value FROM settings WHERE key = ?').get('_downloaded_update_target')
     ).toBeUndefined();
-
-    db.close();
   });
 
   it('4.5 does not call a side-load or manual version change an updater install', async () => {
     const { createSettingsTestDb } = await import('./settings-test-db');
-    const db = createSettingsTestDb({
+    using db = createSettingsTestDb({
       _last_app_version: '1.0.0',
       _legacy_unmarked_update_bridge_consumed: 'true',
     });
@@ -2347,13 +2344,11 @@ describe('Task 4: PostHog events (auto-updater)', () => {
     checkForVersionUpgrade(db);
 
     expect(trackEvent).not.toHaveBeenCalledWith('app_update_installed', expect.anything());
-
-    db.close();
   });
 
   it('4.6 bridges one update from a published source that cannot write the target marker', async () => {
     const { createSettingsTestDb } = await import('./settings-test-db');
-    const db = createSettingsTestDb({ _last_app_version: '1.0.0' });
+    using db = createSettingsTestDb({ _last_app_version: '1.0.0' });
 
     const { checkForVersionUpgrade } = await import('../auto-updater');
     checkForVersionUpgrade(db);
@@ -2370,12 +2365,11 @@ describe('Task 4: PostHog events (auto-updater)', () => {
         .prepare('SELECT value FROM settings WHERE key = ?')
         .get('_legacy_unmarked_update_bridge_consumed')
     ).toMatchObject({ value: 'true' });
-    db.close();
   });
 
   it('4.7 a fresh profile consumes the legacy bridge without emitting an install', async () => {
     const { createSettingsTestDb } = await import('./settings-test-db');
-    const db = createSettingsTestDb();
+    using db = createSettingsTestDb();
 
     const { checkForVersionUpgrade } = await import('../auto-updater');
     checkForVersionUpgrade(db);
@@ -2386,7 +2380,6 @@ describe('Task 4: PostHog events (auto-updater)', () => {
         .prepare('SELECT value FROM settings WHERE key = ?')
         .get('_legacy_unmarked_update_bridge_consumed')
     ).toMatchObject({ value: 'true' });
-    db.close();
   });
 
   it('4.8 same-version relaunch rechecks the feed and restores retry only after exact redownload', async () => {
@@ -2401,7 +2394,7 @@ describe('Task 4: PostHog events (auto-updater)', () => {
       })
     );
     const { createSettingsTestDb } = await import('./settings-test-db');
-    const db = createSettingsTestDb({ _last_app_version: '2.0.0' });
+    using db = createSettingsTestDb({ _last_app_version: '2.0.0' });
 
     const { checkForVersionUpgrade, initAutoUpdater, quitAndInstall } =
       await import('../auto-updater');
@@ -2437,7 +2430,6 @@ describe('Task 4: PostHog events (auto-updater)', () => {
     expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled();
     expect(quitAndInstall()).toEqual({ status: 'started' });
     expect(mockAutoUpdater.quitAndInstall).toHaveBeenCalledWith(true, true);
-    db.close();
   });
 
   it('4.8a never relabels a different freshly downloaded version as the failed install target', async () => {
@@ -2452,7 +2444,7 @@ describe('Task 4: PostHog events (auto-updater)', () => {
       })
     );
     const { createSettingsTestDb } = await import('./settings-test-db');
-    const db = createSettingsTestDb({ _last_app_version: '2.0.0' });
+    using db = createSettingsTestDb({ _last_app_version: '2.0.0' });
 
     const { checkForVersionUpgrade, initAutoUpdater } = await import('../auto-updater');
     checkForVersionUpgrade(db);
@@ -2465,7 +2457,6 @@ describe('Task 4: PostHog events (auto-updater)', () => {
     });
     expect(win.webContents.send).toHaveBeenCalledWith('update:downloaded', { version: '2.2.0' });
     expect(existsSync(intentPath)).toBe(false);
-    db.close();
   });
 
   it.each([
@@ -2482,7 +2473,7 @@ describe('Task 4: PostHog events (auto-updater)', () => {
     const intentPath = join(userDataRoot.value, 'update-install-intent.json');
     writeFileSync(intentPath, intent);
     const { createSettingsTestDb } = await import('./settings-test-db');
-    const db = createSettingsTestDb({ _last_app_version: '2.0.0' });
+    using db = createSettingsTestDb({ _last_app_version: '2.0.0' });
 
     const { checkForVersionUpgrade } = await import('../auto-updater');
     checkForVersionUpgrade(db);
@@ -2492,7 +2483,6 @@ describe('Task 4: PostHog events (auto-updater)', () => {
       'app_update_error',
       expect.objectContaining({ error_code: 'same_version_relaunch' })
     );
-    db.close();
   });
 
   it('4.9 clears durable install intent only for the exact successful version transition', async () => {
@@ -2506,7 +2496,7 @@ describe('Task 4: PostHog events (auto-updater)', () => {
       })
     );
     const { createSettingsTestDb } = await import('./settings-test-db');
-    const db = createSettingsTestDb({
+    using db = createSettingsTestDb({
       _last_app_version: '1.0.0',
       _downloaded_update_target: '2.0.0',
     });
@@ -2522,7 +2512,6 @@ describe('Task 4: PostHog events (auto-updater)', () => {
       update_boot_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
     expect(existsSync(intentPath)).toBe(false);
-    db.close();
   });
 });
 

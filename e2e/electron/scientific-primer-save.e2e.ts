@@ -15,6 +15,7 @@ import { parseIdtOligoNotation } from '../../apps/desktop/src/features/primers/p
 import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
 import { restoreCapturedScientificWorkspace } from './fixtures/captured-scientific-workspace';
 import { standaloneGenBankTest } from './fixtures/standalone-genbank';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function openPrimerNameEditor(page: Page) {
   await page.getByRole('button', { name: 'Edit Name', exact: true }).click();
@@ -397,8 +398,9 @@ savedProjectTest(
     const capture = captureRoot
       ? JSON.parse(readFileSync(join(captureRoot, 'manifest.json'), 'utf8'))
       : null;
-    await testInfo.attach('ordinary-save-receipt', {
-      body: JSON.stringify(
+    await testInfo.attach(
+      'ordinary-save-receipt',
+      jsonAttachment(
         {
           input: captureRoot ?? 'maintained-small-workspace',
           capturedDatabase: capture?.nativeDatabase ?? null,
@@ -414,10 +416,8 @@ savedProjectTest(
           unchangedOtherRecords: true,
           historicalBytesPreserved: true,
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
   }
 );

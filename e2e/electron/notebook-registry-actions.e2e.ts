@@ -10,6 +10,7 @@ import {
   openLimsRegistry,
   setRegistryArchived,
 } from './lims-shared';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 async function openRegistryRecord(page: Page, name: string, id: string) {
   await openLimsRegistry(page);
@@ -79,10 +80,7 @@ test('file-backed notebooks hide Undo while Archive and Restore preserve their s
   };
 
   let preview = await openRegistryRecord(page, name, original.id);
-  await info.attach('notebook-registry-actions', {
-    body: await preview.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach('notebook-registry-actions', pngAttachment(await preview.screenshot()));
   await expect(preview.getByRole('button', { name: 'Undo last change', exact: true })).toHaveCount(
     0
   );
@@ -106,10 +104,10 @@ test('file-backed notebooks hide Undo while Archive and Restore preserve their s
   await expect(preview.getByRole('button', { name: 'Undo last change', exact: true })).toHaveCount(
     0
   );
-  await info.attach('restored-notebook-registry-actions', {
-    body: await preview.screenshot(),
-    contentType: 'image/png',
-  });
+  await info.attach(
+    'restored-notebook-registry-actions',
+    pngAttachment(await preview.screenshot())
+  );
 
   await page.reload();
   await expect(page.getByTestId('files-button')).toBeVisible();
@@ -142,12 +140,12 @@ test('file-backed notebooks hide Undo while Archive and Restore preserve their s
       )
     )
     .toBe('E2E4946 ordinary primer');
-  await info.attach('notebook-lifecycle-and-ordinary-undo', {
-    body: JSON.stringify({
+  await info.attach(
+    'notebook-lifecycle-and-ordinary-undo',
+    jsonAttachment({
       original,
       restored: await current(),
       savedMetadataId: savedMetadata.id,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

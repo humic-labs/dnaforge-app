@@ -15,6 +15,7 @@ import {
   buildNotebookPackageMetadata,
   serializeNotebookPackageMetadata,
 } from '../../apps/desktop/src/db/notebook-package';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test.skip(process.platform !== 'win32', 'Requires real Windows PowerShell and ConPTY.');
 const electron = "process.getBuiltinModule('module').createRequire(process.execPath)('electron')";
@@ -207,10 +208,10 @@ test('Windows native terminal runs PowerShell, interrupts, splits, revives and s
         const nativeProcesses = await current.evaluateMain<unknown[]>(
           "Object.getOwnPropertyDescriptor(globalThis, '__e2e3347CompletionProcesses')?.value ?? []"
         );
-        await testInfo.attach('completion-native-child-at-ui-failure', {
-          body: JSON.stringify(nativeProcesses, null, 2),
-          contentType: 'application/json',
-        });
+        await testInfo.attach(
+          'completion-native-child-at-ui-failure',
+          jsonAttachment(nativeProcesses, 2)
+        );
         const diagnostic = await page.evaluate(async () => ({
           sessions: await window.electronAPI.terminal!.list(),
           popup: document.querySelector('[aria-label="Terminal suggestions"]')?.textContent,
@@ -224,18 +225,17 @@ test('Windows native terminal runs PowerShell, interrupts, splits, revives and s
             // eslint-disable-next-line no-control-regex -- Drop an incomplete native OSC frame.
             .replace(/\x1b\][^\x07\x1b]*$/, ''),
         }));
-        await testInfo.attach('completion-failure-state', {
-          body: JSON.stringify(
+        await testInfo.attach(
+          'completion-failure-state',
+          jsonAttachment(
             {
               ...diagnostic,
               stream,
               nativeProcesses,
             },
-            null,
             2
-          ),
-          contentType: 'application/json',
-        });
+          )
+        );
       } catch (diagnosticError) {
         console.warn('[terminal-completion-diagnostic]', String(diagnosticError).slice(0, 1000));
       }
@@ -250,10 +250,7 @@ test('Windows native terminal runs PowerShell, interrupts, splits, revives and s
         hasGetChildItem?: boolean;
       }>
     >("Object.getOwnPropertyDescriptor(globalThis, '__e2e3347CompletionProcesses')?.value ?? []");
-    await testInfo.attach('completion-native-child', {
-      body: JSON.stringify(nativeCompletionProcesses, null, 2),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('completion-native-child', jsonAttachment(nativeCompletionProcesses, 2));
     expect(
       nativeCompletionProcesses.some(
         (child) =>
@@ -288,19 +285,18 @@ test('Windows native terminal runs PowerShell, interrupts, splits, revives and s
           const session = (await port.list())[0]!;
           return port.commandOutput(session.id, commandId);
         }, feedback.id);
-        await testInfo.attach('powershell-correction-at-ui-failure', {
-          body: JSON.stringify(
+        await testInfo.attach(
+          'powershell-correction-at-ui-failure',
+          jsonAttachment(
             {
               feedback,
               output,
               actions: await feedbackActions.innerText(),
               visibleTerminal: (await firstPane.innerText()).slice(-16_000),
             },
-            null,
             2
-          ),
-          contentType: 'application/json',
-        });
+          )
+        );
       } catch (diagnosticError) {
         console.warn('[terminal-correction-diagnostic]', String(diagnosticError).slice(0, 1000));
       }
@@ -405,8 +401,9 @@ test('Windows native terminal runs PowerShell, interrupts, splits, revives and s
         )
         .toBe(false);
     expect(errors).toEqual([]);
-    await testInfo.attach('native-platform-receipt', {
-      body: JSON.stringify(
+    await testInfo.attach(
+      'native-platform-receipt',
+      jsonAttachment(
         {
           platform: process.platform,
           arch: process.arch,
@@ -419,11 +416,9 @@ test('Windows native terminal runs PowerShell, interrupts, splits, revives and s
           beforeProcessGenerations: [...beforeIdentities.values()],
           restoredProcessGenerations: afterIdentities,
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
     passed = true;
   } finally {
     if (current) {
@@ -657,8 +652,9 @@ test('Windows native canvas cycles within its pane and preserves Save, Discard a
     await expect(page.locator('.ProseMirror:visible')).toContainText('EXTERNAL_WINDOWS_1');
     await expect(page.locator('.ProseMirror:visible')).not.toContainText('LOCAL_WINDOWS_discard');
     expect(errors).toEqual([]);
-    await testInfo.attach('native-Windows-canvas-receipt', {
-      body: JSON.stringify(
+    await testInfo.attach(
+      'native-Windows-canvas-receipt',
+      jsonAttachment(
         {
           platform: process.platform,
           source: process.env.GITHUB_SHA,
@@ -673,11 +669,9 @@ test('Windows native canvas cycles within its pane and preserves Save, Discard a
           savedContentReopened: true,
           discardPreservedExternalAuthority: true,
         },
-        null,
         2
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
     passed = true;
   } finally {
     if (current) {

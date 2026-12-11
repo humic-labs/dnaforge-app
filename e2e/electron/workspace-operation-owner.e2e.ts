@@ -8,12 +8,16 @@ import type {
   workspaceOperationFailureState,
 } from '../../apps/desktop/src/services/workspace-operation-test-injection';
 import type { WorkspaceSyncRuntime } from '../../apps/desktop/src/main/workspace-sync-runtime';
-import { collectPageErrors, test, expect } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  test,
+  expect,
+} from './electron-fixtures';
 import { injectReadyAssembly } from './helpers/ready-assembly';
 import { runNativeFixtureStatements } from './helpers/native-fixture-sql';
 import { openLimsRegistry, registryRow } from './lims-shared';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 type OperationStage = WorkspaceOperationStage;
 type FailureState = ReturnType<typeof workspaceOperationFailureState>;

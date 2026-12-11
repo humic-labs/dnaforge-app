@@ -1,7 +1,7 @@
 // @electron-lane linux
+import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { Page } from '@playwright/test';
 import { serializeNotebookMarkdown } from '../../apps/desktop/src/db/notebook-markdown-codec';
 import {
   buildNotebookPackageMetadata,
@@ -53,32 +53,6 @@ function atomicExternalEdit(path: string, next: string): void {
   const temporary = `${path}.external-edit`;
   writeFileSync(temporary, next, 'utf8');
   renameSync(temporary, path);
-}
-
-async function reconcileWorkspaceAndWait(page: Page, workspaceRoot: string): Promise<void> {
-  await page.evaluate((root) => {
-    return new Promise<void>((resolve, reject) => {
-      const cleanup = () => {
-        window.removeEventListener('waypoint:workspace-reconciled', onReconciled);
-        window.clearTimeout(timeout);
-      };
-      const onReconciled = (event: Event) => {
-        if ((event as CustomEvent).detail?.workspaceRoot !== root) return;
-        cleanup();
-        resolve();
-      };
-      const timeout = window.setTimeout(() => {
-        cleanup();
-        reject(new Error(`Workspace reconcile did not complete for ${root}`));
-      }, 30_000);
-      window.addEventListener('waypoint:workspace-reconciled', onReconciled);
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot: root },
-        })
-      );
-    });
-  }, workspaceRoot);
 }
 
 test('a retired notebook read failure cannot displace the reconciled notebook', async ({

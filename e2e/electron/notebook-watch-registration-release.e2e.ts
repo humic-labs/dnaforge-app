@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { expect, test } from './electron-fixtures';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 type WatchStep = 'pending' | 'registered' | 'released';
 type WatchEvent = { path: string; step: WatchStep };
@@ -165,16 +166,16 @@ test('closing a notebook releases a watch whose registration was pending', async
       owned: baseline,
     });
   } finally {
-    await info.attach('notebook-watch-registration-order', {
-      body: JSON.stringify({
+    await info.attach(
+      'notebook-watch-registration-order',
+      jsonAttachment({
         markdownPath,
         baseline,
         closedWhilePending,
         beforeHold: await readSteps(0, holdStart),
         steps: await readSteps(holdStart),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     await electronApp.evaluate((_electron, key) => Reflect.get(globalThis, key).dispose(), key);
   }
 });

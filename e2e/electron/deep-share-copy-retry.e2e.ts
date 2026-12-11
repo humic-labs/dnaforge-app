@@ -6,6 +6,7 @@ import type {
   AdministrationAction,
   AdministrationRequest,
 } from '../../apps/desktop/src/shared/administration';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const LINK = 'https://dnaforge.invalid/d/fixture#synthetic';
 const ACCOUNT = '33850000-0000-4000-8000-000000000002';
@@ -193,19 +194,13 @@ test('native Deep Share retries the clipboard without republishing', async ({
       state: 'completed',
     };
     expect(await read()).toEqual({ ...expected, copies: [LINK] });
-    await info.attach('deep-share-published-copy-refused', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('deep-share-published-copy-refused', pngAttachment(await page.screenshot()));
 
     await retry.click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText('Deep Share published and link copied. Version 3.')).toBeVisible();
     expect(await read()).toEqual({ ...expected, copies: [LINK, LINK] });
-    await info.attach('deep-share-copy-retried', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('deep-share-copy-retried', pngAttachment(await page.screenshot()));
   } finally {
     await electronApp.evaluate((_electron, key) => {
       const control = Reflect.get(globalThis, key) as { dispose: () => void };

@@ -31,6 +31,7 @@ import {
 import { clickOpenHostedReference } from './fixtures/reference-library';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { writeLegacyGenomeViewFixture } from './helpers/legacy-genome-view-fixture';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const baselineCacheRoot = process.env.DNAFORGE_REFERENCE_UPDATE_TEST_CACHE_ROOT;
 const annotationSourcePath = process.env.DNAFORGE_REFERENCE_UPDATE_TEST_ANNOTATIONS;
@@ -437,14 +438,10 @@ test('annotation updates keep complete GRCh38 clickable and preserve saved views
       '[reference-update-checkpoint] changed sequence refused, old generation collected, zero sequence bytes downloaded'
     );
     await page.screenshot({ path: testInfo.outputPath('sequence-change-refusal.png') });
-    await testInfo.attach('reference-update-transfers', {
-      body: JSON.stringify(
-        { requests, forbidden, sequenceObjectRequests, sequenceDownloadBytes: 0 },
-        null,
-        2
-      ),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'reference-update-transfers',
+      jsonAttachment({ requests, forbidden, sequenceObjectRequests, sequenceDownloadBytes: 0 }, 2)
+    );
   } catch (error) {
     if (app) {
       const failedPage = await app.firstWindow();

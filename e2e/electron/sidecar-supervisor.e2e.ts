@@ -20,13 +20,13 @@ import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { randomBytes } from 'crypto';
 import { createServer } from 'net';
+import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { createDisposableScenarioTestProfile } from '../helpers/disposable-scenario-profile';
 import { sidecarProfileLockPath } from '../../apps/desktop/src/main/sidecar-control-plane-env';
 import { resolveApiDir, resolveDevPython } from '../../apps/desktop/src/main/sidecar-binary';
 import { listAllTools } from './helpers/mcp-tool-list';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const TEST_USERDATA_ROOT = join(tmpdir(), 'dnaforge-sidecar-supervisor-profiles');
 

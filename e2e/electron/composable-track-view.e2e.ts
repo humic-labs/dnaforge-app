@@ -23,14 +23,13 @@ import {
   restoreOpenDialog,
   withElectronMainContextRetry,
 } from './custom-reference-import/native-open-dialog';
-import { expect, test } from './electron-fixtures';
+import { type InstalledMainTestGlobals, expect, test } from './electron-fixtures';
 import {
   INTERNAL_TRACK_FIXTURES_SKIP_REASON,
   internalTrackFixturesPresent,
 } from './helpers/internal-track-fixtures-present';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { listAllTools } from './helpers/mcp-tool-list';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const SHOWCASE_DIR = process.env.DNAFORGE_SHOWCASE_DIR;
 

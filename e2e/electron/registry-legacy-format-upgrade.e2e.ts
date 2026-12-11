@@ -20,6 +20,7 @@ import {
   ENTITY_ARTIFACT_CURRENT_SCHEMA,
   parseEntityArtifact,
 } from '../../apps/desktop/src/shared/entity-artifact';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 for (const archived of [false, true]) {
   test(`native viewer reconstructs legacy Registry format without content or history changes (${archived})`, async ({
@@ -208,8 +209,9 @@ for (const archived of [false, true]) {
     await expect(page.getByTestId('files-button')).toBeVisible();
     expect(await state()).toEqual(before);
     expect(readFileSync(path, 'utf8')).toBe(upgradedBytes);
-    await info.attach('legacy-viewer-upgrade', {
-      body: JSON.stringify({
+    await info.attach(
+      'legacy-viewer-upgrade',
+      jsonAttachment({
         input,
         before,
         saved,
@@ -218,8 +220,7 @@ for (const archived of [false, true]) {
         contentMutation,
         uncommittedArchiveRefusal,
         sourceHashAfter: createHash('sha256').update(upgradedBytes).digest('hex'),
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
   });
 }

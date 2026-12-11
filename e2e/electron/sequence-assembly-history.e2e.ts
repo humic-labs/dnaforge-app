@@ -19,10 +19,14 @@ import {
 } from '../../apps/desktop/src/db/sequence-package';
 import { prepareSequencePackageRevision } from '../../apps/desktop/src/db/sequence-package-versioning';
 import type { AppendSequenceEvidenceStateRequest } from '../../apps/desktop/src/shared/sequence-package-evidence';
-import { collectPageErrors, test, expect } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  test,
+  expect,
+} from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 async function applySequenceMetadataScenario(
   page: Page,

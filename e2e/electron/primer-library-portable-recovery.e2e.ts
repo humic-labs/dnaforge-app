@@ -2,6 +2,7 @@
 import { cpSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW = '1';
 
@@ -87,10 +88,7 @@ test.describe.serial('portable legacy primer recovery', () => {
     await expect(
       page.getByRole('button', { name: 'Save library primers as files', exact: true })
     ).toBeVisible();
-    await testInfo.attach('database-only-before-migration', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('database-only-before-migration', pngAttachment(await page.screenshot()));
     await page.getByRole('button', { name: 'Save library primers as files', exact: true }).click();
     await expect
       .poll(
@@ -150,17 +148,14 @@ test.describe.serial('portable legacy primer recovery', () => {
     await expandPrimerFolder(page, result.workspaceRoot);
     await fileTreeItemByName(page, popFile.split(/[\\/]/).pop()!).dblclick();
     await expectOpenedPrimer(page, 'POP5_R');
-    await testInfo.attach('recovered-primer-editor', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('recovered-primer-editor', pngAttachment(await page.screenshot()));
     recoveredFolder = testInfo.outputPath('portable-recovered-project');
     mkdirSync(recoveredFolder);
     cpSync(result.workspaceRoot, recoveredFolder, { recursive: true });
-    await testInfo.attach('portable-primer-file-inventory', {
-      body: JSON.stringify({ files, ids: documents.map((document) => document.id), result }),
-      contentType: 'application/json',
-    });
+    await testInfo.attach(
+      'portable-primer-file-inventory',
+      jsonAttachment({ files, ids: documents.map((document) => document.id), result })
+    );
   });
 
   test('restores every primer from only the project folder into a fresh profile and saves through the normal editor', async ({
@@ -215,13 +210,7 @@ test.describe.serial('portable legacy primer recovery', () => {
     await fileTreeItemByName(page, popFile.split(/[\\/]/).pop()!).dblclick();
     await expectOpenedPrimer(page, 'POP5_R restored');
     await expect(page.getByText(/Primer recovery couldn.t finish/)).toHaveCount(0);
-    await testInfo.attach('fresh-profile-restart', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
-    await testInfo.attach('restored-primer-rows', {
-      body: JSON.stringify(restored),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('fresh-profile-restart', pngAttachment(await page.screenshot()));
+    await testInfo.attach('restored-primer-rows', jsonAttachment(restored));
   });
 });

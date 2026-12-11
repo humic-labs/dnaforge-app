@@ -111,27 +111,23 @@ describe('durable policy copy for offline capture', () => {
   });
 
   it('refreshes a changed allowance and never replaces malformed backend data with a cached grant', async () => {
-    const db = createSettingsTestDb();
-    try {
-      const input = {
-        remoteWorkspaceId: 'project-a',
-        expectedAccountId: 'account-a',
-        readPolicy: async () => policy,
-      };
-      await readWorkspaceSyncCapturePolicy(db, input);
-      const reduced = { ...policy, revision: 2, maxFileBytes: 1024 };
-      expect(
-        await readWorkspaceSyncCapturePolicy(db, { ...input, readPolicy: async () => reduced })
-      ).toEqual(reduced);
-      await expect(
-        readWorkspaceSyncCapturePolicy(db, {
-          ...input,
-          readPolicy: async () => ({ ...policy, maxFileBytes: 0 }),
-        })
-      ).rejects.toThrow();
-    } finally {
-      db.close();
-    }
+    using db = createSettingsTestDb();
+    const input = {
+      remoteWorkspaceId: 'project-a',
+      expectedAccountId: 'account-a',
+      readPolicy: async () => policy,
+    };
+    await readWorkspaceSyncCapturePolicy(db, input);
+    const reduced = { ...policy, revision: 2, maxFileBytes: 1024 };
+    expect(
+      await readWorkspaceSyncCapturePolicy(db, { ...input, readPolicy: async () => reduced })
+    ).toEqual(reduced);
+    await expect(
+      readWorkspaceSyncCapturePolicy(db, {
+        ...input,
+        readPolicy: async () => ({ ...policy, maxFileBytes: 0 }),
+      })
+    ).rejects.toThrow();
   });
 
   it.each([
@@ -143,32 +139,28 @@ describe('durable policy copy for offline capture', () => {
     'BAD_RESPONSE',
     'UPGRADE_REQUIRED',
   ])('never uses a cached allowance after %s', async (code) => {
-    const db = createSettingsTestDb();
-    try {
-      const input = {
-        remoteWorkspaceId: 'project-a',
-        expectedAccountId: 'account-a',
-        readPolicy: async () => policy,
-      };
-      await readWorkspaceSyncCapturePolicy(db, input);
-      await expect(
-        readWorkspaceSyncCapturePolicy(db, {
-          ...input,
-          readPolicy: async () => {
-            throw error(code);
-          },
-        })
-      ).rejects.toMatchObject({ code });
-      await expect(
-        readWorkspaceSyncCapturePolicy(db, {
-          ...input,
-          readPolicy: async () => {
-            throw error('NETWORK');
-          },
-        })
-      ).rejects.toMatchObject({ code: 'NETWORK' });
-    } finally {
-      db.close();
-    }
+    using db = createSettingsTestDb();
+    const input = {
+      remoteWorkspaceId: 'project-a',
+      expectedAccountId: 'account-a',
+      readPolicy: async () => policy,
+    };
+    await readWorkspaceSyncCapturePolicy(db, input);
+    await expect(
+      readWorkspaceSyncCapturePolicy(db, {
+        ...input,
+        readPolicy: async () => {
+          throw error(code);
+        },
+      })
+    ).rejects.toMatchObject({ code });
+    await expect(
+      readWorkspaceSyncCapturePolicy(db, {
+        ...input,
+        readPolicy: async () => {
+          throw error('NETWORK');
+        },
+      })
+    ).rejects.toMatchObject({ code: 'NETWORK' });
   });
 });

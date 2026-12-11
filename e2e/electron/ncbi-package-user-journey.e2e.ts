@@ -51,6 +51,7 @@ import type {
   ActivePixiLinearRendererOperationSnapshot,
   WebGLSnapshot,
 } from '../../packages/core/genome-renderer/src/webgl-registry';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const ENABLED = process.env.WAYPOINT_NCBI_REFERENCE_JOURNEY_E2E === '1';
 const READ_COUNT = 36;
@@ -506,10 +507,10 @@ test.describe('NCBI package reference journeys', () => {
             exactPileupOnCurrentRenderer: true,
           });
       } finally {
-        await testInfo.attach('camera-before-full-restart.json', {
-          body: JSON.stringify(cameraBeforeRestart, null, 2),
-          contentType: 'application/json',
-        });
+        await testInfo.attach(
+          'camera-before-full-restart.json',
+          jsonAttachment(cameraBeforeRestart, 2)
+        );
       }
       const unavailableSourceDirectory = join(workspace.dir, 'downloaded-ncbi-source-unavailable');
       renameSync(reference.directory, unavailableSourceDirectory);
@@ -592,10 +593,10 @@ test.describe('NCBI package reference journeys', () => {
           cameraBeforeRestart.renderer?.instanceId
         );
       } finally {
-        await testInfo.attach('camera-after-full-restart-before-reframe.json', {
-          body: JSON.stringify(cameraAfterRestart, null, 2),
-          contentType: 'application/json',
-        });
+        await testInfo.attach(
+          'camera-after-full-restart-before-reframe.json',
+          jsonAttachment(cameraAfterRestart, 2)
+        );
       }
 
       await journey.page.getByTestId('reference-picker-open').click();

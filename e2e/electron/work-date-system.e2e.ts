@@ -12,6 +12,7 @@ import {
 } from './helpers/ai-tool-call-mock';
 import { extractToolTraffic } from '../helpers/tool-failure-gate';
 import { waitForWorkspaceReconcileIdle } from './helpers/openable-workspace-sequence';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 interface SavedTask {
   id: string;
@@ -53,10 +54,7 @@ test('one task keeps independent dates and one completion through human, agent a
 }, testInfo) => {
   test.setTimeout(120000);
   const schedule = await openAssignedProjectTasks(page, workspace.dir);
-  await testInfo.attach('before-project-schedule', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('before-project-schedule', pngAttachment(await page.screenshot()));
   await schedule.getByRole('button', { name: 'Add task', exact: true }).click();
   const dialog = page.getByRole('dialog');
   const project = dialog.getByLabel('Project', { exact: true });
@@ -75,11 +73,8 @@ test('one task keeps independent dates and one completion through human, agent a
     deadline: { kind: 'fixed', value: { kind: 'day', date: '2026-11-19' } },
     completion: null,
   });
-  await testInfo.attach('saved-task', {
-    body: JSON.stringify(created, null, 2),
-    contentType: 'application/json',
-  });
-  await testInfo.attach('after-save', { body: await page.screenshot(), contentType: 'image/png' });
+  await testInfo.attach('saved-task', jsonAttachment(created, 2));
+  await testInfo.attach('after-save', pngAttachment(await page.screenshot()));
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(schedule.getByRole('button', { name: /Review sequencing result/ })).toBeVisible();
 
@@ -174,12 +169,6 @@ test('one task keeps independent dates and one completion through human, agent a
   expect((await work(restarted, workspace.dir))[0].document.completion).toEqual(
     completed.document.completion
   );
-  await testInfo.attach('after-restart', {
-    body: await restarted.screenshot(),
-    contentType: 'image/png',
-  });
-  await testInfo.attach('completion-history', {
-    body: JSON.stringify(history, null, 2),
-    contentType: 'application/json',
-  });
+  await testInfo.attach('after-restart', pngAttachment(await restarted.screenshot()));
+  await testInfo.attach('completion-history', jsonAttachment(history, 2));
 });

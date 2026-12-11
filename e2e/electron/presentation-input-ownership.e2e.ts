@@ -1,6 +1,7 @@
 // @electron-lane linux
 import { basename } from 'node:path';
 import { collectPageErrors, test, expect, fileTreeItemByName } from './electron-fixtures';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test('document Find cannot activate behind Settings, Home or Reference Genomes', async ({
   page,
@@ -13,10 +14,7 @@ test('document Find cannot activate behind Settings, Home or Reference Genomes',
   for (const target of ['settings-button', 'home-button', 'reference-picker-open']) {
     await page.getByTestId(target).click();
     await expect(page.getByTestId('explorer-workspace-surface')).toHaveAttribute('inert');
-    await info.attach(`${target}-before-find`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(`${target}-before-find`, pngAttachment(await page.screenshot()));
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f');
     await page.getByTestId('files-button').click();
     await expect(page.getByTestId('sequence-loaded')).toBeVisible();
@@ -28,10 +26,7 @@ test('document Find cannot activate behind Settings, Home or Reference Genomes',
     ).toEqual(
       Object.values(before.panels).flatMap((panel) => panel.tabs.map((tab) => tab.entityId))
     );
-    await info.attach(`${target}-after-return`, {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(`${target}-after-return`, pngAttachment(await page.screenshot()));
   }
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f');
   await expect(page.getByTestId('findbar-shell')).toBeVisible();

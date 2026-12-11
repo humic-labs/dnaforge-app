@@ -1,5 +1,6 @@
 import { test, expect } from '../electron-perf-fixtures';
 import type { Page } from '@playwright/test';
+import { pngAttachment } from '../../helpers/test-attachments';
 
 const IS_PACKAGED_SMOKE = Boolean(process.env.SMOKE_PACKAGED_PATH);
 
@@ -82,10 +83,9 @@ test('health: Electron app mounts, renders, and is interactive @health', async (
 
   await tier2.wait(3000);
 
-  await test.info().attach('health-window', {
-    body: await tier2.page.screenshot({ fullPage: false }),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('health-window', pngAttachment(await tier2.page.screenshot({ fullPage: false })));
 
   const loopErrors = consoleErrors.filter((e) => /maximum update depth/i.test(e.text));
   const crashErrors = consoleErrors.filter((e) =>

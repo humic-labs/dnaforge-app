@@ -3,6 +3,7 @@
 import { expect, test as base } from './electron-fixtures';
 import { REAL_GPU_ONLY_SKIP_REASON, shouldSkipWithoutRealGpu } from './fixtures/molstar-live-webgl';
 import { join } from 'node:path';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const POSTER_ROUTE = '**/external/structure/poster/**';
 
@@ -170,10 +171,7 @@ test.describe('structure-drawer visual regression', () => {
 
   // eslint-disable-next-line no-empty-pattern
   test.afterEach(async ({}, testInfo) => {
-    await testInfo.attach('drawer-visual-renderer-errors', {
-      body: JSON.stringify(rendererErrors, null, 2),
-      contentType: 'application/json',
-    });
+    await testInfo.attach('drawer-visual-renderer-errors', jsonAttachment(rendererErrors, 2));
     expect(rendererErrors, 'drawer chrome must render without uncaught errors').toEqual([]);
   });
 

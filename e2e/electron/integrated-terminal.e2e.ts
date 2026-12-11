@@ -34,6 +34,7 @@ import type { TerminalSession } from '../../apps/desktop/src/shared/terminal-ipc
 import { isSupportedSequencePath } from '../../apps/desktop/src/shared/scientific-file-types';
 import { waitForPackagedSequence } from './helpers/workspace-file-tree-readiness';
 import { restoreNativeViewport } from './helpers/native-viewport-restore';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const outsideFixtureFolders = new Map<string, string[]>();
 
@@ -2287,8 +2288,9 @@ for (const shell of ['default shell', 'Bash'] as const) {
       try {
         await expect.poll(compactScreen).toBe(prompt);
       } catch (error) {
-        await testInfo.attach('wrapped-input-after-cancel', {
-          body: JSON.stringify(
+        await testInfo.attach(
+          'wrapped-input-after-cancel',
+          jsonAttachment(
             {
               shellPath: before.shellPath,
               count,
@@ -2298,11 +2300,9 @@ for (const shell of ['default shell', 'Bash'] as const) {
               output: await output.evaluate((record) => record.chunks.join('')),
               session: (await nativeSessions(page)).find((session) => session.id === before.id),
             },
-            null,
             2
-          ),
-          contentType: 'application/json',
-        });
+          )
+        );
         throw error;
       } finally {
         await output.evaluate((record) => record.stop());
@@ -2386,8 +2386,9 @@ test('native completion inserts commands, Git options and refs, and literal file
         })
         .toBe(true);
     } catch (error) {
-      await testInfo.attach('completion-before-request', {
-        body: JSON.stringify(
+      await testInfo.attach(
+        'completion-before-request',
+        jsonAttachment(
           {
             input,
             beforeInput,
@@ -2395,11 +2396,9 @@ test('native completion inserts commands, Git options and refs, and literal file
             echoed,
             rendered: await terminalText(pane),
           },
-          null,
           2
-        ),
-        contentType: 'application/json',
-      });
+        )
+      );
       throw error;
     }
     await page.keyboard.press('Control+Space');
@@ -2407,8 +2406,9 @@ test('native completion inserts commands, Git options and refs, and literal file
     try {
       await expect(option).toBeVisible();
     } catch (error) {
-      await testInfo.attach('completion-at-ui-failure', {
-        body: JSON.stringify(
+      await testInfo.attach(
+        'completion-at-ui-failure',
+        jsonAttachment(
           {
             input,
             label,
@@ -2420,20 +2420,15 @@ test('native completion inserts commands, Git options and refs, and literal file
               .then((count) => (count ? list.evaluate((element) => element.outerHTML) : null)),
             terminal: await logicalTerminalText(pane),
           },
-          null,
           2
-        ),
-        contentType: 'application/json',
-      });
+        )
+      );
       try {
         const reply = await page.evaluate(
           (id) => window.electronAPI.terminal!.complete(id, crypto.randomUUID()),
           beforeInput.id
         );
-        await testInfo.attach('completion-native-reply-after-ui-failure', {
-          body: JSON.stringify(reply, null, 2),
-          contentType: 'application/json',
-        });
+        await testInfo.attach('completion-native-reply-after-ui-failure', jsonAttachment(reply, 2));
       } catch (diagnosticError) {
         console.warn('[terminal-completion-diagnostic]', String(diagnosticError).slice(0, 1000));
       }
@@ -3763,10 +3758,7 @@ test('repeated app theme changes repaint active and returning terminal tabs with
       }
     }
   }
-  await testInfo.attach('terminal-theme-journeys', {
-    body: JSON.stringify(samples, null, 2),
-    contentType: 'application/json',
-  });
+  await testInfo.attach('terminal-theme-journeys', jsonAttachment(samples, 2));
   await pane.getByRole('textbox', { name: 'Terminal input' }).focus();
   await page.keyboard.press('Control+u');
   await expect.poll(() => logicalTerminalText(pane)).not.toContain(draft);
@@ -3869,10 +3861,7 @@ test('returning terminal tabs preserve CLI colors after another tab changes the 
   const draft = 'UNSENT_COLOR_RETURN_DRAFT';
   await page.keyboard.type(draft);
   await expect.poll(() => logicalTerminalText(target)).toContain(draft);
-  await testInfo.attach('cli-colors-before-tab-switch', {
-    body: await target.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('cli-colors-before-tab-switch', pngAttachment(await target.screenshot()));
   const beforeOther = await nativeSessions(page);
   await newWorkspaceTerminalTab(page).click();
   await expect.poll(async () => (await nativeSessions(page)).length).toBe(beforeOther.length + 1);
@@ -3912,10 +3901,7 @@ test('returning terminal tabs preserve CLI colors after another tab changes the 
       original.pid
     );
   }
-  await testInfo.attach('cli-colors-after-tab-return', {
-    body: await target.screenshot(),
-    contentType: 'image/png',
-  });
+  await testInfo.attach('cli-colors-after-tab-return', pngAttachment(await target.screenshot()));
   expect(errors).toEqual([]);
   await expect(target.getByRole('alert')).toHaveCount(0);
 });

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   chmodSync,
@@ -38,6 +39,7 @@ import { userMessage } from '../../packages/core/user-messages/src/index';
 import { createTestWorkspace, workspaceFixture } from './fixtures/git-workspace';
 import { ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
 import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const FIXTURE_ROOT = join(
   __dirname,
@@ -52,32 +54,6 @@ const FUTURE_FORMAT_TITLE = 'Future format notebook';
 const RAW_MARKDOWN_SOURCE = ':::future-chart\nseries: [1, 2, 3]\n:::\n';
 const UNSUPPORTED_CONTENT = userMessage('document.unsupportedContent');
 const UNSUPPORTED_CONTENT_DETAIL = userMessage('document.unsupportedContentDetail');
-
-async function reconcileWorkspaceAndWait(page: Page, workspaceRoot: string): Promise<void> {
-  await page.evaluate((root) => {
-    return new Promise<void>((resolve, reject) => {
-      const cleanup = () => {
-        window.removeEventListener('waypoint:workspace-reconciled', onReconciled);
-        window.clearTimeout(timeout);
-      };
-      const onReconciled = (event: Event) => {
-        if ((event as CustomEvent).detail?.workspaceRoot !== root) return;
-        cleanup();
-        resolve();
-      };
-      const timeout = window.setTimeout(() => {
-        cleanup();
-        reject(new Error(`Workspace reconcile did not complete for ${root}`));
-      }, 30_000);
-      window.addEventListener('waypoint:workspace-reconciled', onReconciled);
-      window.dispatchEvent(
-        new CustomEvent('waypoint:workspace-files-changed', {
-          detail: { workspaceRoot: root },
-        })
-      );
-    });
-  }, workspaceRoot);
-}
 
 const test = base.extend({
   workspace: workspaceFixture({ name: 'notebook-markdown-authority' }, (workspace) => {
@@ -1090,10 +1066,12 @@ extensibleContentTest(
     const before = await readAdjacentCaret();
     await adjacentProse.click({ position: caretPoint });
     const after = await readAdjacentCaret();
-    await test.info().attach('notebook-unknown-block-caret-placement', {
-      body: JSON.stringify({ before, after, caretPoint, placement: 'native_trailing_glyph_click' }),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach(
+        'notebook-unknown-block-caret-placement',
+        jsonAttachment({ before, after, caretPoint, placement: 'native_trailing_glyph_click' })
+      );
     await expect
       .poll(() =>
         editor.evaluate((element) => {
@@ -1736,15 +1714,15 @@ for (const resolution of ['save', 'discard'] as const) {
     const before = await readCaret();
     await page.keyboard.press('ArrowRight');
     const after = await readCaret();
-    await test.info().attach('notebook-close-caret-placement', {
-      body: JSON.stringify({
+    await test.info().attach(
+      'notebook-close-caret-placement',
+      jsonAttachment({
         before,
         after,
         caretPoint,
         placement: 'native_glyph_click_and_keyboard',
-      }),
-      contentType: 'application/json',
-    });
+      })
+    );
     await expect
       .poll(() =>
         editor.evaluate((element) => {
@@ -1774,8 +1752,9 @@ for (const resolution of ['save', 'discard'] as const) {
       .toBe(true);
     const editCursor = workflowCollector.cursor();
     await page.keyboard.type(' LOCAL CLOSE RECOVERY');
-    await test.info().attach('notebook-close-after-typing', {
-      body: JSON.stringify(
+    await test.info().attach(
+      'notebook-close-after-typing',
+      jsonAttachment(
         await editor.evaluate((element) => {
           const nativeEditor = (element as TiptapEditorHTMLElement).editor;
           return nativeEditor
@@ -1787,9 +1766,8 @@ for (const resolution of ['save', 'discard'] as const) {
               }
             : null;
         })
-      ),
-      contentType: 'application/json',
-    });
+      )
+    );
     await expect(editor.locator('table')).toBeVisible();
     await expect(editor).toContainText('LOCAL CLOSE RECOVERY');
     const external = original.replace('Highlighted', 'EXTERNAL CLOSE AUTHORITY');

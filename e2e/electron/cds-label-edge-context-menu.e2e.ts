@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const DISPLAY_LABEL = 'M744_RS09680';
 const DNA = `${'ATGGCCGAC'.repeat(33)}TAA`;
@@ -54,10 +55,7 @@ test('right-click on the first pixel the viewer reports as a CDS opens that CDS 
 
   await expect.poll(firstCdsPoint, { timeout: 15_000 }).not.toBeNull();
   const target = (await firstCdsPoint())!;
-  await info.attach('first-cds-point', {
-    body: JSON.stringify(target),
-    contentType: 'application/json',
-  });
+  await info.attach('first-cds-point', jsonAttachment(target));
   await page.mouse.click(target.clientX, target.clientY, { button: 'right' });
   await expect(page.getByText('Attach Primers')).toBeVisible({ timeout: 10_000 });
   await page.screenshot({ path: info.outputPath('context-menu.png') });

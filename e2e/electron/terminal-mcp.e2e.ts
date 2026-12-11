@@ -4,10 +4,14 @@ import { createMcpTestClient } from './helpers/mcp-client-lifecycle';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { collectPageErrors, expect, test } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  collectPageErrors,
+  expect,
+  test,
+} from './electron-fixtures';
 import { createDevMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { listAllTools } from './helpers/mcp-tool-list';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 test.use({ sidecarOwnership: 'electron' });
 const inheritedReferenceRoot = process.env.DNAFORGE_REFERENCE_ASSET_ROOT;

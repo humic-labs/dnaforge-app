@@ -10,6 +10,7 @@ import {
   installOpenDialogQueue,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { pngAttachment } from '../helpers/test-attachments';
 
 const connectionSchema = z.object({
   id: z.string().uuid(),
@@ -193,10 +194,7 @@ test('Excel rows retain identity across background pulls and renderer restart', 
         await readFile(join(connectionDirectory, 'snapshots', snapshot), 'utf8')
       ).not.toContain('unselected-workbook-value');
     }
-    await testInfo.attach('excel-sync-connected.png', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await testInfo.attach('excel-sync-connected.png', pngAttachment(await page.screenshot()));
   } finally {
     await restoreOpenDialog(electronApp);
   }

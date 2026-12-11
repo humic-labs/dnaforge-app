@@ -2,6 +2,7 @@
 import { basename } from 'node:path';
 import { test, expect, fileTreeItemByName, type Page } from './electron-fixtures';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 async function enterSplitView(page: Page): Promise<void> {
   const horizontal = page.locator('[data-testid="sequence-map-placement-horizontal"]');
@@ -112,10 +113,7 @@ async function dragHandle(
   }
 }
 
-test('side-by-side map resize keeps the WebGL camera zoom', async ({
-  page,
-  workspace,
-}) => {
+test('side-by-side map resize keeps the WebGL camera zoom', async ({ page, workspace }) => {
   test.setTimeout(90_000);
 
   await page.evaluate(() => {
@@ -184,10 +182,7 @@ test('side-by-side map resize keeps the WebGL camera zoom', async ({
   await expect.poll(() => cameraZoom(page)).toBeCloseTo(splitZoom, 2);
   const zoomBeforeResize = await cameraZoom(page);
   const beforeDrag = await surfacePaneMetrics(page);
-  await test.info().attach('before-side-resize', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test.info().attach('before-side-resize', pngAttachment(await page.screenshot()));
 
   await dragHandle(page, 'sequence-map-side-resize-handle', -140, 0);
   await expect
@@ -203,13 +198,12 @@ test('side-by-side map resize keeps the WebGL camera zoom', async ({
 
   const afterDrag = await surfacePaneMetrics(page);
   const zoomAfterResize = await cameraZoom(page);
-  await test.info().attach('after-side-resize', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await test.info().attach('zoom-readback', {
-    body: JSON.stringify({ zoomBeforeResize, zoomAfterResize, beforeDrag, afterDrag }),
-    contentType: 'application/json',
-  });
+  await test.info().attach('after-side-resize', pngAttachment(await page.screenshot()));
+  await test
+    .info()
+    .attach(
+      'zoom-readback',
+      jsonAttachment({ zoomBeforeResize, zoomAfterResize, beforeDrag, afterDrag })
+    );
   await expect.poll(() => cameraZoom(page)).toBeCloseTo(zoomBeforeResize, 1);
 });

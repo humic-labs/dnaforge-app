@@ -3,10 +3,15 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  test,
+  expect,
+  fileTreeItemByName,
+} from './electron-fixtures';
 import { recordedAnnotationReceipt } from './helpers/annotation-recorded-receipt';
 import { API_DIR, ELECTRON_APPLICATION_ROOT } from './helpers/electron-application-paths';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 test.use({ sidecarOwnership: 'electron' });
 
@@ -243,10 +248,10 @@ for (const windowless of [false, true]) {
         (result) => ({ ...result, code: 0 }),
         (error: { code: number; stdout: string; stderr: string }) => error
       );
-      await testInfo.attach('duplicate-runtime', {
-        body: JSON.stringify({ occupiedProfile, ...duplicateRuntime }),
-        contentType: 'application/json',
-      });
+      await testInfo.attach(
+        'duplicate-runtime',
+        jsonAttachment({ occupiedProfile, ...duplicateRuntime })
+      );
       expect(duplicateRuntime.code, duplicateRuntime.stdout + duplicateRuntime.stderr).toBe(1);
       expect(duplicateRuntime.stdout).toContain('already');
       expect(duplicateRuntime.stdout + duplicateRuntime.stderr).not.toContain('[DB] Opening');

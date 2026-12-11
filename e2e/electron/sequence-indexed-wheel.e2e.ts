@@ -16,6 +16,7 @@ import {
   assertPublishedCacheBaselineUnchanged,
   readPublishedCacheBaseline,
 } from './helpers/prepared-reference-cache-baseline';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 const GRCH38_BP = 3_088_269_832;
 const MAP = '[data-testid="indexed-genome-canvas-host"] [data-testid="indexed-genome-webgl-map"]';
@@ -237,10 +238,10 @@ test('native Command and Control wheel zoom and scrolling preserve the complete 
     expect(graphics.renderer).not.toMatch(/swiftshader|llvmpipe|softpipe|software/i);
     expect(graphics.width).toBeGreaterThan(100);
     expect(graphics.height).toBeGreaterThan(30);
-    await info.attach('complete-grch38-native-graphics', {
-      body: JSON.stringify({ ...graphics, lengthBp: GRCH38_BP, chromosomes: 24 }),
-      contentType: 'application/json',
-    });
+    await info.attach(
+      'complete-grch38-native-graphics',
+      jsonAttachment({ ...graphics, lengthBp: GRCH38_BP, chromosomes: 24 })
+    );
 
     await page.evaluate(() => {
       const runtime = window as unknown as IndexedRuntime;
@@ -308,10 +309,10 @@ test('native Command and Control wheel zoom and scrolling preserve the complete 
         trace = await stopWheelSubmissionLedger(page);
       }
       const end = await readPose(page, point.x);
-      await info.attach(label, {
-        body: JSON.stringify({ startPose: start, endPose: end, ...trace, observation }),
-        contentType: 'application/json',
-      });
+      await info.attach(
+        label,
+        jsonAttachment({ startPose: start, endPose: end, ...trace, observation })
+      );
       assertNativeWheelPackets(
         trace.inputs,
         packet.precise === false ? [packet] : [packet, { ...packet, deltaY: 0, phase: 8 }]

@@ -172,30 +172,26 @@ it('reopens a saved notebook link to the same custom Registry identity across ar
     expectedProjectionFingerprint: null,
   });
   db.close();
-  const reopened = openFileTestDb(fixture.dbPath);
-  try {
-    const link = () =>
-      reopened
-        .prepare('SELECT target_entity_id FROM notebook_reference_occurrences WHERE document_id=?')
-        .pluck()
-        .get(documentId) as string;
-    const resolve = () => resolveEntitiesInDb(reopened, { ids: [link()] }).items[0];
-    expect(link()).toBe(target.id);
-    expect(resolve()).toMatchObject({
-      status: 'available',
-      entity: { id: target.id, schemaId: snapshot.schemaId, namedTypeKey: 'schema:custom-label' },
-    });
-    archiveLimsEntityInDb(reopened, { id: target.id });
-    expect(resolve()).toEqual({ id: target.id, status: 'unavailable' });
-    restoreLimsEntityInDb(reopened, { id: target.id });
-    expect(resolve()).toMatchObject({
-      status: 'available',
-      entity: { id: target.id, namedTypeKey: 'schema:custom-label' },
-    });
-    expect(entityDiscoveryTypesInDb(reopened).items).toContainEqual(
-      expect.objectContaining({ key: 'schema:custom-label', label: snapshot.displayName, count: 1 })
-    );
-  } finally {
-    reopened.close();
-  }
+  using reopened = openFileTestDb(fixture.dbPath);
+  const link = () =>
+    reopened
+      .prepare('SELECT target_entity_id FROM notebook_reference_occurrences WHERE document_id=?')
+      .pluck()
+      .get(documentId) as string;
+  const resolve = () => resolveEntitiesInDb(reopened, { ids: [link()] }).items[0];
+  expect(link()).toBe(target.id);
+  expect(resolve()).toMatchObject({
+    status: 'available',
+    entity: { id: target.id, schemaId: snapshot.schemaId, namedTypeKey: 'schema:custom-label' },
+  });
+  archiveLimsEntityInDb(reopened, { id: target.id });
+  expect(resolve()).toEqual({ id: target.id, status: 'unavailable' });
+  restoreLimsEntityInDb(reopened, { id: target.id });
+  expect(resolve()).toMatchObject({
+    status: 'available',
+    entity: { id: target.id, namedTypeKey: 'schema:custom-label' },
+  });
+  expect(entityDiscoveryTypesInDb(reopened).items).toContainEqual(
+    expect.objectContaining({ key: 'schema:custom-label', label: snapshot.displayName, count: 1 })
+  );
 });

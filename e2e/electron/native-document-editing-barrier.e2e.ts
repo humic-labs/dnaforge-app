@@ -2,8 +2,12 @@
 import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
-import { test, expect, fileTreeItemByName } from './electron-fixtures';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
+import {
+  type InstalledMainTestGlobals,
+  test,
+  expect,
+  fileTreeItemByName,
+} from './electron-fixtures';
 
 async function probe(app: ElectronApplication, documentId: string, workspaceRoot: string) {
   return app.evaluate(

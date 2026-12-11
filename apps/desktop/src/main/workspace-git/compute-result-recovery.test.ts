@@ -73,34 +73,30 @@ it('reopens SQLite and resumes the same published files after interruption witho
     })
   ).rejects.toThrow('interrupted');
   expect((await inventoryComputeSource(source)).treeSha256).toBe(before.treeSha256);
-  const db = openFileTestDb(file.dbPath);
-  try {
-    const result = await recoverComputeResult(db, input());
-    expect(result.kind).toBe('committed');
-    expect(readFileSync(join(root, result.targetRelativePath, 'nested/data.bin'))).toEqual(
-      Buffer.from([255, 0, 128])
-    );
-    expect((await inventoryComputeSource(join(root, result.retainedRelativePath))).treeSha256).toBe(
-      before.treeSha256
-    );
-    const committed = await git.resolveRef({ fs, dir: root, ref: 'HEAD' });
-    expect(
-      (
-        await git.readBlob({
-          fs,
-          dir: root,
-          oid: committed,
-          filepath: `${result.retainedRelativePath}/nested/data.bin`,
-        })
-      ).blob
-    ).toEqual(Uint8Array.from([255, 0, 128]));
-    const retry = await recoverComputeResult(db, input());
-    expect(await git.resolveRef({ fs, dir: root, ref: 'HEAD' })).toBe(committed);
-    expect(retry).toEqual({ ...result, kind: 'already-committed' });
-    expect((await inventoryComputeSource(source)).treeSha256).toBe(before.treeSha256);
-  } finally {
-    db.close();
-  }
+  using db = openFileTestDb(file.dbPath);
+  const result = await recoverComputeResult(db, input());
+  expect(result.kind).toBe('committed');
+  expect(readFileSync(join(root, result.targetRelativePath, 'nested/data.bin'))).toEqual(
+    Buffer.from([255, 0, 128])
+  );
+  expect((await inventoryComputeSource(join(root, result.retainedRelativePath))).treeSha256).toBe(
+    before.treeSha256
+  );
+  const committed = await git.resolveRef({ fs, dir: root, ref: 'HEAD' });
+  expect(
+    (
+      await git.readBlob({
+        fs,
+        dir: root,
+        oid: committed,
+        filepath: `${result.retainedRelativePath}/nested/data.bin`,
+      })
+    ).blob
+  ).toEqual(Uint8Array.from([255, 0, 128]));
+  const retry = await recoverComputeResult(db, input());
+  expect(await git.resolveRef({ fs, dir: root, ref: 'HEAD' })).toBe(committed);
+  expect(retry).toEqual({ ...result, kind: 'already-committed' });
+  expect((await inventoryComputeSource(source)).treeSha256).toBe(before.treeSha256);
 });
 
 it('retains the complete source and refuses changed metadata after files are prepared', async () => {

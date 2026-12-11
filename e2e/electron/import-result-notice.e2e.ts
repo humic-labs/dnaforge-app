@@ -8,6 +8,7 @@ import {
   installOpenDialogQueue,
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
+import { pngAttachment } from '../helpers/test-attachments';
 
 if (process.env.DNAFORGE_FOREGROUND_WINDOW === '1')
   process.env.WAYPOINT_PACKAGED_E2E_SHOW_WINDOW = '1';
@@ -44,10 +45,7 @@ test.describe('import result notice', () => {
       await wizard.getByTestId('import-confirm').click();
       const toast = page.locator('[data-toast-definition="file-import-result"]');
       await expect(toast).toContainText('Imported 1 item');
-      await test.info().attach('import-result-toast', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await test.info().attach('import-result-toast', pngAttachment(await page.screenshot()));
       await expect(page.getByText('We couldn’t complete that action')).toHaveCount(0);
     } finally {
       await restoreOpenDialog(electronApp);

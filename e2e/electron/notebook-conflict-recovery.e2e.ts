@@ -6,6 +6,7 @@ import { openVerifiedFileTreeDocument } from './helpers/file-tree-document';
 import fixture from './fixtures/notebook-pre4209-shape.json';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
 import { notebookProjectionFingerprint } from '../../apps/desktop/src/shared/notebook-projection';
+import { pngAttachment } from '../helpers/test-attachments';
 
 test('a closed historical notebook conflict preserves both real versions and resolves through its warning', async ({
   page,
@@ -130,8 +131,7 @@ test('a closed historical notebook conflict preserves both real versions and res
   await expect(reopened.getByTestId('notebook-external-reload-error')).toHaveCount(0);
   await expect(reopened.getByText(/document conflicts?:/i)).toHaveCount(0);
   expect(failures).toEqual([]);
-  await test.info().attach('resolved-historical-notebook', {
-    body: await reopened.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('resolved-historical-notebook', pngAttachment(await reopened.screenshot()));
 });

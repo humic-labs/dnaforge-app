@@ -1,10 +1,11 @@
 // @electron-lane live-provider: packaged normal quit during held startup reporting and original-event production replay
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type ServerResponse } from 'node:http';
+import type { ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from './electron-fixtures';
 import { createTestWorkspace } from './fixtures/git-workspace';
+import { startPackagedDiagnosticsProxy } from './helpers/packaged-diagnostics-proxy';
 import { launchPackagedElectronOverCdp } from './helpers/packaged-electron-cdp';
 
 test('normal quit during a held startup report preserves boot success for the next launch', async () => {
@@ -30,77 +31,46 @@ test('normal quit during a held startup report preserves boot success for the ne
   });
   const accepted: Array<{ eventId: string; timestamp: string; status: number; files: unknown[] }> =
     [];
-  const proxyErrors: string[] = [];
   const rendererErrors: string[] = [];
   const held = new Set<ServerResponse>();
   let holdReports = false;
   let heldBootRequests = 0;
-  const server = createServer(async (request, response) => {
-    try {
-      if (
-        request.method !== 'POST' ||
-        !['/api/diagnostics/upload', '/api/diagnostics/install-beacon'].includes(request.url ?? '')
-      ) {
-        response.writeHead(404).end();
-        return;
-      }
-      const chunks: Buffer[] = [];
-      for await (const chunk of request) chunks.push(Buffer.from(chunk));
-      const raw = Buffer.concat(chunks);
-      const body = JSON.parse(raw.toString('utf8')) as Record<string, unknown>;
-      if (request.url === '/api/diagnostics/upload' && body.kind !== 'boot_ok')
-        throw new Error('Unexpected diagnostic kind during the healthy-boot probe');
-      expect(body.telemetry_actor).toBe('maintainer');
-      expect(body.is_synthetic).toBe(false);
-      expect(body.app_version).toBe(version);
-      expect(body.desktop_build_tag).toBe(`v${version}`);
-      if (body.kind === 'boot_ok') expect(body.files).toEqual([]);
-      if (holdReports) {
-        if (body.kind === 'boot_ok' || body.event === 'app_boot') heldBootRequests += 1;
-        held.add(response);
-        response.once('close', () => held.delete(response));
-        return;
-      }
-      const upstream = await fetch(`https://www.dnaforge.com${request.url}`, {
-        method: 'POST',
-        redirect: 'error',
-        headers: { 'Content-Type': 'application/json' },
-        body: raw,
-        signal: AbortSignal.timeout(20_000),
-      });
-      const result = Buffer.from(await upstream.arrayBuffer());
-      if (body.kind === 'boot_ok' && [200, 201].includes(upstream.status)) {
-        if (
-          typeof body.event_id !== 'string' ||
-          typeof body.timestamp !== 'string' ||
-          !Array.isArray(body.files)
-        )
-          throw new Error('Accepted native boot-success identity or attachments are malformed');
-        accepted.push({
-          eventId: body.event_id,
-          timestamp: body.timestamp,
-          status: upstream.status,
-          files: body.files,
-        });
-      }
-      response.writeHead(upstream.status, { 'Content-Type': 'application/json' }).end(result);
-    } catch (error) {
-      proxyErrors.push(String(error));
-      if (!response.headersSent) response.writeHead(502);
-      response.end();
+  const proxy = await startPackagedDiagnosticsProxy(async ({ path, body, response, forward }) => {
+    if (path === '/api/diagnostics/upload' && body.kind !== 'boot_ok')
+      throw new Error('Unexpected diagnostic kind during the healthy-boot probe');
+    expect(body.telemetry_actor).toBe('maintainer');
+    expect(body.is_synthetic).toBe(false);
+    expect(body.app_version).toBe(version);
+    expect(body.desktop_build_tag).toBe(`v${version}`);
+    if (body.kind === 'boot_ok') expect(body.files).toEqual([]);
+    if (holdReports) {
+      if (body.kind === 'boot_ok' || body.event === 'app_boot') heldBootRequests += 1;
+      held.add(response);
+      response.once('close', () => held.delete(response));
+      return;
     }
+    const upstream = await forward();
+    const result = Buffer.from(await upstream.arrayBuffer());
+    if (body.kind === 'boot_ok' && [200, 201].includes(upstream.status)) {
+      if (
+        typeof body.event_id !== 'string' ||
+        typeof body.timestamp !== 'string' ||
+        !Array.isArray(body.files)
+      )
+        throw new Error('Accepted native boot-success identity or attachments are malformed');
+      accepted.push({
+        eventId: body.event_id,
+        timestamp: body.timestamp,
+        status: upstream.status,
+        files: body.files,
+      });
+    }
+    response.writeHead(upstream.status, { 'Content-Type': 'application/json' }).end(result);
   });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string')
-    throw new Error('Owned diagnostics proxy is unavailable');
   const env = {
     ...authority,
     DNAFORGE_BACKGROUND_WINDOW: '1',
-    DIAGNOSTICS_URL: `http://127.0.0.1:${address.port}`,
+    DIAGNOSTICS_URL: proxy.url,
   };
   const args = [`--workspace=${workspace.dir}`, `--user-data-dir=${profile}`];
   const pending = (): Array<Record<string, unknown>> =>
@@ -211,7 +181,7 @@ test('normal quit during a held startup report preserves boot success for the ne
     expect(replay.files).toEqual([]);
     report.replayed = { ...replay, queueCleared: true };
     await closeNormally();
-    expect(proxyErrors).toEqual([]);
+    expect(proxy.errors).toEqual([]);
     expect(rendererErrors).toEqual([]);
     report.verdict = 'passed';
   } catch (error) {
@@ -224,15 +194,14 @@ test('normal quit during a held startup report preserves boot success for the ne
       await session.app.close().catch(() => undefined);
       if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     }
-    report.proxyErrors = proxyErrors;
+    report.proxyErrors = proxy.errors;
     report.rendererErrors = rendererErrors;
     report.heldBootRequests = heldBootRequests;
     writeFileSync(
       test.info().outputPath('packaged-boot-success-early-quit.json'),
       `${JSON.stringify(report, null, 2)}\n`
     );
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await proxy.close();
     workspace.cleanup();
     rmSync(profile, { recursive: true, force: true });
   }

@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import type { LimsEntity } from '../../apps/desktop/src/shared/lims';
 import { collectPageErrors, expect, test } from './electron-fixtures';
 import { openLimsRegistry, expandLimsRegistry } from './lims-shared';
+import { jsonAttachment } from '../helpers/test-attachments';
 
 async function openRegistry(page: Page, name: string): Promise<void> {
   await openLimsRegistry(page);
@@ -140,10 +141,9 @@ test('notebook rename, external move, Registry open, and archive retain identity
       }),
       { entityId: before.id, workspaceRoot: workspace.dir }
     );
-    await test.info().attach('notebook-remount-state', {
-      body: JSON.stringify({ movedRoot, remountState }, null, 2),
-      contentType: 'application/json',
-    });
+    await test
+      .info()
+      .attach('notebook-remount-state', jsonAttachment({ movedRoot, remountState }, 2));
     throw error;
   }
   const [moved] = await notebookRows(page, renamedName);

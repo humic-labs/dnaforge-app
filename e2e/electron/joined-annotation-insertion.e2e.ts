@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -17,6 +18,7 @@ import {
 import { expect, openSequenceDocument, test } from './electron-fixtures';
 import { wrapNucleotidePoints } from '../helpers/wrap-viewer';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const rangeSchema = z.object({ start: z.number(), end: z.number() });
 const annotationSchema = rangeSchema.extend({
@@ -166,38 +168,6 @@ const persistenceFixture = [
   '',
 ].join('\n');
 
-async function reconcileImportedProject(page: Page, workspaceRoot: string): Promise<void> {
-  await page.evaluate(
-    (root) =>
-      new Promise<void>((resolve, reject) => {
-        const cleanup = () => {
-          window.removeEventListener('waypoint:workspace-reconciled', onReconciled);
-          window.clearTimeout(timeout);
-        };
-        const onReconciled = (event: Event) => {
-          const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
-          if (
-            typeof detail !== 'object' ||
-            detail === null ||
-            Reflect.get(detail, 'workspaceRoot') !== root
-          )
-            return;
-          cleanup();
-          resolve();
-        };
-        const timeout = window.setTimeout(() => {
-          cleanup();
-          reject(new Error(`Workspace reconcile did not complete for ${root}`));
-        }, 30_000);
-        window.addEventListener('waypoint:workspace-reconciled', onReconciled);
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', { detail: { workspaceRoot: root } })
-        );
-      }),
-    workspaceRoot
-  );
-}
-
 async function openPersistenceFixture(page: Page, info: TestInfo) {
   await page.setViewportSize({ width: 1024, height: 768 });
   const lightMode = page.getByRole('button', { name: 'Switch to light mode', exact: true });
@@ -255,7 +225,7 @@ async function openPersistenceFixture(page: Page, info: TestInfo) {
       return { workspaceRoot: project.rootPath, productPath };
     }, persistenceFixture)
   );
-  await reconcileImportedProject(page, opened.workspaceRoot);
+  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
   await openManagedFixtureDocument(page, opened.productPath);
   await expect
     .poll(async () => (await ownerSnapshot(page)).model.sequence.toUpperCase())
@@ -396,7 +366,7 @@ test('native circular-origin gap insertion preserves coding membership through S
       return { productPath, workspaceRoot: project.rootPath };
     }, content)
   );
-  await reconcileImportedProject(page, opened.workspaceRoot);
+  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
   await openManagedFixtureDocument(page, opened.productPath);
   const paths = sequencePackagePaths(dirname(opened.productPath));
   const physical = () => ({
@@ -455,10 +425,10 @@ test('native circular-origin gap insertion preserves coding membership through S
     .poll(async () => scientificContent((await ownerSnapshot(page)).model))
     .toEqual(expected);
   const draftBeforeSave = await ownerSnapshot(page);
-  await info.attach('circular-origin-before-save', {
-    body: JSON.stringify({ original, expected, originalPhysical, draftBeforeSave }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'circular-origin-before-save',
+    jsonAttachment({ original, expected, originalPhysical, draftBeforeSave })
+  );
   await page.getByTestId('edit-mode-save-btn').click();
   await expect(page.getByTestId('edit-mode-bar')).not.toBeVisible();
   await expect.poll(async () => (await ownerSnapshot(page)).dirty).toBe(false);
@@ -488,18 +458,19 @@ test('native circular-origin gap insertion preserves coding membership through S
   expect(savedPackage.product.genBankChecksum).toBe(
     `sha256:${createHash('sha256').update(savedPhysical.product).digest('hex')}`
   );
-  await info.attach('circular-origin-after-save', {
-    body: JSON.stringify({ saved, savedPhysical, savedPackage, persisted }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'circular-origin-after-save',
+    jsonAttachment({ saved, savedPhysical, savedPackage, persisted })
+  );
   const reopened = await closeAndReopen(page, electronApp, opened.productPath);
   expect(reopened.documentId).toBe(initial.documentId);
   expect(reopened.dirty).toBe(false);
   expect(scientificContent(reopened.model)).toEqual(expected);
   const reopenedPhysical = physical();
   expect(reopenedPhysical).toEqual(savedPhysical);
-  await info.attach('circular-origin-membership-save-and-reopen', {
-    body: JSON.stringify({
+  await info.attach(
+    'circular-origin-membership-save-and-reopen',
+    jsonAttachment({
       original,
       expected,
       edited,
@@ -510,9 +481,8 @@ test('native circular-origin gap insertion preserves coding membership through S
       savedPhysical,
       reopenedPhysical,
       savedPackage,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 test('native circular-origin high-arc insertion updates coding membership through Save and reopen', async ({
@@ -593,7 +563,7 @@ test('native circular-origin high-arc insertion updates coding membership throug
       return { productPath, workspaceRoot: project.rootPath };
     }, content)
   );
-  await reconcileImportedProject(page, opened.workspaceRoot);
+  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
   await openManagedFixtureDocument(page, opened.productPath);
   const paths = sequencePackagePaths(dirname(opened.productPath));
   const physical = () => ({
@@ -655,10 +625,10 @@ test('native circular-origin high-arc insertion updates coding membership throug
     .poll(async () => scientificContent((await ownerSnapshot(page)).model))
     .toEqual(expected);
   const draftBeforeSave = await ownerSnapshot(page);
-  await info.attach('circular-high-arc-before-save', {
-    body: JSON.stringify({ original, expected, originalPhysical, draftBeforeSave }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'circular-high-arc-before-save',
+    jsonAttachment({ original, expected, originalPhysical, draftBeforeSave })
+  );
   await page.getByTestId('edit-mode-save-btn').click();
   await expect(page.getByTestId('edit-mode-bar')).not.toBeVisible();
   await expect.poll(async () => (await ownerSnapshot(page)).dirty).toBe(false);
@@ -688,18 +658,19 @@ test('native circular-origin high-arc insertion updates coding membership throug
   expect(savedPackage.product.genBankChecksum).toBe(
     `sha256:${createHash('sha256').update(savedPhysical.product).digest('hex')}`
   );
-  await info.attach('circular-high-arc-after-save', {
-    body: JSON.stringify({ saved, savedPhysical, savedPackage, persisted }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'circular-high-arc-after-save',
+    jsonAttachment({ saved, savedPhysical, savedPackage, persisted })
+  );
   const reopened = await closeAndReopen(page, electronApp, opened.productPath);
   expect(reopened.documentId).toBe(initial.documentId);
   expect(reopened.dirty).toBe(false);
   expect(scientificContent(reopened.model)).toEqual(expected);
   const reopenedPhysical = physical();
   expect(reopenedPhysical).toEqual(savedPhysical);
-  await info.attach('circular-high-arc-membership-save-and-reopen', {
-    body: JSON.stringify({
+  await info.attach(
+    'circular-high-arc-membership-save-and-reopen',
+    jsonAttachment({
       original,
       expected,
       edited,
@@ -710,9 +681,8 @@ test('native circular-origin high-arc insertion updates coding membership throug
       savedPhysical,
       reopenedPhysical,
       savedPackage,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });
 
 for (const insertion of insertionCases) {
@@ -766,14 +736,8 @@ for (const insertion of insertionCases) {
         })),
       };
       const checkpoint = async (name: string) => {
-        await info.attach(`${name}-owner`, {
-          body: JSON.stringify(await ownerSnapshot(page)),
-          contentType: 'application/json',
-        });
-        await info.attach(`${name}-image`, {
-          body: await page.screenshot(),
-          contentType: 'image/png',
-        });
+        await info.attach(`${name}-owner`, jsonAttachment(await ownerSnapshot(page)));
+        await info.attach(`${name}-image`, pngAttachment(await page.screenshot()));
       };
       await info.attach('original-product', { body: originalBytes, contentType: 'text/plain' });
       await page.getByTestId('sequence-edit-button').click();
@@ -781,13 +745,13 @@ for (const insertion of insertionCases) {
       await expect(page.getByTestId('sequence-wrap-mode')).toHaveText('Wrap');
       const [point] = await wrapNucleotidePoints(page, [Math.min(insertion.gap + 1, 12)]);
       if (!point) throw new Error('Insertion boundary is not painted');
-      await info.attach('insertion-pointer', {
-        body: JSON.stringify({
+      await info.attach(
+        'insertion-pointer',
+        jsonAttachment({
           point,
           canvas: await page.getByTestId('sequence-canvas-interactive').boundingBox(),
-        }),
-        contentType: 'application/json',
-      });
+        })
+      );
       await page.getByTestId('sequence-canvas-interactive').click({ position: point });
       const cursor = () =>
         page.evaluate(() => {
@@ -983,7 +947,7 @@ test('native scalar circular CDS insertion preserves coding material through Sav
       return { productPath, workspaceRoot: project.rootPath };
     }, content)
   );
-  await reconcileImportedProject(page, opened.workspaceRoot);
+  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
   await openManagedFixtureDocument(page, opened.productPath);
   const paths = sequencePackagePaths(dirname(opened.productPath));
   const physical = () => ({
@@ -1063,10 +1027,10 @@ test('native scalar circular CDS insertion preserves coding material through Sav
     .poll(async () => scientificContent((await ownerSnapshot(page)).model))
     .toEqual(expected);
   const draftBeforeSave = await ownerSnapshot(page);
-  await info.attach('scalar-circular-before-save', {
-    body: JSON.stringify({ initial, original, expected, originalPhysical, draftBeforeSave }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'scalar-circular-before-save',
+    jsonAttachment({ initial, original, expected, originalPhysical, draftBeforeSave })
+  );
   await page.getByTestId('edit-mode-save-btn').click();
   await expect(page.getByTestId('edit-mode-bar')).not.toBeVisible();
   await expect.poll(async () => (await ownerSnapshot(page)).dirty).toBe(false);
@@ -1101,10 +1065,10 @@ test('native scalar circular CDS insertion preserves coding material through Sav
   expect(savedPackage.product.genBankChecksum).toBe(
     `sha256:${createHash('sha256').update(savedPhysical.product).digest('hex')}`
   );
-  await info.attach('scalar-circular-after-save', {
-    body: JSON.stringify({ saved, savedPhysical, savedPackage, persisted }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'scalar-circular-after-save',
+    jsonAttachment({ saved, savedPhysical, savedPackage, persisted })
+  );
   const reopened = await closeAndReopen(page, electronApp, opened.productPath);
   expect(reopened.documentId).toBe(initial.documentId);
   expect(reopened.dirty).toBe(false);
@@ -1114,8 +1078,9 @@ test('native scalar circular CDS insertion preserves coding material through Sav
   );
   const reopenedPhysical = physical();
   expect(reopenedPhysical).toEqual(savedPhysical);
-  await info.attach('scalar-circular-membership-save-and-reopen', {
-    body: JSON.stringify({
+  await info.attach(
+    'scalar-circular-membership-save-and-reopen',
+    jsonAttachment({
       original,
       expected,
       edited,
@@ -1126,7 +1091,6 @@ test('native scalar circular CDS insertion preserves coding material through Sav
       savedPhysical,
       reopenedPhysical,
       savedPackage,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

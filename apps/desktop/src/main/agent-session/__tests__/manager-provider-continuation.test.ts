@@ -120,7 +120,7 @@ describe('AgentSessionManager provider continuation', () => {
       fixture.db.pragma('user_version = 47');
       fixture.db.close();
 
-      const reopened = openFileTestDb(fixture.dbPath);
+      using reopened = openFileTestDb(fixture.dbPath);
       ensureSchema(reopened, fixture.dbPath);
       const delta = 'CURRENT_DELTA_頭' + 'x'.repeat(65_536) + '🧪';
       const queryProvider = vi.fn(async (prompt: string, options: QueryOptions) => {
@@ -185,7 +185,6 @@ describe('AgentSessionManager provider continuation', () => {
         providerConversationId: providerThreadId,
         status: 'completed',
       });
-      reopened.close();
     }
   );
 

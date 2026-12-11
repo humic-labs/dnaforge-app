@@ -26,90 +26,80 @@ vi.mock('electron', () => ({
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 
 it('publishes a task once, retains completion after restart and refuses unscoped changes', async () => {
-  const f = createFileTestDb('work-task');
-  try {
-    ensureSchema(f.db, f.dbPath);
-    const root = join(await realpath(f.tmpDir), 'project');
-    await mkdir(root);
-    insertWorkspaceRow(f.db, 'Bench', root, 1, { repo_uuid: 'work-project' });
-    const input = { workspaceRoot: root, taskId: '0daa5320-ed9d-4fbd-acbc-e669d60d5c6a' };
-    const create = {
-      ...input,
-      operationId: 'create-task',
-      expectedRevisionId: null,
-      command: { kind: 'create', name: 'Check certificate' } as const,
-    };
-    const saved = await mutateWorkTask(f.db, create);
-    expect(saved.submission.delivery).toEqual({ kind: 'complete' });
-    expect(saved.task?.document.status).toBe('todo');
-    const [file] = await readdir(join(root, 'tasks'));
-    expect(JSON.parse(await readFile(join(root, 'tasks', file!), 'utf8'))).toMatchObject({
-      id: input.taskId,
-      name: 'Check certificate',
-      status: 'todo',
-    });
-    const exported = join(f.tmpDir, 'exported'),
-      managed = join(f.tmpDir, 'independent');
-    await cp(root, exported, { recursive: true });
-    await expect(
-      importIntoManagedWorkspaceRepo(exported, { db: f.db, managedRootDir: managed })
-    ).rejects.toThrow('new identities for an independent copy');
-    expect(await readdir(managed).catch((e: NodeJS.ErrnoException) => e.code)).toBe('ENOENT');
-    expect(queryWorkTasks(f.db, { state: 'all' }).tasks.map((row) => row.id)).toEqual([
-      input.taskId,
-    ]);
-    expect(readWorkTask(f.db, input)?.head).toBe(saved.task!.head);
-    const finish = {
-      ...input,
-      operationId: 'finish-task',
-      expectedRevisionId: saved.task!.revisionId,
-      command: { kind: 'complete' } as const,
-    };
-    const completed = await mutateWorkTask(f.db, finish);
-    expect(completed.task?.document.completion?.actor).toMatch(/^local:/u);
-    const reopenedDb = openFileTestDb(f.dbPath);
-    try {
-      const replay = await mutateWorkTask(reopenedDb, finish);
-      expect(replay.submission.replayed).toBe(true);
-      expect(replay.task).toEqual(completed.task);
-      expect(readWorkTask(reopenedDb, input)?.revisionId).toBe(completed.task!.revisionId);
-      expect(workTaskHistory(reopenedDb, input).revisions.map((r) => r.document.status)).toEqual([
-        'done',
-        'todo',
-      ]);
-      await expect(
-        mutateWorkTask(reopenedDb, { ...finish, command: { kind: 'reopen' } })
-      ).rejects.toThrow('operation identity');
-      await expect(
-        mutateWorkTask(reopenedDb, { ...finish, operationId: 'stale-finish' })
-      ).rejects.toThrow('WORK_TASK_CONFLICT');
-      expect(queryWorkTasks(reopenedDb, { workspaceRoot: root }).tasks).toEqual([]);
-      expect(queryWorkTasks(reopenedDb, { state: 'done' }).tasks.map((task) => task.id)).toEqual([
-        input.taskId,
-      ]);
-      expect(
-        withAgentProjectScope(
-          { kind: 'project-roots', roots: [] },
-          () => queryWorkTasks(reopenedDb, { state: 'all' }).total
-        )
-      ).toBe(0);
-      await expect(
-        submitScientificObjectInMain(reopenedDb, {
-          workspaceRoot: root,
-          request: {
-            workspace: parseWorkspaceIdentity(saved.task!.project.id),
-            expectedHead: completed.task!.head,
-            operationId: 'direct-edit',
-            source: { kind: 'documents', entries: [] },
-          },
-        })
-      ).rejects.toThrow('Use project work commands');
-    } finally {
-      reopenedDb.close();
-    }
-  } finally {
-    f.cleanup();
-  }
+  using f = createFileTestDb('work-task');
+  ensureSchema(f.db, f.dbPath);
+  const root = join(await realpath(f.tmpDir), 'project');
+  await mkdir(root);
+  insertWorkspaceRow(f.db, 'Bench', root, 1, { repo_uuid: 'work-project' });
+  const input = { workspaceRoot: root, taskId: '0daa5320-ed9d-4fbd-acbc-e669d60d5c6a' };
+  const create = {
+    ...input,
+    operationId: 'create-task',
+    expectedRevisionId: null,
+    command: { kind: 'create', name: 'Check certificate' } as const,
+  };
+  const saved = await mutateWorkTask(f.db, create);
+  expect(saved.submission.delivery).toEqual({ kind: 'complete' });
+  expect(saved.task?.document.status).toBe('todo');
+  const [file] = await readdir(join(root, 'tasks'));
+  expect(JSON.parse(await readFile(join(root, 'tasks', file!), 'utf8'))).toMatchObject({
+    id: input.taskId,
+    name: 'Check certificate',
+    status: 'todo',
+  });
+  const exported = join(f.tmpDir, 'exported'),
+    managed = join(f.tmpDir, 'independent');
+  await cp(root, exported, { recursive: true });
+  await expect(
+    importIntoManagedWorkspaceRepo(exported, { db: f.db, managedRootDir: managed })
+  ).rejects.toThrow('new identities for an independent copy');
+  expect(await readdir(managed).catch((e: NodeJS.ErrnoException) => e.code)).toBe('ENOENT');
+  expect(queryWorkTasks(f.db, { state: 'all' }).tasks.map((row) => row.id)).toEqual([input.taskId]);
+  expect(readWorkTask(f.db, input)?.head).toBe(saved.task!.head);
+  const finish = {
+    ...input,
+    operationId: 'finish-task',
+    expectedRevisionId: saved.task!.revisionId,
+    command: { kind: 'complete' } as const,
+  };
+  const completed = await mutateWorkTask(f.db, finish);
+  expect(completed.task?.document.completion?.actor).toMatch(/^local:/u);
+  using reopenedDb = openFileTestDb(f.dbPath);
+  const replay = await mutateWorkTask(reopenedDb, finish);
+  expect(replay.submission.replayed).toBe(true);
+  expect(replay.task).toEqual(completed.task);
+  expect(readWorkTask(reopenedDb, input)?.revisionId).toBe(completed.task!.revisionId);
+  expect(workTaskHistory(reopenedDb, input).revisions.map((r) => r.document.status)).toEqual([
+    'done',
+    'todo',
+  ]);
+  await expect(
+    mutateWorkTask(reopenedDb, { ...finish, command: { kind: 'reopen' } })
+  ).rejects.toThrow('operation identity');
+  await expect(
+    mutateWorkTask(reopenedDb, { ...finish, operationId: 'stale-finish' })
+  ).rejects.toThrow('WORK_TASK_CONFLICT');
+  expect(queryWorkTasks(reopenedDb, { workspaceRoot: root }).tasks).toEqual([]);
+  expect(queryWorkTasks(reopenedDb, { state: 'done' }).tasks.map((task) => task.id)).toEqual([
+    input.taskId,
+  ]);
+  expect(
+    withAgentProjectScope(
+      { kind: 'project-roots', roots: [] },
+      () => queryWorkTasks(reopenedDb, { state: 'all' }).total
+    )
+  ).toBe(0);
+  await expect(
+    submitScientificObjectInMain(reopenedDb, {
+      workspaceRoot: root,
+      request: {
+        workspace: parseWorkspaceIdentity(saved.task!.project.id),
+        expectedHead: completed.task!.head,
+        operationId: 'direct-edit',
+        source: { kind: 'documents', entries: [] },
+      },
+    })
+  ).rejects.toThrow('Use project work commands');
 });
 
 it('recovers accepted notebook creation and finishes only after its independent reference is retained', async () => {
@@ -193,75 +183,67 @@ it('recovers accepted notebook creation and finishes only after its independent 
 });
 
 it('cuts a series and creates its successor in one accepted version, including exact restart replay', async () => {
-  const f = createFileTestDb('split-series');
-  try {
-    ensureSchema(f.db, f.dbPath);
-    const root = join(await realpath(f.tmpDir), 'project');
-    await mkdir(root);
-    insertWorkspaceRow(f.db, 'Runs', root, 1, { repo_uuid: 'runs' });
-    const date = (day: string) => ({ kind: 'day' as const, date: day, zone: 'America/New_York' });
-    const rule = {
-      frequency: 'daily' as const,
-      interval: 1,
-      anchor: date('2028-03-01'),
-      fold: 'earlier' as const,
-      state: 'active' as const,
-    };
-    const saved = await mutateWorkTask(f.db, {
-      workspaceRoot: root,
-      taskId: 'series',
-      operationId: 'initial-series',
-      expectedRevisionId: null,
-      command: {
-        kind: 'create',
-        name: 'Daily check',
-        plan: { start: { kind: 'fixed', value: rule.anchor } },
-        recurrence: rule,
-      },
-    });
-    const input = {
-      workspaceRoot: root,
-      taskId: 'series',
-      successorId: 'new-series',
-      operationId: 'split-weekly',
-      expectedRevisionId: saved.task!.revisionId,
-      firstSlot: '2028-03-05',
-      replacement: { ...rule, frequency: 'weekly' as const, anchor: date('2028-03-07') },
-    };
-    const result = await splitProjectWorkTask(f.db, input);
-    expect(result.task?.document.recurrence?.until).toBe('2028-03-04');
-    expect(result.successor?.document.recurrence?.anchor).toEqual(date('2028-03-07'));
-    expect(result.task?.head).toEqual(result.successor?.head);
-    expect(result.task?.document.links).toContainEqual({
-      projectId: 'runs',
-      resourceId: 'new-series',
-      role: 'series-successor',
-    });
-    expect(result.submission.delivery).toEqual({ kind: 'complete' });
-    expect(await readdir(join(root, 'tasks'))).toHaveLength(2);
-    const reopened = openFileTestDb(f.dbPath);
-    try {
-      expect((await splitProjectWorkTask(reopened, input)).submission.replayed).toBe(true);
-      expect(
-        workTaskHistory(reopened, { workspaceRoot: root, taskId: 'series' }).revisions
-      ).toHaveLength(2);
-      expect(
-        workTaskHistory(reopened, { workspaceRoot: root, taskId: 'new-series' }).revisions
-      ).toHaveLength(1);
-      await expect(
-        splitProjectWorkTask(reopened, {
-          ...input,
-          operationId: 'would-overwrite',
-          expectedRevisionId: result.task!.revisionId,
-        })
-      ).rejects.toThrow('successor identity already exists');
-      expect(readWorkTask(reopened, { workspaceRoot: root, taskId: 'series' })?.head).toBe(
-        result.task?.head
-      );
-    } finally {
-      reopened.close();
-    }
-  } finally {
-    f.cleanup();
-  }
+  using f = createFileTestDb('split-series');
+  ensureSchema(f.db, f.dbPath);
+  const root = join(await realpath(f.tmpDir), 'project');
+  await mkdir(root);
+  insertWorkspaceRow(f.db, 'Runs', root, 1, { repo_uuid: 'runs' });
+  const date = (day: string) => ({ kind: 'day' as const, date: day, zone: 'America/New_York' });
+  const rule = {
+    frequency: 'daily' as const,
+    interval: 1,
+    anchor: date('2028-03-01'),
+    fold: 'earlier' as const,
+    state: 'active' as const,
+  };
+  const saved = await mutateWorkTask(f.db, {
+    workspaceRoot: root,
+    taskId: 'series',
+    operationId: 'initial-series',
+    expectedRevisionId: null,
+    command: {
+      kind: 'create',
+      name: 'Daily check',
+      plan: { start: { kind: 'fixed', value: rule.anchor } },
+      recurrence: rule,
+    },
+  });
+  const input = {
+    workspaceRoot: root,
+    taskId: 'series',
+    successorId: 'new-series',
+    operationId: 'split-weekly',
+    expectedRevisionId: saved.task!.revisionId,
+    firstSlot: '2028-03-05',
+    replacement: { ...rule, frequency: 'weekly' as const, anchor: date('2028-03-07') },
+  };
+  const result = await splitProjectWorkTask(f.db, input);
+  expect(result.task?.document.recurrence?.until).toBe('2028-03-04');
+  expect(result.successor?.document.recurrence?.anchor).toEqual(date('2028-03-07'));
+  expect(result.task?.head).toEqual(result.successor?.head);
+  expect(result.task?.document.links).toContainEqual({
+    projectId: 'runs',
+    resourceId: 'new-series',
+    role: 'series-successor',
+  });
+  expect(result.submission.delivery).toEqual({ kind: 'complete' });
+  expect(await readdir(join(root, 'tasks'))).toHaveLength(2);
+  using reopened = openFileTestDb(f.dbPath);
+  expect((await splitProjectWorkTask(reopened, input)).submission.replayed).toBe(true);
+  expect(
+    workTaskHistory(reopened, { workspaceRoot: root, taskId: 'series' }).revisions
+  ).toHaveLength(2);
+  expect(
+    workTaskHistory(reopened, { workspaceRoot: root, taskId: 'new-series' }).revisions
+  ).toHaveLength(1);
+  await expect(
+    splitProjectWorkTask(reopened, {
+      ...input,
+      operationId: 'would-overwrite',
+      expectedRevisionId: result.task!.revisionId,
+    })
+  ).rejects.toThrow('successor identity already exists');
+  expect(readWorkTask(reopened, { workspaceRoot: root, taskId: 'series' })?.head).toBe(
+    result.task?.head
+  );
 });

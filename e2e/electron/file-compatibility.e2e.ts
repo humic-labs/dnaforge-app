@@ -14,6 +14,7 @@ import {
   serializeTrackViewDocument,
 } from '../../apps/desktop/src/shared/track-view';
 import { contentFingerprint } from '../../apps/desktop/src/shared/content-fingerprint';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const PACKAGE_FOLDER = 'Preserved attachment package';
 const PACKAGE_FIXTURE = resolve(
@@ -81,15 +82,12 @@ test.describe('file compatibility', () => {
       path,
       sha256: digest(join(PACKAGE_FIXTURE, path)),
     }));
-    await info.attach('original-package-contract', {
-      body: JSON.stringify({ original, expectedMembers, expectedHashes }, null, 2),
-      contentType: 'application/json',
-    });
+    await info.attach(
+      'original-package-contract',
+      jsonAttachment({ original, expectedMembers, expectedHashes }, 2)
+    );
     await showFiles(page);
-    await info.attach('before-native-package-open', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('before-native-package-open', pngAttachment(await page.screenshot()));
     await page
       .getByRole('tree', { name: 'Project files' })
       .locator(`[data-entry-path=${JSON.stringify(packageRoot)}]`)
@@ -99,10 +97,7 @@ test.describe('file compatibility', () => {
       original.id
     );
     const migrated = JSON.parse(readFileSync(markerPath, 'utf8'));
-    await info.attach('native-migrated-package', {
-      body: JSON.stringify(migrated, null, 2),
-      contentType: 'application/json',
-    });
+    await info.attach('native-migrated-package', jsonAttachment(migrated, 2));
     expect(migrated.formatVersion).toBe(SEQUENCE_PACKAGE_FORMAT_VERSION);
     expect(migrated.id).toBe(original.id);
     expect(migrated.name).toBe(original.name);
@@ -130,10 +125,7 @@ test.describe('file compatibility', () => {
       expect(digest(join(packageRoot, payload.path))).toBe(payload.sha256);
     }
     expect(digest(join(PACKAGE_FIXTURE, '.forge', 'plasmid.json'))).toBe(sourceMarkerHash);
-    await info.attach('after-native-package-reopen', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach('after-native-package-reopen', pngAttachment(await page.screenshot()));
   });
 
   test('renaming while an older projection is pending retains the current Registry revision', async ({
@@ -175,10 +167,7 @@ test.describe('file compatibility', () => {
             tracks: [],
           },
         });
-        await info.attach('native-track-view-command-result', {
-          body: JSON.stringify(response, null, 2),
-          contentType: 'application/json',
-        });
+        await info.attach('native-track-view-command-result', jsonAttachment(response, 2));
         const content = response.structuredContent;
         if (response.isError || content?.ok !== true || !content.result) {
           throw new Error(`Native Track View command failed: ${JSON.stringify(response)}`);
@@ -256,10 +245,7 @@ test.describe('file compatibility', () => {
           })
         )
         .toBe(true);
-      await info.attach('before-overlapping-rename', {
-        body: await page.screenshot(),
-        contentType: 'image/png',
-      });
+      await info.attach('before-overlapping-rename', pngAttachment(await page.screenshot()));
       await page.getByRole('button', { name: 'Track view actions', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
       await page.getByRole('textbox', { name: 'Track view name' }).fill(finalName);
@@ -327,10 +313,7 @@ test.describe('file compatibility', () => {
       expect(writes[0].name).toBe(initialName);
       expect(writes.at(-1)?.name).toBe(finalName);
       expect(writes.some((write) => write.name === finalName)).toBe(true);
-      await info.attach('ordered-native-projections', {
-        body: JSON.stringify(writes, null, 2),
-        contentType: 'application/json',
-      });
+      await info.attach('ordered-native-projections', jsonAttachment(writes, 2));
     } finally {
       await electronApp.evaluate(() => {
         const gate = Reflect.get(globalThis, '__e2e4648ProjectionGate') as Gate;
@@ -365,9 +348,9 @@ test.describe('file compatibility', () => {
     );
     await expect(page.locator('[role="tab"][aria-selected="true"]')).toContainText(finalName);
     expect(readFileSync(path, 'utf8')).toBe(currentBytes);
-    await info.attach('after-current-view-restart-and-reopen', {
-      body: await page.screenshot(),
-      contentType: 'image/png',
-    });
+    await info.attach(
+      'after-current-view-restart-and-reopen',
+      pngAttachment(await page.screenshot())
+    );
   });
 });

@@ -3,6 +3,7 @@ import { fileTreeItemByPath, showProjectFiles } from './helpers/project-files';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { collectPageErrors, test as base, expect } from './electron-fixtures';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const keptContents = 'Saved file remains available after Files refresh.';
 const arrivedContents = 'New file opens from the refreshed folder.';
@@ -42,10 +43,9 @@ test('expanded Files retain readable children while filesystem changes refresh t
   if ((await opened.getAttribute('aria-expanded')) === 'false') await opened.click();
   await expect(opened).toHaveAttribute('aria-expanded', 'true');
   await expect(row(keptPath)).toBeVisible();
-  await test.info().attach('expanded-before-filesystem-change', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
+  await test
+    .info()
+    .attach('expanded-before-filesystem-change', pngAttachment(await page.screenshot()));
 
   writeFileSync(rootChangePath, 'Project directory changed.');
   writeFileSync(arrivedPath, arrivedContents);
@@ -79,19 +79,18 @@ test('expanded Files retain readable children while filesystem changes refresh t
   await expect(opened).toHaveAttribute('aria-expanded', 'true');
   await expect(sibling).toHaveAttribute('aria-expanded', 'true');
   expect(errors).toEqual([]);
-  await test.info().attach('expanded-after-filesystem-refresh', {
-    body: await page.screenshot(),
-    contentType: 'image/png',
-  });
-  await test.info().attach('files-refresh-result', {
-    body: JSON.stringify({
+  await test
+    .info()
+    .attach('expanded-after-filesystem-refresh', pngAttachment(await page.screenshot()));
+  await test.info().attach(
+    'files-refresh-result',
+    jsonAttachment({
       openedPath,
       siblingPath,
       keptPath,
       arrivedPath,
       rootChangePath,
       errors,
-    }),
-    contentType: 'application/json',
-  });
+    })
+  );
 });

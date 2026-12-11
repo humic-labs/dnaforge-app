@@ -1,4 +1,5 @@
 // @electron-lane linux
+import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { ElectronApplication, Page, TestInfo } from '@playwright/test';
@@ -17,6 +18,7 @@ import { openEditableSequenceFixture } from './fixtures/editable-sequence';
 import { preserveDigestClipboard } from './helpers/digest-clipboard-custody';
 import { createVisualCapture, type VisualCapture } from './helpers/visual-capture';
 import { scrollWrapToPosition, wrapNucleotidePoints } from '../helpers/wrap-viewer';
+import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
 
 const originalBases = 'ACGTTGCAAA';
 const retainedBases = 'GTTGCA';
@@ -270,25 +272,26 @@ async function selectAcrossOrigin(page: Page, start = 8, end = 1): Promise<void>
       );
     }
   });
-  await test.info().attach('wrapped-selection-before-pointer', {
-    body: JSON.stringify({ pointer: await pointerObservation(), draft: await snapshot(page) }),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach(
+      'wrapped-selection-before-pointer',
+      jsonAttachment({ pointer: await pointerObservation(), draft: await snapshot(page) })
+    );
   await canvas.click({ position: from });
-  await test.info().attach('wrapped-selection-after-pointer', {
-    body: JSON.stringify({ pointer: await pointerObservation(), draft: await snapshot(page) }),
-    contentType: 'application/json',
-  });
+  await test
+    .info()
+    .attach(
+      'wrapped-selection-after-pointer',
+      jsonAttachment({ pointer: await pointerObservation(), draft: await snapshot(page) })
+    );
   try {
     await expect.poll(async () => (await snapshot(page)).cursor).toBe(start);
   } catch (error) {
     const screenshot = await Promise.allSettled([page.screenshot()]);
     const result = screenshot[0];
     if (result?.status === 'fulfilled') {
-      await test.info().attach('wrapped-selection-pointer-failure', {
-        body: result.value,
-        contentType: 'image/png',
-      });
+      await test.info().attach('wrapped-selection-pointer-failure', pngAttachment(result.value));
     } else {
       await test.info().attach('wrapped-selection-screenshot-failure', {
         body: String(result?.reason),
@@ -327,10 +330,7 @@ async function captureState(
   state: string
 ): Promise<void> {
   await page.mouse.move(20, 20);
-  await info.attach(`${change}-document-state`, {
-    body: JSON.stringify(await snapshot(page)),
-    contentType: 'application/json',
-  });
+  await info.attach(`${change}-document-state`, jsonAttachment(await snapshot(page)));
   await capture(page, change, state);
 }
 
@@ -359,38 +359,6 @@ async function expectLinearMapLength(page: Page, length: number): Promise<void> 
 const primerSourceBases = 'CCGGAATTCCGGAATTCCGG';
 const pastedPrimerBases = 'ACGTTCCGGAATTCCGGAATTCCGGGCAAA';
 const deletedPrimerBases = 'GTTCCGGAATTCCGGAATTCCGGGCA';
-
-async function reconcileImportedProject(page: Page, workspaceRoot: string): Promise<void> {
-  await page.evaluate(
-    (root) =>
-      new Promise<void>((resolve, reject) => {
-        const cleanup = () => {
-          window.removeEventListener('waypoint:workspace-reconciled', onReconciled);
-          window.clearTimeout(timeout);
-        };
-        const onReconciled = (event: Event) => {
-          const detail: unknown = event instanceof CustomEvent ? event.detail : undefined;
-          if (
-            typeof detail !== 'object' ||
-            detail === null ||
-            Reflect.get(detail, 'workspaceRoot') !== root
-          )
-            return;
-          cleanup();
-          resolve();
-        };
-        const timeout = window.setTimeout(() => {
-          cleanup();
-          reject(new Error(`Workspace reconcile did not complete for ${root}`));
-        }, 30_000);
-        window.addEventListener('waypoint:workspace-reconciled', onReconciled);
-        window.dispatchEvent(
-          new CustomEvent('waypoint:workspace-files-changed', { detail: { workspaceRoot: root } })
-        );
-      }),
-    workspaceRoot
-  );
-}
 
 async function openBoundPrimerSource(page: Page): Promise<string> {
   await page.waitForFunction(() => {
@@ -454,7 +422,7 @@ async function openBoundPrimerSource(page: Page): Promise<string> {
       return { workspaceRoot: project.rootPath, productPath };
     }, primerSourceBases)
   );
-  await reconcileImportedProject(page, source.workspaceRoot);
+  await reconcileWorkspaceAndWait(page, source.workspaceRoot);
   const { documentId } = await openManagedFixtureDocument(page, source.productPath);
   const readSequenceId = () =>
     page.evaluate(
@@ -733,7 +701,7 @@ async function openPersistenceFixture(page: Page, info: TestInfo) {
       return { workspaceRoot: project.rootPath, productPath };
     }, persistenceFixture)
   );
-  await reconcileImportedProject(page, opened.workspaceRoot);
+  await reconcileWorkspaceAndWait(page, opened.workspaceRoot);
   await openManagedFixtureDocument(page, opened.productPath);
   await expect
     .poll(async () => (await ownerSnapshot(page)).model.sequence.toUpperCase())
@@ -813,10 +781,10 @@ async function selectOnCircularMap(page: Page, info: TestInfo) {
         });
       })
     );
-  await info.attach('native-map-pointer-geometry', {
-    body: JSON.stringify({ points, map: await map.boundingBox() }),
-    contentType: 'application/json',
-  });
+  await info.attach(
+    'native-map-pointer-geometry',
+    jsonAttachment({ points, map: await map.boundingBox() })
+  );
   await page.mouse.move(points[0].x, points[0].y);
   await page.mouse.down();
   await page.mouse.move(points[1].x, points[1].y, { steps: 12 });
@@ -831,8 +799,9 @@ async function selectOnCircularMap(page: Page, info: TestInfo) {
       })
     )
     .toEqual([18, 1]);
-  await info.attach('native-map-selection-state', {
-    body: JSON.stringify(
+  await info.attach(
+    'native-map-selection-state',
+    jsonAttachment(
       await page.evaluate(() => {
         const state: unknown = Reflect.get(window, '__webglState');
         if (typeof state !== 'object' || state === null)
@@ -844,9 +813,8 @@ async function selectOnCircularMap(page: Page, info: TestInfo) {
           ])
         );
       })
-    ),
-    contentType: 'application/json',
-  });
+    )
+  );
 }
 
 async function attachSelectionGeometry(page: Page, info: TestInfo) {
@@ -913,10 +881,7 @@ async function attachSelectionGeometry(page: Page, info: TestInfo) {
       map: Reflect.get(window, '__webglState'),
     };
   });
-  await info.attach('map-to-edit-origin-highlight-geometry', {
-    body: JSON.stringify(geometry),
-    contentType: 'application/json',
-  });
+  await info.attach('map-to-edit-origin-highlight-geometry', jsonAttachment(geometry));
   expect(geometry.endpoints.length).toBeGreaterThan(1);
   expect(new Set(geometry.endpoints.map(({ position }) => position))).toEqual(new Set([18, 1]));
   expect(geometry.paint).toMatchObject({ selection: { start: 18, end: 1, wraps: true } });
@@ -955,10 +920,7 @@ test.describe('circular selection mutations', () => {
     if (info.status === info.expectedStatus) return;
     const [result] = await Promise.allSettled([page.screenshot()]);
     if (result.status === 'fulfilled') {
-      await info.attach('circular-native-failure', {
-        body: result.value,
-        contentType: 'image/png',
-      });
+      await info.attach('circular-native-failure', pngAttachment(result.value));
     } else {
       await info.attach('circular-native-failure-screenshot-error', {
         body: String(result.reason),
@@ -1065,10 +1027,7 @@ test.describe('circular selection mutations', () => {
       ],
     };
     const checkpoint = async (id: string, state: string) => {
-      await info.attach(`${id}-native-owner-state`, {
-        body: JSON.stringify(await ownerSnapshot(page)),
-        contentType: 'application/json',
-      });
+      await info.attach(`${id}-native-owner-state`, jsonAttachment(await ownerSnapshot(page)));
       await page.mouse.move(20, 20);
       await capture(page, id, state);
     };
@@ -1307,10 +1266,7 @@ test.describe('circular selection mutations', () => {
     await page.keyboard.press('Backspace');
     const backspaced = await expectDeletion(page);
     await expectLinearMapLength(page, backspaced.sequence.length);
-    await info.attach('circular-linear-map-actions', {
-      body: JSON.stringify({ deleted, backspaced }),
-      contentType: 'application/json',
-    });
+    await info.attach('circular-linear-map-actions', jsonAttachment({ deleted, backspaced }));
     await captureState(
       page,
       info,

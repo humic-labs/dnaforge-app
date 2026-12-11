@@ -38,23 +38,15 @@ const deps = {
 };
 
 function createDatabase(path: string, schemaVersion: number, sentinel: string): void {
-  const db = openFileTestDb(path);
-  try {
-    db.exec('CREATE TABLE sentinel (value TEXT NOT NULL)');
-    db.prepare('INSERT INTO sentinel VALUES (?)').run(sentinel);
-    db.pragma(`user_version = ${schemaVersion}`);
-  } finally {
-    db.close();
-  }
+  using db = openFileTestDb(path);
+  db.exec('CREATE TABLE sentinel (value TEXT NOT NULL)');
+  db.prepare('INSERT INTO sentinel VALUES (?)').run(sentinel);
+  db.pragma(`user_version = ${schemaVersion}`);
 }
 
 function readSentinel(path: string): string {
-  const db = openReadonlyFileTestDb(path);
-  try {
-    return db.prepare('SELECT value FROM sentinel').pluck().get() as string;
-  } finally {
-    db.close();
-  }
+  using db = openReadonlyFileTestDb(path);
+  return db.prepare('SELECT value FROM sentinel').pluck().get() as string;
 }
 
 describe('database refusal recovery', () => {
@@ -190,20 +182,23 @@ describe('database refusal recovery', () => {
     ['truncated', 19, null],
     ['mismatched', 19, 18],
     ['newer', 21, 21],
-  ] as const)('refuses a %s backup before moving the live database', (label, filenameVersion, version) => {
-    const dbPath = setup();
-    const backupPath = join(dir, `dnaforge-backup-v${filenameVersion}-${label}.db`);
-    createDatabase(dbPath, 20, 'newer-live');
-    const liveBytes = readFileSync(dbPath);
-    if (version === null) writeFileSync(backupPath, 'truncated');
-    else createDatabase(backupPath, version, label);
+  ] as const)(
+    'refuses a %s backup before moving the live database',
+    (label, filenameVersion, version) => {
+      const dbPath = setup();
+      const backupPath = join(dir, `dnaforge-backup-v${filenameVersion}-${label}.db`);
+      createDatabase(dbPath, 20, 'newer-live');
+      const liveBytes = readFileSync(dbPath);
+      if (version === null) writeFileSync(backupPath, 'truncated');
+      else createDatabase(backupPath, version, label);
 
-    expect(() =>
-      restoreDatabaseBackupNonDestructively(dbPath, backupPath, 20, 19, 1234, deps)
-    ).toThrow(/invalid or incompatible backup/i);
-    expect(readFileSync(dbPath)).toEqual(liveBytes);
-    expect(existsSync(join(dir, 'dnaforge-preRestore-v20-1234.db'))).toBe(false);
-  });
+      expect(() =>
+        restoreDatabaseBackupNonDestructively(dbPath, backupPath, 20, 19, 1234, deps)
+      ).toThrow(/invalid or incompatible backup/i);
+      expect(readFileSync(dbPath)).toEqual(liveBytes);
+      expect(existsSync(join(dir, 'dnaforge-preRestore-v20-1234.db'))).toBe(false);
+    }
+  );
 
   it('does not overwrite an existing pre-restore recovery point', () => {
     const dbPath = setup();

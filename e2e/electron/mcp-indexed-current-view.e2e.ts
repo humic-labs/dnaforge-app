@@ -10,12 +10,16 @@ import type {
   IndexedGenomeManifest,
 } from '../../apps/desktop/src/shared/indexed-genome';
 import { reverseComplement } from '@waypoint/sequence-utils';
-import { expect, test as electronTest, testWithWorkspace } from './electron-fixtures';
+import {
+  type InstalledMainTestGlobals,
+  expect,
+  test as electronTest,
+  testWithWorkspace,
+} from './electron-fixtures';
 import { fixturePath } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
 import { listAllTools } from './helpers/mcp-tool-list';
-import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 
 const CHROM = 'chrIV';
 const CHROM_LENGTH = 1_531_933;

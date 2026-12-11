@@ -41,25 +41,21 @@ function createTestRendererSender(id: number): TestRendererSender {
 }
 
 it('returns a single awaited result and checks committed authority again after an async lookup', async () => {
-  const db = createTestDb();
+  using db = createTestDb();
   const sender = createTestRendererSender(974);
   const { promise: wait, resolve: resume } = Promise.withResolvers<void>();
-  try {
-    const result = withRendererDatabaseRead(db, sender, async () => {
-      assertCommittedDatabaseReadAllowed(db);
-      await wait;
-      assertCommittedDatabaseReadAllowed(db);
-      return 1;
-    });
-    expectTypeOf(result).toEqualTypeOf<Promise<number>>();
-    withRendererDatabaseStatement(db, sender, () => db.exec('BEGIN'));
-    resume();
-    await expect(result).rejects.toThrow('DATABASE_');
-    withRendererDatabaseStatement(db, sender, () => db.exec('ROLLBACK'));
-    expect(await withRendererDatabaseRead(db, sender, async () => 2)).toBe(2);
-  } finally {
-    db.close();
-  }
+  const result = withRendererDatabaseRead(db, sender, async () => {
+    assertCommittedDatabaseReadAllowed(db);
+    await wait;
+    assertCommittedDatabaseReadAllowed(db);
+    return 1;
+  });
+  expectTypeOf(result).toEqualTypeOf<Promise<number>>();
+  withRendererDatabaseStatement(db, sender, () => db.exec('BEGIN'));
+  resume();
+  await expect(result).rejects.toThrow('DATABASE_');
+  withRendererDatabaseStatement(db, sender, () => db.exec('ROLLBACK'));
+  expect(await withRendererDatabaseRead(db, sender, async () => 2)).toBe(2);
 });
 
 describe('workspace sync database fence', () => {
