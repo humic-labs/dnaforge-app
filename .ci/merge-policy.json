@@ -34,8 +34,8 @@
       "queue": false
     }
   },
-  "externalChecks": {
-    "Electron E2E": { "appId": 5792306 }
+  "checkWorkflows": {
+    "Electron E2E": ".github/workflows/electron-e2e.yml"
   },
   "desktop": { "shards": 4 },
   "native": { "journeys": ["workspace", "track", "genome", "canvas", "chat", "palettes"] },

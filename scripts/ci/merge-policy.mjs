@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { validateElectronQualification } from './electron-qualification.mjs';
 
 export const policy = JSON.parse(
   readFileSync(new URL('../../.ci/merge-policy.json', import.meta.url), 'utf8')
@@ -10,6 +9,23 @@ export function branchPolicy(target) {
   if (!Object.hasOwn(policy.branches, target))
     throw new Error(`Unsupported delivery target: ${target}`);
   return policy.branches[target];
+}
+
+// The workflow whose current pull request run must publish a required check.
+export function checkWorkflow(config, name) {
+  if (name === 'Every commit agrees to the CLA') return policy.authority.claWorkflow;
+  return policy.checkWorkflows?.[name] ?? config.workflow;
+}
+
+// The target's own workflow first, then every other workflow its required checks come from.
+export function requiredWorkflows(config) {
+  return [
+    ...new Set([
+      config.workflow,
+      policy.authority.claWorkflow,
+      ...config.requiredChecks.map((name) => checkWorkflow(config, name)),
+    ]),
+  ];
 }
 
 export function hotfixBaseFor(candidate, sourceSha) {
@@ -109,7 +125,7 @@ export function proposedRules() {
               do_not_enforce_on_create: false,
               required_status_checks: config.requiredChecks.map((context) => ({
                 context,
-                integration_id: policy.externalChecks[context]?.appId ?? policy.authority.appId,
+                integration_id: policy.authority.appId,
               })),
             },
           },
@@ -200,14 +216,12 @@ export function assessQualification(candidate, observation) {
     for (const name of config.requiredChecks) {
       reject(
         required.some(
-          (check) =>
-            check.context === name &&
-            check.integration_id === (policy.externalChecks[name]?.appId ?? policy.authority.appId)
+          (check) => check.context === name && check.integration_id === policy.authority.appId
         ),
         `Required check is absent or publisher is unbound: ${name}`
       );
     }
-    for (const path of [config.workflow, policy.authority.claWorkflow]) {
+    for (const path of requiredWorkflows(config)) {
       const run = selectWorkflowRun(runs, path, candidate?.head?.sha);
       selectedRuns[path] = run;
       if (!run || run.status !== 'completed')
@@ -219,18 +233,14 @@ export function assessQualification(candidate, observation) {
         );
     }
     for (const name of config.requiredChecks) {
-      const external = policy.externalChecks[name];
-      const run =
-        selectedRuns[
-          name === 'Every commit agrees to the CLA' ? policy.authority.claWorkflow : config.workflow
-        ];
+      const run = selectedRuns[checkWorkflow(config, name)];
       const matching = checks
         .filter(
           (check) =>
             check.name === name &&
             check.head_sha === candidate?.head?.sha &&
-            check.app?.id === (external?.appId ?? policy.authority.appId) &&
-            (external || check.check_suite?.id === run?.check_suite_id)
+            check.app?.id === policy.authority.appId &&
+            check.check_suite?.id === run?.check_suite_id
         )
         .sort((a, b) => b.id - a.id);
       const check = matching[0];
@@ -241,19 +251,7 @@ export function assessQualification(candidate, observation) {
           check.conclusion === 'success',
           `Required check did not succeed: ${name} (${check.conclusion})`
         );
-      if (
-        external &&
-        check?.status === 'completed' &&
-        check.conclusion === 'success' &&
-        qualification
-      ) {
-        try {
-          validateElectronQualification(check, { candidate, qualification, appId: external.appId });
-        } catch (error) {
-          rejected.push(`Electron qualification is not bound to this promotion: ${error.message}`);
-        }
-      }
-      if (!external && run) {
+      if (run) {
         const job = jobs[run.id]?.find((entry) => entry.check_run_url?.endsWith(`/${check?.id}`));
         if (!job) pending.push(`Required check has no job in the current run attempt: ${name}`);
         else
