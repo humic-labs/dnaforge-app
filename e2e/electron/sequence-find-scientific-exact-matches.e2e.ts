@@ -1,5 +1,7 @@
 // @electron-lane linux
 import { attachJson } from '../helpers/test-attachments';
+import { readElectronRuntime } from './helpers/electron-application-paths';
+import { pauseFindClock } from './helpers/sequence-find-navigation';
 import { writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -162,9 +164,7 @@ test('Find returns exact forward reverse circular and IUPAC matches from its cur
     join(workspace.dir, 'find-expected-circular.gb'),
     true
   );
-  const clockStart = new Date('2026-01-01T00:00:00.000Z');
-  await page.clock.install({ time: clockStart });
-  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+  await pauseFindClock(page);
   const results: Array<Record<string, unknown>> = [];
   try {
     for (const fixture of expectedCircularSearches) {
@@ -232,11 +232,7 @@ test('Find returns exact forward reverse circular and IUPAC matches from its cur
   await expect(
     linear.search.getByRole('button', { name: 'Next match', exact: true })
   ).toBeDisabled();
-  const runtime = await electronApp.evaluate(({ app }) => ({
-    version: app.getVersion(),
-    appPath: app.getAppPath(),
-    executable: process.execPath,
-  }));
+  const runtime = await readElectronRuntime(electronApp);
   await attachJson(
     info,
     'actual-native-scientific-find-expected-sets',

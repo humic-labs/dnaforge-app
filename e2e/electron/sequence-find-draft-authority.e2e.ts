@@ -1,5 +1,7 @@
 // @electron-lane linux
 import { attachJson } from '../helpers/test-attachments';
+import { readElectronRuntime } from './helpers/electron-application-paths';
+import { pauseFindClock } from './helpers/sequence-find-navigation';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -123,9 +125,7 @@ test('Find follows the unsaved editor draft and retires its matches on discard',
   expect(readFileSync(workspace.gbFile)).toEqual(diskBefore);
   await page.keyboard.press(`${modifier}+f`);
   await expect(input).toBeVisible();
-  const clockStart = new Date('2026-01-01T00:00:00.000Z');
-  await page.clock.install({ time: clockStart });
-  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+  await pauseFindClock(page);
   try {
     await input.fill(motif);
     await page.clock.runFor(150);
@@ -169,11 +169,7 @@ test('Find follows the unsaved editor draft and retires its matches on discard',
       0.5
     );
     expect(readFileSync(workspace.gbFile)).toEqual(diskBefore);
-    const runtime = await electronApp.evaluate(({ app }) => ({
-      version: app.getVersion(),
-      appPath: app.getAppPath(),
-      executable: process.execPath,
-    }));
+    const runtime = await readElectronRuntime(electronApp);
     await attachJson(
       info,
       'actual-draft-discard-search-authority',

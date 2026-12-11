@@ -1,5 +1,7 @@
 // @electron-lane linux
 import { attachJson } from '../helpers/test-attachments';
+import { readElectronRuntime } from './helpers/electron-application-paths';
+import { pauseFindClock, openVisibleSourceFind } from './helpers/sequence-find-navigation';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -68,32 +70,15 @@ for (const inactive of inactiveCases) {
       });
     const identity = await sourceIdentity(page, source.packageRoot, sourceBases().toLowerCase());
     snapshots.push({ phase: 'source-identity', ...identity });
-    await page.evaluate(() => document.fonts.ready);
-    await page
-      .locator('[data-testid="sequence-viewer-container"]:visible')
-      .click({ position: { x: 24, y: 24 } });
-    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f');
-    const shell = page.locator('[data-testid="findbar-shell"]:visible');
-    const search = shell.getByRole('search', { name: 'Find in sequence' });
-    const input = search.getByLabel('Search pattern');
-    const rows = shell.getByTestId('findbar-aa-result-row');
-    await expect(input).toBeVisible();
-    const clockStart = new Date('2026-01-01T00:00:00.000Z');
-    await page.clock.install({ time: clockStart });
-    await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+    const { search, input, rows, observeMotion } = await openVisibleSourceFind(page);
+    await pauseFindClock(page);
     try {
-      const initial = await sourceViewport(page, OLD_START);
-      snapshots.push({ phase: 'initial', ...initial });
-      await input.fill(MOTIF);
-      await page.clock.runFor(150);
-      await expect(rows).toHaveCount(1);
-      await expect(rows.first().getByText('27001 → 27018', { exact: true })).toBeVisible();
-      await page.clock.runFor(32);
-      const inFlight = await sourceViewport(page, OLD_START);
-      snapshots.push({ phase: 'in-flight', ...inFlight });
-      await page.clock.runFor(16);
-      const moving = await sourceViewport(page, OLD_START);
-      snapshots.push({ phase: 'moving', ...moving });
+      const { initial, inFlight, moving } = await observeMotion(snapshots, {
+        query: MOTIF,
+        start: OLD_START,
+        expectedRange: '27001 → 27018',
+        phasePrefix: '',
+      });
       expect(inFlight.physicalScrollTop).toBeGreaterThan(initial.physicalScrollTop);
       expect(Math.abs(moving.physicalScrollTop - inFlight.physicalScrollTop)).toBeGreaterThan(0.5);
 
@@ -157,11 +142,7 @@ for (const inactive of inactiveCases) {
       expect(readFileSync(sourcePath).equals(diskBefore)).toBe(true);
     } finally {
       await page.clock.resume();
-      const runtime = await electronApp.evaluate(({ app }) => ({
-        version: app.getVersion(),
-        appPath: app.getAppPath(),
-        executable: process.execPath,
-      }));
+      const runtime = await readElectronRuntime(electronApp);
       await attachJson(
         info,
         'actual-inactive-query-find-ownership',

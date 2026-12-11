@@ -1,5 +1,7 @@
 // @electron-lane linux
 import { attachJson } from '../helpers/test-attachments';
+import { readElectronRuntime } from './helpers/electron-application-paths';
+import { pauseFindClock, openVisibleSourceFind } from './helpers/sequence-find-navigation';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -111,32 +113,15 @@ test('Find follows a clean saved revision in the same open document and its curr
     source.packageRoot,
     sourceBases(first).toLowerCase()
   );
-  await page.evaluate(() => document.fonts.ready);
-  await page
-    .locator('[data-testid="sequence-viewer-container"]:visible')
-    .click({ position: { x: 24, y: 24 } });
-  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f');
-  const shell = page.locator('[data-testid="findbar-shell"]:visible');
-  const search = shell.getByRole('search', { name: 'Find in sequence' });
-  const input = search.getByLabel('Search pattern');
-  const rows = shell.getByTestId('findbar-aa-result-row');
-  await expect(input).toBeVisible();
-  const clockStart = new Date('2026-01-01T00:00:00.000Z');
-  await page.clock.install({ time: clockStart });
-  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+  const { search, input, rows, observeMotion } = await openVisibleSourceFind(page);
+  await pauseFindClock(page);
   try {
-    const initial = await sourceViewport(page, first.start);
-    snapshots.push({ phase: 'first-initial', ...initial });
-    await input.fill(MOTIF);
-    await page.clock.runFor(150);
-    await expect(rows).toHaveCount(1);
-    await expect(rows.first().getByText('7001 → 7018', { exact: true })).toBeVisible();
-    await page.clock.runFor(32);
-    const inFlight = await sourceViewport(page, first.start);
-    snapshots.push({ phase: 'first-in-flight', ...inFlight });
-    await page.clock.runFor(16);
-    const moving = await sourceViewport(page, first.start);
-    snapshots.push({ phase: 'first-moving', ...moving });
+    const { initial, inFlight, moving } = await observeMotion(snapshots, {
+      query: MOTIF,
+      start: first.start,
+      expectedRange: '7001 → 7018',
+      phasePrefix: 'first-',
+    });
     expect(inFlight.scrollTop).toBeGreaterThan(initial.scrollTop);
     expect(Math.abs(moving.scrollTop - inFlight.scrollTop)).toBeGreaterThan(0.5);
 
@@ -209,11 +194,7 @@ test('Find follows a clean saved revision in the same open document and its curr
     });
   } finally {
     await page.clock.resume();
-    const runtime = await electronApp.evaluate(({ app }) => ({
-      version: app.getVersion(),
-      appPath: app.getAppPath(),
-      executable: process.execPath,
-    }));
+    const runtime = await readElectronRuntime(electronApp);
     await attachJson(
       info,
       'actual-saved-revision-find-ownership',
