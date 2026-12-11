@@ -23,7 +23,6 @@ import {
   decodedImageSize,
   readImageFileBytes,
 } from '../features/document-opening/image-file-content';
-import { useInitialLiteralOpenSnapshot } from '../features/document-opening/literal-open-snapshot';
 import {
   IMAGE_ZOOM_PRESETS,
   IMAGE_MIN_ZOOM,
@@ -76,7 +75,6 @@ function revoke(attempt: Attempt): void {
 }
 
 export function ImageViewerTab({ filePath, sourceFileName, canvasTabId }: ImageViewerTabProps) {
-  const readInitialSnapshot = useInitialLiteralOpenSnapshot(filePath, 'image');
   const [view, setView] = useState<View>({
     attempt: null,
     status: 'reading',
@@ -154,8 +152,7 @@ export function ImageViewerTab({ filePath, sourceFileName, canvasTabId }: ImageV
       void (async () => {
         let bytesRead = false;
         try {
-          const snapshot = retry ? undefined : readInitialSnapshot();
-          const bytes = await (snapshot?.bytes ?? readImageFileBytes(filePath));
+          const bytes = await readImageFileBytes(filePath);
           if (!current(attempt)) return;
           bytesRead = true;
           attempt.lease.bytesReady();
@@ -179,7 +176,6 @@ export function ImageViewerTab({ filePath, sourceFileName, canvasTabId }: ImageV
       endDrag,
       failAttempt,
       filePath,
-      readInitialSnapshot,
       sourceFileName,
     ]
   );

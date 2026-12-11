@@ -1,12 +1,7 @@
 import { expect, type Page } from '@playwright/test';
+import type { createWorkspaceTestMethods } from '../../../apps/desktop/src/hooks/app-test-methods';
 
-type WorkspaceTestWindow = Window & {
-  __test: {
-    mountFolderInPlace(path: string): Promise<void>;
-    waitForWorkspaceReconcileIdle(path: string): Promise<void>;
-    getWorkspaceRootPaths(): string[];
-  };
-};
+type WorkspaceTestWindow = Window & { __test: ReturnType<typeof createWorkspaceTestMethods> };
 
 export function isWorkspaceMountReady(): boolean {
   return typeof (window as WorkspaceTestWindow).__test?.mountFolderInPlace === 'function';

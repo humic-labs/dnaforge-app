@@ -54,21 +54,20 @@ async function inspectAvailability(
       }
     }
     if (initial.state !== 'inspect') return { availability: initial };
-    if (retainContents && initial.kind === 'image')
-      return {
-        availability: {
-          state: 'ready',
-          kind: initial.kind,
-          revision: initial.revision,
-          paths: initial.paths,
-        },
-      };
+    const availability = {
+      state: 'ready',
+      kind: initial.kind,
+      revision: initial.revision,
+      paths: initial.paths,
+    } as const;
+    const snapshotKind = retainContents && initial.kind !== 'image' ? initial.kind : undefined;
+    if (retainContents && !snapshotKind) return { availability };
     const { readLiteralDocument, inspectLiteralDocument } =
       await import('./literal-document-open-check');
     let snapshot: LiteralOpenSnapshot | undefined;
     let failure: DocumentReadError | undefined;
     try {
-      if (retainContents) snapshot = await readLiteralDocument(initial.kind, initial.path);
+      if (snapshotKind) snapshot = await readLiteralDocument(snapshotKind, initial.path);
       else await inspectLiteralDocument(initial.kind, initial.path);
     } catch (error) {
       failure = documentReadError(error);
@@ -78,15 +77,7 @@ async function inspectAvailability(
     if (current.state !== 'inspect' || current.revision !== initial.revision)
       return { availability: blockedDocument(new DocumentReadError('changed'), initial.paths) };
     if (failure) return { availability: blockedDocument(failure, initial.paths) };
-    return {
-      availability: {
-        state: 'ready',
-        kind: initial.kind,
-        revision: initial.revision,
-        paths: initial.paths,
-      },
-      snapshot: retainContents ? snapshot : undefined,
-    };
+    return { availability, snapshot };
   } catch (error) {
     return { availability: blockedDocument(error) };
   }

@@ -1,28 +1,9 @@
 import { useSequenceStore } from '../features/sequence/store';
 import { getMockFileContent } from './platform-mocks';
 
-export interface TestHarnessAPI {
-  getSequence(documentId: string): {
-    sequence: string;
-    length: number;
-    annotations: Array<{
-      name: string;
-      type: string;
-      start: number;
-      end: number;
-      direction?: number;
-      qualifiers?: Record<string, string[]>;
-    }>;
-    circular?: boolean;
-  } | null;
+export type TestHarnessAPI = ReturnType<typeof createTestHarness>;
 
-  getSequenceVersion(documentId: string): number;
-  isDirty(documentId: string): boolean;
-  getFileContent(filePath: string): string | null;
-  getOpenSequenceDocumentIds(): string[];
-}
-
-export function createTestHarness(): TestHarnessAPI {
+export function createTestHarness() {
   return {
     getSequence(documentId: string) {
       const state = useSequenceStore.getState();
