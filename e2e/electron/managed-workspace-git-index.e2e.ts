@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
+import { ELECTRON_MAIN } from './helpers/electron-application-paths';
 import { test, expect, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
 import {
@@ -42,6 +42,7 @@ async function launchElectron(userDataDir: string): Promise<ElectronApplication>
       ELECTRON_MAIN,
       `--user-data-dir=${userDataDir}`,
       '--e2e',
+      `--e2e-owned-sidecar-port=${TEST_API_PORT}`,
       ...(process.env.CI ? ['--no-sandbox'] : []),
     ],
     env: {
@@ -91,7 +92,6 @@ test('@tripwire managed workspace: mount imports a private git copy, indexes HEA
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'managed-ws-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'managed-src-'));
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
@@ -201,7 +201,6 @@ test('@tripwire managed workspace: mount imports a private git copy, indexes HEA
     expect(reconciliationFailures).toEqual([]);
   } finally {
     if (app) await closeAndVerifyExited(app);
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     if (realUserData && existsSync(realUserData))
@@ -213,7 +212,6 @@ test('managed workspace: a loose structure file becomes a molecular view package
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'managed-pdb-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'managed-pdb-src-'));
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
@@ -253,7 +251,6 @@ test('managed workspace: a loose structure file becomes a molecular view package
     expect(reconciliationFailures).toEqual([]);
   } finally {
     if (app) await closeAndVerifyExited(app);
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     if (realUserData && existsSync(realUserData))
@@ -265,7 +262,6 @@ test('managed workspace: a binary CIF file becomes a molecular view with its exa
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'managed-bcif-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'managed-bcif-src-'));
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
@@ -317,7 +313,6 @@ test('managed workspace: a binary CIF file becomes a molecular view with its exa
     expect(reconciliationFailures).toEqual([]);
   } finally {
     if (app) await closeAndVerifyExited(app);
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     if (realUserData && existsSync(realUserData))
@@ -329,7 +324,6 @@ test('managed workspace: an old compute result folder stays indexed in place and
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'managed-compute-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'managed-compute-src-'));
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
@@ -406,7 +400,6 @@ test('managed workspace: an old compute result folder stays indexed in place and
     expect(reconciliationFailures).toEqual([]);
   } finally {
     if (app) await closeAndVerifyExited(app);
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     if (realUserData && existsSync(realUserData))
@@ -429,7 +422,6 @@ test('managed workspace: imports and retains a real long Unicode notebook path w
   mkdirSync(join(sourceDir, folder), { recursive: true });
   writeFileSync(join(sourceDir, relativePath), contents);
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
   let app: ElectronApplication | null = null;
   let realUserData = '';
   const failures: string[] = [];
@@ -479,7 +471,6 @@ test('managed workspace: imports and retains a real long Unicode notebook path w
     await expect(page.getByTestId('files-button')).toBeVisible();
   } finally {
     if (app) await closeAndVerifyExited(app);
-    if (existsSync(BUILD_ENV_LOCAL)) rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
     if (realUserData && existsSync(realUserData))

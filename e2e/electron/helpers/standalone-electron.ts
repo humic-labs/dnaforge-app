@@ -3,11 +3,12 @@ import { ELECTRON_MAIN } from './electron-application-paths';
 
 export function launchStandaloneElectron(
   userDataDir: string,
-  workspaceDir?: string
+  { workspaceDir, sidecarPort }: { workspaceDir?: string; sidecarPort?: string } = {}
 ): Promise<ElectronApplication> {
   const { DESKTOP_DEV_PORT: _unused, ...env } = process.env;
   const sandbox = process.env.CI ? ['--no-sandbox'] : [];
   const profile = [`--user-data-dir=${userDataDir}`, '--e2e'];
+  if (sidecarPort !== undefined) profile.push(`--e2e-owned-sidecar-port=${sidecarPort}`);
   const args =
     workspaceDir === undefined
       ? [ELECTRON_MAIN, ...profile, ...sandbox]

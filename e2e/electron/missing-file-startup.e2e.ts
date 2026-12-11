@@ -2,10 +2,9 @@
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
-import { BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
 import { test, expect, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, unlinkSync } from 'fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, unlinkSync } from 'fs';
 import { homedir } from 'os';
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -40,7 +39,6 @@ async function assertPersistedMissingTabOnStartup(
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'missing-file-startup-'));
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   const missingPath = join(
     homedir(),
@@ -51,7 +49,7 @@ async function assertPersistedMissingTabOnStartup(
   let phase1: ElectronApplication | null = null;
   let phase2: ElectronApplication | null = null;
   try {
-    phase1 = await launchStandaloneElectron(userDataDir);
+    phase1 = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
     const phase1Page = await phase1.firstWindow();
     await phase1Page.waitForLoadState('domcontentloaded');
     await phase1Page.waitForSelector('body', { timeout: 20_000 });
@@ -86,7 +84,7 @@ async function assertPersistedMissingTabOnStartup(
     await phase1.close();
     phase1 = null;
 
-    phase2 = await launchStandaloneElectron(userDataDir);
+    phase2 = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
     const phase2Page = await phase2.firstWindow();
     await phase2Page.waitForLoadState('domcontentloaded');
 
@@ -128,7 +126,6 @@ async function assertPersistedMissingTabOnStartup(
   } finally {
     if (phase2) await phase2.close().catch(() => undefined);
     if (phase1) await phase1.close().catch(() => undefined);
-    if (existsSync(BUILD_ENV_LOCAL)) unlinkSync(BUILD_ENV_LOCAL);
     rmSync(userDataDir, { recursive: true, force: true });
   }
 }
@@ -153,12 +150,11 @@ test('persisted relative table tab resolves against the SQLite workspace on cold
   mkdirSync(join(workspaceRoot, 'tables'), { recursive: true });
   writeFileSync(csvPath, 'sample,notes\nSYN-001,"contains, comma"\n');
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
   let phase1: ElectronApplication | null = null;
   let phase2: ElectronApplication | null = null;
   try {
-    phase1 = await launchStandaloneElectron(userDataDir);
+    phase1 = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
     const phase1Page = await phase1.firstWindow();
     await phase1Page.waitForLoadState('domcontentloaded');
     await phase1Page.waitForSelector('body', { timeout: 20_000 });
@@ -248,7 +244,7 @@ test('persisted relative table tab resolves against the SQLite workspace on cold
     await phase1.close();
     phase1 = null;
 
-    phase2 = await launchStandaloneElectron(userDataDir);
+    phase2 = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
     const phase2Page = await waitForFilesWindow(phase2);
     await phase2Page.waitForFunction(
       () =>
@@ -265,7 +261,6 @@ test('persisted relative table tab resolves against the SQLite workspace on cold
   } finally {
     if (phase2) await phase2.close().catch(() => undefined);
     if (phase1) await phase1.close().catch(() => undefined);
-    if (existsSync(BUILD_ENV_LOCAL)) unlinkSync(BUILD_ENV_LOCAL);
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(workspaceRoot, { recursive: true, force: true });
   }
@@ -281,12 +276,11 @@ test('reopening a table tab revalidates the file and Retry recovers after restor
   const csvPath = join(workspaceRoot, 'missing-table-reopen.csv');
   const csvEntityId = csvPath;
   writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
   writeFileSync(csvPath, 'sample,condition\nSYN-001,control\n');
 
   let app: ElectronApplication | null = null;
   try {
-    app = await launchStandaloneElectron(userDataDir);
+    app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
     const page = await waitForFilesWindow(app);
     await page.waitForFunction(() => {
       const bridge: unknown = Reflect.get(window, '__test');
@@ -350,7 +344,6 @@ test('reopening a table tab revalidates the file and Retry recovers after restor
     await expect(page.getByTestId('table-grid').getByText('restored')).toBeVisible();
   } finally {
     if (app) await app.close().catch(() => undefined);
-    if (existsSync(BUILD_ENV_LOCAL)) unlinkSync(BUILD_ENV_LOCAL);
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(workspaceRoot, { recursive: true, force: true });
   }
