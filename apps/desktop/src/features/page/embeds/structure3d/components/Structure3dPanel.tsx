@@ -103,6 +103,7 @@ import {
 } from '../utils/viewRecipe';
 import {
   chainMatchesScopes,
+  chainScopeMatcher,
   filterHighlightGroupsForScopes,
   filterInteractionStateForScopes,
   filterLigandsForScopes,
@@ -594,7 +595,7 @@ export function Structure3dPanel({
       link,
       selections: residueSelectionsFromStore,
       residueInventory: scopedSequenceData?.flatMap(residueLocationsForChain),
-    }).filter((residue) => chainMatchesScopes(residue, structureDataRef.current));
+    }).filter(chainScopeMatcher(structureDataRef.current));
     const nextKey = residueLocationsKey(nextSelected);
     lastInboundSelectionKeyRef.current = nextKey;
 

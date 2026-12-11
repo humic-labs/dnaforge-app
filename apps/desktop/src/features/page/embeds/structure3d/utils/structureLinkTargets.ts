@@ -1,6 +1,6 @@
 import type { ChainSequence, Structure3dAttrs, StructureMemberSelection } from '../types';
 import type { StructureLinkResidueTarget } from '../../../../structure-drawer/state/use-structure-link-registry';
-import { chainMatchesScopes } from './structureScope';
+import { chainScopeMatcher } from './structureScope';
 
 import {
   mapChainResiduesToExpectedSequence,
@@ -81,7 +81,7 @@ export function selectExtractedQueryChainsForStructure(
         ? []
         : attrs.scene?.sceneKind === 'complex'
           ? []
-          : chains.filter((chain) => chainMatchesScopes(chain, attrs));
+          : chains.filter(chainScopeMatcher(attrs));
 
   return selectedChains;
 }

@@ -41,30 +41,29 @@ export function structureScopeKey(attrs: Structure3dAttrs | undefined): string {
     .join('|');
 }
 
+export function chainScopeMatcher(
+  attrs: Structure3dAttrs | undefined
+): (item: ChainLike) => boolean {
+  if (isComplexScene(attrs)) return () => true;
+  const labels = canonicalScopeTokens(attrs?.labelAsymIds);
+  const authors = canonicalScopeTokens(attrs?.authAsymIds);
+  const entity = attrs?.pdbEntityId?.trim();
+  if (!entity && !labels.length && !authors.length) return () => true;
+  function matches(scopes: string[], id: string | undefined, item: ChainLike): boolean {
+    if (scopes.length === 0) return true;
+    if (id) return scopes.includes(id.trim());
+    return [item.chainId, item.baseChain, item.chain].some(
+      (alias) => alias && scopes.includes(alias.trim())
+    );
+  }
+  return (item) =>
+    (!entity || item.entityId === entity) &&
+    matches(labels, item.labelAsymId, item) &&
+    matches(authors, item.authAsymId, item);
+}
+
 export function chainMatchesScopes(item: ChainLike, attrs: Structure3dAttrs | undefined): boolean {
-  if (isComplexScene(attrs)) return true;
-
-  const labelScopes = canonicalScopeTokens(attrs?.labelAsymIds);
-  const authScopes = canonicalScopeTokens(attrs?.authAsymIds);
-  const entityScope = attrs?.pdbEntityId?.trim();
-  if (labelScopes.length === 0 && authScopes.length === 0 && !entityScope) return true;
-
-  const labelTokens = canonicalScopeTokens(
-    (item.labelAsymId ? [item.labelAsymId] : [item.chainId, item.baseChain, item.chain]).filter(
-      Boolean
-    ) as string[]
-  );
-  const authTokens = canonicalScopeTokens(
-    (item.authAsymId ? [item.authAsymId] : [item.baseChain, item.chain, item.chainId]).filter(
-      Boolean
-    ) as string[]
-  );
-
-  const labelOk =
-    labelScopes.length === 0 || labelTokens.some((token) => labelScopes.includes(token));
-  const authOk = authScopes.length === 0 || authTokens.some((token) => authScopes.includes(token));
-  const entityOk = !entityScope || item.entityId === entityScope;
-  return labelOk && authOk && entityOk;
+  return chainScopeMatcher(attrs)(item);
 }
 
 export function scopedResidueOrNull(
@@ -79,11 +78,11 @@ export function filterInteractionStateForScopes(
   interactionState: ResidueInteractionState | undefined,
   attrs: Structure3dAttrs | undefined
 ): ResidueInteractionState {
+  const matches = chainScopeMatcher(attrs);
+  const hovered = interactionState?.hovered;
   return {
-    hovered: scopedResidueOrNull(interactionState?.hovered ?? null, attrs),
-    selected: (interactionState?.selected ?? []).filter((residue) =>
-      chainMatchesScopes(residue, attrs)
-    ),
+    hovered: hovered && matches(hovered) ? hovered : null,
+    selected: (interactionState?.selected ?? []).filter(matches),
   };
 }
 
@@ -94,7 +93,7 @@ export function filterSequenceDataForScopes(
   if (!chains) return null;
   if (isComplexScene(attrs)) return chains;
   if (!hasStructureScope(attrs)) return chains;
-  return chains.filter((chain) => chainMatchesScopes(chain, attrs));
+  return chains.filter(chainScopeMatcher(attrs));
 }
 
 export function filterLigandsForScopes(
@@ -103,7 +102,7 @@ export function filterLigandsForScopes(
 ): LigandInfo[] {
   if (isComplexScene(attrs)) return ligands;
   if (!hasStructureScope(attrs)) return ligands;
-  return ligands.filter((ligand) => chainMatchesScopes(ligand, attrs));
+  return ligands.filter(chainScopeMatcher(attrs));
 }
 
 export function filterHighlightGroupsForScopes(
@@ -115,37 +114,21 @@ export function filterHighlightGroupsForScopes(
   const source = groups ?? [];
   if (isComplexScene(attrs)) return [...source];
   if (!hasStructureScope(attrs)) return [...source];
-  const allowedChains = new Set<string>();
   const selectionChainByToken = new Map<string, string>();
-  for (const chain of scopedChains ?? []) {
-    const selectionChain = chain.labelAsymId ?? chain.baseChain ?? chain.chainId;
-    for (const token of canonicalScopeTokens(
-      [chain.chainId, chain.baseChain, chain.labelAsymId, chain.authAsymId].filter(
-        Boolean
-      ) as string[]
-    )) {
-      allowedChains.add(token);
-      selectionChainByToken.set(token, selectionChain);
+  for (const row of [...(scopedChains ?? []), ...scopedLigands]) {
+    const selectionChain = row.labelAsymId ?? row.baseChain ?? row.chainId;
+    for (const alias of [row.chainId, row.baseChain, row.labelAsymId, row.authAsymId]) {
+      const token = alias?.trim();
+      if (token) selectionChainByToken.set(token, selectionChain);
     }
   }
-  for (const ligand of scopedLigands) {
-    const selectionChain = ligand.labelAsymId ?? ligand.baseChain ?? ligand.chainId;
-    for (const token of canonicalScopeTokens(
-      [ligand.chainId, ligand.baseChain, ligand.labelAsymId, ligand.authAsymId].filter(
-        Boolean
-      ) as string[]
-    )) {
-      allowedChains.add(token);
-      selectionChainByToken.set(token, selectionChain);
-    }
-  }
-  if (allowedChains.size === 0) return [];
+  if (!selectionChainByToken.size) return [];
 
   return source
     .map((group) => ({
       ...group,
       selections: group.selections
-        .filter((selection) => allowedChains.has(selection.chain))
+        .filter((selection) => selectionChainByToken.has(selection.chain))
         .map((selection) => ({
           ...selection,
           chain: selectionChainByToken.get(selection.chain) ?? selection.chain,
