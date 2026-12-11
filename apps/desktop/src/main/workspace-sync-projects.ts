@@ -78,6 +78,7 @@ import {
 } from './workspace-sync-renderer-refresh-pending';
 import {
   readWorkspaceSyncReplicaFiles,
+  selectCurrentReplicaEntityIds,
   recordWorkspaceSyncReplicaFiles,
   validateWorkspaceSyncReplicaPaths,
 } from './workspace-sync-replica-files';
@@ -1078,13 +1079,17 @@ async function applyLatestToExistingManagedRepoWithLease(
       paths: new Set(validateWorkspaceSyncReplicaPaths(acceptedPaths)),
     },
   });
-  const notebookIdsBefore = selectCurrentWorkspaceNotebookIds(db, input.workspaceId);
+  const notebookIdsBefore = selectCurrentReplicaEntityIds(
+    db,
+    input.workspaceId,
+    'waypoint-notebook'
+  );
   const notebookProjectionScope = selectWorkspaceProjectionScope(db, input.workspaceId);
   const notebookIdsFromBundle = selectBundleNotebookIds(bundle).map((id) =>
     scopedProjectionId(notebookProjectionScope, id)
   );
-  const designIdsBefore = selectCurrentWorkspaceDesignIds(db, input.workspaceId);
-  const designIdsFromBundle = selectBundleDesignIds(bundle);
+  const designIdsBefore = selectCurrentReplicaEntityIds(db, input.workspaceId, 'waypoint-design');
+  const designIdsFromBundle = new Set(selectBundleDesignIds(bundle));
   const replicaNotice = {
     workspaceUuid: input.workspaceUuid,
     workspaceRoot: input.repoPath,
@@ -1150,8 +1155,6 @@ async function applyLatestToExistingManagedRepoWithLease(
   const preparationId = installTransaction.preparationId;
   let committedHead: string | null = null;
   let databaseCommitted = false;
-  let notebookIdsAfter: string[] = [];
-  let replicaWarnings: UserMessage[] = [];
   let pendingRendererDeliveryId: string | null = null;
   let scientificCommit: ScientificCloudReplicaCommit | undefined;
   const operationPaths = installTransaction.operationPaths;
@@ -1199,6 +1202,12 @@ async function applyLatestToExistingManagedRepoWithLease(
     );
     installTransaction.markGitCommitted(localHeadSha);
     assertWorkspaceHasNoUnsavedBuffers(db, input.workspaceUuid);
+    const appliedNotice = input.onReplicaApplied && {
+      ...replicaNotice,
+      changedPaths: installTransaction.installedPaths.map((path) => join(input.repoPath, path)),
+      deletedPaths: installTransaction.deletedPaths.map((path) => join(input.repoPath, path)),
+      deletedDesignIds: designIdsBefore.filter((id) => !designIdsFromBundle.has(id)),
+    };
     if (scientific && downloadedHistory) {
       if (!actingAccount) throw new Error('Scientific receiving account is missing.');
       scientificCommit = {
@@ -1214,20 +1223,7 @@ async function applyLatestToExistingManagedRepoWithLease(
         installedPaths: installTransaction.installedPaths,
         excludedSummary: toWorkspaceSyncStatusExcludedSummary(bundle.excludedSummary),
         nowMs: input.nowMs,
-        ...(input.onReplicaApplied
-          ? {
-              rendererNotice: {
-                ...replicaNotice,
-                changedPaths: installTransaction.installedPaths.map((path) =>
-                  join(input.repoPath, path)
-                ),
-                deletedPaths: installTransaction.deletedPaths.map((path) =>
-                  join(input.repoPath, path)
-                ),
-                deletedDesignIds: designIdsBefore.filter((id) => !designIdsFromBundle.includes(id)),
-              },
-            }
-          : {}),
+        ...(appliedNotice ? { rendererNotice: appliedNotice } : {}),
       };
       const installed = await installScientificWorkspaceCloudHistory(db, {
         workspaceId: input.workspaceId,
@@ -1288,7 +1284,6 @@ async function applyLatestToExistingManagedRepoWithLease(
             nowMs: input.nowMs,
             strict: true,
           });
-          replicaWarnings = rehydrated.legacyLimsIgnored ? [LEGACY_LIMS_NOT_IMPORTED_WARNING] : [];
           recordWorkspaceSyncReplicaFiles(db, {
             workspaceUuid: input.workspaceUuid,
             remoteWorkspaceId: input.remote.workspaceId,
@@ -1301,23 +1296,21 @@ async function applyLatestToExistingManagedRepoWithLease(
             bundle,
             localHeadSha,
           });
-          notebookIdsAfter = selectCurrentWorkspaceNotebookIds(db, input.workspaceId);
-          if (input.onReplicaApplied) {
+          if (appliedNotice) {
+            const currentNotebookIds = selectCurrentReplicaEntityIds(
+              db,
+              input.workspaceId,
+              'waypoint-notebook'
+            );
             pendingRendererDeliveryId = recordPendingWorkspaceSyncRendererRefresh(db, {
               workspaceId: input.workspaceId,
               localHeadSha,
               notice: {
-                ...replicaNotice,
-                changedPaths: installTransaction.installedPaths.map((path) =>
-                  join(input.repoPath, path)
-                ),
-                deletedPaths: installTransaction.deletedPaths.map((path) =>
-                  join(input.repoPath, path)
-                ),
-                affectedNotebookIds: [...new Set([...notebookIdsBefore, ...notebookIdsAfter])],
-                affectedDesignIds: replicaNotice.affectedDesignIds,
-                deletedDesignIds: designIdsBefore.filter((id) => !designIdsFromBundle.includes(id)),
-                ...(replicaWarnings.length > 0 ? { warnings: replicaWarnings } : {}),
+                ...appliedNotice,
+                affectedNotebookIds: [...new Set([...notebookIdsBefore, ...currentNotebookIds])],
+                ...(rehydrated.legacyLimsIgnored
+                  ? { warnings: [LEGACY_LIMS_NOT_IMPORTED_WARNING] }
+                  : {}),
               },
               nowMs: input.nowMs,
             });
@@ -1745,10 +1738,7 @@ async function replaceBundleFilesInExistingManagedRepo(
         relativePath,
         sha256: content,
       })),
-      installs: pathsToInstall.map((relativePath) => ({
-        relativePath,
-        sha256: stagedContents.get(relativePath)!,
-      })),
+      installs: Array.from(stagedContents, ([relativePath, sha256]) => ({ relativePath, sha256 })),
     });
 
     for (const relativePath of pathsToBackup) {
@@ -1790,7 +1780,7 @@ async function replaceBundleFilesInExistingManagedRepo(
       installedPaths: pathsToInstall,
       deletedPaths: backups
         .map((backup) => backup.relativePath)
-        .filter((relativePath) => !pathsToInstall.includes(relativePath)),
+        .filter((relativePath) => !stagedContents.has(relativePath)),
       markGitCommitted: (newHead) => {
         journal.markGitCommitted(newHead);
       },
@@ -1850,41 +1840,11 @@ interface ReplicaInstallTransaction {
   recoveryPath: string;
 }
 
-function selectCurrentWorkspaceNotebookIds(db: Database.Database, workspaceId: number): string[] {
-  const rows = db
-    .prepare(
-      `SELECT DISTINCT entity_id
-       FROM catalog_entity_files
-       WHERE workspace_id = ?
-         AND file_kind = 'waypoint-notebook'
-         AND status = 'current'
-         AND entity_id IS NOT NULL
-       ORDER BY entity_id ASC`
-    )
-    .all(workspaceId) as Array<{ entity_id: string }>;
-  return rows.map((row) => row.entity_id);
-}
-
 function selectWorkspaceProjectionScope(db: Database.Database, workspaceId: number): string | null {
   const row = db
     .prepare('SELECT repo_uuid FROM workspaces WHERE id = ? LIMIT 1')
     .get(workspaceId) as { repo_uuid: string | null } | undefined;
   return workspaceScopeKey(row?.repo_uuid ?? null, workspaceId);
-}
-
-function selectCurrentWorkspaceDesignIds(db: Database.Database, workspaceId: number): string[] {
-  const rows = db
-    .prepare(
-      `SELECT DISTINCT entity_id
-       FROM catalog_entity_files
-       WHERE workspace_id = ?
-         AND file_kind = 'waypoint-design'
-         AND status = 'current'
-         AND entity_id IS NOT NULL
-       ORDER BY entity_id ASC`
-    )
-    .all(workspaceId) as Array<{ entity_id: string }>;
-  return rows.map((row) => row.entity_id);
 }
 
 function assertWorkspaceHasNoUnsavedBuffers(db: Database.Database, workspaceUuid: string): void {
@@ -2095,4 +2055,3 @@ function nowMs(input: Pick<OpenWorkspaceSyncProjectInput, 'nowMs'>): number {
 function actionError(message: string): WorkspaceSyncActionError {
   return { ok: false, code: 'INVALID_REQUEST', message };
 }
-

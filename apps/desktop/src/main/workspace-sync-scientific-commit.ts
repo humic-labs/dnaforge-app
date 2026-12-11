@@ -11,7 +11,10 @@ import type {
 import type { WorkspaceSyncReplicaAppliedNotice } from './workspace-sync-replica-publisher';
 import type { WorkspaceSyncExcludedSummary } from '../shared/cloud-sync-status';
 import { workspaceSyncScientificContentSha256 } from './workspace-sync-scientific-history';
-import { recordWorkspaceSyncReplicaFiles } from './workspace-sync-replica-files';
+import {
+  recordWorkspaceSyncReplicaFiles,
+  selectCurrentReplicaEntityIds,
+} from './workspace-sync-replica-files';
 import { recordPendingWorkspaceSyncRendererRefresh } from './workspace-sync-renderer-refresh-pending';
 import {
   rehydrateWorkspaceSyncState,
@@ -272,11 +275,7 @@ export function commitScientificCloudReplicaInsideTx(
     WHERE workspace_id=? AND version_id=? AND delivery_kind='history-adoption' AND status='pending'`
     ).run(input.nowMs, workspaceId, descriptor.acceptedHead);
   if (input.rendererNotice) {
-    const notebooks = db
-      .prepare(
-        "SELECT DISTINCT entity_id FROM catalog_entity_files WHERE workspace_id=? AND file_kind='waypoint-notebook' AND status='current' AND entity_id IS NOT NULL ORDER BY entity_id"
-      )
-      .all(workspaceId) as { entity_id: string }[];
+    const notebooks = selectCurrentReplicaEntityIds(db, workspaceId, 'waypoint-notebook');
     recordPendingWorkspaceSyncRendererRefresh(db, {
       workspaceId,
       localHeadSha: input.localHeadSha,
@@ -284,10 +283,7 @@ export function commitScientificCloudReplicaInsideTx(
       notice: {
         ...input.rendererNotice,
         affectedNotebookIds: [
-          ...new Set([
-            ...input.rendererNotice.affectedNotebookIds,
-            ...notebooks.map((row) => row.entity_id),
-          ]),
+          ...new Set([...input.rendererNotice.affectedNotebookIds, ...notebooks]),
         ],
         ...(rehydrated.legacyLimsIgnored ? { warnings: [LEGACY_LIMS_NOT_IMPORTED_WARNING] } : {}),
       },
