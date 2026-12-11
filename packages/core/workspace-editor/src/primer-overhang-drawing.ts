@@ -389,15 +389,6 @@ export function drawRetainedPortion(
   }
 }
 
-export function drawGoldenGateOverhang(
-  context: OverhangDrawingContext,
-  params: GoldenGateOverhangParams
-): void {
-  drawCleavedPortion(context, params.cleavedVisStart, params.cleavedVisEnd);
-
-  drawRetainedPortion(context, params);
-}
-
 export function drawGibsonOverhang(
   context: OverhangDrawingContext,
   params: GibsonOverhangParams

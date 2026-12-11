@@ -128,25 +128,6 @@ export function drawHoveredRecognitionBorder(
   }
 }
 
-export function hitTestGGProductLabel(
-  x: number,
-  y: number,
-  renderedLabels: RenderedGGProductLabel[]
-): RenderedGGProductLabel | null {
-  for (const rendered of renderedLabels) {
-    const bounds = rendered.labelBounds;
-    if (
-      x >= bounds.x &&
-      x <= bounds.x + bounds.width &&
-      y >= bounds.y &&
-      y <= bounds.y + bounds.height
-    ) {
-      return rendered;
-    }
-  }
-  return null;
-}
-
 function drawScarRegion(
   ctx: SequenceDrawingContext,
   linePositions: LinePositions[],

@@ -102,22 +102,6 @@ export function parseAnyColorToRgb(color: string): { r: number; g: number; b: nu
   return null;
 }
 
-export function getEmphasizedColorAny(
-  color: string,
-  isDark: boolean,
-  amount: number = 60,
-  alpha: number = 0.95
-): string {
-  const rgb = parseAnyColorToRgb(color);
-  if (!rgb) {
-    return isDark ? `rgba(255, 255, 255, ${alpha})` : `rgba(0, 0, 0, ${alpha})`;
-  }
-  if (isDark) {
-    return `rgba(${Math.min(255, rgb.r + amount)}, ${Math.min(255, rgb.g + amount)}, ${Math.min(255, rgb.b + amount)}, ${alpha})`;
-  }
-  return `rgba(${Math.max(0, rgb.r - amount)}, ${Math.max(0, rgb.g - amount)}, ${Math.max(0, rgb.b - amount)}, ${alpha})`;
-}
-
 export function getOutlineAlphaStroke(isDark: boolean, alpha: number = 0.55): string {
   return isDark ? `rgba(255, 255, 255, ${alpha})` : `rgba(0, 0, 0, ${alpha})`;
 }
