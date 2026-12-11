@@ -1,17 +1,9 @@
 // @electron-lane linux
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
-import { test, expect, type ElectronApplication } from '@playwright/test';
+import { expect, type ElectronApplication } from '@playwright/test';
+import { workspaceImportTest } from './fixtures/workspace-import-session';
 import { join } from 'path';
-import {
-  mkdtempSync,
-  mkdirSync,
-  writeFileSync,
-  readFileSync,
-  readdirSync,
-  existsSync,
-  rmSync,
-} from 'fs';
-import { homedir } from 'os';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'fs';
 import {
   installOpenDialogQueue,
   readOpenDialogCalls,
@@ -21,7 +13,10 @@ import { openRootAddPicker } from './helpers/explorer-add-picker';
 
 const TEST_API_PORT = '8099';
 
-const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
+const test = workspaceImportTest(
+  (userDataDir) => launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT }),
+  (app) => app.close()
+);
 const PUC19 = readFileSync(
   join(__dirname, '../../test-fixtures/sequences/circular/pUC19.gb'),
   'utf8'
@@ -69,7 +64,7 @@ async function bootWithWorkspace(
     await expect(page.locator(`[data-entry-path="${sourceDir}"]`).first()).toBeVisible({
       timeout: 20_000,
     });
-    return { page, realUserData, repoPath: sourceDir };
+    return { page, repoPath: sourceDir };
   }
   const managedRoot = join(realUserData, 'managed-workspaces');
   await expect
@@ -83,7 +78,7 @@ async function bootWithWorkspace(
     null,
     { timeout: 10_000 }
   );
-  return { page, realUserData, repoPath };
+  return { page, repoPath };
 }
 
 async function fireImport(page: import('@playwright/test').Page, paths: string[]) {
@@ -100,24 +95,20 @@ async function placeIntoFirstRoot(page: import('@playwright/test').Page) {
 }
 
 test.describe('import wizard (L3)', () => {
-  test('Add exposes the type-first agent, migration, and Registry import routes', async () => {
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-create-dna-'));
-    writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
+  test('Add exposes the type-first agent, migration, and Registry import routes', async ({
+    importSession,
+  }) => {
+    const { userDataDir, sourceDir } = importSession;
     const zippedProject = join(userDataDir, 'agent-project.zip');
     writeFileSync(zippedProject, 'deterministic ZIP picker fixture');
-    const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-create-dna-src-'));
+
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     mkdirSync(join(sourceDir, 'sequences'));
     writeFileSync(join(sourceDir, 'sequences', 'README.txt'), 'Sequence packages live here.\n');
 
-    let app: ElectronApplication | null = null;
-    let realUserData = '';
+    const app = await importSession.launch();
     try {
-      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-      const boot = await bootWithWorkspace(app, sourceDir, 'in-place');
-      realUserData = boot.realUserData;
-      const { page, repoPath } = boot;
+      const { page, repoPath } = await bootWithWorkspace(app, sourceDir, 'in-place');
 
       let picker = await openRootAddPicker(page, repoPath);
       for (const label of [
@@ -189,31 +180,21 @@ test.describe('import wizard (L3)', () => {
       await expect(registryWizard.getByTestId('lims-import-type-more')).toBeVisible();
       await registryWizard.getByTestId('lims-import-cancel').click();
     } finally {
-      if (app) await restoreOpenDialog(app).catch(() => undefined);
-      if (app) await app.close();
-      rmSync(userDataDir, { recursive: true, force: true });
-      rmSync(sourceDir, { recursive: true, force: true });
-      if (realUserData && existsSync(realUserData))
-        rmSync(realUserData, { recursive: true, force: true });
+      await restoreOpenDialog(app).catch(() => undefined);
     }
   });
 
-  test('Add creates a real editable zero-base DNA sequence package in a nested folder', async () => {
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-create-dna-'));
-    writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-create-dna-src-'));
+  test('Add creates a real editable zero-base DNA sequence package in a nested folder', async ({
+    importSession,
+  }) => {
+    const { sourceDir } = importSession;
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     mkdirSync(join(sourceDir, 'sequences'));
     writeFileSync(join(sourceDir, 'sequences', 'README.txt'), 'Sequence packages live here.\n');
 
-    let app: ElectronApplication | null = null;
-    let realUserData = '';
+    const app = await importSession.launch();
     try {
-      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-      const boot = await bootWithWorkspace(app, sourceDir, 'in-place');
-      realUserData = boot.realUserData;
-      const { page, repoPath } = boot;
+      const { page, repoPath } = await bootWithWorkspace(app, sourceDir, 'in-place');
       const nestedDestination = join(repoPath, 'sequences');
       const destinationFolder = page.locator(`[data-entry-path="${nestedDestination}"]`).first();
       await expect(destinationFolder).toBeVisible();
@@ -336,361 +317,269 @@ test.describe('import wizard (L3)', () => {
         .poll(() => readFileSync(productPath, 'utf8'), { timeout: 15_000 })
         .toMatch(/ORIGIN\s+1 a\s+\/\//is);
     } finally {
-      if (app) await restoreOpenDialog(app).catch(() => undefined);
-      if (app) await app.close();
-      rmSync(userDataDir, { recursive: true, force: true });
-      rmSync(sourceDir, { recursive: true, force: true });
-      if (realUserData && existsSync(realUserData))
-        rmSync(realUserData, { recursive: true, force: true });
+      await restoreOpenDialog(app).catch(() => undefined);
     }
   });
 
-  test('Registry DNA import stores one managed artifact and auto-registers it', async () => {
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-'));
-    writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-src-'));
+  test('Registry DNA import stores one managed artifact and auto-registers it', async ({
+    importSession,
+  }) => {
+    const { sourceDir, looseDir } = importSession;
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
-    const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-loose-'));
+
     const loosePath = join(looseDir, 'two-exon.gb');
     writeFileSync(loosePath, GB);
 
-    let app: ElectronApplication | null = null;
-    let realUserData = '';
-    try {
-      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-      const boot = await bootWithWorkspace(app, sourceDir);
-      realUserData = boot.realUserData;
-      const { page, repoPath } = boot;
+    const app = await importSession.launch();
+    const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
-      await app.evaluate(({ dialog }, selectedPath) => {
-        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selectedPath] });
-      }, loosePath);
+    await app.evaluate(({ dialog }, selectedPath) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selectedPath] });
+    }, loosePath);
 
-      await page.getByTestId('lims-button').click();
-      await page.getByTestId('lims-registry-add-button').click();
-      const picker = page.getByTestId('explorer-add-picker');
-      await expect(picker).toHaveAttribute('data-launch-source', 'registry');
-      await picker.getByRole('menuitem', { name: 'DNA sequences' }).click();
-      const actions = page.getByRole('menu', { name: 'DNA sequences actions' });
-      await actions.getByRole('menuitem', { name: 'Import' }).click();
+    await page.getByTestId('lims-button').click();
+    await page.getByTestId('lims-registry-add-button').click();
+    const picker = page.getByTestId('explorer-add-picker');
+    await expect(picker).toHaveAttribute('data-launch-source', 'registry');
+    await picker.getByRole('menuitem', { name: 'DNA sequences' }).click();
+    const actions = page.getByRole('menu', { name: 'DNA sequences actions' });
+    await actions.getByRole('menuitem', { name: 'Import' }).click();
 
-      const wizard = page.locator('[data-testid="import-wizard"]');
-      await expect(wizard.getByRole('heading', { name: 'Import DNA sequences' })).toBeVisible();
-      await expect(wizard.getByTestId('import-review-list')).toBeVisible();
-      await expect(wizard.locator('[data-testid="dest-registry"]')).toHaveCount(0);
-      await expect(wizard.locator('[data-testid="import-agent-toggle"]')).toHaveCount(0);
-      await expect(wizard.locator('[data-testid="import-confirm"]')).toBeDisabled();
-      await placeIntoFirstRoot(page);
-      await expect(wizard.locator('[data-testid="import-confirm"]')).toBeEnabled();
-      await wizard.locator('[data-testid="import-confirm"]').click();
+    const wizard = page.locator('[data-testid="import-wizard"]');
+    await expect(wizard.getByRole('heading', { name: 'Import DNA sequences' })).toBeVisible();
+    await expect(wizard.getByTestId('import-review-list')).toBeVisible();
+    await expect(wizard.locator('[data-testid="dest-registry"]')).toHaveCount(0);
+    await expect(wizard.locator('[data-testid="import-agent-toggle"]')).toHaveCount(0);
+    await expect(wizard.locator('[data-testid="import-confirm"]')).toBeDisabled();
+    await placeIntoFirstRoot(page);
+    await expect(wizard.locator('[data-testid="import-confirm"]')).toBeEnabled();
+    await wizard.locator('[data-testid="import-confirm"]').click();
 
-      await expect(wizard).toBeHidden();
-      await expect(page.getByTestId('toast-success')).toContainText('Imported 1 item', {
+    await expect(wizard).toBeHidden();
+    await expect(page.getByTestId('toast-success')).toContainText('Imported 1 item', {
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId('toast-error')).toHaveCount(0);
+
+    const managedPath = join(repoPath, 'two-exon', 'two-exon.gb');
+    await expect
+      .poll(() => existsSync(join(repoPath, 'two-exon', '.forge', 'plasmid.json')), {
         timeout: 15_000,
-      });
-      await expect(page.getByTestId('toast-error')).toHaveCount(0);
+      })
+      .toBe(true);
+    expect(readFileSync(managedPath, 'utf8')).toBe(GB);
+    expect(readFileSync(loosePath, 'utf8')).toBe(GB);
 
-      const managedPath = join(repoPath, 'two-exon', 'two-exon.gb');
-      await expect
-        .poll(() => existsSync(join(repoPath, 'two-exon', '.forge', 'plasmid.json')), {
-          timeout: 15_000,
-        })
-        .toBe(true);
-      expect(readFileSync(managedPath, 'utf8')).toBe(GB);
-      expect(readFileSync(loosePath, 'utf8')).toBe(GB);
-
-      const packageDocument = JSON.parse(
-        readFileSync(join(repoPath, 'two-exon', '.forge', 'plasmid.json'), 'utf8')
-      ) as { id: string; name: string };
-      expect(packageDocument.id).toBeTruthy();
-      expect(packageDocument.name).toBe('two-exon');
-      await expect(
-        page.getByTestId(`lims-registry-compact-row-${packageDocument.id}`)
-      ).toContainText('two-exon', { timeout: 15_000 });
-    } finally {
-      if (app) await app.close();
-      rmSync(userDataDir, { recursive: true, force: true });
-      rmSync(sourceDir, { recursive: true, force: true });
-      rmSync(looseDir, { recursive: true, force: true });
-      if (realUserData && existsSync(realUserData))
-        rmSync(realUserData, { recursive: true, force: true });
-    }
+    const packageDocument = JSON.parse(
+      readFileSync(join(repoPath, 'two-exon', '.forge', 'plasmid.json'), 'utf8')
+    ) as { id: string; name: string };
+    expect(packageDocument.id).toBeTruthy();
+    expect(packageDocument.name).toBe('two-exon');
+    await expect(page.getByTestId(`lims-registry-compact-row-${packageDocument.id}`)).toContainText(
+      'two-exon',
+      { timeout: 15_000 }
+    );
   });
 
-  test('Registry DNA import splits one real multi-record GenBank into every managed entity', async () => {
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-multi-gb-'));
-    writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-multi-gb-src-'));
+  test('Registry DNA import splits one real multi-record GenBank into every managed entity', async ({
+    importSession,
+  }) => {
+    const { sourceDir, looseDir } = importSession;
     writeFileSync(join(sourceDir, 'seed.gb'), GB);
-    const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-typed-dna-multi-gb-loose-'));
+
     const loosePath = join(looseDir, 'two-real-records.gb');
     const multiGenBank = `${PUC19.trimEnd()}\n${MIOC}`;
     writeFileSync(loosePath, multiGenBank);
 
-    let app: ElectronApplication | null = null;
-    let realUserData = '';
-    try {
-      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-      const boot = await bootWithWorkspace(app, sourceDir);
-      realUserData = boot.realUserData;
-      const { page, repoPath } = boot;
+    const app = await importSession.launch();
+    const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
-      await app.evaluate(({ dialog }, selectedPath) => {
-        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selectedPath] });
-      }, loosePath);
+    await app.evaluate(({ dialog }, selectedPath) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selectedPath] });
+    }, loosePath);
 
-      await page.getByTestId('lims-button').click();
-      await page.getByTestId('lims-registry-add-button').click();
-      const picker = page.getByTestId('explorer-add-picker');
-      await picker.getByRole('menuitem', { name: 'DNA sequences' }).click();
-      await page
-        .getByRole('menu', { name: 'DNA sequences actions' })
-        .getByRole('menuitem', { name: 'Import' })
-        .click();
+    await page.getByTestId('lims-button').click();
+    await page.getByTestId('lims-registry-add-button').click();
+    const picker = page.getByTestId('explorer-add-picker');
+    await picker.getByRole('menuitem', { name: 'DNA sequences' }).click();
+    await page
+      .getByRole('menu', { name: 'DNA sequences actions' })
+      .getByRole('menuitem', { name: 'Import' })
+      .click();
 
-      const wizard = page.locator('[data-testid="import-wizard"]');
-      await expect(wizard.getByRole('heading', { name: 'Import DNA sequences' })).toBeVisible();
-      const plannedPackages = wizard.locator('[data-testid="import-review-row"]');
-      await expect(plannedPackages).toHaveCount(2);
-      await expect(plannedPackages.nth(0)).toContainText('SYNPUC19CV');
-      await expect(plannedPackages.nth(1)).toContainText('STRUCT_MG1655_MIOC');
-      await expect(plannedPackages.nth(0)).toContainText('two-real-records.gb');
-      await expect(plannedPackages.nth(1)).toContainText('two-real-records.gb');
-      await placeIntoFirstRoot(page);
-      await expect(wizard.locator('[data-testid="import-confirm"]')).toBeEnabled();
-      await wizard.locator('[data-testid="import-confirm"]').click();
+    const wizard = page.locator('[data-testid="import-wizard"]');
+    await expect(wizard.getByRole('heading', { name: 'Import DNA sequences' })).toBeVisible();
+    const plannedPackages = wizard.locator('[data-testid="import-review-row"]');
+    await expect(plannedPackages).toHaveCount(2);
+    await expect(plannedPackages.nth(0)).toContainText('SYNPUC19CV');
+    await expect(plannedPackages.nth(1)).toContainText('STRUCT_MG1655_MIOC');
+    await expect(plannedPackages.nth(0)).toContainText('two-real-records.gb');
+    await expect(plannedPackages.nth(1)).toContainText('two-real-records.gb');
+    await placeIntoFirstRoot(page);
+    await expect(wizard.locator('[data-testid="import-confirm"]')).toBeEnabled();
+    await wizard.locator('[data-testid="import-confirm"]').click();
 
-      await expect(wizard).toBeHidden();
-      await expect(page.getByTestId('toast-success')).toContainText('Imported 2 items', {
-        timeout: 15_000,
-      });
-      await expect(page.getByTestId('toast-error')).toHaveCount(0);
+    await expect(wizard).toBeHidden();
+    await expect(page.getByTestId('toast-success')).toContainText('Imported 2 items', {
+      timeout: 15_000,
+    });
+    await expect(page.getByTestId('toast-error')).toHaveCount(0);
 
-      const packageRoots = [join(repoPath, 'SYNPUC19CV'), join(repoPath, 'STRUCT_MG1655_MIOC')];
-      const packageDocuments = packageRoots.map(
-        (packageRoot) =>
-          JSON.parse(readFileSync(join(packageRoot, '.forge', 'plasmid.json'), 'utf8')) as {
-            id: string;
-            name: string;
-          }
+    const packageRoots = [join(repoPath, 'SYNPUC19CV'), join(repoPath, 'STRUCT_MG1655_MIOC')];
+    const packageDocuments = packageRoots.map(
+      (packageRoot) =>
+        JSON.parse(readFileSync(join(packageRoot, '.forge', 'plasmid.json'), 'utf8')) as {
+          id: string;
+          name: string;
+        }
+    );
+    expect(readFileSync(join(packageRoots[0], 'SYNPUC19CV.gb'), 'utf8')).toBe(
+      `${PUC19.trimEnd()}\n`
+    );
+    expect(readFileSync(join(packageRoots[1], 'STRUCT_MG1655_MIOC.gb'), 'utf8')).toBe(MIOC);
+    expect(packageDocuments[0].id).not.toBe(packageDocuments[1].id);
+    for (const document of packageDocuments) {
+      await expect(page.getByTestId(`lims-registry-compact-row-${document.id}`)).toContainText(
+        document.name,
+        { timeout: 15_000 }
       );
-      expect(readFileSync(join(packageRoots[0], 'SYNPUC19CV.gb'), 'utf8')).toBe(
-        `${PUC19.trimEnd()}\n`
-      );
-      expect(readFileSync(join(packageRoots[1], 'STRUCT_MG1655_MIOC.gb'), 'utf8')).toBe(MIOC);
-      expect(packageDocuments[0].id).not.toBe(packageDocuments[1].id);
-      for (const document of packageDocuments) {
-        await expect(page.getByTestId(`lims-registry-compact-row-${document.id}`)).toContainText(
-          document.name,
-          { timeout: 15_000 }
-        );
-      }
-      expect(readFileSync(loosePath, 'utf8')).toBe(multiGenBank);
-    } finally {
-      if (app) await app.close();
-      rmSync(userDataDir, { recursive: true, force: true });
-      rmSync(sourceDir, { recursive: true, force: true });
-      rmSync(looseDir, { recursive: true, force: true });
-      if (realUserData && existsSync(realUserData))
-        rmSync(realUserData, { recursive: true, force: true });
     }
+    expect(readFileSync(loosePath, 'utf8')).toBe(multiGenBank);
   });
 
-  test('Confirm copies the dropped file into the managed repo', async () => {
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ok-'));
-    writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ok-src-'));
+  test('Confirm copies the dropped file into the managed repo', async ({ importSession }) => {
+    const { sourceDir, looseDir } = importSession;
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
-    const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ok-loose-'));
+
     const loosePath = join(looseDir, 'two-exon.gb');
     writeFileSync(loosePath, GB);
 
-    let app: ElectronApplication | null = null;
-    let realUserData = '';
-    try {
-      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-      const boot = await bootWithWorkspace(app, sourceDir);
-      realUserData = boot.realUserData;
-      const { page, repoPath } = boot;
+    const app = await importSession.launch();
+    const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
-      await fireImport(page, [loosePath]);
-      await expect(page.locator('[data-testid="import-review-row"]')).toContainText('two-exon.gb');
+    await fireImport(page, [loosePath]);
+    await expect(page.locator('[data-testid="import-review-row"]')).toContainText('two-exon.gb');
 
-      await placeIntoFirstRoot(page);
-      await expect(page.locator('[data-testid="import-confirm"]')).toBeEnabled();
-      await page.click('[data-testid="import-confirm"]');
+    await placeIntoFirstRoot(page);
+    await expect(page.locator('[data-testid="import-confirm"]')).toBeEnabled();
+    await page.click('[data-testid="import-confirm"]');
 
-      await expect
-        .poll(() => existsSync(join(repoPath, 'two-exon', '.forge', 'plasmid.json')), {
-          timeout: 15_000,
-        })
-        .toBe(true);
-      expect(existsSync(join(repoPath, 'two-exon', 'two-exon.gb'))).toBe(true);
-      expect(readFileSync(join(repoPath, 'two-exon', 'two-exon.gb'), 'utf8')).toBe(GB);
-      expect(readFileSync(join(sourceDir, 'pUC19.gb'), 'utf8')).toBe(PUC19);
-    } finally {
-      if (app) await app.close();
-      rmSync(userDataDir, { recursive: true, force: true });
-      rmSync(sourceDir, { recursive: true, force: true });
-      rmSync(looseDir, { recursive: true, force: true });
-      if (realUserData && existsSync(realUserData))
-        rmSync(realUserData, { recursive: true, force: true });
-    }
+    await expect
+      .poll(() => existsSync(join(repoPath, 'two-exon', '.forge', 'plasmid.json')), {
+        timeout: 15_000,
+      })
+      .toBe(true);
+    expect(existsSync(join(repoPath, 'two-exon', 'two-exon.gb'))).toBe(true);
+    expect(readFileSync(join(repoPath, 'two-exon', 'two-exon.gb'), 'utf8')).toBe(GB);
+    expect(readFileSync(join(sourceDir, 'pUC19.gb'), 'utf8')).toBe(PUC19);
   });
 
-  test('an ambiguous all-ACGT generic FASTA survives import byte-for-byte instead of becoming false DNA', async () => {
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ambiguous-fasta-'));
-    writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ambiguous-fasta-src-'));
+  test('an ambiguous all-ACGT generic FASTA survives import byte-for-byte instead of becoming false DNA', async ({
+    importSession,
+  }) => {
+    const { sourceDir, looseDir } = importSession;
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
-    const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-ambiguous-fasta-loose-'));
+
     const loosePath = join(looseDir, 'ambiguous.fasta');
     const ambiguous = '>mystery\nACGTACGTACGTACGTACG\n';
     writeFileSync(loosePath, ambiguous);
 
-    let app: ElectronApplication | null = null;
-    let realUserData = '';
-    try {
-      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-      const boot = await bootWithWorkspace(app, sourceDir);
-      realUserData = boot.realUserData;
-      const { page, repoPath } = boot;
+    const app = await importSession.launch();
+    const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
-      await fireImport(page, [loosePath]);
-      await expect(page.locator('[data-testid="import-review-row"]')).toContainText(
-        'ambiguous.fasta'
-      );
-      await placeIntoFirstRoot(page);
-      await expect(page.locator('[data-testid="import-confirm"]')).toBeEnabled();
-      await page.click('[data-testid="import-confirm"]');
+    await fireImport(page, [loosePath]);
+    await expect(page.locator('[data-testid="import-review-row"]')).toContainText(
+      'ambiguous.fasta'
+    );
+    await placeIntoFirstRoot(page);
+    await expect(page.locator('[data-testid="import-confirm"]')).toBeEnabled();
+    await page.click('[data-testid="import-confirm"]');
 
-      const importedPackage = join(repoPath, 'ambiguous');
-      const sourceDocumentMarker = join(importedPackage, '.forge', 'source-document.json');
-      await expect
-        .poll(() => existsSync(sourceDocumentMarker), {
-          timeout: 15_000,
-          message: 'ambiguous FASTA should arrive as a source-document package',
-        })
-        .toBe(true);
-      expect(JSON.parse(readFileSync(sourceDocumentMarker, 'utf8'))).toMatchObject({
-        familyId: 'fasta',
-        sourceName: 'ambiguous.fasta',
-        presentation: 'fasta-collection',
-        recordCount: 1,
-      });
-      expect(readFileSync(join(importedPackage, 'original', 'ambiguous.fasta'), 'utf8')).toBe(
-        ambiguous
-      );
-      expect(existsSync(join(importedPackage, '.forge', 'plasmid.json'))).toBe(false);
-      expect(existsSync(join(importedPackage, 'sequences'))).toBe(false);
-      expect(existsSync(join(repoPath, 'ambiguous.fasta'))).toBe(false);
-    } finally {
-      if (app) await app.close();
-      rmSync(userDataDir, { recursive: true, force: true });
-      rmSync(sourceDir, { recursive: true, force: true });
-      rmSync(looseDir, { recursive: true, force: true });
-      if (realUserData && existsSync(realUserData))
-        rmSync(realUserData, { recursive: true, force: true });
-    }
+    const importedPackage = join(repoPath, 'ambiguous');
+    const sourceDocumentMarker = join(importedPackage, '.forge', 'source-document.json');
+    await expect
+      .poll(() => existsSync(sourceDocumentMarker), {
+        timeout: 15_000,
+        message: 'ambiguous FASTA should arrive as a source-document package',
+      })
+      .toBe(true);
+    expect(JSON.parse(readFileSync(sourceDocumentMarker, 'utf8'))).toMatchObject({
+      familyId: 'fasta',
+      sourceName: 'ambiguous.fasta',
+      presentation: 'fasta-collection',
+      recordCount: 1,
+    });
+    expect(readFileSync(join(importedPackage, 'original', 'ambiguous.fasta'), 'utf8')).toBe(
+      ambiguous
+    );
+    expect(existsSync(join(importedPackage, '.forge', 'plasmid.json'))).toBe(false);
+    expect(existsSync(join(importedPackage, 'sequences'))).toBe(false);
+    expect(existsSync(join(repoPath, 'ambiguous.fasta'))).toBe(false);
   });
 
-  test('Cancel writes NOTHING to the managed repo', async () => {
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-cancel-'));
-    writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-cancel-src-'));
+  test('Cancel writes NOTHING to the managed repo', async ({ importSession }) => {
+    const { sourceDir, looseDir } = importSession;
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
-    const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-cancel-loose-'));
+
     const loosePath = join(looseDir, 'two-exon.gb');
     writeFileSync(loosePath, GB);
 
-    let app: ElectronApplication | null = null;
-    let realUserData = '';
-    try {
-      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-      const boot = await bootWithWorkspace(app, sourceDir);
-      realUserData = boot.realUserData;
-      const { page, repoPath } = boot;
+    const app = await importSession.launch();
+    const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
-      const durableRootEntries = () =>
-        readdirSync(repoPath)
-          .filter((entry) => entry !== '.waypoint')
-          .sort();
-      const before = durableRootEntries();
-      await fireImport(page, [loosePath]);
-      await page.click('[data-testid="import-cancel"]');
-      await page.waitForSelector('[data-testid="import-wizard"]', {
-        state: 'detached',
-        timeout: 5_000,
-      });
+    const durableRootEntries = () =>
+      readdirSync(repoPath)
+        .filter((entry) => entry !== '.waypoint')
+        .sort();
+    const before = durableRootEntries();
+    await fireImport(page, [loosePath]);
+    await page.click('[data-testid="import-cancel"]');
+    await page.waitForSelector('[data-testid="import-wizard"]', {
+      state: 'detached',
+      timeout: 5_000,
+    });
 
-      expect(durableRootEntries()).toEqual(before);
-      expect(existsSync(join(repoPath, 'two-exon.gb'))).toBe(false);
-    } finally {
-      if (app) await app.close();
-      rmSync(userDataDir, { recursive: true, force: true });
-      rmSync(sourceDir, { recursive: true, force: true });
-      rmSync(looseDir, { recursive: true, force: true });
-      if (realUserData && existsSync(realUserData))
-        rmSync(realUserData, { recursive: true, force: true });
-    }
+    expect(durableRootEntries()).toEqual(before);
+    expect(existsSync(join(repoPath, 'two-exon.gb'))).toBe(false);
   });
 
-  test('"Send an agent in" opens the chat with the imported file attached (D2)', async () => {
-    mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-    const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-agent-'));
-    writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-    const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-agent-src-'));
+  test('"Send an agent in" opens the chat with the imported file attached (D2)', async ({
+    importSession,
+  }) => {
+    const { sourceDir, looseDir } = importSession;
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
-    const looseDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'iw-agent-loose-'));
+
     const loosePath = join(looseDir, 'two-exon.gb');
     writeFileSync(loosePath, GB);
 
-    let app: ElectronApplication | null = null;
-    let realUserData = '';
-    try {
-      app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-      const boot = await bootWithWorkspace(app, sourceDir);
-      realUserData = boot.realUserData;
-      const { page, repoPath } = boot;
+    const app = await importSession.launch();
+    const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
-      await fireImport(page, [loosePath]);
-      await placeIntoFirstRoot(page);
-      await page.check('[data-testid="import-agent-toggle"]');
-      await page.click('[data-testid="import-confirm"]');
+    await fireImport(page, [loosePath]);
+    await placeIntoFirstRoot(page);
+    await page.check('[data-testid="import-agent-toggle"]');
+    await page.click('[data-testid="import-confirm"]');
 
-      await expect
-        .poll(() => existsSync(join(repoPath, 'two-exon', 'two-exon.gb')), {
-          timeout: 15_000,
-        })
-        .toBe(true);
-      await page.waitForSelector('[data-chat-drop-zone]', { timeout: 10_000 });
-      const referenceChip = page.locator('[data-testid^="ref-chip-"]', { hasText: 'two-exon' });
-      await expect(referenceChip).toBeVisible({ timeout: 10_000 });
-      const referenceTestId = await referenceChip.getAttribute('data-testid');
-      expect(referenceTestId).toMatch(/^ref-chip-.+/);
-      if (!referenceTestId) throw new Error('Imported reference chip has no test identity.');
-      const referenceId = referenceTestId.slice('ref-chip-'.length);
-      const reference = await page.evaluate(async (id) => {
-        return window.__test?.getEntityReferenceForTest(id);
-      }, referenceId);
-      expect(reference).toMatchObject({
-        id: referenceId,
-        entity_type: 'sequence',
-        display_label: 'two-exon.gb',
-      });
-      expect(reference?.locator).toMatch(/two-exon\/two-exon\.gb$/);
-    } finally {
-      if (app) await app.close();
-      rmSync(userDataDir, { recursive: true, force: true });
-      rmSync(sourceDir, { recursive: true, force: true });
-      rmSync(looseDir, { recursive: true, force: true });
-      if (realUserData && existsSync(realUserData))
-        rmSync(realUserData, { recursive: true, force: true });
-    }
+    await expect
+      .poll(() => existsSync(join(repoPath, 'two-exon', 'two-exon.gb')), {
+        timeout: 15_000,
+      })
+      .toBe(true);
+    await page.waitForSelector('[data-chat-drop-zone]', { timeout: 10_000 });
+    const referenceChip = page.locator('[data-testid^="ref-chip-"]', { hasText: 'two-exon' });
+    await expect(referenceChip).toBeVisible({ timeout: 10_000 });
+    const referenceTestId = await referenceChip.getAttribute('data-testid');
+    expect(referenceTestId).toMatch(/^ref-chip-.+/);
+    if (!referenceTestId) throw new Error('Imported reference chip has no test identity.');
+    const referenceId = referenceTestId.slice('ref-chip-'.length);
+    const reference = await page.evaluate(async (id) => {
+      return window.__test?.getEntityReferenceForTest(id);
+    }, referenceId);
+    expect(reference).toMatchObject({
+      id: referenceId,
+      entity_type: 'sequence',
+      display_label: 'two-exon.gb',
+    });
+    expect(reference?.locator).toMatch(/two-exon\/two-exon\.gb$/);
   });
 });

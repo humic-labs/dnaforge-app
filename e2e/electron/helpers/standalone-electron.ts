@@ -1,10 +1,10 @@
 import { _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { ELECTRON_MAIN } from './electron-application-paths';
 
-export function launchStandaloneElectron(
+export function standaloneElectronLaunchOptions(
   userDataDir: string,
   { workspaceDir, sidecarPort }: { workspaceDir?: string; sidecarPort?: string } = {}
-): Promise<ElectronApplication> {
+) {
   const { DESKTOP_DEV_PORT: _unused, ...env } = process.env;
   const sandbox = process.env.CI ? ['--no-sandbox'] : [];
   const profile = [`--user-data-dir=${userDataDir}`, '--e2e'];
@@ -19,11 +19,18 @@ export function launchStandaloneElectron(
           `--workspace=${workspaceDir}`,
           ...profile,
         ];
-  return _electron.launch({
+  return {
     args,
     env: { ...env, ELECTRON_DISABLE_GPU: '1', NODE_ENV: 'test', WAYPOINT_TEST: '1' },
     timeout: 30_000,
-  });
+  };
+}
+
+export function launchStandaloneElectron(
+  userDataDir: string,
+  options?: Parameters<typeof standaloneElectronLaunchOptions>[1]
+): Promise<ElectronApplication> {
+  return _electron.launch(standaloneElectronLaunchOptions(userDataDir, options));
 }
 
 export async function waitForFilesWindow(

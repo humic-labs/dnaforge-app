@@ -1,13 +1,16 @@
 // @electron-lane linux
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
-import { test, expect, type ElectronApplication } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { workspaceImportTest } from './fixtures/workspace-import-session';
 import { join } from 'path';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from 'fs';
-import { homedir } from 'os';
+import { writeFileSync } from 'fs';
 
 const TEST_API_PORT = '8099';
 
-const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
+const test = workspaceImportTest(
+  (userDataDir) => launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT }),
+  (app) => app.close()
+);
 const FILE_COUNT = 6;
 
 type ProgressEvent = {
@@ -24,64 +27,50 @@ type ProgressBridge = {
   electronAPI: { workspace: { onImportProgress: (cb: (e: ProgressEvent) => void) => () => void } };
 };
 
-test('folder import emits determinate progress over IPC and cleans up the ghost row', async () => {
-  mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-  const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-progress-'));
-  writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-
-  const sourceDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'import-progress-src-'));
+test('folder import emits determinate progress over IPC and cleans up the ghost row', async ({
+  importSession,
+}) => {
+  const { sourceDir } = importSession;
   for (let i = 0; i < FILE_COUNT; i += 1) {
     writeFileSync(join(sourceDir, `seq-${i}.gb`), `LOCUS seq${i} ${100 + i} bp\nORIGIN\n//\n`);
   }
 
-  let app: ElectronApplication | null = null;
-  let realUserData = '';
-  try {
-    app = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-    const page = await waitForFilesWindow(app);
-    await page.waitForFunction(
-      () => Boolean((window as unknown as ProgressBridge).__test?.importFolderWithProgress),
-      null,
-      { timeout: 20_000 }
-    );
+  const app = await importSession.launch();
+  const page = await waitForFilesWindow(app);
+  await page.waitForFunction(
+    () => Boolean((window as unknown as ProgressBridge).__test?.importFolderWithProgress),
+    null,
+    { timeout: 20_000 }
+  );
 
-    await page.evaluate(() => {
-      const w = window as unknown as ProgressBridge;
-      w.__prog = [];
-      w.electronAPI.workspace.onImportProgress((e) => w.__prog!.push(e));
-    });
-    await page.evaluate(
-      (src) => (window as unknown as ProgressBridge).__test!.importFolderWithProgress!(src),
-      sourceDir
-    );
+  await page.evaluate(() => {
+    const w = window as unknown as ProgressBridge;
+    w.__prog = [];
+    w.electronAPI.workspace.onImportProgress((e) => w.__prog!.push(e));
+  });
+  await page.evaluate(
+    (src) => (window as unknown as ProgressBridge).__test!.importFolderWithProgress!(src),
+    sourceDir
+  );
 
-    const events = (await page.evaluate(
-      () => (window as unknown as ProgressBridge).__prog ?? []
-    )) as ProgressEvent[];
-    expect(events.length).toBeGreaterThan(0);
-    const copying = events.filter((e) => e.status === 'copying');
-    expect(copying.length).toBeGreaterThan(0);
-    expect(copying.every((e) => e.totalFiles === FILE_COUNT)).toBe(true);
-    const counts = copying.map((e) => e.filesCopied);
-    expect(counts).toEqual([...counts].sort((a, b) => a - b));
-    expect(Math.max(...counts)).toBe(FILE_COUNT);
-    expect(new Set(events.map((e) => e.importId)).size).toBe(1);
-    expect(events.at(-1)?.status).toBe('finalizing');
+  const events = (await page.evaluate(
+    () => (window as unknown as ProgressBridge).__prog ?? []
+  )) as ProgressEvent[];
+  expect(events.length).toBeGreaterThan(0);
+  const copying = events.filter((e) => e.status === 'copying');
+  expect(copying.length).toBeGreaterThan(0);
+  expect(copying.every((e) => e.totalFiles === FILE_COUNT)).toBe(true);
+  const counts = copying.map((e) => e.filesCopied);
+  expect(counts).toEqual([...counts].sort((a, b) => a - b));
+  expect(Math.max(...counts)).toBe(FILE_COUNT);
+  expect(new Set(events.map((e) => e.importId)).size).toBe(1);
+  expect(events.at(-1)?.status).toBe('finalizing');
 
-    await expect(page.locator('[data-testid="pending-import-row"]')).toHaveCount(0);
-    await expect(
-      page.locator('[data-testid="file-tree-item"][data-entry-name="seq-0"]').first()
-    ).toBeVisible({ timeout: 15_000 });
-    await expect(
-      page.locator('[data-testid="file-tree-item"][data-entry-name="seq-0.gb"]')
-    ).toHaveCount(0);
-
-    realUserData = (await app.evaluate(({ app }) => app.getPath('userData'))) as string;
-  } finally {
-    if (app) await app.close();
-    rmSync(userDataDir, { recursive: true, force: true });
-    rmSync(sourceDir, { recursive: true, force: true });
-    if (realUserData && existsSync(realUserData))
-      rmSync(realUserData, { recursive: true, force: true });
-  }
+  await expect(page.locator('[data-testid="pending-import-row"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid="file-tree-item"][data-entry-name="seq-0"]').first()
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.locator('[data-testid="file-tree-item"][data-entry-name="seq-0.gb"]')
+  ).toHaveCount(0);
 });
