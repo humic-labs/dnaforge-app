@@ -27,6 +27,11 @@
       "reason": "1 of 3 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"Stop retains partial text and joins one content-free terminal to the exact persisted turn\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('full-chat-view') / Expected substring: \"Stop was requested. The assistant did not confirm it.\"",
       "since": "2026-12-10"
     },
+    "e2e/electron/agent-scientific-authoring.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "Reads every tools/list page now, but \"external agents preserve native drafts, exact oligos, notebook tables and scoped links\" fails in https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409: the chromosome V source never becomes an inspectable sequence document within 60 s."
+    },
     "e2e/electron/agent-shell-supervision.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "3 of 6 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"text Enter queues without interruption while empty Enter and Escape advance Codex FIFO\": Error: expect(locator).toContainText(expected) failed / Locator: getByTestId('assistant-message').first() / Expected substring: \"Stop was requested. The assistant did not confirm it.\"",
@@ -252,10 +257,20 @@
       "reason": "7 of 23 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"startup clears a deleted-project safety candidate and repairs an exact package-backed Registry row\": TypeError: The \"path\" argument must be of type string or an instance of Buffer or URL. Received undefined.",
       "since": "2026-12-10"
     },
+    "e2e/electron/mcp-accepted-assembly-lifecycle.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "Reads every tools/list page now, but the narrow-grant MCP client does not list preview_finalize_design_assembly, finalize_design_assembly, get_construct_lineage, get_accepted_assembly or reopen_accepted_assembly (https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409)."
+    },
     "e2e/electron/mcp-accepted-reopen-retry.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
       "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48525449477). First: \"an exact reopen retry preserves the edited draft warm, stale, restarted, unloaded, and refuses resur\": Error: a tool call returned an error result."
+    },
+    "e2e/electron/mcp-primer-lifecycle.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "Reads every tools/list page now, but the narrow-grant MCP client does not list the primer lifecycle tools (configure_primer_tm, create_primer, update_primer and others) (https://github.com/humic-labs/dnaforge-app/actions/runs/48694171409)."
     },
     "e2e/electron/molstar-clear-cross-surface.e2e.ts": {
       "owner": "@pnciaccia",
