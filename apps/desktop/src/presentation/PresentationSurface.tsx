@@ -10,6 +10,7 @@ import {
   useRef,
   type Ref,
   type RefCallback,
+  type RefObject,
   type MutableRefObject,
   type ReactNode,
 } from 'react';
@@ -258,4 +259,31 @@ export function usePresentationListener(scope?: PresentationScope) {
       },
     };
   }, [id, owner]);
+}
+
+export function listenForDialogDismissal(
+  events: ReturnType<typeof usePresentationListener>,
+  content: RefObject<HTMLElement | null>,
+  dismiss: () => void,
+  handleOtherKey?: (event: KeyboardEvent) => void
+): () => void {
+  const keydown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      dismiss();
+    } else {
+      handleOtherKey?.(event);
+    }
+  };
+  const outside = (event: MouseEvent) => {
+    if (content.current && !content.current.contains(event.target as Node)) dismiss();
+  };
+
+  events.add(window, 'keydown', keydown);
+  const timer = setTimeout(() => document.addEventListener('mousedown', outside), 0);
+  return () => {
+    events.remove(window, 'keydown', keydown);
+    clearTimeout(timer);
+    document.removeEventListener('mousedown', outside);
+  };
 }

@@ -42,6 +42,7 @@ import {
   tabCount,
   waitForSidecar,
 } from './helpers/accepted-assembly-mcp';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 const DEFAULT_BRIDGE_TOKEN = 'test';
 process.env.DNAFORGE_RENDERER_BRIDGE_TOKEN ??= DEFAULT_BRIDGE_TOKEN;
@@ -203,7 +204,7 @@ test.describe('accepted assembly lifecycle over real MCP', () => {
     expect(workspace.git('status --porcelain')).toBe('');
     const tabsBefore = await tabCount(page);
 
-    const defaultListed = (await defaultCompanion.listTools()).tools.map((entry) => entry.name);
+    const defaultListed = (await listAllTools(defaultCompanion)).tools.map((entry) => entry.name);
     expect(defaultListed).toEqual(
       expect.arrayContaining([
         'preview_finalize_design_assembly',
@@ -213,7 +214,7 @@ test.describe('accepted assembly lifecycle over real MCP', () => {
     );
     expect(defaultListed).toContain('finalize_design_assembly');
 
-    const narrowListed = (await narrowCompanion.listTools()).tools.map((entry) => entry.name);
+    const narrowListed = (await listAllTools(narrowCompanion)).tools.map((entry) => entry.name);
     expect(narrowListed).toEqual(
       expect.arrayContaining([
         'preview_finalize_design_assembly',
@@ -253,7 +254,7 @@ test.describe('accepted assembly lifecycle over real MCP', () => {
       ])
     );
 
-    const listed = await companion.listTools();
+    const listed = await listAllTools(companion);
     expect(listed.tools.map((entry) => entry.name)).toEqual(
       expect.arrayContaining([
         'preview_finalize_design_assembly',

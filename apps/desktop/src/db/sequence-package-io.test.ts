@@ -1,16 +1,7 @@
 // @vitest-environment node
 
-import {
-  cp,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rename,
-  rm,
-  stat,
-  unlink,
-  writeFile,
-} from 'node:fs/promises';
+import { runInTemporaryDirectory } from '../test/fixtures/temporary-directories';
+import { cp, mkdir, mkdtemp, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,8 +59,7 @@ function nodePackageFs() {
 
 describe('addSequencePackageMember', () => {
   it('records verified original-file bytes as an active user attachment in a new package', async () => {
-    const workspace = await mkdtemp(join(tmpdir(), 'seq-pkg-user-attachment-'));
-    try {
+    return runInTemporaryDirectory('seq-pkg-user-attachment-', async (workspace) => {
       const packageRoot = join(workspace, 'entity');
       const paths = sequencePackagePaths(packageRoot, { productFile: 'entity.gb' });
       await mkdir(paths.metaDir, { recursive: true });
@@ -106,14 +96,11 @@ describe('addSequencePackageMember', () => {
         sha256: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
       });
       expect(await readFile(result.destPath)).toEqual(bytes);
-    } finally {
-      await rm(workspace, { recursive: true, force: true });
-    }
+    });
   });
 
   it('registers first alignment history under the owning project while keeping it in the package', async () => {
-    const workspace = await mkdtemp(join(tmpdir(), 'seq-pkg-history-owner-'));
-    try {
+    return runInTemporaryDirectory('seq-pkg-history-owner-', async (workspace) => {
       const packageRoot = join(workspace, 'entity');
       const paths = sequencePackagePaths(packageRoot, { productFile: 'entity.gb' });
       await mkdir(paths.metaDir, { recursive: true });
@@ -147,9 +134,7 @@ describe('addSequencePackageMember', () => {
       expect((await loadSequencePackageDocument(packageRoot, fs)).members).toEqual([
         expect.objectContaining({ role: 'alignment', path: 'contents/entity.gb.waypoint.json' }),
       ]);
-    } finally {
-      await rm(workspace, { recursive: true, force: true });
-    }
+    });
   });
 
   it('moves bytes into contents/ and records a member — callers do not name the folder', async () => {
@@ -192,8 +177,7 @@ describe('addSequencePackageMember', () => {
   });
 
   it('rebases an additive member registration after a concurrent marker update', async () => {
-    const workspace = await mkdtemp(join(tmpdir(), 'seq-pkg-member-race-'));
-    try {
+    return runInTemporaryDirectory('seq-pkg-member-race-', async (workspace) => {
       const packageRoot = join(workspace, 'entity');
       const paths = sequencePackagePaths(packageRoot, { productFile: 'entity.gb' });
       await mkdir(paths.metaDir, { recursive: true });
@@ -233,9 +217,7 @@ describe('addSequencePackageMember', () => {
         expect.objectContaining({ role: 'sequencing-read', path: 'contents/read.bin' }),
       ]);
       expect(await readFile(result.destPath)).toEqual(Buffer.from([0, 255, 1]));
-    } finally {
-      await rm(workspace, { recursive: true, force: true });
-    }
+    });
   });
 
   it('does not retry a failed publication recovery even if the marker also changed', async () => {

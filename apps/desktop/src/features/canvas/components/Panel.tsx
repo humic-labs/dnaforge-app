@@ -60,7 +60,6 @@ function PanelBody({ panel, isFocused }: PanelProps) {
 
   const setActiveTab = useCanvasStore((state) => state.setActiveTab);
   const closeTab = useCanvasStore((state) => state.closeTab);
-  const reorderTab = useCanvasStore((state) => state.reorderTab);
   const focusPanel = useCanvasStore((state) => state.focusPanel);
   const { dispatchCommand, getDebugState } = useCommandRegistry();
   const documentScope = useCommandScope(COMMAND_SCOPES.canvasPanel, { enabled: isFocused });
@@ -439,16 +438,6 @@ function PanelBody({ panel, isFocused }: PanelProps) {
     handleCancelClose,
   ]);
 
-  const handleReorderTab = useCallback(
-    (fromIndex: number, toIndex: number) => {
-      const tabId = panel.tabs[fromIndex]?.id;
-      if (tabId) {
-        reorderTab(panel.id, tabId, toIndex);
-      }
-    },
-    [reorderTab, panel.id, panel.tabs]
-  );
-
   const canCycleTabs = useCallback(() => {
     const state = useCanvasStore.getState();
     const current = state.panels[panel.id];
@@ -553,7 +542,6 @@ function PanelBody({ panel, isFocused }: PanelProps) {
         panelId={panel.id}
         onSelectTab={handleSelectTab}
         onCloseTab={handleCloseTab}
-        onReorderTab={handleReorderTab}
       />
 
       <div

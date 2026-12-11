@@ -1,5 +1,5 @@
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { runInTemporaryDirectory } from '../../test/fixtures/temporary-directories';
+import { mkdir, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -138,8 +138,7 @@ describe('main genome-session search readiness', () => {
   });
 
   it('never invokes a search writer for a relabeled source canonically inside the prepared cache', async () => {
-    const temporaryRoot = await mkdtemp(join(tmpdir(), 'dnaforge-reference-search-ownership-'));
-    try {
+    return runInTemporaryDirectory('dnaforge-reference-search-ownership-', async (temporaryRoot) => {
       const referenceAssetCacheRoot = join(temporaryRoot, 'reference-assets');
       const preparedWorkspace = join(referenceAssetCacheRoot, 'grch38');
       const rendererAlias = join(temporaryRoot, 'renderer-declared-workspace');
@@ -190,9 +189,7 @@ describe('main genome-session search readiness', () => {
       expect(ensureImportedReferenceSearchIndexes).not.toHaveBeenCalled();
       expect(verifyPreparedReferenceSearchIndexes).not.toHaveBeenCalled();
       expect(verifyReferenceAssetGeneration).not.toHaveBeenCalled();
-    } finally {
-      await rm(temporaryRoot, { recursive: true, force: true });
-    }
+    });
   });
 
   it('keeps a prepared assembly read-only by verifying rather than ensuring search indexes', async () => {

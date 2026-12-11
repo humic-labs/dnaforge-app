@@ -22,6 +22,7 @@ import {
   ELECTRON_MAIN,
 } from './fixtures/webgl-electron';
 import { e2eSessionToken } from './fixtures/session-token';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 async function launchExternalMcpApp(
   userData: string,
@@ -142,7 +143,7 @@ test.describe('MCP over HTTP', () => {
           requestInit: { headers: { Authorization: `Bearer ${apiKey}` } },
         })
       );
-      const tools = (await client.listTools()).tools.map((tool) => tool.name);
+      const tools = (await listAllTools(client)).tools.map((tool) => tool.name);
       expect(tools).toContain('get_workspace');
       const workspace = await client.callTool({ name: 'get_workspace', arguments: {} });
       expect(workspace.isError, JSON.stringify(workspace)).not.toBe(true);
@@ -256,7 +257,7 @@ test.describe('MCP over HTTP', () => {
       expect(JSON.stringify(refused)).toContain('INSUFFICIENT_SCOPE');
 
       const viaFixed = await connect(url, reader);
-      expect((await viaFixed.listTools()).tools.map((tool) => tool.name)).toContain(
+      expect((await listAllTools(viaFixed)).tools.map((tool) => tool.name)).toContain(
         'get_workspace'
       );
       expect(await initializeStatus(port, 'relay.example', reader)).toBe(200);

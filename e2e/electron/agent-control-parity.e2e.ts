@@ -15,6 +15,7 @@ import { scoreAgentControlScenario } from '../../apps/desktop/scripts/lib/agent-
 import { collectPageErrors, test, expect } from './electron-fixtures';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { sequenceFixtureTreeItem } from './helpers/workspace-file-tree-readiness';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 if (
   process.platform === 'linux' &&
@@ -344,7 +345,7 @@ test('an agent edits the human draft and saves a reopenable sequence with native
     expect(
       execFileSync('git', ['rev-parse', 'HEAD'], { cwd: workspace.dir, encoding: 'utf8' }).trim()
     ).toBe(originalHead);
-    expect((await client.listTools()).tools.map((tool) => tool.name)).toContain(
+    expect((await listAllTools(client)).tools.map((tool) => tool.name)).toContain(
       'sequence_document'
     );
     await page

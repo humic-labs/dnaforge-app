@@ -1,3 +1,4 @@
+import { runInTemporaryDirectory } from '../test/fixtures/temporary-directories';
 import {
   writeNotebookSyncPackage,
   writeNotebookWithLegacyCopy,
@@ -439,8 +440,7 @@ describe('cloud sync snapshot producer', () => {
 
   it('rejects distinct roots whose serialized names collide case-insensitively', async () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-root-collision-a-'));
-    const secondRoot = await mkdtemp(join(tmpdir(), 'dnaforge-cloud-sync-root-collision-b-'));
-    try {
+    return runInTemporaryDirectory('dnaforge-cloud-sync-root-collision-b-', async (secondRoot) => {
       await writeNotebookSyncPackage(tempRoot, 'Lab notes', 'page-a');
       await writeNotebookSyncPackage(secondRoot, 'Lab notes', 'page-b');
 
@@ -453,9 +453,7 @@ describe('cloud sync snapshot producer', () => {
           ],
         })
       ).rejects.toThrow('distinct names');
-    } finally {
-      await rm(secondRoot, { recursive: true, force: true });
-    }
+    });
   });
 
   it('refuses to create a cloud bundle from an unrestorable v2 notebook package', async () => {

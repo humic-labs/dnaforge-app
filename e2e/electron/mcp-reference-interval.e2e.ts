@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './electron-fixtures';
 import { fixturePath } from './fixtures/git-workspace';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
+import { listAllTools } from './helpers/mcp-tool-list';
 
 const CHROM = 'chrIV';
 const CHROM_LENGTH = 1_531_933;
@@ -67,7 +68,7 @@ test.describe('reference interval over real MCP', () => {
     const client = new Client({ name: 'e2e2425-reference-interval-e2e', version: '0.0.0' });
     await client.connect(await createElectronMcpStdioTransport(page));
     try {
-      const tools = (await client.listTools()).tools.map((entry) => entry.name);
+      const tools = (await listAllTools(client)).tools.map((entry) => entry.name);
       expect(tools).toContain('inspect_reference_interval');
 
       const result = await callStdioTool<ReferenceIntervalRead>(

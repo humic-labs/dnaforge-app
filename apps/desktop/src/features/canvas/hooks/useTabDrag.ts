@@ -39,11 +39,9 @@ export function useTabDrag() {
   const moveTabAtIndex = useCanvasStore((s) => s.moveTabAtIndex);
   const splitAndMoveTab = useCanvasStore((s) => s.splitAndMoveTab);
 
-  const activeZoneRef = useRef<{ zone: DropZone; panelId: string } | null>(null);
   const zoneIndicatorRef = useRef<HTMLDivElement | null>(null);
   const tabPreviewRef = useRef<HTMLDivElement | null>(null);
   const slidingRow = useRef<ReturnType<typeof startSlidingTabRow>>(null);
-  const insertIndexRef = useRef<number | null>(null);
 
   const calculateZone = useCallback(
     (e: Pick<MouseEvent, 'clientX' | 'clientY'>, rect: DOMRect): DropZone => {
@@ -142,39 +140,15 @@ export function useTabDrag() {
     indicator.style.borderRadius = '4px';
     indicator.style.transition = 'all 0.1s ease';
 
-    switch (zone) {
-      case 'top':
-        indicator.style.left = `${rect.left + 4}px`;
-        indicator.style.top = `${rect.top + 4}px`;
-        indicator.style.width = `${rect.width - 8}px`;
-        indicator.style.height = `${rect.height / 2 - 8}px`;
-        break;
-      case 'bottom':
-        indicator.style.left = `${rect.left + 4}px`;
-        indicator.style.top = `${rect.top + rect.height / 2 + 4}px`;
-        indicator.style.width = `${rect.width - 8}px`;
-        indicator.style.height = `${rect.height / 2 - 8}px`;
-        break;
-      case 'left':
-        indicator.style.left = `${rect.left + 4}px`;
-        indicator.style.top = `${rect.top + 4}px`;
-        indicator.style.width = `${rect.width / 2 - 8}px`;
-        indicator.style.height = `${rect.height - 8}px`;
-        break;
-      case 'right':
-        indicator.style.left = `${rect.left + rect.width / 2 + 4}px`;
-        indicator.style.top = `${rect.top + 4}px`;
-        indicator.style.width = `${rect.width / 2 - 8}px`;
-        indicator.style.height = `${rect.height - 8}px`;
-        break;
-      case 'center':
-        indicator.style.left = `${rect.left + 4}px`;
-        indicator.style.top = `${rect.top + 4}px`;
-        indicator.style.width = `${rect.width - 8}px`;
-        indicator.style.height = `${rect.height - 8}px`;
-        indicator.style.borderStyle = 'dashed';
-        indicator.style.backgroundColor = 'rgba(59, 130, 246, 0.15)';
-        break;
+    const side = zone === 'left' || zone === 'right';
+    const stacked = zone === 'top' || zone === 'bottom';
+    indicator.style.left = `${rect.left + (zone === 'right' ? rect.width / 2 : 0) + 4}px`;
+    indicator.style.top = `${rect.top + (zone === 'bottom' ? rect.height / 2 : 0) + 4}px`;
+    indicator.style.width = `${(side ? rect.width / 2 : rect.width) - 8}px`;
+    indicator.style.height = `${(stacked ? rect.height / 2 : rect.height) - 8}px`;
+    if (zone === 'center') {
+      indicator.style.borderStyle = 'dashed';
+      indicator.style.backgroundColor = 'rgba(59, 130, 246, 0.15)';
     }
 
     document.body.appendChild(indicator);
@@ -185,15 +159,18 @@ export function useTabDrag() {
     (e: Pick<MouseEvent, 'clientX' | 'clientY'>) => {
       if (!isDragging || !dragTabId || !dragFromPanelId) return;
 
-      const tabBars = document.querySelectorAll<HTMLElement>('[data-tab-bar]');
-      for (const tabBar of tabBars) {
-        const rect = tabBar.getBoundingClientRect();
-        if (
+      const containsPointer = (element: Element) => {
+        const rect = element.getBoundingClientRect();
+        return (
           e.clientX >= rect.left &&
           e.clientX <= rect.right &&
           e.clientY >= rect.top &&
           e.clientY <= rect.bottom
-        ) {
+        );
+      };
+      const tabBars = document.querySelectorAll<HTMLElement>('[data-tab-bar]');
+      for (const tabBar of tabBars) {
+        if (containsPointer(tabBar)) {
           const targetPanelId = tabBar.getAttribute('data-tab-bar');
           if (targetPanelId) {
             if (targetPanelId === dragFromPanelId && grab) {
@@ -209,36 +186,23 @@ export function useTabDrag() {
 
             setDropTarget(targetPanelId, insertIndex);
 
-            activeZoneRef.current = { zone: 'center', panelId: targetPanelId };
-            insertIndexRef.current = insertIndex;
-
             updateOverlay(null, null);
-            return;
+            return { zone: 'center' as const, panelId: targetPanelId, insertIndex };
           }
         }
       }
 
       leaveSourceRow(e);
       setDropTarget(null, null);
-      insertIndexRef.current = null;
 
-      const panels = document.querySelectorAll('[data-panel-content]');
-      let targetPanel: HTMLElement | null = null;
-      let targetPanelId: string | null = null;
-
-      for (const panel of panels) {
-        const rect = panel.getBoundingClientRect();
-        if (
-          e.clientX >= rect.left &&
-          e.clientX <= rect.right &&
-          e.clientY >= rect.top &&
-          e.clientY <= rect.bottom
-        ) {
-          targetPanel = panel as HTMLElement;
-          targetPanelId = panel.getAttribute('data-panel-content');
+      let targetPanel: HTMLElement | undefined;
+      for (const panel of document.querySelectorAll<HTMLElement>('[data-panel-content]')) {
+        if (containsPointer(panel)) {
+          targetPanel = panel;
           break;
         }
       }
+      const targetPanelId = targetPanel?.getAttribute('data-panel-content');
 
       if (targetPanel && targetPanelId) {
         const rect = targetPanel.getBoundingClientRect();
@@ -249,15 +213,13 @@ export function useTabDrag() {
         const isOnlyTab = tabCount === 1;
 
         if (isSamePanel && isOnlyTab && zone !== 'center') {
-          activeZoneRef.current = null;
           updateOverlay(null, null);
           return;
         }
 
-        activeZoneRef.current = { zone, panelId: targetPanelId };
         updateOverlay(targetPanel, zone);
+        return { zone, panelId: targetPanelId, insertIndex: null };
       } else {
-        activeZoneRef.current = null;
         updateOverlay(null, null);
       }
     },
@@ -280,11 +242,9 @@ export function useTabDrag() {
         return;
       }
 
-      handleMouseMove(e);
+      const activeZone = handleMouseMove(e);
       slidingRow.current?.clear();
       slidingRow.current = null;
-      const activeZone = activeZoneRef.current;
-      const insertIndex = insertIndexRef.current;
 
       if (zoneIndicatorRef.current) {
         zoneIndicatorRef.current.remove();
@@ -295,8 +255,8 @@ export function useTabDrag() {
         tabPreviewRef.current = null;
       }
 
-      if (activeZone && activeZone.zone) {
-        const { zone, panelId: targetPanelId } = activeZone;
+      if (activeZone?.zone) {
+        const { zone, panelId: targetPanelId, insertIndex } = activeZone;
 
         console.log('[useTabDrag] Dropping:', {
           zone,
@@ -325,8 +285,6 @@ export function useTabDrag() {
         }
       }
 
-      activeZoneRef.current = null;
-      insertIndexRef.current = null;
       endDrag();
     },
     [
@@ -356,8 +314,6 @@ export function useTabDrag() {
         document.removeEventListener('mousemove', handleMouseMove);
         document.removeEventListener('mouseup', handleMouseUp);
         window.removeEventListener('blur', endDrag);
-        activeZoneRef.current = null;
-        insertIndexRef.current = null;
         slidingRow.current?.clear();
         slidingRow.current = null;
         document.body.style.cursor = '';

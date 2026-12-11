@@ -2,6 +2,7 @@ import {
   usePresentationOverlay,
   PresentationScopeContext,
   usePresentationListener,
+  listenForDialogDismissal,
 } from '../../../../presentation/PresentationSurface';
 import { Button } from '../../../../components/ui';
 
@@ -45,32 +46,12 @@ function FileSizeDialog(
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCancel();
-      } else if (e.key === 'Enter') {
+    return listenForDialogDismissal(presentationEvents, dialogRef, onCancel, (e) => {
+      if (e.key === 'Enter') {
         e.preventDefault();
         onConfirm();
       }
-    };
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dialogRef.current && !dialogRef.current.contains(e.target as Node)) {
-        onCancel();
-      }
-    };
-
-    presentationEvents.add(window, 'keydown', handleKeyDown);
-    const timer = setTimeout(() => {
-      document.addEventListener('mousedown', handleClickOutside);
-    }, 0);
-
-    return () => {
-      presentationEvents.remove(window, 'keydown', handleKeyDown);
-      clearTimeout(timer);
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
+    });
   }, [onCancel, onConfirm, presentationEvents]);
 
   return (
