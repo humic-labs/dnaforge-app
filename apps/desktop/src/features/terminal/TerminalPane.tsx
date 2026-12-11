@@ -13,7 +13,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { Terminal } from '@xterm/xterm';
+import { Terminal, type ITerminalOptions } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -81,6 +81,32 @@ export interface TerminalPaneHandle {
 }
 
 type DataEvent = Extract<TerminalEvent, { kind: 'data' | 'clear' }>;
+
+function xtermAppearanceOptions(appearance: TerminalAppearance): ITerminalOptions {
+  return {
+    cursorBlink: appearance.cursorBlink,
+    fontFamily: appearance.fontFamily,
+    fontSize: appearance.fontSize,
+    fontWeight: appearance.fontWeight,
+    fontWeightBold: appearance.fontWeightBold,
+    minimumContrastRatio: appearance.minimumContrastRatio,
+    scrollback: appearance.scrollback,
+    screenReaderMode: appearance.screenReaderMode,
+    cursorStyle: appearance.cursorStyle,
+    cursorInactiveStyle: appearance.cursorInactiveStyle,
+    cursorWidth: appearance.cursorWidth,
+    lineHeight: appearance.lineHeight,
+    letterSpacing: appearance.letterSpacing,
+    macOptionIsMeta: appearance.macOptionIsMeta,
+    macOptionClickForcesSelection: appearance.macOptionClickForcesSelection,
+    altClickMovesCursor: appearance.altClickMovesCursor,
+    wordSeparator: appearance.wordSeparators,
+    smoothScrollDuration: appearance.smoothScrolling ? 125 : 0,
+    rightClickSelectsWord:
+      appearance.rightClickBehavior === 'selectWord' ||
+      (appearance.rightClickBehavior === 'platform' && terminalHostPlatform() === 'darwin'),
+  };
+}
 
 export function TerminalPane({
   id,
@@ -212,29 +238,8 @@ export function TerminalPane({
     const terminal = new Terminal({
       allowProposedApi: true,
       reflowCursorLine: false,
-      cursorBlink: currentAppearance.current.cursorBlink,
       convertEol: false,
-      fontFamily: currentAppearance.current.fontFamily,
-      fontSize: currentAppearance.current.fontSize,
-      fontWeight: currentAppearance.current.fontWeight,
-      fontWeightBold: currentAppearance.current.fontWeightBold,
-      minimumContrastRatio: currentAppearance.current.minimumContrastRatio,
-      scrollback: currentAppearance.current.scrollback,
-      screenReaderMode: currentAppearance.current.screenReaderMode,
-      cursorStyle: currentAppearance.current.cursorStyle,
-      cursorInactiveStyle: currentAppearance.current.cursorInactiveStyle,
-      cursorWidth: currentAppearance.current.cursorWidth,
-      lineHeight: currentAppearance.current.lineHeight,
-      letterSpacing: currentAppearance.current.letterSpacing,
-      macOptionIsMeta: currentAppearance.current.macOptionIsMeta,
-      macOptionClickForcesSelection: currentAppearance.current.macOptionClickForcesSelection,
-      altClickMovesCursor: currentAppearance.current.altClickMovesCursor,
-      wordSeparator: currentAppearance.current.wordSeparators,
-      smoothScrollDuration: currentAppearance.current.smoothScrolling ? 125 : 0,
-      rightClickSelectsWord:
-        currentAppearance.current.rightClickBehavior === 'selectWord' ||
-        (currentAppearance.current.rightClickBehavior === 'platform' &&
-          terminalHostPlatform() === 'darwin'),
+      ...xtermAppearanceOptions(currentAppearance.current),
       disableStdin: !running,
       theme: terminalTheme(style),
     });
@@ -1053,28 +1058,8 @@ export function TerminalPane({
     const terminal = handle.current?.terminal;
     if (!terminal) return;
     if (surface.current) syncTerminalTheme(terminal, surface.current);
-    terminal.options.fontSize = appearance.fontSize;
+    terminal.options = xtermAppearanceOptions(appearance);
     decorations.current?.configure(appearance);
-    terminal.options.scrollback = appearance.scrollback;
-    terminal.options.screenReaderMode = appearance.screenReaderMode;
-    terminal.options.fontFamily = appearance.fontFamily;
-    terminal.options.fontWeight = appearance.fontWeight;
-    terminal.options.fontWeightBold = appearance.fontWeightBold;
-    terminal.options.minimumContrastRatio = appearance.minimumContrastRatio;
-    terminal.options.cursorInactiveStyle = appearance.cursorInactiveStyle;
-    terminal.options.cursorWidth = appearance.cursorWidth;
-    terminal.options.lineHeight = appearance.lineHeight;
-    terminal.options.letterSpacing = appearance.letterSpacing;
-    terminal.options.cursorStyle = appearance.cursorStyle;
-    terminal.options.cursorBlink = appearance.cursorBlink;
-    terminal.options.macOptionIsMeta = appearance.macOptionIsMeta;
-    terminal.options.macOptionClickForcesSelection = appearance.macOptionClickForcesSelection;
-    terminal.options.altClickMovesCursor = appearance.altClickMovesCursor;
-    terminal.options.wordSeparator = appearance.wordSeparators;
-    terminal.options.smoothScrollDuration = appearance.smoothScrolling ? 125 : 0;
-    terminal.options.rightClickSelectsWord =
-      appearance.rightClickBehavior === 'selectWord' ||
-      (appearance.rightClickBehavior === 'platform' && terminalHostPlatform() === 'darwin');
     stickyScroll.current?.configure(appearance);
     rendering.current?.configure(appearance);
     const frame = requestAnimationFrame(() => handle.current?.fit());

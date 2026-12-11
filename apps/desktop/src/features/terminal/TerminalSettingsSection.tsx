@@ -49,9 +49,9 @@ export function TerminalSettingsSection() {
       )}
       <TerminalSettings
         value={appearance}
-        onChange={(value) => {
+        onChange={(key, value) => {
           try {
-            saveTerminalPreferences(value);
+            saveTerminalPreferences({ ...appearance, [key]: value });
             setError('');
           } catch (error) {
             setError(toUserMessage(error, 'operation.failed'));

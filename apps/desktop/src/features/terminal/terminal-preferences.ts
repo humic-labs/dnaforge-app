@@ -1,67 +1,38 @@
-export interface TerminalPreferences {
-  colorScheme: 'mocha' | 'latte' | 'system';
-  fontSize: number;
-  fontFamily: string;
-  gpuAcceleration: 'auto' | 'off';
-  fontLigatures: boolean;
-  fontWeight: number;
-  fontWeightBold: number;
-  minimumContrastRatio: number;
-  lineHeight: number;
-  letterSpacing: number;
-  cursorStyle: 'block' | 'bar' | 'underline';
-  cursorBlink: boolean;
-  cursorInactiveStyle: 'outline' | 'block' | 'bar' | 'underline' | 'none';
-  cursorWidth: number;
-  scrollback: number;
-  screenReaderMode: boolean;
-  copyOnSelection: boolean;
-  multilinePasteWarning: boolean;
-  rightClickBehavior: 'platform' | 'default' | 'copyPaste' | 'paste' | 'selectWord' | 'nothing';
-  macOptionIsMeta: boolean;
-  macOptionClickForcesSelection: boolean;
-  altClickMovesCursor: boolean;
-  wordSeparators: string;
-  smoothScrolling: boolean;
-  enableFileLinks: boolean;
-  enableVisualBell: boolean;
-  bellDuration: number;
-  commandDecorations: 'both' | 'gutter' | 'overviewRuler' | 'never';
-  stickyScrollEnabled: boolean;
-  stickyScrollMaxLineCount: number;
-  stickyScrollIgnoredCommands: string[];
-}
+import { terminalChoices, terminalRanges } from './terminal-preference-options';
+
+export type TerminalPreferences = ReturnType<typeof parseTerminalPreferences>;
 
 const DEFAULT_FONT = '"JetBrains Mono", Menlo, Consolas, monospace';
 
 const DEFAULT_WORD_SEPARATORS = ' ()[]{}\',"`';
-export function parseTerminalPreferences(value: unknown): TerminalPreferences {
+function selectedOption<T extends string>(
+  options: readonly { value: T }[],
+  value: unknown,
+  fallback: NoInfer<T>
+): T {
+  return options.find((option) => option.value === value)?.value ?? fallback;
+}
+
+export function parseTerminalPreferences(value: unknown) {
   const input =
     value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : {};
-  const number = (key: string, fallback: number, minimum: number, maximum: number) =>
-    typeof input[key] === 'number' && Number.isFinite(input[key])
-      ? Math.max(minimum, Math.min(maximum, input[key] as number))
+  const number = (key: keyof typeof terminalRanges, fallback: number) => {
+    const value = input[key];
+    const { min, max } = terminalRanges[key];
+    return typeof value === 'number' && Number.isFinite(value)
+      ? Math.max(min, Math.min(max, value))
       : fallback;
-  const rightClick = [
-    'platform',
-    'default',
-    'copyPaste',
-    'paste',
-    'selectWord',
-    'nothing',
-  ] as const;
-  const cursor = input.cursorStyle;
+  };
   return {
-    colorScheme:
-      input.colorScheme === 'latte' || input.colorScheme === 'mocha' ? input.colorScheme : 'system',
-    fontSize: number('fontSize', 14, 8, 48),
-    gpuAcceleration: input.gpuAcceleration === 'off' ? 'off' : 'auto',
+    colorScheme: selectedOption(terminalChoices.colorScheme, input.colorScheme, 'system'),
+    fontSize: number('fontSize', 14),
+    gpuAcceleration: selectedOption(terminalChoices.gpuAcceleration, input.gpuAcceleration, 'auto'),
     fontLigatures: input.fontLigatures === true,
-    fontWeight: Math.round(number('fontWeight', 400, 100, 900)),
-    fontWeightBold: Math.round(number('fontWeightBold', 700, 100, 900)),
-    minimumContrastRatio: number('minimumContrastRatio', 1, 1, 21),
+    fontWeight: Math.round(number('fontWeight', 400)),
+    fontWeightBold: Math.round(number('fontWeightBold', 700)),
+    minimumContrastRatio: number('minimumContrastRatio', 1),
     fontFamily:
       typeof input.fontFamily === 'string' &&
       input.fontFamily.trim() &&
@@ -69,24 +40,25 @@ export function parseTerminalPreferences(value: unknown): TerminalPreferences {
       !/\p{Cc}/u.test(input.fontFamily)
         ? input.fontFamily
         : DEFAULT_FONT,
-    lineHeight: number('lineHeight', 1.15, 1, 3),
-    letterSpacing: number('letterSpacing', 0, -2, 10),
-    cursorStyle: cursor === 'bar' || cursor === 'underline' ? cursor : 'block',
+    lineHeight: number('lineHeight', 1.15),
+    letterSpacing: number('letterSpacing', 0),
+    cursorStyle: selectedOption(terminalChoices.cursorStyle, input.cursorStyle, 'block'),
     cursorBlink: input.cursorBlink !== false,
-    cursorInactiveStyle:
-      input.cursorInactiveStyle === 'block' ||
-      input.cursorInactiveStyle === 'bar' ||
-      input.cursorInactiveStyle === 'underline' ||
-      input.cursorInactiveStyle === 'none'
-        ? input.cursorInactiveStyle
-        : 'outline',
-    cursorWidth: Math.round(number('cursorWidth', 1, 1, 10)),
-    scrollback: number('scrollback', 10_000, 100, 10_000),
+    cursorInactiveStyle: selectedOption(
+      terminalChoices.cursorInactiveStyle,
+      input.cursorInactiveStyle,
+      'outline'
+    ),
+    cursorWidth: Math.round(number('cursorWidth', 1)),
+    scrollback: number('scrollback', 10_000),
     screenReaderMode: input.screenReaderMode === true,
     copyOnSelection: input.copyOnSelection === true,
     multilinePasteWarning: input.multilinePasteWarning !== false,
-    rightClickBehavior:
-      rightClick.find((entry) => entry === input.rightClickBehavior) ?? 'platform',
+    rightClickBehavior: selectedOption(
+      terminalChoices.rightClickBehavior,
+      input.rightClickBehavior,
+      'platform'
+    ),
     macOptionIsMeta: input.macOptionIsMeta === true,
     macOptionClickForcesSelection: input.macOptionClickForcesSelection === true,
     altClickMovesCursor: input.altClickMovesCursor !== false,
@@ -99,15 +71,14 @@ export function parseTerminalPreferences(value: unknown): TerminalPreferences {
     smoothScrolling: input.smoothScrolling === true,
     enableFileLinks: input.enableFileLinks !== false,
     enableVisualBell: input.enableVisualBell === true,
-    bellDuration: number('bellDuration', 1000, 100, 10_000),
-    commandDecorations:
-      input.commandDecorations === 'gutter' ||
-      input.commandDecorations === 'overviewRuler' ||
-      input.commandDecorations === 'never'
-        ? input.commandDecorations
-        : 'both',
+    bellDuration: number('bellDuration', 1000),
+    commandDecorations: selectedOption(
+      terminalChoices.commandDecorations,
+      input.commandDecorations,
+      'both'
+    ),
     stickyScrollEnabled: input.stickyScrollEnabled !== false,
-    stickyScrollMaxLineCount: Math.round(number('stickyScrollMaxLineCount', 5, 1, 10)),
+    stickyScrollMaxLineCount: Math.round(number('stickyScrollMaxLineCount', 5)),
     stickyScrollIgnoredCommands: Array.isArray(input.stickyScrollIgnoredCommands)
       ? input.stickyScrollIgnoredCommands
           .filter((value): value is string => typeof value === 'string' && value.length <= 8192)
