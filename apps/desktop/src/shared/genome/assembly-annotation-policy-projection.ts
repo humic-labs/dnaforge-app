@@ -19,7 +19,6 @@ export const ASSEMBLY_ANNOTATION_TYPE_ORDER = [
 ] as const;
 
 const ASSEMBLY_ANNOTATION_SPACER_LANES = 1;
-const EMPTY_EXPANDED_GENE_IDS: ReadonlySet<string> = new Set<string>();
 
 export type AssemblyAnnotationLaneLimit = number | null;
 
@@ -98,7 +97,7 @@ export function buildAssemblyAnnotationPolicyProjectionIr(input: {
   }
   const canonicalFeatures = collapseToCanonicalIsoforms(
     sourceRecords.map((record) => record.feature),
-    { mode: 'canonical', expandedGeneIds: EMPTY_EXPANDED_GENE_IDS }
+    { mode: 'canonical' }
   );
   const canonicalRecords: SourceRecord[] = [];
   const canonicalOccurrenceByFeature = new Map<TranscriptCarrierFeature, number>();

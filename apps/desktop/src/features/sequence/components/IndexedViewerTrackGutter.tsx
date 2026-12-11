@@ -227,7 +227,6 @@ interface IndexedViewerTrackGutterProps {
   maxSupportedFiniteLaneLimit?: number;
   transcriptDisplayMode: TranscriptDisplayMode;
   onToggleTranscriptDisplayMode: () => void;
-  expandedGeneCount: number;
   annotationPreparationState?: 'idle' | 'preparing' | 'error';
   rendererReadyEpoch: number;
   ucscTrackErrors?: Readonly<Record<string, string>>;
@@ -263,7 +262,6 @@ export function IndexedViewerTrackGutter({
   maxSupportedFiniteLaneLimit,
   transcriptDisplayMode,
   onToggleTranscriptDisplayMode,
-  expandedGeneCount,
   annotationPreparationState,
   rendererReadyEpoch,
   ucscTrackErrors,
@@ -1265,7 +1263,6 @@ export function IndexedViewerTrackGutter({
             maxSupportedFiniteLaneLimit={maxSupportedFiniteLaneLimit}
             transcriptDisplayMode={transcriptDisplayMode}
             onToggleTranscriptDisplayMode={onToggleTranscriptDisplayMode}
-            expandedGeneCount={expandedGeneCount}
             annotationPreparationState={annotationPreparationState}
           />
         }

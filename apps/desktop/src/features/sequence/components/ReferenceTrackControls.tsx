@@ -12,7 +12,7 @@ interface ReferenceTrackControlsProps {
   maxSupportedFiniteLaneLimit?: number;
   transcriptDisplayMode: TranscriptDisplayMode;
   onToggleTranscriptDisplayMode: () => void;
-  expandedGeneCount: number;
+  expandedGeneCount?: number;
   annotationPreparationState?: 'idle' | 'preparing' | 'error';
 }
 
@@ -22,7 +22,7 @@ export function ReferenceTrackControls({
   maxSupportedFiniteLaneLimit,
   transcriptDisplayMode,
   onToggleTranscriptDisplayMode,
-  expandedGeneCount,
+  expandedGeneCount = 0,
   annotationPreparationState = 'idle',
 }: ReferenceTrackControlsProps) {
   const finiteLaneCapability =

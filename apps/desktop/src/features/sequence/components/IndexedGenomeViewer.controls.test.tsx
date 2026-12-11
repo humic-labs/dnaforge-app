@@ -47,7 +47,6 @@ describe('IndexedGenomeViewer gutter controls', () => {
         onChangeLaneLimit={onChangeLaneLimit}
         transcriptDisplayMode="canonical"
         onToggleTranscriptDisplayMode={onToggleTranscriptDisplayMode}
-        expandedGeneCount={0}
       />
     );
 
@@ -96,7 +95,6 @@ describe('IndexedGenomeViewer gutter controls', () => {
         onChangeLaneLimit={onChangeLaneLimit}
         transcriptDisplayMode="canonical"
         onToggleTranscriptDisplayMode={vi.fn()}
-        expandedGeneCount={0}
       />
     );
 
@@ -122,7 +120,6 @@ describe('IndexedGenomeViewer gutter controls', () => {
       onChangeLaneLimit,
       transcriptDisplayMode: 'canonical' as const,
       onToggleTranscriptDisplayMode: vi.fn(),
-      expandedGeneCount: 0,
     };
     const { rerender } = render(<ReferenceTrackControls {...props} />);
     const lanePicker = screen.getByLabelText('Max lanes');
@@ -155,7 +152,6 @@ describe('IndexedGenomeViewer gutter controls', () => {
         maxSupportedFiniteLaneLimit={COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2}
         transcriptDisplayMode="expanded"
         onToggleTranscriptDisplayMode={vi.fn()}
-        expandedGeneCount={0}
       />
     );
 
@@ -180,7 +176,6 @@ describe('IndexedGenomeViewer gutter controls', () => {
         maxSupportedFiniteLaneLimit={COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2}
         transcriptDisplayMode="canonical"
         onToggleTranscriptDisplayMode={vi.fn()}
-        expandedGeneCount={0}
       />
     );
 
@@ -204,7 +199,6 @@ describe('IndexedGenomeViewer gutter controls', () => {
         maxSupportedFiniteLaneLimit={COMPILED_BROAD_SURFACE_MAX_FINITE_LANE_LIMIT_V2}
         transcriptDisplayMode="canonical"
         onToggleTranscriptDisplayMode={vi.fn()}
-        expandedGeneCount={0}
       />
     );
 
@@ -227,7 +221,6 @@ describe('IndexedGenomeViewer gutter controls', () => {
         onChangeLaneLimit={onChangeLaneLimit}
         transcriptDisplayMode="canonical"
         onToggleTranscriptDisplayMode={vi.fn()}
-        expandedGeneCount={0}
       />
     );
 

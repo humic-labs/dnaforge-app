@@ -191,7 +191,6 @@ async function loadChromosomeSummaryFeatures(input: {
       globalStart: input.globalStart,
       glyphV2Enabled: true,
       transcriptDisplayMode: 'canonical',
-      expandedGeneIds: new Set<string>(),
       laneStacking: PRECOMPUTE_LANE_STACKING,
       requireCompleteSource: true,
       maxAttempts: PRECOMPUTE_TILE_MAX_ATTEMPTS,
