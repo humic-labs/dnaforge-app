@@ -5,11 +5,13 @@ on:
     paths:
       - .github/workflows/linux-electron-test-runtime.yml
       - scripts/ci/pack-linux-electron-runtime.sh
+      - scripts/ci/restore-linux-electron-runtime.py
   push:
     branches: [dev]
     paths:
       - .github/workflows/linux-electron-test-runtime.yml
       - scripts/ci/pack-linux-electron-runtime.sh
+      - scripts/ci/restore-linux-electron-runtime.py
 permissions:
   contents: read
 jobs:
