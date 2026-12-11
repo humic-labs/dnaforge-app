@@ -1,6 +1,4 @@
-import { parentPort } from 'node:worker_threads';
-import { preferCurrentThread } from '../thread-scheduling.cjs';
-import type { MigrationRenderValidationResponse } from '../../shared/benchling-migration-render-validation';
+import { serveSingleWorkerRequest, type SingleWorkerReply } from '../single-request-worker';
 import {
   MAIN_RENDER_VALIDATION_WORKER_JOB_SCHEMA,
   MAIN_RENDER_VALIDATION_WORKER_RESULT_SCHEMA,
@@ -8,46 +6,16 @@ import {
   type MainRenderValidationWorkerJob,
 } from './main-render-validation';
 
-preferCurrentThread('userInitiated');
-
-export type MainRenderValidationWorkerResponse =
-  | Readonly<{
-      type: 'result';
-      schema: typeof MAIN_RENDER_VALIDATION_WORKER_RESULT_SCHEMA;
-      response: MigrationRenderValidationResponse;
-    }>
-  | Readonly<{
-      type: 'error';
-      error: { name: string; message: string };
-    }>;
-
-if (!parentPort) {
-  throw new Error('Main render validation worker started without a parent port.');
-}
-
-parentPort.once('message', async (job: MainRenderValidationWorkerJob) => {
-  try {
-    if (job?.schema !== MAIN_RENDER_VALIDATION_WORKER_JOB_SCHEMA) {
-      throw new Error('Main render validation worker received an unsupported job.');
-    }
-    const response = await validateMigrationRenderRequestInMain(job.request);
-    post({
-      type: 'result',
-      schema: MAIN_RENDER_VALIDATION_WORKER_RESULT_SCHEMA,
-      response,
-    });
-  } catch (error) {
-    const normalized = error instanceof Error ? error : new Error(String(error));
-    post({
-      type: 'error',
-      error: {
-        name: normalized.name,
-        message: normalized.message,
-      },
-    });
+async function validate(job: MainRenderValidationWorkerJob) {
+  if (job?.schema !== MAIN_RENDER_VALIDATION_WORKER_JOB_SCHEMA) {
+    throw new Error('Main render validation worker received an unsupported job.');
   }
-});
-
-function post(response: MainRenderValidationWorkerResponse): void {
-  parentPort?.postMessage(response);
+  const response = await validateMigrationRenderRequestInMain(job.request);
+  return { schema: MAIN_RENDER_VALIDATION_WORKER_RESULT_SCHEMA, response } as const;
 }
+
+export type MainRenderValidationWorkerResponse = SingleWorkerReply<
+  Awaited<ReturnType<typeof validate>>
+>;
+
+serveSingleWorkerRequest('Main render validation', validate);
