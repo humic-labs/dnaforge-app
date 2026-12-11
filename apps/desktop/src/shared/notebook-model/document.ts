@@ -1,6 +1,6 @@
 import { normalizeNotebookReferences } from '../notebook-reference-normalization';
 import { getSchema, type JSONContent } from '@tiptap/core';
-import { Fragment, type Schema } from '@tiptap/pm/model';
+import { Fragment, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 import { EditorState, Selection, type Transaction } from '@tiptap/pm/state';
 import { Step } from '@tiptap/pm/transform';
 import { closeHistory, history, undo, redo, undoDepth, redoDepth } from '@tiptap/pm/history';
@@ -37,22 +37,26 @@ export class NotebookDocumentModel {
   private titleUndo: Array<{ title: string; depth: number }> = [];
   private titleRedo: Array<{ title: string; depth: number }> = [];
   constructor(
-    content: JSONContent,
+    content: JSONContent | EditorState,
     public title: string
   ) {
-    this.state = EditorState.create({ doc: parseNotebookDocument(content), plugins: [history()] });
+    this.state = content instanceof EditorState
+      ? content
+      : EditorState.create({ doc: parseNotebookDocument(content), plugins: [history()] });
   }
   fork(): NotebookDocumentModel {
-    const candidate = new NotebookDocumentModel(this.content, this.title);
-    candidate.state = this.state;
-    candidate.cachedContent = this.cachedContent;
+    const candidate = new NotebookDocumentModel(this.state, this.title);
+    candidate.cachedContent = this.content;
     candidate.titleUndo = structuredClone(this.titleUndo);
     candidate.titleRedo = structuredClone(this.titleRedo);
     for (const [id, memory] of this.tables) candidate.tables.set(id, structuredClone(memory));
     return candidate;
   }
   canonicalize(content: JSONContent): void {
-    if (canonicalNotebookJson(content) === canonicalNotebookJson(this.content)) return;
+    if (
+      content === this.content ||
+      canonicalNotebookJson(content) === canonicalNotebookJson(this.content)
+    ) return;
     const transaction = this.state.tr.setMeta('addToHistory', false);
     this.canonicalizeTransaction(transaction, content);
     transaction.doc.check();
@@ -211,55 +215,45 @@ export class NotebookDocumentModel {
       filters: Record<number, string>;
     }
   ): void {
-    let matches = 0,
-      canonicalId = tableId;
-    this.state.doc.descendants((node) => {
-      if (
-        node.type.name === 'embed' &&
-        node.attrs.type === 'table' &&
-        (node.attrs.refId === tableId || node.attrs.data?.id === tableId)
-      ) {
-        matches += 1;
-        canonicalId = node.attrs.refId;
-      }
-    });
-    if (matches !== 1) throw new Error('This notebook has no unique table with that identity.');
-    let memory = this.tables.get(canonicalId);
-    if (!memory) {
-      memory = createTableDataMemory();
-      this.tables.set(canonicalId, memory);
-    }
+    const { node } = this.findTable(tableId);
+    const memory = this.tableMemory(node);
     memory.sort = view.sort;
     memory.filters = view.filters;
   }
-  private table(operation: Extract<NotebookDocumentOperation, { kind: 'table' }>): unknown {
-    const matches: Array<{ position: number; data: TableData }> = [];
+  private findTable(tableId: string) {
+    const matches: Array<{ node: ProseMirrorNode; position: number }> = [];
     this.state.doc.descendants((node, position) => {
       if (
         node.type.name === 'embed' &&
         node.attrs.type === 'table' &&
-        (node.attrs.refId === operation.tableId || node.attrs.data?.id === operation.tableId)
+        (node.attrs.refId === tableId || node.attrs.data?.id === tableId)
       )
-        matches.push({ position, data: node.attrs.data as TableData });
+        matches.push({ node, position });
     });
-    if (matches.length !== 1)
-      throw new Error('This notebook has no unique table with that identity.');
+    if (matches.length !== 1) throw new Error('This notebook has no unique table with that identity.');
+    return matches[0];
+  }
+  private tableMemory(node: ProseMirrorNode) {
+    const id = node.attrs.refId as string;
+    let memory = this.tables.get(id);
+    if (!memory) {
+      memory = createTableDataMemory(node.attrs.data);
+      this.tables.set(id, memory);
+    }
+    return memory;
+  }
+  private table(operation: Extract<NotebookDocumentOperation, { kind: 'table' }>): unknown {
+    const { node, position } = this.findTable(operation.tableId);
     if (operation.command.kind === 'undo' || operation.command.kind === 'redo')
       return this.execute({ kind: operation.command.kind });
-    const { position, data } = matches[0];
+    const data = node.attrs.data as TableData;
     let current = data;
-    const canonicalId = this.state.doc.nodeAt(position)!.attrs.refId as string;
-    let memory = this.tables.get(canonicalId);
-    if (!memory) {
-      memory = createTableDataMemory(data);
-      this.tables.set(canonicalId, memory);
-    }
     const table = tableDataModel({
       data: current,
       onUpdateAttrs: (patch) => {
         current = { ...current, ...patch };
       },
-      memory,
+      memory: this.tableMemory(node),
       changed() {},
     });
     const result = executeTableModelCommand(table, operation.command);
@@ -267,7 +261,6 @@ export class NotebookDocumentModel {
       operation.command.kind !== 'inspect' &&
       canonicalNotebookJson(current) !== canonicalNotebookJson(data)
     ) {
-      const node = this.state.doc.nodeAt(position)!;
       this.apply(
         closeHistory(this.state.tr).setNodeMarkup(position, undefined, {
           ...node.attrs,
