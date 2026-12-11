@@ -1,3 +1,4 @@
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -333,14 +334,7 @@ export function registerUpdaterOperationRecoveryTests(): void {
       test.setTimeout(120_000);
       expect(
         await page.evaluate(async () => {
-          const bridge = (
-            window as typeof window & {
-              __test: {
-                setAuthState(value: { status: 'signed-out' }): void;
-                setAnalyticsConsent(value: boolean): Promise<boolean>;
-              };
-            }
-          ).__test;
+          const bridge = (window as unknown as InstalledRendererTestWindow).__test;
           bridge.setAuthState({ status: 'signed-out' });
           return bridge.setAnalyticsConsent(true);
         })

@@ -1,4 +1,5 @@
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   test as base,
   expect,
@@ -725,15 +726,7 @@ async function captureElectronRendererState(windows: Page[]): Promise<unknown> {
           label?: string;
           loadStatus?: string;
         };
-        const bridge = (
-          window as unknown as {
-            __test?: {
-              getCanvasStore?: () => {
-                panels?: Record<string, { tabs?: DiagnosticTab[]; activeTabId?: string | null }>;
-              };
-            };
-          }
-        ).__test;
+        const bridge = (window as unknown as RendererTestWindow).__test;
         const state = bridge?.getCanvasStore?.();
         const text = (value: string | null) =>
           (value ?? '')

@@ -1,5 +1,6 @@
 // @electron-lane linux
 import { jsonAttachment, pngAttachment } from '../helpers/test-attachments';
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { waitForAgentCallerReady } from './helpers/agent-caller-ready';
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
@@ -832,13 +833,7 @@ test.describe('inline entity chips (Electron)', () => {
         () =>
           page.evaluate((path) => {
             const canvas = (
-              window as unknown as {
-                __test: {
-                  getCanvasStore: () => {
-                    panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                  };
-                };
-              }
+              window as unknown as InstalledRendererTestWindow
             ).__test.getCanvasStore();
             return Object.values(canvas.panels).some((panel) =>
               panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === path)
@@ -1039,15 +1034,7 @@ test.describe('inline entity chips (Electron)', () => {
     const sequenceTabCount = await page.evaluate(
       () =>
         Object.values(
-          (
-            window as unknown as {
-              __test: {
-                getCanvasStore: () => {
-                  panels: Record<string, { tabs: Array<{ type: string }> }>;
-                };
-              };
-            }
-          ).__test.getCanvasStore().panels
+          (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore().panels
         ).flatMap((panel) => panel.tabs.filter((tab) => tab.type === 'sequence')).length
     );
     expect(sequenceTabCount).toBe(0);
@@ -1153,13 +1140,7 @@ test.describe('inline entity chips (Electron)', () => {
         .poll(() =>
           page.evaluate((documentId) => {
             const canvas = (
-              window as unknown as {
-                __test: {
-                  getCanvasStore: () => {
-                    panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                  };
-                };
-              }
+              window as unknown as InstalledRendererTestWindow
             ).__test.getCanvasStore();
             return Object.values(canvas.panels).some((panel) =>
               panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)
@@ -1229,13 +1210,7 @@ test.describe('inline entity chips (Electron)', () => {
         .poll(() =>
           restartedPage.evaluate((documentId) => {
             const canvas = (
-              window as unknown as {
-                __test: {
-                  getCanvasStore: () => {
-                    panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                  };
-                };
-              }
+              window as unknown as InstalledRendererTestWindow
             ).__test.getCanvasStore();
             return Object.values(canvas.panels).some((panel) =>
               panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)
@@ -1313,13 +1288,7 @@ test.describe('inline entity chips (Electron)', () => {
         .poll(() =>
           page.evaluate((documentId) => {
             const canvas = (
-              window as unknown as {
-                __test: {
-                  getCanvasStore: () => {
-                    panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                  };
-                };
-              }
+              window as unknown as InstalledRendererTestWindow
             ).__test.getCanvasStore();
             return Object.values(canvas.panels).some((panel) =>
               panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)
@@ -1510,15 +1479,7 @@ test.describe('inline entity chips (Electron)', () => {
     await expect
       .poll(() =>
         page.evaluate((documentId) => {
-          const canvas = (
-            window as unknown as {
-              __test: {
-                getCanvasStore: () => {
-                  panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                };
-              };
-            }
-          ).__test.getCanvasStore();
+          const canvas = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
           return Object.values(canvas.panels).some((panel) =>
             panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)
           );
@@ -1527,22 +1488,7 @@ test.describe('inline entity chips (Electron)', () => {
       .toBe(true);
     const paneOutcome = await page.evaluate(
       ({ documentId, chatPanelId }) => {
-        const canvas = (
-          window as unknown as {
-            __test: {
-              getCanvasStore: () => {
-                panels: Record<
-                  string,
-                  {
-                    activeTabId: string | null;
-                    tabs: Array<{ id: string; type: string; entityId: string }>;
-                  }
-                >;
-                focusedPanelId: string | null;
-              };
-            };
-          }
-        ).__test.getCanvasStore();
+        const canvas = (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore();
         const sequencePanelId = Object.entries(canvas.panels).find(([, panel]) =>
           panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)
         )?.[0];
@@ -1578,11 +1524,7 @@ test.describe('inline entity chips (Electron)', () => {
       .poll(() =>
         page.evaluate((documentId) => {
           const sequence = (
-            window as unknown as {
-              __test: {
-                getSequenceStore: () => { sequences: Record<string, { sequence: string }> };
-              };
-            }
+            window as unknown as InstalledRendererTestWindow
           ).__test.getSequenceStore().sequences[documentId];
           return sequence?.sequence.length ?? 0;
         }, productDocumentId)
@@ -1590,13 +1532,7 @@ test.describe('inline entity chips (Electron)', () => {
       .toBe(2686);
 
     await page.evaluate((id) => {
-      (
-        window as unknown as {
-          __test: { getCanvasStore: () => { openChatTab: (id: string) => void } };
-        }
-      ).__test
-        .getCanvasStore()
-        .openChatTab(id);
+      (window as unknown as InstalledRendererTestWindow).__test.getCanvasStore().openChatTab(id);
     }, conversationId);
     const sequenceTabsBeforeReveal = await page.locator('[data-tab-type="sequence"]').count();
     const replayedChip = page

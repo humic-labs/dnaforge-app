@@ -1,5 +1,6 @@
 // @electron-lane linux
 import { jsonAttachment } from '../helpers/test-attachments';
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
@@ -1335,29 +1336,7 @@ async function waitForAnnotationReadiness(input: {
                 : null;
             }),
             input.page.evaluate(() => {
-              const testBridge = (
-                window as unknown as {
-                  __test?: {
-                    getCanvasStore?: () => {
-                      panels?: Record<
-                        string,
-                        {
-                          tabs?: Array<{
-                            type?: string;
-                            indexedGenome?: {
-                              assemblyAnnotationProductsReadiness?: string;
-                              assemblySearchReadiness?: string;
-                              assemblySearchSource?: unknown;
-                              assemblyAssetGeneration?: unknown;
-                              assemblyAnnotationTrackTypes?: readonly string[];
-                            };
-                          }>;
-                        }
-                      >;
-                    };
-                  };
-                }
-              ).__test;
+              const testBridge = (window as unknown as RendererTestWindow).__test;
               const tab = Object.values(testBridge?.getCanvasStore?.().panels ?? {})
                 .flatMap((panel) => panel.tabs ?? [])
                 .find((candidate) => candidate.type === 'sequence' && candidate.indexedGenome);

@@ -1,5 +1,6 @@
 // @electron-lane linux
 import { jsonAttachment } from '../helpers/test-attachments';
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { basename } from 'node:path';
 import type { Page, Worker } from '@playwright/test';
 import type { ProtocolReviewRegistration } from '../../apps/desktop/src/features/paper-protocol-review/public/store';
@@ -236,11 +237,7 @@ test('native current source identity follows atomic and in-place replacements wi
   await page.getByTestId('pdf-tab').getByRole('button', { name: 'Zoom in', exact: true }).click();
   const registered = () =>
     page.evaluate(async (path) => {
-      const bridge = (
-        window as Window & {
-          __test: { pdfReviewStateForTest: () => Promise<Record<string, { sha256: string }>> };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       return (await bridge.pdfReviewStateForTest())[path]?.sha256;
     }, path);
   await expect.poll(registered).toBe(createHash('sha256').update(a).digest('hex'));
@@ -313,13 +310,7 @@ test('native page and text failures offer retry while retaining intended page an
     ],
   };
   await page.evaluate(async (registration) => {
-    const bridge = (
-      window as Window & {
-        __test: {
-          pdfReviewStateForTest: (registration: ProtocolReviewRegistration) => Promise<unknown>;
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as InstalledRendererTestWindow).__test;
     await bridge.pdfReviewStateForTest(registration);
   }, registration);
   const evidence = page.getByRole('button', { name: 'Step 1: Controlled step', exact: true });
@@ -424,13 +415,7 @@ test('genuine malformed PDF bytes refuse loading and watched recovery retains re
     ],
   };
   await page.evaluate(async (registration) => {
-    const bridge = (
-      window as Window & {
-        __test: {
-          pdfReviewStateForTest: (registration: ProtocolReviewRegistration) => Promise<unknown>;
-        };
-      }
-    ).__test;
+    const bridge = (window as unknown as InstalledRendererTestWindow).__test;
     await bridge.pdfReviewStateForTest(registration);
   }, registration);
   const evidence = page.getByRole('button', {
@@ -449,15 +434,7 @@ test('genuine malformed PDF bytes refuse loading and watched recovery retains re
     throw new Error('Expected the valid PDF canvas and current generation');
   const registered = () =>
     page.evaluate(async (path) => {
-      const bridge = (
-        window as Window & {
-          __test: {
-            pdfReviewStateForTest: () => Promise<
-              Record<string, { sha256: string; pageCount: number; generationId?: string }>
-            >;
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       return (await bridge.pdfReviewStateForTest())[path] ?? null;
     }, path);
   await expect.poll(registered).toMatchObject({ sha256: digest, pageCount: 2 });
@@ -592,15 +569,7 @@ test('closing a delayed PDF retires its actual raw worker and late content canno
   const additionalWorkers = () => page.workers().filter((worker) => !baseline.includes(worker));
   const registered = () =>
     page.evaluate(async (path) => {
-      const bridge = (
-        window as Window & {
-          __test: {
-            pdfReviewStateForTest: () => Promise<
-              Record<string, { sha256: string; pageCount: number; generationId?: string }>
-            >;
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       return (await bridge.pdfReviewStateForTest())[path] ?? null;
     }, path);
   const pinEvidence = async (bytes: Buffer, revision: 'A' | 'B') => {
@@ -646,13 +615,7 @@ test('closing a delayed PDF retires its actual raw worker and late content canno
       ],
     };
     await page.evaluate(async (registration) => {
-      const bridge = (
-        window as Window & {
-          __test: {
-            pdfReviewStateForTest: (registration: ProtocolReviewRegistration) => Promise<unknown>;
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       await bridge.pdfReviewStateForTest(registration);
     }, registration);
   };
@@ -839,15 +802,7 @@ test('an actual owned worker runtime error offers same-context Retry with a dist
     );
   const registered = () =>
     page.evaluate(async (path) => {
-      const bridge = (
-        window as Window & {
-          __test: {
-            pdfReviewStateForTest: () => Promise<
-              Record<string, { sha256: string; pageCount: number; generationId?: string }>
-            >;
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       return (await bridge.pdfReviewStateForTest())[path] ?? null;
     }, path);
   await test
@@ -913,13 +868,7 @@ test('an actual owned worker runtime error offers same-context Retry with a dist
       ],
     };
     await page.evaluate(async (registration) => {
-      const bridge = (
-        window as Window & {
-          __test: {
-            pdfReviewStateForTest: (registration: ProtocolReviewRegistration) => Promise<unknown>;
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererTestWindow).__test;
       await bridge.pdfReviewStateForTest(registration);
     }, registration);
     const evidence = page.getByRole('button', {

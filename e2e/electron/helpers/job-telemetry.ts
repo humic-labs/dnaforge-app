@@ -1,12 +1,11 @@
+import type { InstalledRendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, type Page } from '@playwright/test';
 import { createSuiteTelemetry } from './suite-telemetry';
 
 export async function enableJobTelemetry(page: Page) {
   expect(
     await page.evaluate(() =>
-      (
-        window as unknown as { __test: { setAnalyticsConsent(value: boolean): Promise<boolean> } }
-      ).__test.setAnalyticsConsent(true)
+      (window as unknown as InstalledRendererTestWindow).__test.setAnalyticsConsent(true)
     )
   ).toBe(true);
 }

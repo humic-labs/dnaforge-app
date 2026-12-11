@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test, expect, type ElectronTestFixtures } from './electron-fixtures';
 import {
@@ -289,13 +290,7 @@ test.describe('reference chip durability (Electron)', () => {
         () =>
           page.evaluate((documentId) => {
             const canvas = (
-              window as unknown as {
-                __test: {
-                  getCanvasStore: () => {
-                    panels: Record<string, { tabs: Array<{ type: string; entityId: string }> }>;
-                  };
-                };
-              }
+              window as unknown as InstalledRendererTestWindow
             ).__test.getCanvasStore();
             return Object.values(canvas.panels).some((panel) =>
               panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === documentId)

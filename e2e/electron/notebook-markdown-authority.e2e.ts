@@ -1,5 +1,6 @@
 // @electron-lane linux
 import { jsonAttachment } from '../helpers/test-attachments';
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
   chmodSync,
   cpSync,
@@ -1172,9 +1173,7 @@ test('the same portable notebook id in two workspaces produces two scoped projec
       .toContain('::');
     await page.evaluate(
       async (paths) => {
-        const runtime = window as unknown as {
-          __test: { setWorkspaceFoldersForTest: (roots: string[]) => Promise<void> };
-        };
+        const runtime = window as unknown as InstalledRendererTestWindow;
         await runtime.__test.setWorkspaceFoldersForTest(paths);
       },
       [workspace.dir, secondWorkspace.dir]
@@ -1332,11 +1331,7 @@ base('notebook content extension preset opens cleanly from its real package', as
     page.locator(`[data-page-id="${applied.pageIds[0]}"]`).getByText(/^Saved /)
   ).toBeVisible();
   const settled = await page.evaluate(() => {
-    const runtime = window as unknown as {
-      __test: {
-        getPageStore: () => { dirtyIds: Set<string> };
-      };
-    };
+    const runtime = window as unknown as InstalledRendererTestWindow;
     return [...runtime.__test.getPageStore().dirtyIds];
   });
   expect(settled).toEqual([]);

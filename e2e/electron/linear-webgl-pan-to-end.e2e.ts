@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { fixturePath } from './fixtures/git-workspace';
 import {
@@ -19,8 +20,7 @@ const test = base.extend<{ electronApp: ElectronApplication; page: Page }>({
 
 async function openLinear(page: Page): Promise<{ seqLen: number }> {
   await page.waitForFunction(
-    () =>
-      !!(window as unknown as { __test?: { openSequenceTab?: unknown } }).__test?.openSequenceTab,
+    () => !!(window as unknown as RendererTestWindow).__test?.openSequenceTab,
     null,
     { timeout: 30_000 }
   );

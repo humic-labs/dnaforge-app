@@ -1,3 +1,4 @@
+import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect, Page } from './base-fixtures';
 
 function attachLogger(page: Page) {
@@ -45,9 +46,7 @@ test.describe('formula autocomplete + reference-picking', () => {
   test.beforeEach(async ({ desktopPage }) => {
     attachLogger(desktopPage);
     await desktopPage.evaluate(async () => {
-      const w = window as unknown as {
-        __test: { seedTablePage: (r: number, c: number) => Promise<string> };
-      };
+      const w = window as unknown as InstalledRendererTestWindow;
       await w.__test.seedTablePage(5, 5);
     });
     await waitForTable(desktopPage);
