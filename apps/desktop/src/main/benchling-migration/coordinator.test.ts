@@ -358,7 +358,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
   );
 
   it('automatically preserves one failed record as a file and imports its valid sibling', async () => {
-    const destinationDb = createSchemaTestDb();
+    using destinationDb = createSchemaTestDb();
     seedLimsBuiltinsInDb(destinationDb);
     const zip = join(root, 'retry-source.zip');
     const badPath = 'Lab/Bad sequence (seq_BADSEQ12).gb';
@@ -401,56 +401,52 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
         })),
       buildLocalProjectionPlans: async (job) => runLocalProjectionWorkerJob(job),
     });
-    try {
-      const first = await importer.importLocalBundle(zip, undefined, 'Retry fixture');
-      let completed: MigrationRun | undefined;
-      await vi.waitFor(
-        async () => {
-          completed = (await importer.listRuns()).find(
-            (run) => run.localBestEffortFallback?.priorRunId === first.id
-          );
-          expect(completed?.state, JSON.stringify(completed?.lastError)).toBe('unlocked');
-        },
-        { timeout: 30_000, interval: 50 }
-      );
-      if (!completed) throw new Error('Best-effort successor missing.');
-      await vi.waitFor(() => expect(discardWorkspace).toHaveBeenCalledTimes(1));
-      expect(completed.localBestEffortFallback).toEqual({
-        zipSha256: (await importer.getRun(first.id)).externalZipSource?.zipSha256,
-        entryPaths: [badPath],
-        priorRunId: first.id,
-        rootRunId: first.id,
-      });
-      const store = openOwnedFileStore(completed.workspacePath);
-      try {
-        expect(
-          store
-            .listSourceObjects(completed.id)
-            .map((object) => object.sourcePath)
-            .sort()
-        ).toEqual([badPath, goodPath]);
-        expect(
-          store.listSourceObjects(completed.id).find((object) => object.sourcePath === badPath)
-            ?.sourceType
-        ).toBe('unsupported_object');
-        expect(store.getValidationReport(completed.id)?.passed).toBe(true);
-        expect(store.getSourceSnapshot(completed.id)?.localExportWarnings).toContain(
-          'Bad sequence (seq_BADSEQ12).gb was preserved as a file because it could not become an editable record.'
+    const first = await importer.importLocalBundle(zip, undefined, 'Retry fixture');
+    let completed: MigrationRun | undefined;
+    await vi.waitFor(
+      async () => {
+        completed = (await importer.listRuns()).find(
+          (run) => run.localBestEffortFallback?.priorRunId === first.id
         );
-      } finally {
-        store.close();
-      }
-      expect((await importer.getRun(first.id)).state).toBe('failed');
-      expect(readFileSync(zip)).toEqual(Buffer.from(original));
-      writeFileSync(zip, Buffer.from(original).subarray(0, original.length - 1));
-      await expect(importer.retryLocalBundleWithoutFailedFile(first.id)).rejects.toThrow();
+        expect(completed?.state, JSON.stringify(completed?.lastError)).toBe('unlocked');
+      },
+      { timeout: 30_000, interval: 50 }
+    );
+    if (!completed) throw new Error('Best-effort successor missing.');
+    await vi.waitFor(() => expect(discardWorkspace).toHaveBeenCalledTimes(1));
+    expect(completed.localBestEffortFallback).toEqual({
+      zipSha256: (await importer.getRun(first.id)).externalZipSource?.zipSha256,
+      entryPaths: [badPath],
+      priorRunId: first.id,
+      rootRunId: first.id,
+    });
+    const store = openOwnedFileStore(completed.workspacePath);
+    try {
+      expect(
+        store
+          .listSourceObjects(completed.id)
+          .map((object) => object.sourcePath)
+          .sort()
+      ).toEqual([badPath, goodPath]);
+      expect(
+        store.listSourceObjects(completed.id).find((object) => object.sourcePath === badPath)
+          ?.sourceType
+      ).toBe('unsupported_object');
+      expect(store.getValidationReport(completed.id)?.passed).toBe(true);
+      expect(store.getSourceSnapshot(completed.id)?.localExportWarnings).toContain(
+        'Bad sequence (seq_BADSEQ12).gb was preserved as a file because it could not become an editable record.'
+      );
     } finally {
-      destinationDb.close();
+      store.close();
     }
+    expect((await importer.getRun(first.id)).state).toBe('failed');
+    expect(readFileSync(zip)).toEqual(Buffer.from(original));
+    writeFileSync(zip, Buffer.from(original).subarray(0, original.length - 1));
+    await expect(importer.retryLocalBundleWithoutFailedFile(first.id)).rejects.toThrow();
   }, 70_000);
 
   it('automatically keeps a failed appended record as a file in an existing workspace', async () => {
-    const destinationDb = createSchemaTestDb();
+    using destinationDb = createSchemaTestDb();
     seedLimsBuiltinsInDb(destinationDb);
     const initialZip = join(root, 'append-initial.zip');
     writeFileSync(
@@ -505,49 +501,45 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
         })),
       buildLocalProjectionPlans: async (job) => runLocalProjectionWorkerJob(job),
     });
+    const initial = await importer.importLocalBundle(initialZip, undefined, 'Append destination');
+    await vi.waitFor(
+      async () => expect((await importer.getRun(initial.id)).state).toBe('unlocked'),
+      { timeout: 30_000, interval: 50 }
+    );
+    await importer.appendWorkspaceExports(initial.id, [appendZip]);
+    await vi.waitFor(
+      async () =>
+        expect((await importer.getRun(initial.id)).linkedItemRecovery?.state).toBe('completed'),
+      { timeout: 30_000, interval: 50 }
+    );
+    const store = openOwnedFileStore(initial.workspacePath);
     try {
-      const initial = await importer.importLocalBundle(initialZip, undefined, 'Append destination');
-      await vi.waitFor(
-        async () => expect((await importer.getRun(initial.id)).state).toBe('unlocked'),
-        { timeout: 30_000, interval: 50 }
+      expect(
+        store.listSourceObjects(initial.id).find((source) => source.sourcePath === badPath)
+          ?.sourceType
+      ).toBe('unsupported_object');
+      expect(store.listProjectionReceipts(initial.id)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ sourceObjectId: 'seq_APPENDBAD', projection: 'fallback' }),
+          expect.objectContaining({ sourceObjectId: 'seq_APPENDGOOD', projection: 'native' }),
+        ])
       );
-      await importer.appendWorkspaceExports(initial.id, [appendZip]);
-      await vi.waitFor(
-        async () =>
-          expect((await importer.getRun(initial.id)).linkedItemRecovery?.state).toBe('completed'),
-        { timeout: 30_000, interval: 50 }
-      );
-      const store = openOwnedFileStore(initial.workspacePath);
-      try {
-        expect(
-          store.listSourceObjects(initial.id).find((source) => source.sourcePath === badPath)
-            ?.sourceType
-        ).toBe('unsupported_object');
-        expect(store.listProjectionReceipts(initial.id)).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({ sourceObjectId: 'seq_APPENDBAD', projection: 'fallback' }),
-            expect.objectContaining({ sourceObjectId: 'seq_APPENDGOOD', projection: 'native' }),
-          ])
-        );
-        const report = store.getValidationReport(initial.id);
-        expect(report?.passed).toBe(true);
-        if (!report || !isValidationReportV2(report)) throw new Error('Expected native report.');
-        expect(report.nativeImport?.fileOutcomes?.preserved).toEqual([
-          {
-            fileName: 'Bad sequence (seq_APPENDBAD).gb',
-            reason: 'Could not become an editable record.',
-          },
-        ]);
-      } finally {
-        store.close();
-      }
+      const report = store.getValidationReport(initial.id);
+      expect(report?.passed).toBe(true);
+      if (!report || !isValidationReportV2(report)) throw new Error('Expected native report.');
+      expect(report.nativeImport?.fileOutcomes?.preserved).toEqual([
+        {
+          fileName: 'Bad sequence (seq_APPENDBAD).gb',
+          reason: 'Could not become an editable record.',
+        },
+      ]);
     } finally {
-      destinationDb.close();
+      store.close();
     }
   }, 70_000);
 
   it('resumes a pending file-local append fallback after app restart', async () => {
-    const destinationDb = createSchemaTestDb();
+    using destinationDb = createSchemaTestDb();
     seedLimsBuiltinsInDb(destinationDb);
     const initialZip = join(root, 'restart-initial.zip');
     const appendZip = join(root, 'restart-append.zip');
@@ -605,58 +597,50 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
       buildLocalProjectionPlans: async (job: Parameters<typeof runLocalProjectionWorkerJob>[0]) =>
         runLocalProjectionWorkerJob(job),
     };
+    const importer = new LocalBenchlingMigrationCoordinator(deps);
+    const original = await importer.importLocalBundle(initialZip, undefined, 'Restart destination');
+    await vi.waitFor(
+      async () => expect((await importer.getRun(original.id)).state).toBe('unlocked'),
+      {
+        timeout: 30_000,
+        interval: 50,
+      }
+    );
+    const store = openOwnedFileStore(original.workspacePath);
     try {
-      const importer = new LocalBenchlingMigrationCoordinator(deps);
-      const original = await importer.importLocalBundle(
-        initialZip,
-        undefined,
-        'Restart destination'
-      );
-      await vi.waitFor(
-        async () => expect((await importer.getRun(original.id)).state).toBe('unlocked'),
-        {
-          timeout: 30_000,
-          interval: 50,
-        }
-      );
-      const store = openOwnedFileStore(original.workspacePath);
-      try {
-        await expect(
-          appendBenchlingExportsToWorkspace(await importer.getRun(original.id), [appendZip], {
-            store,
-            archive: new ContentArchive(
-              join(original.workspacePath, '.dnaforge', 'migration', 'archive')
-            ),
-            renderValidator,
-            destinationDb,
-            now: () => new Date().toISOString(),
-          })
-        ).rejects.toMatchObject({ code: 'linked_item_recovery_validation_failed' });
-        expect(
-          store.listLinkedItemRecoveryAttempts(original.id).at(-1)?.safeFailure
-            ?.bestEffortFallbackSources
-        ).toEqual([{ zipSha256: expect.stringMatching(/^sha256:/u), entryPaths: [badPath] }]);
-      } finally {
-        store.close();
-      }
-      const restarted = new LocalBenchlingMigrationCoordinator(deps);
-      await restarted.getActiveRun();
-      await vi.waitFor(
-        async () => {
-          const run = await restarted.getRun(original.id);
-          expect(run.linkedItemRecovery?.state).toBe('completed');
-        },
-        { timeout: 30_000, interval: 50 }
-      );
-      const verified = openOwnedFileStore(original.workspacePath);
-      try {
-        expect(verified.listLinkedItemRecoveryAttempts(original.id)).toHaveLength(2);
-        expect(verified.getValidationReport(original.id)?.passed).toBe(true);
-      } finally {
-        verified.close();
-      }
+      await expect(
+        appendBenchlingExportsToWorkspace(await importer.getRun(original.id), [appendZip], {
+          store,
+          archive: new ContentArchive(
+            join(original.workspacePath, '.dnaforge', 'migration', 'archive')
+          ),
+          renderValidator,
+          destinationDb,
+          now: () => new Date().toISOString(),
+        })
+      ).rejects.toMatchObject({ code: 'linked_item_recovery_validation_failed' });
+      expect(
+        store.listLinkedItemRecoveryAttempts(original.id).at(-1)?.safeFailure
+          ?.bestEffortFallbackSources
+      ).toEqual([{ zipSha256: expect.stringMatching(/^sha256:/u), entryPaths: [badPath] }]);
     } finally {
-      destinationDb.close();
+      store.close();
+    }
+    const restarted = new LocalBenchlingMigrationCoordinator(deps);
+    await restarted.getActiveRun();
+    await vi.waitFor(
+      async () => {
+        const run = await restarted.getRun(original.id);
+        expect(run.linkedItemRecovery?.state).toBe('completed');
+      },
+      { timeout: 30_000, interval: 50 }
+    );
+    const verified = openOwnedFileStore(original.workspacePath);
+    try {
+      expect(verified.listLinkedItemRecoveryAttempts(original.id)).toHaveLength(2);
+      expect(verified.getValidationReport(original.id)?.passed).toBe(true);
+    } finally {
+      verified.close();
     }
   }, 70_000);
 

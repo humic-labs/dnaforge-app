@@ -516,35 +516,31 @@ describe(' recovery and hash-chain gates', () => {
       );
       expect(exportedRows.some((row) => row.workspace_id === otherWorkspaceId)).toBe(true);
 
-      const recoveryDb = createTestDb();
-      try {
-        ensureSchema(recoveryDb, ':memory:');
-        recoveryDb
-          .prepare(`INSERT INTO workspaces (id, name, path, created_at) VALUES (?, ?, ?, ?)`)
-          .run(workspaceId, 'LIMS export workspace', workspaceRoot, Date.now());
-        recoveryDb
-          .prepare(`INSERT INTO workspaces (id, name, path, created_at) VALUES (?, ?, ?, ?)`)
-          .run(otherWorkspaceId, 'Other LIMS export workspace', otherWorkspaceRoot, Date.now());
-        const restore = restoreLimsAuditAndProjectionFromRowsInDb(recoveryDb, exportedRows);
-        expect(restore.importedEvents).toBe(exportedRows.length);
-        expect(restore.skippedDuplicateEvents).toBe(0);
-        expect(verifyLimsAuditHashChainInDb(recoveryDb)).toMatchObject({
-          ok: true,
-          failures: [],
-        });
-        const auditCount = recoveryDb.prepare(`SELECT COUNT(*) as count FROM lims_audit`).get() as {
-          count: number;
-        };
-        expect(auditCount.count).toBe(exportedRows.length);
-        const maxSeq = Math.max(...exportedRows.map((row) => row.event_seq));
-        const allocator = recoveryDb
-          .prepare(`SELECT next_event_seq FROM lims_event_sequence WHERE id = 1`)
-          .get() as { next_event_seq: number };
-        expect(allocator.next_event_seq).toBe(maxSeq + 1);
-        expect(projectionSnapshot(recoveryDb)).toEqual(projectionSnapshot(db));
-      } finally {
-        recoveryDb.close();
-      }
+      using recoveryDb = createTestDb();
+      ensureSchema(recoveryDb, ':memory:');
+      recoveryDb
+        .prepare(`INSERT INTO workspaces (id, name, path, created_at) VALUES (?, ?, ?, ?)`)
+        .run(workspaceId, 'LIMS export workspace', workspaceRoot, Date.now());
+      recoveryDb
+        .prepare(`INSERT INTO workspaces (id, name, path, created_at) VALUES (?, ?, ?, ?)`)
+        .run(otherWorkspaceId, 'Other LIMS export workspace', otherWorkspaceRoot, Date.now());
+      const restore = restoreLimsAuditAndProjectionFromRowsInDb(recoveryDb, exportedRows);
+      expect(restore.importedEvents).toBe(exportedRows.length);
+      expect(restore.skippedDuplicateEvents).toBe(0);
+      expect(verifyLimsAuditHashChainInDb(recoveryDb)).toMatchObject({
+        ok: true,
+        failures: [],
+      });
+      const auditCount = recoveryDb.prepare(`SELECT COUNT(*) as count FROM lims_audit`).get() as {
+        count: number;
+      };
+      expect(auditCount.count).toBe(exportedRows.length);
+      const maxSeq = Math.max(...exportedRows.map((row) => row.event_seq));
+      const allocator = recoveryDb
+        .prepare(`SELECT next_event_seq FROM lims_event_sequence WHERE id = 1`)
+        .get() as { next_event_seq: number };
+      expect(allocator.next_event_seq).toBe(maxSeq + 1);
+      expect(projectionSnapshot(recoveryDb)).toEqual(projectionSnapshot(db));
     } finally {
       rmSync(workspaceRoot, { recursive: true, force: true });
       rmSync(otherWorkspaceRoot, { recursive: true, force: true });

@@ -155,24 +155,20 @@ describe('exact compute migration database publication', () => {
     const first = publishComputeResultJob(file.db, witness, publication(), 5);
     const before = rows();
     file.db.close();
-    const reopened = openFileTestDb(file.dbPath);
-    try {
-      expect(publishComputeResultJob(reopened, witness, publication(), 100)).toEqual({
-        ...first,
-        kind: 'already-committed',
-      });
-      expect(reopened.prepare('SELECT * FROM compute_jobs ORDER BY id').all()).toEqual(before);
-      expect(() =>
-        publishComputeResultJob(
-          reopened,
-          witness,
-          { ...publication(), planSha256: 'd'.repeat(64) },
-          100
-        )
-      ).toThrow('COMPUTE_PUBLICATION_OPERATION_CONFLICT');
-    } finally {
-      reopened.close();
-    }
+    using reopened = openFileTestDb(file.dbPath);
+    expect(publishComputeResultJob(reopened, witness, publication(), 100)).toEqual({
+      ...first,
+      kind: 'already-committed',
+    });
+    expect(reopened.prepare('SELECT * FROM compute_jobs ORDER BY id').all()).toEqual(before);
+    expect(() =>
+      publishComputeResultJob(
+        reopened,
+        witness,
+        { ...publication(), planSha256: 'd'.repeat(64) },
+        100
+      )
+    ).toThrow('COMPUTE_PUBLICATION_OPERATION_CONFLICT');
   });
 
   it('rejects a changed job without overwriting a newer import', () => {

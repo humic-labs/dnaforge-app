@@ -785,14 +785,8 @@ describe('atomic scientific history installation on independent real SQLite prof
       receiver.store.validateMaterialization(job, JSON.parse(job.manifest_json));
     settle(receiver);
     receiver.db.close();
-    const restarted = openFileTestDb(receiver.dbPath);
-    try {
-      expect(new ScientificObjectStore(restarted, 91).exportHistory().graph.records).toEqual(
-        records
-      );
-    } finally {
-      restarted.close();
-    }
+    using restarted = openFileTestDb(receiver.dbPath);
+    expect(new ScientificObjectStore(restarted, 91).exportHistory().graph.records).toEqual(records);
   });
   it('retains a remote successor without adopting it when local history was explicitly selected', () => {
     const source = profile(7, null),

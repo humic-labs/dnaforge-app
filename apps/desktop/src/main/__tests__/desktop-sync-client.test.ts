@@ -444,86 +444,80 @@ describe('desktop sync client', () => {
   ])(
     'renders durable $code retries truthfully without claiming acceptance',
     async ({ code, axis, label }) => {
-      const db = createTestDb();
-      try {
-        ensureSchema(db, ':memory:');
-        db.prepare(
-          `INSERT INTO workspace_sync_device (id, device_id, created_at, updated_at) VALUES (1, 'device-a', 1, 1)`
-        ).run();
-        insertWorkspaceRow(db, 'Project', '/managed/workspace-a/repo', 1, {
-          id: 1,
-          repo_uuid: 'workspace-a',
-          last_opened_at: 1,
-        });
-        db.prepare(
-          `INSERT INTO workspace_sync_bindings (
+      using db = createTestDb();
+      ensureSchema(db, ':memory:');
+      db.prepare(
+        `INSERT INTO workspace_sync_device (id, device_id, created_at, updated_at) VALUES (1, 'device-a', 1, 1)`
+      ).run();
+      insertWorkspaceRow(db, 'Project', '/managed/workspace-a/repo', 1, {
+        id: 1,
+        repo_uuid: 'workspace-a',
+        last_opened_at: 1,
+      });
+      db.prepare(
+        `INSERT INTO workspace_sync_bindings (
         workspace_id, workspace_uuid, owner_account_id, remote_workspace_id,
         enabled, last_acked_local_head_sha, created_at, updated_at
       ) VALUES (1, 'workspace-a', 'account-a', 'remote-a', 1, 'head-a', 1, 1)`
-        ).run();
-        db.prepare(
-          `UPDATE workspace_sync_bindings SET access_role = 'editor', access_source = 'direct', shared_with_others = 1 WHERE workspace_id = 1`
-        ).run();
-        enqueueWorkspaceSyncJob(db, {
-          id: 'upload-a',
-          workspaceId: 1,
-          operation: 'upload',
-          localHeadSha: 'head-b',
+      ).run();
+      db.prepare(
+        `UPDATE workspace_sync_bindings SET access_role = 'editor', access_source = 'direct', shared_with_others = 1 WHERE workspace_id = 1`
+      ).run();
+      enqueueWorkspaceSyncJob(db, {
+        id: 'upload-a',
+        workspaceId: 1,
+        operation: 'upload',
+        localHeadSha: 'head-b',
+        nowMs: 100,
+      });
+      expect(
+        claimNextWorkspaceSyncJob(db, {
+          activeAccountId: 'account-a',
+          deviceId: 'device-a',
           nowMs: 100,
-        });
-        expect(
-          claimNextWorkspaceSyncJob(db, {
-            activeAccountId: 'account-a',
-            deviceId: 'device-a',
-            nowMs: 100,
-          })?.id
-        ).toBe('upload-a');
-        fetchMock.mockResolvedValueOnce(
-          jsonResponse(503, { code, message: 'Pending server work.' })
+        })?.id
+      ).toBe('upload-a');
+      fetchMock.mockResolvedValueOnce(jsonResponse(503, { code, message: 'Pending server work.' }));
+      const error = await makeClient()
+        .requestJson('/api/desktop-sync/workspaces/project/versions/manifest', {
+          method: 'POST',
+          body: {},
+        })
+        .then(
+          () => {
+            throw new Error('An unaccepted revision must not succeed.');
+          },
+          (failure: unknown) => failure
         );
-        const error = await makeClient()
-          .requestJson('/api/desktop-sync/workspaces/project/versions/manifest', {
-            method: 'POST',
-            body: {},
-          })
-          .then(
-            () => {
-              throw new Error('An unaccepted revision must not succeed.');
-            },
-            (failure: unknown) => failure
-          );
-        expect(error).toBeInstanceOf(Error);
-        if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string')
-          throw new Error('Expected typed sync failure.');
-        const job = markWorkspaceSyncJobFailed(db, {
-          id: 'upload-a',
-          expectedStatus: 'running',
-          nowMs: 100,
-          retryable: true,
-          retryDelayMs: 2000,
-          maxAttempts: 3,
-          errorCode: error.code,
-          errorMessage: error.message,
-        });
-        expect(job.status).toBe('retry_wait');
-        const status = readWorkspaceSyncStatus(db, {
-          workspaceUuid: 'workspace-a',
-          getActiveAccountId: () => 'account-a',
-          getCurrentLocalHeadSha: () => 'head-b',
-          getDirtyByWorkspace: () => ({}),
-          getExcludedSummary: () => null,
-          isOffline: () => false,
-          nowMs: () => 100,
-        });
-        expect(status).toMatchObject({
-          syncAxis: axis,
-          canDisplayPlainSynced: false,
-          blockers: expect.arrayContaining(['queued_work', 'local_head_mismatch']),
-        });
-        expect(describeWorkspaceSyncDisplay({ signedIn: true, status }).label).toBe(label);
-      } finally {
-        db.close();
-      }
+      expect(error).toBeInstanceOf(Error);
+      if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string')
+        throw new Error('Expected typed sync failure.');
+      const job = markWorkspaceSyncJobFailed(db, {
+        id: 'upload-a',
+        expectedStatus: 'running',
+        nowMs: 100,
+        retryable: true,
+        retryDelayMs: 2000,
+        maxAttempts: 3,
+        errorCode: error.code,
+        errorMessage: error.message,
+      });
+      expect(job.status).toBe('retry_wait');
+      const status = readWorkspaceSyncStatus(db, {
+        workspaceUuid: 'workspace-a',
+        getActiveAccountId: () => 'account-a',
+        getCurrentLocalHeadSha: () => 'head-b',
+        getDirtyByWorkspace: () => ({}),
+        getExcludedSummary: () => null,
+        isOffline: () => false,
+        nowMs: () => 100,
+      });
+      expect(status).toMatchObject({
+        syncAxis: axis,
+        canDisplayPlainSynced: false,
+        blockers: expect.arrayContaining(['queued_work', 'local_head_mismatch']),
+      });
+      expect(describeWorkspaceSyncDisplay({ signedIn: true, status }).label).toBe(label);
     }
   );
 

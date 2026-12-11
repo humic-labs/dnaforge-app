@@ -85,7 +85,9 @@ function assertEntityMatchesDb(
   returned?: LimsEntity
 ): void {
   const row = db
-    .prepare(`SELECT id, kind, name, registry_id, fields, tombstone, event_seq, archived_at FROM lims_entity WHERE id = ?`)
+    .prepare(
+      `SELECT id, kind, name, registry_id, fields, tombstone, event_seq, archived_at FROM lims_entity WHERE id = ?`
+    )
     .get(model.id) as {
     id: string;
     kind: string;
@@ -340,7 +342,11 @@ class LinkEntitiesCmd implements fc.Command<LimsModel, LimsReal> {
     if (fromId === toId) {
       expect(() =>
         real.db.transaction(() =>
-          linkLimsEntitiesInsideTx(real.db, { fromEntityId: fromId, toEntityId: toId, type: this.relType })
+          linkLimsEntitiesInsideTx(real.db, {
+            fromEntityId: fromId,
+            toEntityId: toId,
+            type: this.relType,
+          })
         )()
       ).toThrow(/cannot point an entity at itself/i);
       return;
@@ -349,14 +355,22 @@ class LinkEntitiesCmd implements fc.Command<LimsModel, LimsReal> {
     if (from.tombstone || to.tombstone) {
       expect(() =>
         real.db.transaction(() =>
-          linkLimsEntitiesInsideTx(real.db, { fromEntityId: fromId, toEntityId: toId, type: this.relType })
+          linkLimsEntitiesInsideTx(real.db, {
+            fromEntityId: fromId,
+            toEntityId: toId,
+            type: this.relType,
+          })
         )()
       ).toThrow(/archived/i);
       return;
     }
 
     const key = linkKey(fromId, toId, this.relType);
-    if (this.relType === 'derives_from' && !model.activeLinks.has(key) && canReach(model.lineageEdges, toId, fromId)) {
+    if (
+      this.relType === 'derives_from' &&
+      !model.activeLinks.has(key) &&
+      canReach(model.lineageEdges, toId, fromId)
+    ) {
       expect(() =>
         real.db.transaction(() =>
           linkLimsEntitiesOrExistingInsideTx(real.db, {
@@ -461,77 +475,69 @@ describe('LIMS entity lifecycle and registry ID allocation properties', () => {
   ];
 
   it('maintains register, update, archive, restore, revert, and link invariants across fc.commands SQLite transactions', () => {
-    const db = createTestDb();
-    try {
-      ensureSchema(db, ':memory:');
-      seedLimsBuiltinsInDb(db);
-      insertWorkspaceRow(db, 'LIMS PBT Project', '/tmp/lims-pbt-ws', 1, {
-        id: 1,
-        access_mode: 'writable',
-      });
+    using db = createTestDb();
+    ensureSchema(db, ':memory:');
+    seedLimsBuiltinsInDb(db);
+    insertWorkspaceRow(db, 'LIMS PBT Project', '/tmp/lims-pbt-ws', 1, {
+      id: 1,
+      access_mode: 'writable',
+    });
 
-      fc.assert(
-        fc.property(fc.commands(commandArbs, { maxCommands: 25 }), (cmds) => {
-          db.exec('DELETE FROM lims_link; DELETE FROM lims_entity; DELETE FROM lims_audit;');
-          const setup = () => ({
-            model: {
-              entities: new Map<string, EntityModel>(),
-              entityOrder: [],
-              activeLinks: new Set<string>(),
-              lineageEdges: new Map<string, Set<string>>(),
-              seenRegistryIds: new Set<string>(),
-              step: 0,
-            },
-            real: { db },
-          });
-          fc.modelRun(setup, cmds);
-        }),
-        { numRuns: 35 }
-      );
-    } finally {
-      db.close();
-    }
+    fc.assert(
+      fc.property(fc.commands(commandArbs, { maxCommands: 25 }), (cmds) => {
+        db.exec('DELETE FROM lims_link; DELETE FROM lims_entity; DELETE FROM lims_audit;');
+        const setup = () => ({
+          model: {
+            entities: new Map<string, EntityModel>(),
+            entityOrder: [],
+            activeLinks: new Set<string>(),
+            lineageEdges: new Map<string, Set<string>>(),
+            seenRegistryIds: new Set<string>(),
+            step: 0,
+          },
+          real: { db },
+        });
+        fc.modelRun(setup, cmds);
+      }),
+      { numRuns: 35 }
+    );
   });
 
   it('allocateRegistryIdInsideTx yields strictly increasing, unique formatted IDs per kind', () => {
-    const db = createTestDb();
-    try {
-      ensureSchema(db, ':memory:');
-      seedLimsBuiltinsInDb(db);
-      insertWorkspaceRow(db, 'LIMS PBT Project', '/tmp/lims-pbt-ws', 1, {
-        id: 1,
-        access_mode: 'writable',
-      });
+    using db = createTestDb();
+    ensureSchema(db, ':memory:');
+    seedLimsBuiltinsInDb(db);
+    insertWorkspaceRow(db, 'LIMS PBT Project', '/tmp/lims-pbt-ws', 1, {
+      id: 1,
+      access_mode: 'writable',
+    });
 
-      fc.assert(
-        fc.property(
-          fc.constantFrom('marker', 'allele', 'guide_rna', 'custom_kind_a', 'custom_kind_b'),
-          fc.integer({ min: 2, max: 15 }),
-          (kind, count) => {
-            const allocated = db.transaction(() => {
-              ensureDefaultIdSchemeInsideTx(db, kind);
-              const ids: string[] = [];
-              for (let i = 0; i < count; i++) {
-                const id = allocateRegistryIdInsideTx(db, kind, 1000 + i);
-                expect(id).not.toBeNull();
-                ids.push(id!);
-              }
-              return ids;
-            })();
-
-            expect(new Set(allocated).size).toBe(count);
-            for (let i = 1; i < allocated.length; i++) {
-              const prevNum = Number(allocated[i - 1].match(/(\d+)$/)![1]);
-              const currNum = Number(allocated[i].match(/(\d+)$/)![1]);
-              expect(currNum).toBeGreaterThan(prevNum);
-              expect(allocated[i] > allocated[i - 1]).toBe(true);
+    fc.assert(
+      fc.property(
+        fc.constantFrom('marker', 'allele', 'guide_rna', 'custom_kind_a', 'custom_kind_b'),
+        fc.integer({ min: 2, max: 15 }),
+        (kind, count) => {
+          const allocated = db.transaction(() => {
+            ensureDefaultIdSchemeInsideTx(db, kind);
+            const ids: string[] = [];
+            for (let i = 0; i < count; i++) {
+              const id = allocateRegistryIdInsideTx(db, kind, 1000 + i);
+              expect(id).not.toBeNull();
+              ids.push(id!);
             }
+            return ids;
+          })();
+
+          expect(new Set(allocated).size).toBe(count);
+          for (let i = 1; i < allocated.length; i++) {
+            const prevNum = Number(allocated[i - 1].match(/(\d+)$/)![1]);
+            const currNum = Number(allocated[i].match(/(\d+)$/)![1]);
+            expect(currNum).toBeGreaterThan(prevNum);
+            expect(allocated[i] > allocated[i - 1]).toBe(true);
           }
-        ),
-        { numRuns: 40 }
-      );
-    } finally {
-      db.close();
-    }
+        }
+      ),
+      { numRuns: 40 }
+    );
   });
 });

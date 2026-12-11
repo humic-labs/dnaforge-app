@@ -51,94 +51,86 @@ function insertMessage(
 
 describe('conversation ledger parity diagnostics', () => {
   it('lists recent SQLite conversations that have visible messages', () => {
-    const db = createTestDb();
-    try {
-      ensureSchema(db, ':memory:');
-      insertConversation(db, 'conv-old', 1);
-      insertConversation(db, 'conv-new', 3);
-      insertConversation(db, 'conv-empty', 5);
-      insertMessage(db, 'msg-old', 'conv-old', 'user', 'Old', 1);
-      insertMessage(db, 'msg-new', 'conv-new', 'user', 'New', 2);
+    using db = createTestDb();
+    ensureSchema(db, ':memory:');
+    insertConversation(db, 'conv-old', 1);
+    insertConversation(db, 'conv-new', 3);
+    insertConversation(db, 'conv-empty', 5);
+    insertMessage(db, 'msg-old', 'conv-old', 'user', 'Old', 1);
+    insertMessage(db, 'msg-new', 'conv-new', 'user', 'New', 2);
 
-      expect(listConversationIdsForLedgerParity(db, { limit: 1 })).toEqual(['conv-new']);
-      expect(listConversationIdsForLedgerParity(db)).toEqual(['conv-new', 'conv-old']);
-      expect(listConversationIdsForLedgerParity(db, { limit: 0 })).toEqual([]);
-    } finally {
-      db.close();
-    }
+    expect(listConversationIdsForLedgerParity(db, { limit: 1 })).toEqual(['conv-new']);
+    expect(listConversationIdsForLedgerParity(db)).toEqual(['conv-new', 'conv-old']);
+    expect(listConversationIdsForLedgerParity(db, { limit: 0 })).toEqual([]);
   });
 
   it('returns per-conversation failures when ledger readback fails', async () => {
-    const db = createTestDb();
-    try {
-      ensureSchema(db, ':memory:');
-      insertConversation(db, 'conv-good', 2);
-      insertConversation(db, 'conv-bad', 1);
-      insertMessage(db, 'msg-good-user', 'conv-good', 'user', 'Hello', 1);
-      insertMessage(db, 'msg-good-assistant', 'conv-good', 'assistant', 'Hi', 2);
-      insertMessage(db, 'msg-bad-user', 'conv-bad', 'user', 'Broken?', 3);
+    using db = createTestDb();
+    ensureSchema(db, ':memory:');
+    insertConversation(db, 'conv-good', 2);
+    insertConversation(db, 'conv-bad', 1);
+    insertMessage(db, 'msg-good-user', 'conv-good', 'user', 'Hello', 1);
+    insertMessage(db, 'msg-good-assistant', 'conv-good', 'assistant', 'Hi', 2);
+    insertMessage(db, 'msg-bad-user', 'conv-bad', 'user', 'Broken?', 3);
 
-      const ledger = writer();
-      await ledger.append({
-        conversation_id: 'conv-good',
-        turn_id: 'turn-1',
-        source: 'app:chat',
-        provider: 'anthropic',
-        model: 'claude-sonnet',
-        stream_event_type: 'user-message',
-        payload: { message: { role: 'user', content: 'Hello' } },
-      });
-      await ledger.append({
-        conversation_id: 'conv-good',
-        turn_id: 'turn-1',
-        source: 'provider:vercel',
-        provider: 'anthropic',
-        model: 'claude-sonnet',
-        stream_event_type: 'text-delta',
-        payload: { type: 'text-delta', id: 'text-1', text: 'Hi' },
-      });
+    const ledger = writer();
+    await ledger.append({
+      conversation_id: 'conv-good',
+      turn_id: 'turn-1',
+      source: 'app:chat',
+      provider: 'anthropic',
+      model: 'claude-sonnet',
+      stream_event_type: 'user-message',
+      payload: { message: { role: 'user', content: 'Hello' } },
+    });
+    await ledger.append({
+      conversation_id: 'conv-good',
+      turn_id: 'turn-1',
+      source: 'provider:vercel',
+      provider: 'anthropic',
+      model: 'claude-sonnet',
+      stream_event_type: 'text-delta',
+      payload: { type: 'text-delta', id: 'text-1', text: 'Hi' },
+    });
 
-      const reader: ConversationLedgerEventReader = {
-        async readEvents(conversationId) {
-          if (conversationId === 'conv-bad') {
-            throw new Error('invalid JSONL line');
-          }
-          return ledger.readEvents(conversationId);
+    const reader: ConversationLedgerEventReader = {
+      async readEvents(conversationId) {
+        if (conversationId === 'conv-bad') {
+          throw new Error('invalid JSONL line');
+        }
+        return ledger.readEvents(conversationId);
+      },
+    };
+
+    const report = await runConversationLedgerParityDiagnostics({
+      reader,
+      db,
+      conversationIds: ['conv-good', 'conv-bad'],
+      now: () => '2026-06-11T00:00:00.000Z',
+    });
+
+    expect(report).toMatchObject({
+      ok: false,
+      checked_conversation_count: 2,
+      requested_conversation_count: 2,
+      generated_at: '2026-06-11T00:00:00.000Z',
+      results: [
+        {
+          conversation_id: 'conv-good',
+          ok: true,
+          projected_count: 2,
+          live_count: 2,
         },
-      };
-
-      const report = await runConversationLedgerParityDiagnostics({
-        reader,
-        db,
-        conversationIds: ['conv-good', 'conv-bad'],
-        now: () => '2026-06-11T00:00:00.000Z',
-      });
-
-      expect(report).toMatchObject({
-        ok: false,
-        checked_conversation_count: 2,
-        requested_conversation_count: 2,
-        generated_at: '2026-06-11T00:00:00.000Z',
-        results: [
-          {
-            conversation_id: 'conv-good',
-            ok: true,
-            projected_count: 2,
-            live_count: 2,
-          },
-          {
-            conversation_id: 'conv-bad',
-            ok: false,
-            projected_count: 0,
-            live_count: 1,
-          },
-        ],
-      });
-      expect(report.results[1].mismatches).toEqual([
-        'conv-bad: ledger parity diagnostic failed: invalid JSONL line',
-      ]);
-    } finally {
-      db.close();
-    }
+        {
+          conversation_id: 'conv-bad',
+          ok: false,
+          projected_count: 0,
+          live_count: 1,
+        },
+      ],
+    });
+    expect(report.results[1].mismatches).toEqual([
+      'conv-bad: ledger parity diagnostic failed: invalid JSONL line',
+    ]);
   });
 });

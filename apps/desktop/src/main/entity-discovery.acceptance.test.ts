@@ -157,12 +157,8 @@ describe('shared entity discovery against real SQLite', () => {
         db.prepare('UPDATE catalog_entities SET name=? WHERE id=?').run('renamed', 'c');
       if (mutation === 'delete') db.prepare('DELETE FROM catalog_entities WHERE id=?').run('c');
       if (mutation === 'external-write') {
-        const external = openFileTestDb(fixture.dbPath);
-        try {
-          external.prepare('UPDATE catalog_entities SET name=? WHERE id=?').run('external', 'c');
-        } finally {
-          external.close();
-        }
+        using external = openFileTestDb(fixture.dbPath);
+        external.prepare('UPDATE catalog_entities SET name=? WHERE id=?').run('external', 'c');
       }
       expect(() =>
         searchEntitiesInDb(db, { query: '', limit: 1, cursor: first.nextCursor! })

@@ -16,7 +16,7 @@ const deferred = () => {
 describe('native publication database authority', () => {
   it('admits only committed authority reads by the live fence owner while renderer access stays blocked', async () => {
     const db = createTestDb();
-    const other = createTestDb();
+    using other = createTestDb();
     const release = await acquireWorkspaceSyncDatabaseFence(db);
     try {
       expect(() => assertCommittedDatabaseReadAllowed(db)).toThrow('WORKSPACE_SYNC_DATABASE_BUSY');
@@ -44,10 +44,9 @@ describe('native publication database authority', () => {
     );
     expect(() => assertCommittedDatabaseReadAllowed(db)).not.toThrow();
     db.close();
-    other.close();
   });
   it('admits committed reads in the live holder scope and refuses every other context', async () => {
-    const db = createTestDb();
+    using db = createTestDb();
     const entered = deferred();
     const finish = deferred();
     const wake = deferred();
@@ -78,11 +77,10 @@ describe('native publication database authority', () => {
     } finally {
       next();
     }
-    db.close();
   });
   it('accepts only a live token for the same database', async () => {
     const db = createTestDb();
-    const other = createTestDb();
+    using other = createTestDb();
     const release = await acquireWorkspaceSyncDatabaseFence(db);
     try {
       expect(() => assertWorkspaceSyncDatabaseFence(db, release)).not.toThrow();
@@ -99,6 +97,5 @@ describe('native publication database authority', () => {
       'WORKSPACE_DATABASE_FENCE_INVALID'
     );
     db.close();
-    other.close();
   });
 });

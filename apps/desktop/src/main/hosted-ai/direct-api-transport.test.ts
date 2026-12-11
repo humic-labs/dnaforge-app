@@ -436,83 +436,77 @@ describe('createDirectApiTransport', () => {
   });
 
   it('resolves custom providers from SQLite settings ai_custom_providers_v1 and reads their keyring account', async () => {
-    const db = createTestDb();
-    try {
-      db.exec(
-        'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER)'
-      );
-      db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
-        CUSTOM_PROVIDERS_SETTING_KEY,
-        JSON.stringify([
-          {
-            id: 'custom:lab-endpoint',
-            label: 'Lab Gateway',
-            baseUrl: 'https://models.lab.example/v1/',
-            defaultModel: 'lab-default-model',
+    using db = createTestDb();
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER)'
+    );
+    db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)').run(
+      CUSTOM_PROVIDERS_SETTING_KEY,
+      JSON.stringify([
+        {
+          id: 'custom:lab-endpoint',
+          label: 'Lab Gateway',
+          baseUrl: 'https://models.lab.example/v1/',
+          defaultModel: 'lab-default-model',
+        },
+      ]),
+      1
+    );
+
+    let resolvedMeta: ProviderMeta | null = null;
+    const readCredential = vi.fn().mockResolvedValue('lab-secret-key-12345');
+    const transport = createDirectApiTransport({
+      provider: 'custom:lab-endpoint',
+      model: 'lab-chat-v2',
+      readCredential,
+      readSetting: (key) => {
+        const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
+          | { value?: unknown }
+          | undefined;
+        return typeof row?.value === 'string' ? row.value : null;
+      },
+      createModel: (meta, apiKey, modelId) => {
+        resolvedMeta = meta;
+        expect(apiKey).toBe('lab-secret-key-12345');
+        expect(modelId).toBe('lab-chat-v2');
+        return { modelId: modelId ?? meta.defaultModel } as never;
+      },
+      streamTextFn: fakeStreamText([
+        { type: 'text-delta', id: 't1', text: 'Lab response' },
+        {
+          type: 'finish',
+          finishReason: 'stop',
+          rawFinishReason: 'stop',
+          totalUsage: {
+            inputTokens: 5,
+            outputTokens: 3,
+            totalTokens: 8,
+            inputTokenDetails: { noCacheTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 },
+            outputTokenDetails: { textTokens: 3, reasoningTokens: 0 },
           },
-        ]),
-        1
-      );
-
-      let resolvedMeta: ProviderMeta | null = null;
-      const readCredential = vi.fn().mockResolvedValue('lab-secret-key-12345');
-      const transport = createDirectApiTransport({
-        provider: 'custom:lab-endpoint',
-        model: 'lab-chat-v2',
-        readCredential,
-        readSetting: (key) => {
-          const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
-            | { value?: unknown }
-            | undefined;
-          return typeof row?.value === 'string' ? row.value : null;
         },
-        createModel: (meta, apiKey, modelId) => {
-          resolvedMeta = meta;
-          expect(apiKey).toBe('lab-secret-key-12345');
-          expect(modelId).toBe('lab-chat-v2');
-          return { modelId: modelId ?? meta.defaultModel } as never;
-        },
-        streamTextFn: fakeStreamText([
-          { type: 'text-delta', id: 't1', text: 'Lab response' },
-          {
-            type: 'finish',
-            finishReason: 'stop',
-            rawFinishReason: 'stop',
-            totalUsage: {
-              inputTokens: 5,
-              outputTokens: 3,
-              totalTokens: 8,
-              inputTokenDetails: { noCacheTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 },
-              outputTokenDetails: { textTokens: 3, reasoningTokens: 0 },
-            },
-          },
-        ]),
-      });
+      ]),
+    });
 
-      const events = await collectEvents(
-        transport.step({
-          input: [
-            { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Ping' }] },
-          ],
-        })
-      );
+    const events = await collectEvents(
+      transport.step({
+        input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: 'Ping' }] }],
+      })
+    );
 
-      expect(resolvedMeta).toMatchObject({
-        name: 'custom:lab-endpoint',
-        label: 'Lab Gateway',
-        modelFactory: {
-          adapter: 'openai-compatible',
-          baseUrl: 'https://models.lab.example/v1',
-        },
-      });
-      expect(readCredential).toHaveBeenCalledWith(
-        KEYRING_SERVICE,
-        resolvedMeta!.credential.keyringAccount
-      );
-      expect(events.map((e) => e.event)).toEqual(['accepted', 'text_delta', 'finish']);
-    } finally {
-      db.close();
-    }
+    expect(resolvedMeta).toMatchObject({
+      name: 'custom:lab-endpoint',
+      label: 'Lab Gateway',
+      modelFactory: {
+        adapter: 'openai-compatible',
+        baseUrl: 'https://models.lab.example/v1',
+      },
+    });
+    expect(readCredential).toHaveBeenCalledWith(
+      KEYRING_SERVICE,
+      resolvedMeta!.credential.keyringAccount
+    );
+    expect(events.map((e) => e.event)).toEqual(['accepted', 'text_delta', 'finish']);
   });
 
   it('adapts HostedCodexGatewayWorkflow as a strict HostedStreamEvent subtype transport', async () => {

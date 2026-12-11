@@ -143,111 +143,107 @@ describe('conversation ledger projection parity', () => {
   });
 
   it('compares projected JSONL against real SQLite message rows', async () => {
-    const db: Database.Database = createTestDb();
-    try {
-      ensureSchema(db, ':memory:');
-      db.prepare(
-        `INSERT INTO conversations (
+    using db: Database.Database = createTestDb();
+    ensureSchema(db, ':memory:');
+    db.prepare(
+      `INSERT INTO conversations (
           id, title, workspace_path, pinned, provider, model, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run('conv-sqlite', 'Parity', null, 0, 'anthropic', 'claude-sonnet', 1, 1);
-      db.prepare(
-        `INSERT INTO chat_turns (
+    ).run('conv-sqlite', 'Parity', null, 0, 'anthropic', 'claude-sonnet', 1, 1);
+    db.prepare(
+      `INSERT INTO chat_turns (
           id, conversation_id, route_kind, host_id, provider, model, transport,
           authority_profile_id, permission_mode, route_snapshot_json, status, started_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        'turn-1',
-        'conv-sqlite',
-        'provider',
-        'anthropic',
-        'anthropic',
-        'claude-sonnet',
-        null,
-        null,
-        null,
-        '{"routeKind":"provider"}',
-        'completed',
-        1
-      );
-      db.prepare(
-        `INSERT INTO messages (
+    ).run(
+      'turn-1',
+      'conv-sqlite',
+      'provider',
+      'anthropic',
+      'anthropic',
+      'claude-sonnet',
+      null,
+      null,
+      null,
+      '{"routeKind":"provider"}',
+      'completed',
+      1
+    );
+    db.prepare(
+      `INSERT INTO messages (
           id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run('msg-user', 'conv-sqlite', 'turn-1', 'user', 'List files', null, null, 1);
-      db.prepare(
-        `INSERT INTO messages (
+    ).run('msg-user', 'conv-sqlite', 'turn-1', 'user', 'List files', null, null, 1);
+    db.prepare(
+      `INSERT INTO messages (
           id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run('msg-assistant', 'conv-sqlite', 'turn-1', 'assistant', 'I will check. ', null, null, 2);
-      db.prepare(
-        `INSERT INTO messages (
+    ).run('msg-assistant', 'conv-sqlite', 'turn-1', 'assistant', 'I will check. ', null, null, 2);
+    db.prepare(
+      `INSERT INTO messages (
           id, conversation_id, turn_id, role, content, tool_name, tool_call_id, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        'msg-tool',
-        'conv-sqlite',
-        'turn-1',
-        'tool',
-        JSON.stringify({
-          input: { path: '/workspace' },
-          output: { files: ['a.gb'] },
-          isError: false,
-        }),
-        'list_files',
-        'tc-1',
-        3
-      );
+    ).run(
+      'msg-tool',
+      'conv-sqlite',
+      'turn-1',
+      'tool',
+      JSON.stringify({
+        input: { path: '/workspace' },
+        output: { files: ['a.gb'] },
+        isError: false,
+      }),
+      'list_files',
+      'tc-1',
+      3
+    );
 
-      const ledger = writer();
-      await ledger.append({
-        conversation_id: 'conv-sqlite',
-        turn_id: 'turn-1',
-        source: 'app:chat',
-        provider: 'anthropic',
-        model: 'claude-sonnet',
-        stream_event_type: 'user-message',
-        payload: { message: { role: 'user', content: 'List files' } },
-      });
-      await ledger.append({
-        conversation_id: 'conv-sqlite',
-        turn_id: 'turn-1',
-        source: 'provider:vercel',
-        provider: 'anthropic',
-        model: 'claude-sonnet',
-        stream_event_type: 'text-delta',
-        payload: { type: 'text-delta', id: 'text-1', text: 'I will check. ' },
-      });
-      await ledger.append({
-        conversation_id: 'conv-sqlite',
-        turn_id: 'turn-1',
-        source: 'provider:vercel',
-        provider: 'anthropic',
-        model: 'claude-sonnet',
-        stream_event_type: 'tool-result',
-        payload: {
-          type: 'tool-result',
-          toolCallId: 'tc-1',
-          toolName: 'list_files',
-          input: { path: '/workspace' },
-          output: { files: ['a.gb'] },
-        },
-      });
+    const ledger = writer();
+    await ledger.append({
+      conversation_id: 'conv-sqlite',
+      turn_id: 'turn-1',
+      source: 'app:chat',
+      provider: 'anthropic',
+      model: 'claude-sonnet',
+      stream_event_type: 'user-message',
+      payload: { message: { role: 'user', content: 'List files' } },
+    });
+    await ledger.append({
+      conversation_id: 'conv-sqlite',
+      turn_id: 'turn-1',
+      source: 'provider:vercel',
+      provider: 'anthropic',
+      model: 'claude-sonnet',
+      stream_event_type: 'text-delta',
+      payload: { type: 'text-delta', id: 'text-1', text: 'I will check. ' },
+    });
+    await ledger.append({
+      conversation_id: 'conv-sqlite',
+      turn_id: 'turn-1',
+      source: 'provider:vercel',
+      provider: 'anthropic',
+      model: 'claude-sonnet',
+      stream_event_type: 'tool-result',
+      payload: {
+        type: 'tool-result',
+        toolCallId: 'tc-1',
+        toolName: 'list_files',
+        input: { path: '/workspace' },
+        output: { files: ['a.gb'] },
+      },
+    });
 
-      await expect(
-        runConversationLedgerSQLiteProjectionParity({
-          reader: ledger,
-          db,
-          conversationIds: ['conv-sqlite'],
-        })
-      ).resolves.toMatchObject({
-        ok: true,
-        checked_conversation_count: 1,
-        results: [{ conversation_id: 'conv-sqlite', projected_count: 3, live_count: 3 }],
-      });
-    } finally {
-      db.close();
-    }
+    await expect(
+      runConversationLedgerSQLiteProjectionParity({
+        reader: ledger,
+        db,
+        conversationIds: ['conv-sqlite'],
+      })
+    ).resolves.toMatchObject({
+      ok: true,
+      checked_conversation_count: 1,
+      results: [{ conversation_id: 'conv-sqlite', projected_count: 3, live_count: 3 }],
+    });
   });
 
   it('projects through real JSONL readback while ignoring a torn trailing line', async () => {

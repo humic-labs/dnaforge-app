@@ -211,7 +211,7 @@ describe('provider reference resolution matrix', () => {
   });
 
   it('never offers the same-named, byte-identical twin as a candidate', () => {
-    const db = createSchemaTestDb();
+    using db = createSchemaTestDb();
     seedWorkspace(db, 1);
     seedEntity(db, 'sequence-intended', 1, 'Controlled Corpus Sequence');
     seedEntity(db, 'sequence-twin', 1, 'Controlled Corpus Sequence');
@@ -260,11 +260,10 @@ describe('provider reference resolution matrix', () => {
       status: 'resolved',
       entityId: 'sequence-intended',
     });
-    db.close();
   });
 
   it('does not offer an entity from a workspace the caller did not allow', () => {
-    const db = createSchemaTestDb();
+    using db = createSchemaTestDb();
     seedWorkspace(db, 1);
     seedWorkspace(db, 2);
     seedEntity(db, 'sequence-elsewhere', 2, 'Elsewhere');
@@ -290,11 +289,10 @@ describe('provider reference resolution matrix', () => {
         allowedRegistryEntityIds: [],
       })
     ).toEqual([]);
-    db.close();
   });
 
   it('does not offer an entity of a different object class', () => {
-    const db = createSchemaTestDb();
+    using db = createSchemaTestDb();
     seedWorkspace(db, 1);
     seedEntity(db, 'notebook-entity', 1, 'A notebook', 'notebook');
     upsertProviderBinding(db, {
@@ -319,7 +317,6 @@ describe('provider reference resolution matrix', () => {
         allowedRegistryEntityIds: [],
       })
     ).toEqual([]);
-    db.close();
   });
 });
 
