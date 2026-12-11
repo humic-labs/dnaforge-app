@@ -9,6 +9,8 @@ import {
   type WorkspaceRow,
 } from '../../db/workspace-directory-read';
 import { listProjectEditFolders } from './project-edit-folders';
+import { waitForNativeFileDocumentReadiness } from '../workspace/public/file-document-readiness';
+import type { ManagedWorkspaceLifecycleRequest } from '../../shared/workspace-git-types';
 
 export { TRASH_RETENTION_MS };
 
@@ -99,41 +101,41 @@ export function listWorkspaceLibraryAndEditFolders() {
   return Promise.all([listWorkspaceLibrary(read), listProjectEditFolders({}, read)]);
 }
 
-export async function archiveWorkspace(repoUuid: string): Promise<number> {
-  return (await platform().workspace.transitionLifecycle({ action: 'archive-by-uuid', repoUuid }))
-    .changed;
+// Main refuses lifecycle changes until the projects just enrolled have transferred their earlier
+// drafts, so wait for that enrollment to settle first.
+async function transitionLifecycle(request: ManagedWorkspaceLifecycleRequest): Promise<number> {
+  await waitForNativeFileDocumentReadiness().catch(() => {});
+  return (await platform().workspace.transitionLifecycle(request)).changed;
 }
 
-export async function archiveWorkspaceByPath(repoPath: string): Promise<number> {
-  return (await platform().workspace.transitionLifecycle({ action: 'archive-by-path', repoPath }))
-    .changed;
+export function archiveWorkspace(repoUuid: string): Promise<number> {
+  return transitionLifecycle({ action: 'archive-by-uuid', repoUuid });
+}
+
+export function archiveWorkspaceByPath(repoPath: string): Promise<number> {
+  return transitionLifecycle({ action: 'archive-by-path', repoPath });
 }
 
 export async function renameWorkspaceByPath(repoPath: string, name: string): Promise<number> {
   return (await platform().workspace.rename({ repoPath, name })).changed;
 }
 
-export async function trashWorkspaceByPath(repoPath: string): Promise<number> {
-  return (await platform().workspace.transitionLifecycle({ action: 'trash-by-path', repoPath }))
-    .changed;
+export function trashWorkspaceByPath(repoPath: string): Promise<number> {
+  return transitionLifecycle({ action: 'trash-by-path', repoPath });
 }
 
-export async function restoreFromTrash(project: string | WorkspaceLibraryEntry): Promise<number> {
-  return (
-    await platform().workspace.transitionLifecycle(
-      typeof project === 'string'
-        ? { action: 'restore-trash-by-uuid', repoUuid: project }
-        : { action: 'restore-trash-by-path', repoPath: project.repoPath }
-    )
-  ).changed;
+export function restoreFromTrash(project: string | WorkspaceLibraryEntry): Promise<number> {
+  return transitionLifecycle(
+    typeof project === 'string'
+      ? { action: 'restore-trash-by-uuid', repoUuid: project }
+      : { action: 'restore-trash-by-path', repoPath: project.repoPath }
+  );
 }
 
-export async function restoreWorkspace(project: string | WorkspaceLibraryEntry): Promise<number> {
-  return (
-    await platform().workspace.transitionLifecycle(
-      typeof project === 'string'
-        ? { action: 'restore-archive-by-uuid', repoUuid: project }
-        : { action: 'restore-archive-by-path', repoPath: project.repoPath }
-    )
-  ).changed;
+export function restoreWorkspace(project: string | WorkspaceLibraryEntry): Promise<number> {
+  return transitionLifecycle(
+    typeof project === 'string'
+      ? { action: 'restore-archive-by-uuid', repoUuid: project }
+      : { action: 'restore-archive-by-path', repoPath: project.repoPath }
+  );
 }
