@@ -2,7 +2,9 @@ name: macOS package rehearsal
 on:
   workflow_dispatch:
   pull_request:
-    branches: [dev, staging, prod]
+    branches: [staging, prod]
+  push:
+    branches-ignore: [staging, prod]
     paths:
       - .github/workflows/macos-package-rehearsal.yml
       - e2e/electron/release-only-migrations-packaged.e2e.ts
@@ -10,6 +12,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: macos-package-rehearsal-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   package:
@@ -29,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -52,6 +59,8 @@ jobs:
           node scripts/check-code-editor-chunk.cjs
           export RECEIPTS="$RUNNER_TEMP/package-rehearsal"
           mkdir -p "$RECEIPTS"
+          jq -n --arg repository "$GITHUB_REPOSITORY" --arg commit "$(git rev-parse HEAD)" --arg arch "$ARCH" \
+            '{repository: $repository, commit: $commit, architecture: $arch}' > "$RECEIPTS/source.json"
           resources/binaries/waypoint-api-"$TARGET"/waypoint-api --verify-genome-runtime > "$RECEIPTS/runtime.json"
           jq -e '.schema == "dnaforge.genome-runtime-capability.v1"
             and .capability == "genome.pysam-htslib.v1"
