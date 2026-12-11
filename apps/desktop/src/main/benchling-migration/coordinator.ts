@@ -174,7 +174,9 @@ function createMigrationRunState(): MigrationRunState {
 
 export class LocalBenchlingMigrationCoordinator {
   private readonly runs = new Map<string, MigrationRunState>();
-  private readonly lifecycleListeners = new Set<(event: BenchlingMigrationLifecycleEvent) => void>();
+  private readonly lifecycleListeners = new Set<
+    (event: BenchlingMigrationLifecycleEvent) => void
+  >();
   private workspaceCreation: Promise<MigrationRun> | null = null;
   private localBundleIntake: Promise<MigrationRun> | null = null;
 
@@ -194,12 +196,12 @@ export class LocalBenchlingMigrationCoordinator {
     if (!ops) return false;
     return Boolean(
       ops.starting ||
-        ops.running ||
-        ops.unlocking ||
-        ops.recovering ||
-        ops.autoResuming ||
-        ops.bestEffort ||
-        ops.discarding
+      ops.running ||
+      ops.unlocking ||
+      ops.recovering ||
+      ops.autoResuming ||
+      ops.bestEffort ||
+      ops.discarding
     );
   }
 
@@ -1195,12 +1197,7 @@ export class LocalBenchlingMigrationCoordinator {
       totalItems: totalBytes,
       warnings: [],
     };
-    for (const listener of this.runs.get(run.id)?.listeners ?? []) {
-      try {
-        listener(progress);
-      } catch {}
-    }
-    this.emitLifecycle({ kind: 'progress', progress });
+    this.notifyProgress(progress);
   }
 
   async preflight(runId: string): Promise<MigrationPreflight> {
@@ -1828,6 +1825,9 @@ export class LocalBenchlingMigrationCoordinator {
         }
       );
       this.scheduleBestEffortStagingCleanup(failed.id, next.id);
+      // The failure was withheld while the fallback could still fail to start. Its successor now
+      // exists, so the failed run's subscribers can learn it ended and read the active run again.
+      this.notifyProgress({ run: failed });
       return next;
     } catch (error) {
       console.error('[benchling-migration] best-effort file fallback could not start', error);
@@ -2270,12 +2270,15 @@ export class LocalBenchlingMigrationCoordinator {
     } finally {
       ownedStore?.close();
     }
-    const progress = {
+    this.notifyProgress({
       run,
       message,
       ...(store ? safeMigrationProgressFacts(run, store) : {}),
-    };
-    for (const listener of this.runs.get(run.id)?.listeners ?? []) {
+    });
+  }
+
+  private notifyProgress(progress: BenchlingMigrationCoordinatorProgress): void {
+    for (const listener of this.runs.get(progress.run.id)?.listeners ?? []) {
       try {
         listener(progress);
       } catch {}

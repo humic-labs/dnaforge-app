@@ -402,6 +402,8 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
       buildLocalProjectionPlans: async (job) => runLocalProjectionWorkerJob(job),
     });
     const first = await importer.importLocalBundle(zip, undefined, 'Retry fixture');
+    const firstRunStates: string[] = [];
+    importer.subscribeProgress(first.id, ({ run }) => firstRunStates.push(run.state));
     let completed: MigrationRun | undefined;
     await vi.waitFor(
       async () => {
@@ -440,6 +442,7 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
       store.close();
     }
     expect((await importer.getRun(first.id)).state).toBe('failed');
+    expect(firstRunStates.at(-1)).toBe('failed');
     expect(readFileSync(zip)).toEqual(Buffer.from(original));
     writeFileSync(zip, Buffer.from(original).subarray(0, original.length - 1));
     await expect(importer.retryLocalBundleWithoutFailedFile(first.id)).rejects.toThrow();
