@@ -1,3 +1,4 @@
+import type { SelectionState } from '../../../apps/desktop/src/features/sequence/selection-state';
 import type {
   createShellTestUtilities,
   createWorkspaceTestMethods,
@@ -13,36 +14,18 @@ declare global {
       'applyDevScenarioPreset' | 'applyScenarioDev' | 'resetToLiveState'
     >;
     __e2eTestUtils?: ReturnType<typeof createShellTestUtilities>;
-    __test?: Pick<
-      RendererTestApi,
-      | 'openSequenceTab'
-      | 'getLoadedSequences'
-      | 'getSequenceStore'
-      | 'getCanvasStore'
-      | 'getCanvasState'
-      | 'openFileAndGetDocument'
-    > &
+    __test?: RendererTestApi &
       Partial<
         Pick<
-          RendererTestApi,
-          | 'seedNotebookPrimerArtifact'
-          | 'pdfTestControl'
-          | 'pdfReviewStateForTest'
-          | 'resolveSequenceDocumentIdForSource'
-          | 'getJunctionWorkbenchEnabled'
-          | 'setJunctionWorkbenchEnabled'
-          | 'getJunctionWorkbenchViewportVariant'
-          | 'setJunctionWorkbenchViewportVariant'
-          | 'getAssemblyState'
-        > &
-          Pick<
-            ReturnType<typeof createWorkspaceTestMethods>,
-            | 'reconcileWorkspaceRootForTest'
-            | 'createNotebookArtifact'
-            | 'mountFolderInPlace'
-            | 'waitForWorkspaceReconcileIdle'
-          >
-      >;
+          ReturnType<typeof createWorkspaceTestMethods>,
+          | 'reconcileWorkspaceRootForTest'
+          | 'createNotebookArtifact'
+          | 'mountFolderInPlace'
+          | 'waitForWorkspaceReconcileIdle'
+        >
+      > & {
+        workspaceSelection?: Record<string, { selection: SelectionState }>;
+      };
     __canvasStore?: unknown;
     __chatStore?: unknown;
     __storeRefs?: {

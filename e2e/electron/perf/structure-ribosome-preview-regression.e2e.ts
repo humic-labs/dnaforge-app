@@ -1,4 +1,8 @@
 // @electron-lane macos-gpu
+import type {
+  ResolverResult,
+  StructureCandidate,
+} from '../../../apps/desktop/src/features/structure-drawer/types/structure-drawer';
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -324,61 +328,8 @@ type VisualIntegritySummary = {
   };
 };
 
-type StructureCandidate = {
-  id: string;
-  provider: 'pdb';
-  structure: {
-    kind: 'pdb';
-    pdbId: string;
-    providerIdentityKey: string;
-    pdbEntityId: string;
-  };
-  label: string;
-  group: 'rcsb';
-  rank: number;
-  metadata: {
-    pdbId: string;
-    title: string;
-    method: string;
-    resolution: number;
-    chainCount: number;
-    chainIds: string[];
-    polymerTypes: string[];
-    entityDescriptions: string[];
-    organism: string;
-    sourceUrl: string;
-  };
-  provenance: {
-    resolverSource: 'rcsb_sequence';
-    identity: number;
-    structureIdentity: {
-      kind: 'rcsb';
-      providerIdentityKey: string;
-      pdbId: string;
-      pdbEntityId: string;
-    };
-  };
-};
-
 declare global {
   interface Window {
-    __test?: Pick<
-      RendererTestApi,
-      | 'openFile'
-      | 'setStructureDrawerResolverResultForTest'
-      | 'openStructureDrawerForAnnotationLabel'
-      | 'getStructureDrawerState'
-    > &
-      Partial<
-        Pick<
-          RendererTestApi,
-          | 'closeAllTabs'
-          | 'clearStructureBytesCacheForTest'
-          | 'getStructureRepresentationDiagnostics'
-          | 'getStructureRenderTransactionDiagnostics'
-          | 'requestStructureDrawDiagnostics'
-        >
-      >;
     __clearStructureCache?: () => Promise<void> | void;
     __WAYPOINT_E2E_FETCH_LOG__?: FetchLogEntry[];
     __WAYPOINT_STRUCTURE_HOVER_HIGHLIGHT__?: {
@@ -661,7 +612,7 @@ function rrlCRibosomeCandidateResult() {
     recommendedCandidateId: candidate7zp8.id,
     candidates: [candidate7zp8, candidate7nbu],
     confidenceNote: 'Ribosome visualization pressure benchmark',
-  };
+  } satisfies ResolverResult;
 }
 
 function rrsC9q87CandidateResult() {
@@ -742,7 +693,7 @@ function rrsC9q87CandidateResult() {
     recommendedCandidateId: candidate9q87.id,
     candidates: [candidate9q87],
     confidenceNote: '16S ribosome hover pressure benchmark',
-  };
+  } satisfies ResolverResult;
 }
 
 function rrsC6zu1CandidateResult() {
@@ -829,7 +780,7 @@ function rrsC6zu1CandidateResult() {
     recommendedCandidateId: candidate6zu1.id,
     candidates: [candidate6zu1],
     confidenceNote: '16S ribosome loaded visual-integrity regression',
-  };
+  } satisfies ResolverResult;
 }
 
 function ribosomeCandidate(input: {

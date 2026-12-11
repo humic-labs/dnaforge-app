@@ -1,9 +1,12 @@
 // @electron-lane informational
+import type {
+  ResolverResult,
+  StructureCandidate,
+} from '../../apps/desktop/src/features/structure-drawer/types/structure-drawer';
 
 import { expect, test as base } from './electron-fixtures';
 import { REAL_GPU_ONLY_SKIP_REASON, shouldSkipWithoutRealGpu } from './fixtures/molstar-live-webgl';
 import { join } from 'node:path';
-import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { jsonAttachment } from '../helpers/test-attachments';
 
 const POSTER_ROUTE = '**/external/structure/poster/**';
@@ -28,19 +31,6 @@ const test = base.extend<{ structurePosters: { requestCount: number } }>({
     }
   },
 });
-
-declare global {
-  interface Window {
-    __test?: Pick<
-      RendererTestApi,
-      | 'openFileAndGetDocument'
-      | 'openStructureDrawer'
-      | 'setStructureDrawerResolverResultForTest'
-      | 'getStructureDrawerState'
-      | 'forceStructureDrawerError'
-    >;
-  }
-}
 
 const SCREENSHOT_OPTS = {
   threshold: 0.1,
@@ -76,7 +66,7 @@ const PDB_CANDIDATE = {
     sourceUrl: 'https://www.rcsb.org/structure/1TUP',
   },
   provenance: { resolverSource: 'pdb_xref', identity: 1 },
-};
+} satisfies StructureCandidate;
 
 const ALPHAFOLD_CANDIDATE = {
   id: 'alphafold:AF:P0AD86:F1:LATEST:all',
@@ -90,7 +80,7 @@ const ALPHAFOLD_CANDIDATE = {
     meanPlddt: 84.5,
   },
   provenance: { resolverSource: 'uniprot_xref', identity: 1 },
-};
+} satisfies StructureCandidate;
 
 const PDB_RESULT = {
   source: 'pdb_xref',
@@ -98,7 +88,7 @@ const PDB_RESULT = {
   structure: PDB_CANDIDATE.structure,
   recommendedCandidateId: PDB_CANDIDATE.id,
   candidates: [PDB_CANDIDATE],
-};
+} satisfies ResolverResult;
 
 const UNIPROT_RESULT = {
   source: 'uniprot_xref',
@@ -107,7 +97,7 @@ const UNIPROT_RESULT = {
   recommendedCandidateId: ALPHAFOLD_CANDIDATE.id,
   candidates: [ALPHAFOLD_CANDIDATE],
   confidenceNote: 'Mean pLDDT 84.5',
-};
+} satisfies ResolverResult;
 
 let mountedSequenceDocumentId = '';
 let rendererErrors: string[] = [];
