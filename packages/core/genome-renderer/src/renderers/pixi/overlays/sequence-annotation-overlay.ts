@@ -79,7 +79,6 @@ import {
   transcriptIntronGapRanges,
   transcriptIntronLineOutlineCommands,
   lerp as annotationLerp,
-  type OutlineCommand,
 } from './annotation-feature-geometry';
 import {
   visibleCenterFromPolygon as annotationVisibleCenterFromPolygon,
