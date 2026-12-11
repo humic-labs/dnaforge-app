@@ -57,6 +57,11 @@
       "reason": "The Not Responding prompt waits until the window has focus, and the test window is not focused on standard macOS runners. After the spec emits unresponsive, no prompt appears, its Reload choice never runs and the expected renderer crash never comes (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723). blank-window-recovery.e2e.ts handles the same condition by overriding isFocused from the main process; this spec needs the window focused in a way the test rules allow.",
       "since": "2026-12-10"
     },
+    "e2e/electron/structure-ask-agent-loop.e2e.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-11",
+      "reason": "Intermittent in the full suite: \"local multi-chain PDB drop keeps the residue inventory usable @evidence\" failed in all four macOS suite runs after its lift, each at a different step: a 120 s test timeout during the Mol* canvas screenshot in https://github.com/humic-labs/dnaforge-app/actions/runs/48661723736, during a structure snapshot poll in https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, at the legacy notebook check in dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48674547215, and a notebook deep-equality mismatch in https://github.com/humic-labs/dnaforge-app/actions/runs/48672781653. The same test passes alone in about 37 s (https://github.com/humic-labs/dnaforge-app/actions/runs/48656056988). With the test window at its full 1200 x 800 on macOS it still timed out after 120 s, at the residue-A-57 right-click (https://github.com/humic-labs/dnaforge-app/actions/runs/48820843776, macOS group 6), so the window size is not its cause."
+    },
     "e2e/electron/structure-drawer.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
