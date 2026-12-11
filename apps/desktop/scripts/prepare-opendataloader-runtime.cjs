@@ -19,6 +19,13 @@ const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { Arch } = require('builder-util');
 
+const {
+  parseJavaModules,
+  runtimeReceiptDrift,
+  runtimeReceiptMetadata,
+  treeFileBytes,
+} = require('./lib/opendataloader-runtime.cjs');
+
 const DESKTOP_ROOT = resolve(__dirname, '..');
 const MANIFEST_PATH = join(DESKTOP_ROOT, 'resources', 'opendataloader-runtime.json');
 const MAX_RUNTIME_IMAGE_BYTES = 100_000_000;
@@ -211,14 +218,6 @@ function parseJdepsModules(output) {
     .filter(Boolean);
 }
 
-function parseJavaModules(output) {
-  return output
-    .trim()
-    .split(/\s+/u)
-    .map((entry) => entry.split('@')[0])
-    .filter(Boolean);
-}
-
 function assertSameModuleSet(actual, expected, label) {
   const actualSorted = [...actual].sort();
   const expectedSorted = [...expected].sort();
@@ -286,16 +285,6 @@ function createRuntimeImage({ runtimeHome, destination, jarPath, target, image }
   return image.resolvedModules;
 }
 
-function treeFileBytes(root) {
-  const metadata = lstatSync(root);
-  if (metadata.isSymbolicLink()) return 0;
-  if (metadata.isFile()) return metadata.size;
-  if (!metadata.isDirectory()) {
-    throw new Error(`OpenDataLoader runtime contains an unsupported filesystem entry: ${root}`);
-  }
-  return readdirSync(root).reduce((total, entry) => total + treeFileBytes(join(root, entry)), 0);
-}
-
 async function download(url, destination) {
   const response = await fetch(url, { redirect: 'follow' });
   if (!response.ok || !response.body) {
@@ -360,6 +349,7 @@ async function prepareRuntime(target) {
   const runtime = manifest.runtime.targets[target];
   if (!runtime) throw new Error(`No pinned OpenDataLoader runtime for ${target}.`);
   const image = manifest.runtime.image;
+  const metadata = runtimeReceiptMetadata(manifest, target);
 
   const parserRoot = join(DESKTOP_ROOT, 'resources', 'binaries', 'opendataloader-pdf');
   const destination = join(parserRoot, target);
@@ -380,22 +370,7 @@ async function prepareRuntime(target) {
   ) {
     const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
     if (
-      receipt.target === target &&
-      receipt.parserName === manifest.parser.name &&
-      receipt.parserPackage === manifest.parser.package &&
-      receipt.parserVersion === manifest.parser.version &&
-      receipt.parserJarSha256 === manifest.parser.jarSha256 &&
-      receipt.parserMode === manifest.parser.mode &&
-      receipt.parserConfiguration === manifest.parser.configuration &&
-      receipt.parserContractMarker === manifest.parser.contractMarker &&
-      receipt.runtimeVendor === manifest.runtime.vendor &&
-      receipt.runtimeVersion === manifest.runtime.version &&
-      receipt.runtimeVersionOutput === manifest.runtime.versionOutput &&
-      receipt.runtimeImageMode === image.mode &&
-      receipt.runtimeToolchainSha256 === runtime.sha256 &&
-      JSON.stringify(receipt.runtimeModuleRoots) === JSON.stringify(image.moduleRoots) &&
-      JSON.stringify(receipt.runtimeResolvedModules) === JSON.stringify(image.resolvedModules) &&
-      JSON.stringify(receipt.runtimeJlinkOptions) === JSON.stringify(image.options) &&
+      runtimeReceiptDrift(receipt, metadata).length === 0 &&
       receipt.runtimeImageBytes === treeFileBytes(join(destination, 'runtime')) &&
       receipt.runtimeImageBytes <= image.maxBytes
     ) {
@@ -444,7 +419,7 @@ async function prepareRuntime(target) {
       );
     }
     const runtimeDestination = join(assembled, 'runtime');
-    const resolvedModules = createRuntimeImage({
+    createRuntimeImage({
       runtimeHome,
       destination: runtimeDestination,
       jarPath: jarSource,
@@ -464,29 +439,7 @@ async function prepareRuntime(target) {
     copyFileSync(jarSource, join(assembled, 'opendataloader-pdf-cli.jar'));
     writeFileSync(
       join(assembled, 'runtime-receipt.json'),
-      `${JSON.stringify(
-        {
-          target,
-          parserName: manifest.parser.name,
-          parserPackage: manifest.parser.package,
-          parserVersion: manifest.parser.version,
-          parserJarSha256: manifest.parser.jarSha256,
-          parserMode: manifest.parser.mode,
-          parserConfiguration: manifest.parser.configuration,
-          parserContractMarker: manifest.parser.contractMarker,
-          runtimeVendor: manifest.runtime.vendor,
-          runtimeVersion: manifest.runtime.version,
-          runtimeVersionOutput: manifest.runtime.versionOutput,
-          runtimeImageMode: image.mode,
-          runtimeToolchainSha256: runtime.sha256,
-          runtimeModuleRoots: image.moduleRoots,
-          runtimeResolvedModules: resolvedModules,
-          runtimeJlinkOptions: image.options,
-          runtimeImageBytes,
-        },
-        null,
-        2
-      )}\n`
+      `${JSON.stringify({ ...metadata, runtimeImageBytes }, null, 2)}\n`
     );
     if (!target.startsWith('win32-')) {
       chmodSync(join(assembled, 'runtime', 'bin', 'java'), 0o755);
