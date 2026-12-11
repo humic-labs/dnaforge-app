@@ -138,7 +138,8 @@ for (const inactive of inactiveCases) {
       await expect(rows).toHaveCount(1);
       await expect(rows.first().getByText('1001 → 1018', { exact: true })).toBeVisible();
       await rows.first().click();
-      await page.clock.runFor(350);
+      // Wrap navigation animates for 350 ms from the frame that starts it, which can follow the click.
+      await page.clock.runFor(400);
       const current = await sourceViewport(page, CURRENT_START);
       snapshots.push({ phase: 'current-recovery', ...current });
       expect(current.currentMatchVisible).toBe(true);
