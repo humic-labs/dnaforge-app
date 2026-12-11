@@ -1,4 +1,4 @@
-// @electron-lane macos-gpu
+// @electron-lane linux
 
 import type { ElectronApplication } from '@playwright/test';
 import { test, expect } from './electron-fixtures';
@@ -44,6 +44,9 @@ test('existing project records and writes recover after the Not Responding reloa
   expect(before.roots.length).toBeGreaterThanOrEqual(2);
   expect(before.records.length).toBeGreaterThan(0);
   await expect(page.getByTestId('project-index-error')).toHaveCount(0);
+
+  // The Not Responding prompt waits until the window has focus, as it would after the user clicks it.
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus());
 
   await interceptDialog(electronApp, 1);
   const previousTestMode = await electronApp.evaluate(() => process.env.WAYPOINT_TEST);
