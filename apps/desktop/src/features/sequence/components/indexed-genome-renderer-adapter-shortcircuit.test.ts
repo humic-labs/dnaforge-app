@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GenomeFeature, ResolvedAnnotation } from '@waypoint/genome-data';
 
 import { resolveAnnotationFeaturesForViewer } from './indexed-genome-legacy-adapter';
-import * as splicedResolver from './spliced-feature-resolver';
+import * as splicedResolver from '../../../shared/spliced-feature-resolver';
 
 function feature(overrides: Partial<GenomeFeature> = {}): GenomeFeature {
   return {
