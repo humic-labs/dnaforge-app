@@ -42,36 +42,6 @@
       "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpD command-click preserves 6OQR beta-chain register across D/E/F protomers\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"rendering\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
       "since": "2026-12-10"
     },
-    "e2e/electron/atpd-drawer-multimer-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpD structure AA row replaces sequence selection across D/E/F protomers\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"rendering\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/atpe-multimer-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpE sequence residue selection selects every linked 6OQR c-ring protomer\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"rendering\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/atpg-canvas2d-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"Cmd-click on the real MG1655 atpG CDS-slice 2D label strip selects that residue while the structure \": Error: expect(received).toBe(expected) // Object.is equality / Expected: true / Received: false. The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/atpg-drawer-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG structure AA row click selects through visible saved highlights\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/atpg-ownership-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG drawer preserves sequence-origin selections when structure selections change\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'blocks') after the structure loads.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/atpg-tracks-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG 2d command-click selects structure and top amino-acid DOM state\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'blocks') after the structure loads.",
-      "since": "2026-12-10"
-    },
     "e2e/electron/auth-operation-ownership.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
@@ -116,16 +86,6 @@
       "owner": "@pnciaccia",
       "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"hosted feedback uses HTTP receipts and preserves its draft until accepted\": Recorded feature final state did not capture.",
       "since": "2026-12-09"
-    },
-    "e2e/electron/molstar-clear-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG blank MolStar canvas click and explicit clear clear every synced surface\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/molstar-command-cross-surface.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on macos-latest (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141). First: \"real MG1655 atpG MolStar canvas Cmd-click selects the source sequence codon\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"ready\" / Received: \"error\". The MolStar viewer logs TypeError: Cannot read properties of undefined (reading 'cell') after the structure loads.",
-      "since": "2026-12-10"
     },
     "e2e/electron/msa-managed-operation.e2e.ts": {
       "owner": "@pnciaccia",
@@ -190,11 +150,6 @@
     "e2e/electron/sequence-find-inactive-query-ownership.e2e.ts": {
       "owner": "@pnciaccia",
       "reason": "1 of 4 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Find broad query retires in-flight Wrap navigation and permits a fresh result\": Error: expect(received).toBeLessThanOrEqual(expected). Expected: <= 0.5 Received:    1",
-      "since": "2026-12-10"
-    },
-    "e2e/electron/sequence-indexed-wheel.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Needs a prepared GRCh38 reference asset cache named by DNAFORGE_REFERENCE_ASSET_CACHE_ROOT, which hosted runners do not have (https://github.com/humic-labs/dnaforge-app/actions/runs/48504354141).",
       "since": "2026-12-10"
     },
     "e2e/electron/sleep-wake-recovery.e2e.ts": {
