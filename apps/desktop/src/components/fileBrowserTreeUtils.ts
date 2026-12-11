@@ -49,6 +49,7 @@ export function indexVisibleBrowserEntries(
     { entry: FileBrowserTreeEntry; parentId: string | null; index: number }
   >();
   const ids: string[] = [];
+  const childrenByDirectory = new WeakMap<FileEntry, FileBrowserTreeEntry[]>();
 
   function visit(children: FileEntry[], path: string, parentId: string | null) {
     const siblings = sortBrowserEntries([...children, ...(catalogEntriesByParent.get(path) ?? [])]);
@@ -61,7 +62,7 @@ export function indexVisibleBrowserEntries(
         entry.children &&
         expandedPaths.has(entry.path)
       ) {
-        visit(entry.children, entry.path, entry.entryId);
+        childrenByDirectory.set(entry, visit(entry.children, entry.path, entry.entryId));
       }
     }
     return siblings;
@@ -74,7 +75,7 @@ export function indexVisibleBrowserEntries(
     if (anchor === undefined || active === undefined) return [activeId];
     return ids.slice(Math.min(anchor, active), Math.max(anchor, active) + 1);
   }
-  return { roots, ids, byId, range };
+  return { roots, ids, byId, range, childrenByDirectory };
 }
 
 export function workspaceRelativePathForPath(
@@ -114,6 +115,7 @@ export function withPendingArtifacts(
   parentPath: string,
   pendingArtifacts: PendingArtifactCreate[]
 ): FileEntry[] {
+  if (!pendingArtifacts.length) return entries;
   const childEntries = entries.map((entry) => {
     if (!entry.isDirectory) return entry;
     if (!entry.children) return entry;
