@@ -56,19 +56,16 @@ describe('RetainedLinearPresenter', () => {
     expect(presenter.retainedTranscriptDecorationGraphics.position.x).toBe(0);
   });
 
-  it('does not hop leftover overviewCacheContext through the retained presenter', () => {
+  it('builds the overview context from the attached layout', () => {
     const overlay = new IndexedAnnotationOverlay();
     const presenter = overlay.getRetainedLinearPresenterForTest();
-    const leftover = (
-      presenter as unknown as {
-        overlay: { overviewCacheContext: () => ReturnType<typeof presenter.overviewCacheContext> };
-      }
-    ).overlay;
-    const fromLeftover = leftover.overviewCacheContext();
-    const fromPresenter = presenter.overviewCacheContext();
-    expect(fromLeftover.genomeLength).toBe(fromPresenter.genomeLength);
-    expect(fromLeftover.features).toBe(fromPresenter.features);
-    expect(typeof fromLeftover.getOffset).toBe('function');
-    expect(typeof fromPresenter.getOffset).toBe('function');
+    const layout = overlay.getLayoutStateForTest();
+    layout.genomeLength = 120;
+    const context = presenter.overviewCacheContext();
+    expect(context.genomeLength).toBe(120);
+    expect(context.features).toBe(layout.features);
+    expect(typeof context.getOffset).toBe('function');
+    layout.genomeLength = 250;
+    expect(presenter.overviewCacheContext().genomeLength).toBe(250);
   });
 });
