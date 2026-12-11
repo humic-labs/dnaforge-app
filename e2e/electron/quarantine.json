@@ -67,16 +67,6 @@
       "reason": "The Not Responding prompt waits until the window has focus, and the test window is not focused on standard macOS runners. After the spec emits unresponsive, no prompt appears, its Reload choice never runs and the expected renderer crash never comes (https://github.com/humic-labs/dnaforge-app/actions/runs/48721080723). blank-window-recovery.e2e.ts handles the same condition by overriding isFocused from the main process; this spec needs the window focused in a way the test rules allow.",
       "since": "2026-12-10"
     },
-    "e2e/electron/scientific-managed-revision.e2e.ts": {
-      "owner": "@pnciaccia",
-      "reason": "Intermittent: passed in https://github.com/humic-labs/dnaforge-app/actions/runs/48456888147, failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48461087684. \"accepted package attachments, retained evidence and item Restore use their native owners\": fs:prepareSequenceEvidenceRun failed with WORKSPACE_SYNC_DATABASE_BUSY.",
-      "since": "2026-12-09"
-    },
-    "e2e/electron/sleep-wake-recovery.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "Intermittent: passed 5 of 6 suite runs. Failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48476171854: \"sleep and wake preserve the live renderer and unsaved sequence edits without a restart warning\": fs:sequenceDocument failed with WORKSPACE_SYNC_DATABASE_BUSY, the same error as scientific-managed-revision."
-    },
     "e2e/electron/structure-ask-agent-loop.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-11",
