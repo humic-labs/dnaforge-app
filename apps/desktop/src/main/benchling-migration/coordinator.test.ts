@@ -743,6 +743,45 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
     }
   );
 
+  it('leaves a workspace alone while it is being discarded', async () => {
+    const original = await createRun(LOCAL_SCOPE, 'discard-in-progress-run');
+    const store = stores.openStore(original.workspacePath);
+    try {
+      store.saveRun(
+        transitionMigrationRun(original, 'failed', '2026-08-14T18:00:00.000Z', {
+          code: 'validation_failed',
+          message: 'Superseded staging fixture.',
+          blocking: true,
+        })
+      );
+    } finally {
+      store.close();
+    }
+    let finishRemoval!: () => void;
+    const removal = new Promise<void>((resolve) => (finishRemoval = resolve));
+    const removing = vi.fn(() => removal);
+    const opened: string[] = [];
+    const importer = new LocalBenchlingMigrationCoordinator({
+      globalDb,
+      managedRootDir: root,
+      openStore: (workspacePath) => {
+        opened.push(workspacePath);
+        return stores.openStore(workspacePath);
+      },
+      renderValidator: async () => [],
+      discardWorkspace: removing,
+    });
+
+    const discarded = importer.discard(original.id);
+    await vi.waitFor(() => expect(removing).toHaveBeenCalledTimes(1));
+    opened.length = 0;
+    await importer.getActiveRun();
+
+    expect(opened).not.toContain(original.workspacePath);
+    finishRemoval();
+    await discarded;
+  });
+
   it('fails a retired provider run closed without trying to resume it', async () => {
     const original = await createRun(REMOTE_SCOPE, 'retired-provider-run');
 

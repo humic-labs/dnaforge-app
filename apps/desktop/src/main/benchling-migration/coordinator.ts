@@ -174,6 +174,8 @@ function createMigrationRunState(): MigrationRunState {
 
 export class LocalBenchlingMigrationCoordinator {
   private readonly runs = new Map<string, MigrationRunState>();
+  /** Workspaces whose files are being removed; scans must not reopen and recreate them. */
+  private readonly discardingWorkspaces = new Set<string>();
   private readonly lifecycleListeners = new Set<
     (event: BenchlingMigrationLifecycleEvent) => void
   >();
@@ -1598,6 +1600,7 @@ export class LocalBenchlingMigrationCoordinator {
     const releaseMutation = tryAcquireWorkspaceMutationShared(run.workspacePath);
     if (!releaseMutation) throw new Error('workspace_busy');
     state.holdsMutationLease = true;
+    this.discardingWorkspaces.add(expectedPath);
     try {
       const store = this.openStore(run.workspacePath);
       let priorOutcome: import('./telemetry').BenchlingMigrationOutcome | null = null;
@@ -1629,6 +1632,7 @@ export class LocalBenchlingMigrationCoordinator {
       state.listeners.clear();
       this.emitLifecycle({ kind: 'discarded', runId });
     } finally {
+      this.discardingWorkspaces.delete(expectedPath);
       state.holdsMutationLease = false;
       releaseMutation();
     }
@@ -2187,6 +2191,7 @@ export class LocalBenchlingMigrationCoordinator {
       } catch {
         continue;
       }
+      if (this.discardingWorkspaces.has(resolve(workspacePath))) continue;
       let store: MigrationStore | null = null;
       try {
         store = readOnly ? this.openReadOnlyStore(workspacePath) : this.openStore(workspacePath);
