@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { parseGenBankFull } from '../../../packages/core/sequence-utils/src/parsers/genbank';
+import { mountRendererWorkspace } from '../helpers/renderer-workspace-mount';
 import { parseWorkspaceArtifact } from '../../../apps/desktop/src/db/workspace-artifact-parser';
 import type { useDesignStore } from '../../../apps/desktop/src/features/design/store';
 import type { SequenceDesign } from '../../../apps/desktop/src/features/design/types';
@@ -69,5 +70,7 @@ export async function saveReferenceTracksView(page: Page, workspaceRoot: string)
   expect(document.design.spacers).toEqual([]);
   expect(document.design.designPrimers).toEqual([]);
   expect(document.design.assemblyResult).toBeUndefined();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await mountRendererWorkspace(page, workspaceRoot);
   return { fileName, path, bytes };
 }
