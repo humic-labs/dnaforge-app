@@ -14,6 +14,21 @@ function recordKey(input: ReplicaIdentity): string {
   return `workspace_sync_replica_files:${encodeURIComponent(input.workspaceUuid)}:${encodeURIComponent(input.remoteWorkspaceId)}`;
 }
 
+export function selectCurrentReplicaEntityIds(
+  db: Database.Database,
+  workspaceId: number,
+  fileKind: 'waypoint-notebook' | 'waypoint-design'
+): string[] {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT entity_id FROM catalog_entity_files
+     WHERE workspace_id = ? AND file_kind = ? AND status = 'current' AND entity_id IS NOT NULL
+     ORDER BY entity_id`
+    )
+    .all(workspaceId, fileKind) as Array<{ entity_id: string }>;
+  return rows.map((row) => row.entity_id);
+}
+
 export function validateWorkspaceSyncReplicaPaths(value: unknown): string[] {
   if (
     !Array.isArray(value) ||
