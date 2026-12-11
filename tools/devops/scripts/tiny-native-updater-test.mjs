@@ -19,7 +19,7 @@ import { createServer } from 'node:http';
 import { createServer as createTcpServer } from 'node:net';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, win32 } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build as bundle } from 'esbuild';
 import { tinyNativeWindowsPaths, validateTinyNativeUpdaterReceipt } from '../../../scripts/lib/tiny-native-updater-proof.mjs';
 import {
@@ -624,7 +624,8 @@ try {
   });
   if (process.platform === 'win32') {
     const { getWindowsInstallationDirName } = await import(
-      'app-builder-lib/out/targets/targetUtil.js'
+      pathToFileURL(join(repoRoot, 'node_modules', 'app-builder-lib', 'out', 'targets', 'targetUtil.js'))
+        .href
     );
     const config = builderConfig(predecessorOutput);
     const installerDirectory = getWindowsInstallationDirName(

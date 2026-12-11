@@ -8,10 +8,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const SYSTEM_KEYCHAIN = '/Library/Keychains/System.keychain';
-
 function defaultRun(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', ...options });
+  const operation = command.endsWith('sudo') ? args.slice(1, 3) : args.slice(0, 1);
+  process.stdout.write(`[tiny-native-updater] signing: ${[command, ...operation].join(' ')}\n`);
+  const result = spawnSync(command, args, { encoding: 'utf8', timeout: 60_000, ...options });
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(
@@ -190,7 +190,7 @@ export function createThrowawayMacSigningIdentity({
       '-p',
       'codeSign',
       '-k',
-      SYSTEM_KEYCHAIN,
+      keychainFile,
       certificate,
     ]);
     identity.trusted = true;
@@ -229,16 +229,6 @@ export function deleteThrowawayMacSigningIdentity(identity, { run = defaultRun }
         'remove-trusted-cert',
         '-d',
         identity.certificate,
-      ])
-    );
-    attempt(() =>
-      run('/usr/bin/sudo', [
-        '-n',
-        '/usr/bin/security',
-        'delete-certificate',
-        '-Z',
-        identity.sha1,
-        SYSTEM_KEYCHAIN,
       ])
     );
   }

@@ -10,6 +10,7 @@ import { predecessorPolicyModule } from './lib/updater-predecessor-policy.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
+const electronBinary = require(join(repoRoot, 'node_modules', 'electron'));
 const outputRoot = join(repoRoot, 'test-results', 'updater-network');
 mkdirSync(outputRoot, { recursive: true });
 const runRoot = mkdtempSync(join(outputRoot, 'run-'));
@@ -43,7 +44,7 @@ const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const startedAt = Date.now();
 const args = process.platform === 'linux' ? ['--no-sandbox', runRoot] : [runRoot];
-const child = spawn(require('electron'), args, { cwd: repoRoot, env, stdio: 'inherit' });
+const child = spawn(electronBinary, args, { cwd: repoRoot, env, stdio: 'inherit' });
 const timer = setTimeout(() => {
   process.stderr.write('FAIL: real updater network probe exceeded 30 seconds\n');
   child.kill('SIGKILL');

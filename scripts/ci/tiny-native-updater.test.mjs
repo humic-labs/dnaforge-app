@@ -286,7 +286,6 @@ test('cleanup removes trust, restores the keychain list and deletes the keychain
   );
   assert.deepEqual(calls, [
     '/usr/bin/sudo -n /usr/bin/security remove-trusted-cert -d /nonexistent/signing-x/certificate.pem',
-    `/usr/bin/sudo -n /usr/bin/security delete-certificate -Z ${'C'.repeat(40)} /Library/Keychains/System.keychain`,
     '/usr/bin/security list-keychains -d user -s /Users/runner/Library/Keychains/login.keychain-db',
     '/usr/bin/security delete-keychain /nonexistent/signing-x/proof.keychain-db',
   ]);
