@@ -666,8 +666,8 @@ export async function seedReference(
     data?: Record<string, unknown> | null;
   }
 ): Promise<void> {
-  await page.evaluate((p) => {
-    (window as unknown as DesktopTestWindow).__mockUtils.seedEntityReference({
+  await page.evaluate(async (p) => {
+    await (window as unknown as DesktopTestWindow).__mockUtils.seedEntityReference({
       id: p.id,
       entity_type: p.entityType,
       display_label: p.displayLabel,

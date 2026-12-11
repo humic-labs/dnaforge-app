@@ -1,3 +1,9 @@
+import { seedSequenceDocument } from './helpers/sequence-documents';
+import { readCreateReferenceApprovalPolicy } from './helpers/reference-approval-policy';
+import {
+  openSavedReferenceMessage,
+  savedSequenceReference,
+} from './helpers/saved-reference-message';
 import {
   test,
   expect,
@@ -5,9 +11,12 @@ import {
   sendAIMessage,
   waitForAtLeastAssistantMessages,
   expandAIPanel,
-  seedReference,
   KNOWN_UUIDS,
   API_TIMEOUT,
+  approvePendingToolMutation,
+  createMockToolResponse,
+  getReferencesFromDB,
+  seedReference,
 } from './fixtures';
 
 test.describe('Layer 1: Reference Rendering', () => {
@@ -15,38 +24,55 @@ test.describe('Layer 1: Reference Rendering', () => {
     await canvas.assertCleanState();
   });
 
-  test('inline reference renders as ReferenceChip', async ({ desktopPage, mockLLM }) => {
-    test.skip(
-      true,
-      'known issue: a new assistant message carries only its linked reference ids, so a [[ref:<uuid>]] token in its text no longer renders the chip this test expects; product regression or retired path, needs a decision'
+  test('a completed create_reference tool call attaches its reference to the new reply', async ({
+    desktopPage,
+    mockLLM,
+  }) => {
+    const documentId = await seedSequenceDocument(
+      desktopPage,
+      '/mock/test/workspace/plasmids/pUC19.gb'
     );
-    await seedReference(desktopPage, {
-      id: KNOWN_UUIDS.SEQ_PUC19,
-      entityType: 'sequence',
-      displayLabel: 'pUC19',
-      locator: 'git://workspace/plasmids/pUC19.gb',
-    });
-
     mockLLM.setNextResponses([
-      createMockTextResponse(`Here is the plasmid: [[ref:${KNOWN_UUIDS.SEQ_PUC19}]]`),
+      createMockToolResponse(
+        [
+          {
+            name: 'create_reference',
+            input: {
+              entityType: 'sequence',
+              displayLabel: 'pUC19',
+              documentId,
+            },
+          },
+        ],
+        'Here is the plasmid.'
+      ),
     ]);
-
     await expandAIPanel(desktopPage);
+    const approvalRequired = await readCreateReferenceApprovalPolicy(desktopPage);
     await sendAIMessage(desktopPage, 'Show me pUC19');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
-
-    const chip = desktopPage.locator(`[data-testid="ref-chip-${KNOWN_UUIDS.SEQ_PUC19}"]`);
+    if (approvalRequired) await approvePendingToolMutation(desktopPage, 'create_reference');
+    await mockLLM.waitForIdle();
+    const reference = (await getReferencesFromDB(desktopPage)).find(
+      (row) => row.locator === documentId
+    );
+    expect(reference).toBeDefined();
+    const chip = desktopPage.getByTestId(`ref-chip-${reference!.id}`);
     await expect(chip).toBeVisible({ timeout: API_TIMEOUT });
-    await expect(chip).toContainText('pUC19');
+    await expect(chip).toHaveAccessibleName('pUC19, Sequence');
   });
 
   test('unresolved reference is omitted without leaking token syntax', async ({
     desktopPage,
     mockLLM,
   }) => {
+    await seedReference(desktopPage, savedSequenceReference);
     const fakeUuid = '99999999-9999-9999-9999-999999999999';
 
-    mockLLM.setNextResponses([createMockTextResponse(`Check this: [[ref:${fakeUuid}]]`)]);
+    mockLLM.setNextResponses([
+      createMockTextResponse(
+        `Check this: [[ref:${fakeUuid}]] [[ref:${savedSequenceReference.id}]]`
+      ),
+    ]);
 
     await expandAIPanel(desktopPage);
     await sendAIMessage(desktopPage, 'Show me something');
@@ -56,36 +82,20 @@ test.describe('Layer 1: Reference Rendering', () => {
     await expect(response).toContainText('Check this:', { timeout: API_TIMEOUT });
     await expect(response).not.toContainText('[unknown reference]');
     await expect(response).not.toContainText(`[[ref:${fakeUuid}]]`);
+    await expect(response).not.toContainText(`[[ref:${savedSequenceReference.id}]]`);
     await expect(response.locator('[data-testid^="ref-chip-"]')).toHaveCount(0);
   });
 
-  test('multiple references in one message', async ({ desktopPage, mockLLM }) => {
-    test.skip(
-      true,
-      'known issue: a new assistant message carries only its linked reference ids, so a [[ref:<uuid>]] token in its text no longer renders the chip this test expects; product regression or retired path, needs a decision'
-    );
-    await seedReference(desktopPage, {
-      id: KNOWN_UUIDS.SEQ_PUC19,
-      entityType: 'sequence',
-      displayLabel: 'pUC19',
-      locator: 'git://workspace/plasmids/pUC19.gb',
-    });
-    await seedReference(desktopPage, {
-      id: KNOWN_UUIDS.SEQ_PBR322,
-      entityType: 'sequence',
-      displayLabel: 'pBR322',
-      locator: 'git://workspace/plasmids/pBR322.gb',
-    });
-
-    mockLLM.setNextResponses([
-      createMockTextResponse(
-        `Here are two plasmids: [[ref:${KNOWN_UUIDS.SEQ_PUC19}]] and [[ref:${KNOWN_UUIDS.SEQ_PBR322}]]`
-      ),
+  test('multiple references in one message', async ({ desktopPage }) => {
+    await openSavedReferenceMessage(desktopPage, [
+      savedSequenceReference,
+      {
+        id: KNOWN_UUIDS.SEQ_PBR322,
+        entityType: 'sequence',
+        displayLabel: 'pBR322',
+        locator: 'git://workspace/plasmids/pBR322.gb',
+      },
     ]);
-
-    await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Show me both plasmids');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
 
     const chip1 = desktopPage.locator(`[data-testid="ref-chip-${KNOWN_UUIDS.SEQ_PUC19}"]`);
     const chip2 = desktopPage.locator(`[data-testid="ref-chip-${KNOWN_UUIDS.SEQ_PBR322}"]`);
@@ -93,25 +103,15 @@ test.describe('Layer 1: Reference Rendering', () => {
     await expect(chip2).toBeVisible({ timeout: API_TIMEOUT });
   });
 
-  test('reference chip displays entity type and label', async ({ desktopPage, mockLLM }) => {
-    test.skip(
-      true,
-      'known issue: a new assistant message carries only its linked reference ids, so a [[ref:<uuid>]] token in its text no longer renders the chip this test expects; product regression or retired path, needs a decision'
-    );
-    await seedReference(desktopPage, {
-      id: KNOWN_UUIDS.PRIMER,
-      entityType: 'primer',
-      displayLabel: 'GFP_F1',
-      locator: 'entity://primer/primer-001',
-    });
-
-    mockLLM.setNextResponses([
-      createMockTextResponse(`Here is the primer: [[ref:${KNOWN_UUIDS.PRIMER}]]`),
+  test('reference chip displays entity type and label', async ({ desktopPage }) => {
+    await openSavedReferenceMessage(desktopPage, [
+      {
+        id: KNOWN_UUIDS.PRIMER,
+        entityType: 'primer',
+        displayLabel: 'GFP_F1',
+        locator: 'entity://primer/primer-001',
+      },
     ]);
-
-    await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'Show me the primer');
-    await waitForAtLeastAssistantMessages(desktopPage, 1);
 
     const chip = desktopPage.locator(`[data-testid="ref-chip-${KNOWN_UUIDS.PRIMER}"]`);
     await expect(chip).toBeVisible({ timeout: API_TIMEOUT });
