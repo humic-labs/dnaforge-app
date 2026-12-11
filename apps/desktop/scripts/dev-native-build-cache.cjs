@@ -162,6 +162,9 @@ function nativeInputs(appDir, repoRoot) {
   for (const file of [
     'electron.vite.config.ts',
     'vite.renderer.config.ts',
+    'source-aliases.json',
+    'scripts/lib/desktop-source-aliases.mjs',
+    'src/shared/indexed-track-dev-optimization.ts',
     'distribution.json',
     'update-authority.json',
     'scripts/dev-native-build-cache.cjs',
