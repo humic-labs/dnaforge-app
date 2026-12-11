@@ -882,6 +882,7 @@ export const browserMemoryDatabase = {
         }
       }
 
+      if (table === 'conversations' && row.title_locked === undefined) row.title_locked = 0;
       rows.push(row);
       mockStorage.set(table, rows);
       const insertedRowid = typeof row.id === 'number' ? row.id : rows.length;

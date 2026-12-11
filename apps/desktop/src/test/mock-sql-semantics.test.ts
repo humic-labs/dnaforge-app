@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { updateConversationTitleIfUnchanged } from '../db';
+import { createConversation, updateConversationTitleIfUnchanged } from '../db';
 import { getReferencesForMessage } from '../db/entity-references';
 import { getCurrentSequenceFileForDocumentId } from '../db/workspace-catalog';
 import { initPlatform } from '../platform';
@@ -46,8 +46,8 @@ describe('browser SQL fixture unsupported operations', () => {
     seedMockData('conversations', [
       { id: 'locked', title: 'Notes', title_locked: 1 },
       { id: 'renamed', title: 'My title', title_locked: 0 },
-      { id: 'open', title: 'Notes', title_locked: 0 },
     ]);
+    await createConversation('open', 'Notes', null);
     for (const id of ['locked', 'renamed', 'open']) {
       await expect(updateConversationTitleIfUnchanged(id, 'Notes', 'Suggestion')).resolves.toBe(
         id === 'open'
