@@ -895,8 +895,10 @@ test('managed topology and source edits replace the current result; zero cuts is
   expect(circular.properties?.artifact_correlation_id).not.toBe(
     initial.properties?.artifact_correlation_id
   );
-  if (await metadata.isVisible())
-    await metadata.getByRole('button', { name: 'Close metadata' }).click();
+  // The drawer ignores Close until its save has reloaded the sequence.
+  await expect(metadata.getByTestId('sequence-metadata-save')).toHaveCount(0);
+  await metadata.getByRole('button', { name: 'Close metadata' }).click();
+  await expect(metadata).toBeHidden();
   const sourceCursor = collector.cursor();
   await page.getByRole('button', { name: 'Edit sequence', exact: true }).click();
   await expect(page.getByTestId('edit-mode-bar')).toBeVisible();

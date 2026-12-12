@@ -2,11 +2,6 @@
   "version": 1,
   "meaning": "Specs the CI suite skips. Each entry names an owner, the reason and the date it was added. Fix the cause and delete the entry; do not delete the spec.",
   "specs": {
-    "e2e/electron/digest-drawer-receipts.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-11",
-      "reason": "Intermittent: \"managed topology and source edits replace the current result; zero cuts is not a Golden Gate failure\" failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48749468789, https://github.com/humic-labs/dnaforge-app/actions/runs/48826756419 and https://github.com/humic-labs/dnaforge-app/actions/runs/48859672754 (Linux). After the topology is saved as circular, clicking \"Edit sequence\" never shows the edit-mode bar within 15 s (line 919). At failure the metadata drawer is still open, and the app logged \"shell:readGitHead ... Git read helper exited null\"."
-    },
     "e2e/electron/indexed-viewport-retired-tab-ownership.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-11",
