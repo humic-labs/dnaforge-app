@@ -44,12 +44,6 @@ async function applyAssemblyPreset(page: ElectronPage): Promise<void> {
 
 async function readDesignProduct(page: ElectronPage): Promise<DesignProduct> {
   return page.evaluate((designId) => {
-    type Design = {
-      id: string;
-      version: number;
-      regions: Array<{ sequence: string }>;
-      spacers: Array<{ junctionIndex: number; sequence: string; name?: string }>;
-    };
     const store = (window as unknown as RendererTestWindow).__test?.getDesignStore?.();
     const design = store?.designs[designId];
     if (!design) throw new Error(`Missing design ${designId}`);

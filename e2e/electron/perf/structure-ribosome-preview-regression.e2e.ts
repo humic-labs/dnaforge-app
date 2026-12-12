@@ -213,64 +213,7 @@ type MolstarCanvasHoverSummary = {
   lastResidue: HoverResidueLocation | null;
 };
 
-type RepresentationDiagnostic = {
-  key: string;
-  isLoading: boolean;
-  isBusy?: boolean;
-  isUpdating?: boolean;
-  error: string | null;
-  hasPlugin: boolean;
-  isConnected: boolean;
-  structureCount: number;
-  representationCount: number;
-  componentLabels: string[];
-  components: Array<{
-    label: string | null;
-    ref: string | null;
-    representations: Array<{
-      ref: string | null;
-      tags: string[];
-      typeName: string | null;
-      typeParams: Record<string, unknown>;
-      colorThemeName: string | null;
-      colorThemeParams: Record<string, unknown>;
-      sizeThemeName: string | null;
-      sizeThemeParams: Record<string, unknown>;
-      alpha: number | null;
-    }>;
-  }>;
-};
 
-type RenderTransactionDiagnostic = {
-  key: string;
-  structureKey: string;
-  viewerReady: boolean;
-  isConnected: boolean;
-  transaction: {
-    renderIntent: 'preview' | 'loaded';
-    activeRecipeId: string | null;
-    chainCatalogStatus: 'resolved' | 'pending';
-    planHash: string;
-    invariants: {
-      previewAllowsSurface: boolean;
-      hasSurfaceLayer: boolean;
-      surfaceLayerKeys: string[];
-    };
-    table: {
-      sourcePaletteId: string;
-      chainColors: Record<string, number | null>;
-    };
-    molstar: {
-      sourcePaletteId: string;
-      chainColors: Record<string, number | null>;
-      representations: Array<{
-        kind: string;
-        visible: boolean;
-        colorMode: string;
-      }>;
-    };
-  };
-};
 
 type VisualIntegritySummary = {
   key: string | null;

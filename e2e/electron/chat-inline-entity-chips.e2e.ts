@@ -186,8 +186,6 @@ async function switchConversation(
 
 async function closeSequenceTab(page: ElectronPage, path: string): Promise<void> {
   await page.evaluate((entityId) => {
-    type CanvasTab = { id: string; type: string; entityId: string };
-    type CanvasPanel = { id: string; tabs: CanvasTab[] };
     const canvas = (window as unknown as AppDevStores).__canvasStore.getState();
     for (const panel of Object.values(canvas.panels)) {
       const tab = panel.tabs.find(
@@ -1566,11 +1564,6 @@ structureWorkspaceTest(
     const panel = page.getByTestId('structure-3d-panel');
     await expect(panel.locator('.molstar-viewer-container')).toBeVisible({ timeout: 60_000 });
     const canvasOutcome = await page.evaluate((id) => {
-      type Tab = {
-        type: string;
-        entityId: string;
-        initialStructureAttrs?: { structureArtifactRef?: { artifactPath: string } };
-      };
       const canvas = (
         window as unknown as {
           __test: Pick<RendererTestApi, 'getCanvasStore'>;

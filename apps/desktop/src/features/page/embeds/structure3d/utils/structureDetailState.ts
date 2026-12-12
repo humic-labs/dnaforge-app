@@ -89,7 +89,7 @@ export function chainMatchesMember(
   chain: ChainSequence,
   member: StructureScene['members'][number]
 ): boolean {
-  return chainMatchesSelection(chain, member.selection, member);
+  return rankForSelection(member.selection, member)(chain) < 2;
 }
 
 export function orderChainsForStructureTable(
@@ -106,84 +106,59 @@ export function orderChainsForStructureTable(
       ? scene.members.find((member) => member.memberId === scene.activeFocus?.memberId)
       : undefined;
 
-  return [...chains].sort((left, right) => {
-    const leftRank = chainTableRank(left, scene, queryMember, activeFocusMember);
-    const rightRank = chainTableRank(right, scene, queryMember, activeFocusMember);
-    return leftRank - rightRank || chains.indexOf(left) - chains.indexOf(right);
-  });
-}
-
-function chainTableRank(
-  chain: ChainSequence,
-  scene: StructureScene,
-  queryMember: StructureComplexMember | undefined,
-  activeFocusMember: StructureComplexMember | undefined
-): number {
-  const targetRank = chainSelectionMatchRank(chain, scene.queryAnchor.targetSelection);
-  if (targetRank === 0) return 0;
-  if (targetRank === 1) return 1;
-  if (chainMatchesQueryEntity(chain, scene, queryMember)) return 1;
-  if (queryMember && chainMatchesMember(chain, queryMember)) return 2;
-  if (activeFocusMember && chainMatchesMember(chain, activeFocusMember)) return 3;
-  return 4;
-}
-
-function chainMatchesQueryEntity(
-  chain: ChainSequence,
-  scene: StructureScene,
-  queryMember: StructureComplexMember | undefined
-): boolean {
-  if (!chain.entityId) return false;
+  const targetRank = rankForSelection(scene.queryAnchor.targetSelection);
+  const queryRank = queryMember && rankForSelection(queryMember.selection, queryMember);
+  const focusRank =
+    activeFocusMember && rankForSelection(activeFocusMember.selection, activeFocusMember);
   const queryEntityIds = new Set([
     ...(scene.queryAnchor.targetSelection.entityIds ?? []),
     ...(queryMember?.selection.entityIds ?? []),
     ...(queryMember?.pdbEntityId ? [queryMember.pdbEntityId] : []),
   ]);
-  return queryEntityIds.has(chain.entityId);
+  const occurrences = new Map<ChainSequence, number>();
+  for (const chain of chains) occurrences.set(chain, (occurrences.get(chain) ?? 0) + 1);
+  const groups: ChainSequence[][] = [[], [], [], [], []];
+  for (const [chain, count] of occurrences) {
+    const group = groups[rank(chain)];
+    for (let i = 0; i < count; i++) group.push(chain);
+  }
+  return groups.flat();
+
+  function rank(chain: ChainSequence): number {
+    const target = targetRank(chain);
+    if (target < 2) return target;
+    if (chain.entityId && queryEntityIds.has(chain.entityId)) return 1;
+    if (queryRank && queryRank(chain) < 2) return 2;
+    if (focusRank && focusRank(chain) < 2) return 3;
+    return 4;
+  }
 }
 
-function chainMatchesSelection(
-  chain: ChainSequence,
+function rankForSelection(
   selection: StructureMemberSelection,
   member?: StructureComplexMember
-): boolean {
-  return chainSelectionMatchRank(chain, selection, member) < 2;
-}
-
-function chainSelectionMatchRank(
-  chain: ChainSequence,
-  selection: StructureMemberSelection,
-  member?: StructureComplexMember
-): 0 | 1 | 2 {
+): (chain: ChainSequence) => 0 | 1 | 2 {
   const entityIds = new Set(
     selection.entityIds ?? (member?.pdbEntityId ? [member.pdbEntityId] : [])
   );
   const labelAsymIds = new Set(selection.labelAsymIds ?? member?.labelAsymIds ?? []);
   const authAsymIds = new Set(selection.authAsymIds ?? member?.authAsymIds ?? []);
   const chainIds = new Set(selection.chainIds ?? []);
-  const hasExplicitLabelScope = labelAsymIds.size > 0;
-  const hasExplicitAuthScope = authAsymIds.size > 0;
-
-  if (hasExplicitLabelScope) {
-    const labelCandidates = chain.labelAsymId ? [chain.labelAsymId] : [chain.chainId];
-    if (labelCandidates.some((candidate) => labelAsymIds.has(candidate))) return 0;
-  }
-  if (hasExplicitAuthScope) {
+  const hasExplicitScope = labelAsymIds.size > 0 || authAsymIds.size > 0;
+  return (chain) => {
+    if (labelAsymIds.has(chain.labelAsymId || chain.chainId)) return 0;
     const authCandidates = chain.authAsymId ? [chain.authAsymId] : [chain.baseChain, chain.chainId];
-    if (authCandidates.some((candidate) => candidate && authAsymIds.has(candidate))) return 0;
-  }
-  if (!hasExplicitLabelScope && !hasExplicitAuthScope && chainIds.size > 0) {
-    const ambiguousChainCandidates = [
-      chain.chainId,
-      chain.labelAsymId,
-      chain.authAsymId,
-      chain.baseChain,
-    ].filter(Boolean) as string[];
-    if (ambiguousChainCandidates.some((candidate) => chainIds.has(candidate))) return 0;
-  }
-  if (chainIds.size > 0 || labelAsymIds.size > 0 || authAsymIds.size > 0) return 2;
-  if (entityIds.size > 0 && chain.entityId && entityIds.has(chain.entityId)) return 1;
-  return 2;
+    if (authCandidates.some((id) => id && authAsymIds.has(id))) return 0;
+    if (hasExplicitScope) return 2;
+    if (chainIds.size) {
+      return [chain.chainId, chain.labelAsymId, chain.authAsymId, chain.baseChain].some(
+        (id) => id && chainIds.has(id)
+      )
+        ? 0
+        : 2;
+    }
+    return chain.entityId && entityIds.has(chain.entityId) ? 1 : 2;
+  };
 }
 
 function sanitizeDetailIds(ids: readonly unknown[] | undefined): string[] {

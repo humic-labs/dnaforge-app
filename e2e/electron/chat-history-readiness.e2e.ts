@@ -444,20 +444,6 @@ test.describe('History read readiness and recovery (H3)', () => {
   });
 });
 
-type H1Canvas = {
-  panels: Record<
-    string,
-    {
-      id: string;
-      tabs: Array<{ id: string; type: string; entityId: string }>;
-      activeTabId: string | null;
-    }
-  >;
-  focusedPanelId: string | null;
-  splitPanel(id: string, direction: 'vertical'): string;
-  openTab(panelId: string, tab: { type: 'chat'; entityId: string; label: string }): string;
-  focusPanel(id: string): void;
-};
 type H1Window = Omit<HistoryWindow, '__chatStore' | '__test'> & {
   __chatStore: { getState(): H1State; setState(patch: Record<string, unknown>): void };
   __test: Pick<RendererTestApi, 'getCanvasStore' | 'setAnalyticsConsent'> & {

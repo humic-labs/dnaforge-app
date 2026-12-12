@@ -32,6 +32,10 @@ import {
   requireRecord,
   requireSafeId,
   requireText,
+  readPreparedDefinitionHeader,
+  readPreparedReferenceIds,
+  parseReferenceProvenance,
+  type ReferencePreparationProvenance,
 } from './reference-preparation-validation';
 
 export const PREPARED_REFERENCE_DEFINITION_V1 =
@@ -41,14 +45,7 @@ export const REFERENCE_PREPARATION_PIPELINE_REVISION = 1 as const;
 
 const SHA256 = /^[0-9a-f]{64}$/i;
 
-export interface ReferencePreparationProvenanceV1 {
-  readonly provider: string;
-  readonly datasetId: string;
-  readonly datasetVersion: string;
-  readonly sourceUrl?: string;
-  readonly license?: string;
-  readonly attribution?: string;
-}
+export type ReferencePreparationProvenanceV1 = ReferencePreparationProvenance;
 
 export interface PreparedReferenceDefinitionV1 {
   readonly contract: typeof PREPARED_REFERENCE_DEFINITION_V1;
@@ -96,46 +93,12 @@ export function parsePreparedReferenceDefinitionV1(
   value: unknown,
   expectedAssetCacheKey?: string
 ): ParsedPreparedReferenceDefinitionV1 {
-  const root = requireRecord(value, 'prepared reference definition');
-  assertOnlyKeys(
-    root,
-    [
-      'contract',
-      'pipelineRevision',
-      'id',
-      'name',
-      'organism',
-      'taxId',
-      'assembly',
-      'description',
-      'assetCacheKey',
-      'source',
-      'provenance',
-      'members',
-    ],
-    'prepared reference definition'
+  const root = readPreparedDefinitionHeader(
+    value,
+    PREPARED_REFERENCE_DEFINITION_V1,
+    REFERENCE_PREPARATION_PIPELINE_REVISION
   );
-  if (root.contract !== PREPARED_REFERENCE_DEFINITION_V1) {
-    throw new Error(
-      `prepared reference definition.contract must be "${PREPARED_REFERENCE_DEFINITION_V1}".`
-    );
-  }
-  if (root.pipelineRevision !== REFERENCE_PREPARATION_PIPELINE_REVISION) {
-    throw new Error(
-      `prepared reference definition.pipelineRevision must be ${REFERENCE_PREPARATION_PIPELINE_REVISION}.`
-    );
-  }
-
-  const id = requireSafeId(root.id, 'prepared reference definition.id');
-  const assetCacheKey = requireSafeId(
-    root.assetCacheKey,
-    'prepared reference definition.assetCacheKey'
-  );
-  if (expectedAssetCacheKey !== undefined && assetCacheKey !== expectedAssetCacheKey) {
-    throw new Error(
-      `prepared reference definition.assetCacheKey must match cache family "${expectedAssetCacheKey}".`
-    );
-  }
+  const { id, assetCacheKey } = readPreparedReferenceIds(root, expectedAssetCacheKey);
 
   const source = requireRecord(root.source, 'prepared reference definition.source');
   assertOnlyKeys(source, ['fastaSha256', 'gffSha256'], 'prepared reference definition.source');
@@ -152,32 +115,10 @@ export function parsePreparedReferenceDefinitionV1(
     ),
   };
 
-  const provenance = requireRecord(root.provenance, 'prepared reference definition.provenance');
-  assertOnlyKeys(
-    provenance,
-    ['provider', 'datasetId', 'datasetVersion', 'sourceUrl', 'license', 'attribution'],
+  const parsedProvenance = parseReferenceProvenance(
+    root.provenance,
     'prepared reference definition.provenance'
   );
-  const parsedProvenance: ReferencePreparationProvenanceV1 = {
-    provider: requireText(provenance.provider, 'prepared reference definition.provenance.provider'),
-    datasetId: requireText(
-      provenance.datasetId,
-      'prepared reference definition.provenance.datasetId'
-    ),
-    datasetVersion: requireText(
-      provenance.datasetVersion,
-      'prepared reference definition.provenance.datasetVersion'
-    ),
-    sourceUrl: optionalText(
-      provenance.sourceUrl,
-      'prepared reference definition.provenance.sourceUrl'
-    ),
-    license: optionalText(provenance.license, 'prepared reference definition.provenance.license'),
-    attribution: optionalText(
-      provenance.attribution,
-      'prepared reference definition.provenance.attribution'
-    ),
-  };
 
   if (!Array.isArray(root.members) || root.members.length === 0) {
     throw new Error('prepared reference definition.members must contain at least one member.');

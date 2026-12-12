@@ -748,13 +748,6 @@ async function captureElectronRendererState(windows: Page[]): Promise<unknown> {
   try {
     return await Promise.race([
       page.evaluate(() => {
-        type DiagnosticTab = {
-          id?: string;
-          type?: string;
-          entityId?: string;
-          label?: string;
-          loadStatus?: string;
-        };
         const bridge = (window as unknown as RendererTestWindow).__test;
         const state = bridge?.getCanvasStore?.();
         const text = (value: string | null) =>

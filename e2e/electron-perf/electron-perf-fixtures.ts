@@ -15,6 +15,7 @@ import { dirname, join } from 'path';
 import { tmpdir } from 'os';
 import { PerfTrace, getGpuRendererFromElectronMain, getWebglRenderer } from './cdp';
 import { launchPackagedElectronOverCdp } from '../electron/helpers/packaged-electron-cdp';
+import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 const PROJECT_ROOT = join(__dirname, '../..');
@@ -38,57 +39,16 @@ export const GENOMES = {
 
 export type GenomeName = keyof typeof GENOMES;
 
-export interface CanvasTabSnapshot {
-  id: string;
-  type: string;
-  entityId: string | null;
-  label: string;
-  isDirty: boolean;
-}
-
-export interface CanvasPanelSnapshot {
-  id: string;
-  activeTabId: string | null;
-  tabs: CanvasTabSnapshot[];
-}
-
-export interface CanvasStateSnapshot {
-  focusedPanelId: string | null;
-  panels: CanvasPanelSnapshot[];
-}
-
-export interface LoadedSequenceSnapshot {
-  documentId: string;
-  name: string | null;
-  length: number;
-  circular: boolean;
-  annotationCount: number;
-  version: number;
-  dirty: boolean;
-  scrollPosition: number | null;
-}
-
-export interface LoadedSequencesSnapshot {
-  activeDocumentId: string | null;
-  loadingDocumentIds: string[];
-  sequences: LoadedSequenceSnapshot[];
-}
-
-export interface ScrollContainerSnapshot {
-  exists: boolean;
-  scrollTop: number | null;
-  scrollHeight: number | null;
-  clientHeight: number | null;
-  clientWidth: number | null;
-}
-
-export interface CanvasElementSnapshot {
-  exists: boolean;
-  width: number;
-  height: number;
-  clientWidth: number;
-  clientHeight: number;
-}
+export type SequenceViewerDebugSnapshot = Awaited<
+  ReturnType<Tier2Harness['snapshotSequenceViewerState']>
+>;
+export type CanvasStateSnapshot = NonNullable<SequenceViewerDebugSnapshot['canvasState']>;
+export type CanvasPanelSnapshot = CanvasStateSnapshot['panels'][number];
+export type CanvasTabSnapshot = CanvasPanelSnapshot['tabs'][number];
+export type LoadedSequencesSnapshot = NonNullable<SequenceViewerDebugSnapshot['loadedSequences']>;
+export type LoadedSequenceSnapshot = LoadedSequencesSnapshot['sequences'][number];
+export type ScrollContainerSnapshot = SequenceViewerDebugSnapshot['scrollContainer'];
+export type CanvasElementSnapshot = SequenceViewerDebugSnapshot['canvases']['main'];
 
 export interface CanvasWorkerDebugSnapshot {
   startedAt: number | null;
@@ -104,30 +64,13 @@ export interface CanvasWorkerDebugSnapshot {
   workerUrl: string | null;
 }
 
-export interface SequenceViewerDebugSnapshot {
-  capturedAt: string;
-  locationHref: string;
-  harnessMode: boolean;
-  renderMode: string | null;
-  renderModeReason: string | null;
-  workerDebug: CanvasWorkerDebugSnapshot | null;
-  offscreenCanvasAvailable: boolean;
-  transferControlToOffscreenAvailable: boolean;
-  viewport: {
-    innerWidth: number;
-    innerHeight: number;
-    devicePixelRatio: number;
-  };
-  scrollContainer: ScrollContainerSnapshot;
-  canvases: {
-    count: number;
-    main: CanvasElementSnapshot;
-    overlay: CanvasElementSnapshot;
-  };
-  lastCanvasRenderTime: number | null;
-  canvasContentReport: Record<string, unknown> | null;
-  canvasState: CanvasStateSnapshot | null;
-  loadedSequences: LoadedSequencesSnapshot | null;
+interface SequenceViewerSnapshotWindow {
+  __test?: Pick<RendererTestApi, 'getCanvasState' | 'getLoadedSequences'>;
+  __canvasWorkerDebug?: CanvasWorkerDebugSnapshot;
+  __canvasRenderMode?: string;
+  __canvasRenderModeReason?: string;
+  __lastCanvasRenderTime?: number;
+  __canvasContentReport?: Record<string, unknown>;
 }
 
 export interface SequenceViewerVerificationOptions {
@@ -144,12 +87,8 @@ export interface SequenceViewerVerificationOptions {
   timeoutMs?: number;
 }
 
-export interface VerifiedSequenceOpenResult {
+export interface VerifiedSequenceOpenResult extends VerifiedSequenceFileOpenResult {
   genome: GenomeName;
-  filePath: string;
-  expectedBp: number;
-  openResult: { tabId: string; documentId: string };
-  snapshot: SequenceViewerDebugSnapshot;
 }
 
 export interface VerifiedSequenceFileOpenResult {
@@ -368,39 +307,20 @@ export class Tier2Harness {
     return { filePath, beforeOpenRenderTime, openResult };
   }
 
-  private async requestOpenGenome(name: GenomeName): Promise<{
-    filePath: string;
-    beforeOpenRenderTime: number | null;
-    openResult: { tabId: string; documentId: string };
-  }> {
-    const g = GENOMES[name];
-    return this.requestOpenSequenceFile(join(this.workspace.dir, g.dest));
-  }
-
   async openGenome(name: GenomeName): Promise<void> {
     await this.openGenomeVerified(name);
   }
 
-  async snapshotSequenceViewerState(): Promise<SequenceViewerDebugSnapshot> {
+  async snapshotSequenceViewerState() {
     return this.page.evaluate(() => {
-      const emptyCanvas = {
-        exists: false,
-        width: 0,
-        height: 0,
-        clientWidth: 0,
-        clientHeight: 0,
-      };
-      const summarizeCanvas = (
-        canvas: HTMLCanvasElement | undefined | null
-      ): CanvasElementSnapshot => {
-        if (!canvas) return emptyCanvas;
-        const rect = canvas.getBoundingClientRect();
+      const summarizeCanvas = (canvas: HTMLCanvasElement | undefined) => {
+        const rect = canvas?.getBoundingClientRect();
         return {
-          exists: true,
-          width: canvas.width,
-          height: canvas.height,
-          clientWidth: rect.width,
-          clientHeight: rect.height,
+          exists: Boolean(canvas),
+          width: canvas?.width ?? 0,
+          height: canvas?.height ?? 0,
+          clientWidth: rect?.width ?? 0,
+          clientHeight: rect?.height ?? 0,
         };
       };
 
@@ -410,11 +330,7 @@ export class Tier2Harness {
       const canvases = scrollContainer
         ? Array.from(scrollContainer.querySelectorAll('canvas'))
         : [];
-      const mainCanvas = canvases[0] as HTMLCanvasElement | undefined;
-      const overlayCanvas = canvases[1] as HTMLCanvasElement | undefined;
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const w = window as unknown as DesktopTestWindow;
+      const w = window as unknown as SequenceViewerSnapshotWindow;
 
       return {
         capturedAt: new Date().toISOString(),
@@ -436,25 +352,17 @@ export class Tier2Harness {
           innerHeight: window.innerHeight,
           devicePixelRatio: window.devicePixelRatio || 1,
         },
-        scrollContainer: scrollContainer
-          ? {
-              exists: true,
-              scrollTop: scrollContainer.scrollTop,
-              scrollHeight: scrollContainer.scrollHeight,
-              clientHeight: scrollContainer.clientHeight,
-              clientWidth: scrollContainer.clientWidth,
-            }
-          : {
-              exists: false,
-              scrollTop: null,
-              scrollHeight: null,
-              clientHeight: null,
-              clientWidth: null,
-            },
+        scrollContainer: {
+          exists: Boolean(scrollContainer),
+          scrollTop: scrollContainer?.scrollTop ?? null,
+          scrollHeight: scrollContainer?.scrollHeight ?? null,
+          clientHeight: scrollContainer?.clientHeight ?? null,
+          clientWidth: scrollContainer?.clientWidth ?? null,
+        },
         canvases: {
           count: canvases.length,
-          main: summarizeCanvas(mainCanvas),
-          overlay: summarizeCanvas(overlayCanvas),
+          main: summarizeCanvas(canvases[0]),
+          overlay: summarizeCanvas(canvases[1]),
         },
         lastCanvasRenderTime:
           typeof w.__lastCanvasRenderTime === 'number' ? w.__lastCanvasRenderTime : null,
@@ -479,8 +387,7 @@ export class Tier2Harness {
 
     try {
       await this.page.waitForFunction(
-        (rawOpts) => {
-          const opts = rawOpts as SequenceViewerVerificationOptions & { settleIdleMs: number };
+        (opts) => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const w = window as unknown as DesktopTestWindow;
           const bridge = w.__test;
@@ -518,7 +425,7 @@ export class Tier2Harness {
           }
           return true;
         },
-        { ...opts, settleIdleMs },
+        opts,
         { timeout: timeoutMs }
       );
     } catch (error) {
@@ -546,25 +453,7 @@ export class Tier2Harness {
       );
     }
 
-    let snapshot = await this.snapshotSequenceViewerState();
-    try {
-      assertSequenceViewerSnapshot(snapshot, opts);
-    } catch (error) {
-      const failures = collectSequenceViewerVerificationFailures(snapshot, opts);
-      const evidencePath = await this.writeJsonEvidence('sequence-viewer-verify-failure', {
-        stage: 'verify-before-idle',
-        expected: opts,
-        failures,
-        snapshot,
-      });
-      throw new Error(
-        [
-          error instanceof Error ? error.message : String(error),
-          `Evidence: ${evidencePath}`,
-          `Snapshot:\n${JSON.stringify(snapshot, null, 2)}`,
-        ].join('\n\n')
-      );
-    }
+    let snapshot = await this.verifiedSnapshot(opts, 'verify-before-idle');
 
     try {
       await this.page.waitForFunction(
@@ -601,13 +490,20 @@ export class Tier2Harness {
     await this.page.evaluate(
       () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
     );
-    snapshot = await this.snapshotSequenceViewerState();
+    return this.verifiedSnapshot(opts, 'verify-after-idle');
+  }
+
+  private async verifiedSnapshot(
+    opts: SequenceViewerVerificationOptions,
+    stage: 'verify-before-idle' | 'verify-after-idle'
+  ): Promise<SequenceViewerDebugSnapshot> {
+    const snapshot = await this.snapshotSequenceViewerState();
     try {
       assertSequenceViewerSnapshot(snapshot, opts);
     } catch (error) {
       const failures = collectSequenceViewerVerificationFailures(snapshot, opts);
       const evidencePath = await this.writeJsonEvidence('sequence-viewer-verify-failure', {
-        stage: 'verify-after-idle',
+        stage,
         expected: opts,
         failures,
         snapshot,
@@ -633,23 +529,15 @@ export class Tier2Harness {
         `electron-perf fixture "${name}" is not a complete genome; chromosome slices and plasmids are forbidden`
       );
     }
-    const { filePath, beforeOpenRenderTime, openResult } = await this.requestOpenGenome(name);
-    const snapshot = await this.waitForSequenceViewerSettled({
-      expectedFilePath: filePath,
-      expectedSequenceLength: genome.expectedBp,
-      expectedCircular: genome.circular,
-      ...opts,
-      expectedDocumentId: openResult.documentId,
-      expectedActiveTabId: opts.expectedActiveTabId ?? openResult.tabId,
-      sinceRenderTime: normalizeSinceRenderTime(beforeOpenRenderTime, opts.sinceRenderTime),
-    });
-    return {
-      genome: name,
-      filePath,
-      expectedBp: genome.expectedBp,
-      openResult,
-      snapshot,
-    };
+    const result = await this.openSequenceFileVerified(
+      {
+        filePath: join(this.workspace.dir, genome.dest),
+        expectedBp: genome.expectedBp,
+        expectedCircular: genome.circular,
+      },
+      opts
+    );
+    return { genome: name, ...result };
   }
 
   async openSequenceFileVerified(

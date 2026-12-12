@@ -5,11 +5,6 @@ import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-
 import { test, expect } from './electron-fixtures';
 import { mountAndReconcileWorkspace } from './helpers/renderer-workspace-mount';
 
-interface ConversionTab {
-  type: string;
-  entityId: string;
-  sequenceDocument?: unknown;
-}
 
 interface ConversionTestWindow {
   electronAPI: {

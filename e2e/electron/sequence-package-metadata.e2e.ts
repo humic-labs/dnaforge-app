@@ -8,9 +8,6 @@ import { test, expect } from './electron-fixtures';
 import { mountedScenarioFolder } from './helpers/mounted-scenario-folder';
 import { collectLimsRuntimeFailures } from './lims-shared';
 
-interface ScenarioBridge {
-  applyDevScenarioPreset(id: string): Promise<void>;
-}
 
 test.describe('sequence package metadata', () => {
   test('renames the package-backed sequence without renaming files and reopens it from Registry', async ({

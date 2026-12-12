@@ -1,102 +1,62 @@
-import {
-  test,
-  expect,
-  createMockToolResponse,
-  sendAIMessage,
-  expandAIPanel,
-  getReferencesFromDB,
-} from './fixtures';
+import { sendReferenceTurn } from './helpers/reference-tool-turn';
+import { test, expect, createMockToolResponse, getReferencesFromDB } from './fixtures';
 import { seedSequenceDocument } from './helpers/sequence-documents';
 import { PUC19_GENBANK } from './helpers/sequence-fixtures';
-import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import { extractToolTraffic } from '../helpers/tool-failure-gate';
 
 test.describe('Layer 5: Path Resolution', () => {
   test.beforeEach(async ({ desktopPage, canvas }) => {
     await canvas.assertCleanState();
 
     await desktopPage.evaluate((content) => {
-      (window as unknown as DesktopTestWindow).__mockUtils.setFileTree(
-        '/mock/test/workspace/data',
-        [{ name: 'variants', isDirectory: true }]
-      );
-      (window as unknown as DesktopTestWindow).__mockUtils.setFileTree(
-        '/mock/test/workspace/data/variants',
-        [{ name: 'mutant-A.gb', isDirectory: false, content }]
-      );
+      window.__mockUtils!.setFileTree('/mock/test/workspace/data', [
+        { name: 'variants', isDirectory: true },
+      ]);
+      window.__mockUtils!.setFileTree('/mock/test/workspace/data/variants', [
+        { name: 'mutant-A.gb', isDirectory: false, content },
+      ]);
     }, PUC19_GENBANK);
   });
 
   test('list_files in subdirectory returns stable sequence identity for reference creation', async ({
     desktopPage,
     mockLLM,
-    canvas,
   }) => {
     const documentId = await seedSequenceDocument(
       desktopPage,
       '/mock/test/workspace/data/variants/mutant-A.gb'
     );
-    void canvas;
-    const apiRequestBodies: unknown[] = [];
-    desktopPage.on('request', (request) => {
-      if (request.url().includes('api.anthropic.com') && request.method() === 'POST') {
-        try {
-          apiRequestBodies.push(JSON.parse(request.postData() || '{}'));
-        } catch {}
-      }
-    });
+    await sendReferenceTurn(
+      desktopPage,
+      mockLLM,
+      {
+        prompt: 'List files in data/variants and create a reference',
+        reply: 'Found the file, creating reference...',
+        reference: {
+          entityType: 'sequence',
+          displayLabel: 'mutant-A',
+          documentId,
+        },
+      },
+      createMockToolResponse([{ name: 'list_files', input: { path: 'workspace/data/variants' } }])
+    );
 
-    mockLLM.setNextResponses([
-      createMockToolResponse([{ name: 'list_files', input: { path: 'workspace/data/variants' } }]),
-      createMockToolResponse(
-        [
-          {
-            name: 'create_reference',
-            input: {
-              entityType: 'sequence',
-              displayLabel: 'mutant-A',
-              documentId,
-            },
-          },
-        ],
-        'Found the file, creating reference...'
-      ),
-    ]);
-
-    await expandAIPanel(desktopPage);
-    await sendAIMessage(desktopPage, 'List files in data/variants and create a reference');
-    await mockLLM.waitForIdle();
-
-    expect(apiRequestBodies.length).toBeGreaterThanOrEqual(2);
-
-    let toolResultContent: string | null = null;
-    for (const body of apiRequestBodies) {
-      const messages = (body as any)?.messages;
-      if (!Array.isArray(messages)) continue;
-
-      for (const msg of messages) {
-        if (msg.role !== 'user' || !Array.isArray(msg.content)) continue;
-        for (const block of msg.content) {
-          if (block.type === 'tool_result') {
-            const content =
-              typeof block.content === 'string'
-                ? block.content
-                : Array.isArray(block.content)
-                  ? block.content
-                      .map((c: any) => (typeof c === 'string' ? c : c.text || ''))
-                      .join('')
-                  : JSON.stringify(block.content);
-            if (content.includes('entries')) {
-              toolResultContent = content;
-            }
-          }
-        }
-      }
-    }
-
-    expect(toolResultContent).toBeTruthy();
-
-    const result = JSON.parse(toolResultContent!);
-    const files = result.entries?.filter((e: any) => e.type === 'sequence-document') || [];
+    const requests = mockLLM.getCapturedRequestBodies();
+    expect(requests.length).toBeGreaterThanOrEqual(2);
+    const traffic = extractToolTraffic(requests);
+    const list = traffic.calls.find((call) => call.name === 'list_files');
+    expect(list).toBeDefined();
+    const result = traffic.results.find((row) => row.toolUseId === list!.id);
+    expect(result?.isError).toBe(false);
+    const content = JSON.parse(result!.content);
+    const payload = Array.isArray(content)
+      ? JSON.parse(
+          content.map((block) => (typeof block === 'string' ? block : block.text || '')).join('')
+        )
+      : content;
+    const files = payload.entries.filter(
+      (entry: { type: string }) => entry.type === 'sequence-document'
+    );
     expect(files.length).toBeGreaterThan(0);
 
     expect(files[0].documentId).toBe(documentId);

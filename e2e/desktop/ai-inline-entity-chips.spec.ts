@@ -20,10 +20,6 @@ import type {
 } from '../../apps/desktop/src/features/ai/orchestration/chat-store-types';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
 
-interface WorkspaceStateForTest {
-  folders: Array<{ name: string; path: string }>;
-  selectedPath: string | null;
-}
 
 async function readWorkspaceRoot(page: Page): Promise<{ name: string; path: string }> {
   return page.evaluate(() => {
