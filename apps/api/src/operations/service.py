@@ -40,7 +40,6 @@ from .contracts import (
     OperationErrorPayload,
     OperationEvent,
     OperationExecutionError,
-    OperationInitialCollection,
     OperationKind,
     OperationKindUnavailable,
     OperationNotFound,
@@ -111,12 +110,24 @@ class OperationSubscription(Generic[ResultT]):
                     task.cancel()
             await asyncio.gather(receive, closed, return_exceptions=True)
 
-    def close(self) -> None:
-        if self._closed:
-            return
-        self._closed = True
+    def _finish(self, kind: str | None = None) -> None:
+        if kind is not None:
+            while not self._queue.empty():
+                self._queue.get_nowait()
+            self._queue.put_nowait(OperationEvent[ResultT](kind=kind))
         self._owner_closed.set()
         self._on_close()
+
+    def _send(self, event: OperationEvent[ResultT]) -> None:
+        if self._queue.full():
+            self._finish("resync_required")
+        else:
+            self._queue.put_nowait(event)
+
+    def close(self) -> None:
+        if not self._closed:
+            self._closed = True
+            self._finish()
 
     def __aiter__(self) -> OperationSubscription[ResultT]:
         return self
@@ -128,24 +139,6 @@ class OperationSubscription(Generic[ResultT]):
         if event.kind != "snapshot":
             self.close()
         return event
-
-
-class _Subscriber(Generic[ResultT]):
-    def __init__(
-        self,
-        principal: OperationPrincipal,
-        scope_id: str,
-        queue_size: int,
-        history_complete: bool,
-    ) -> None:
-        self.principal = principal
-        self.scope_id = scope_id
-        self.queue: asyncio.Queue[OperationEvent[ResultT]] = asyncio.Queue(
-            maxsize=queue_size
-        )
-        self.history_complete = history_complete
-        self.active = True
-        self.closed = asyncio.Event()
 
 
 class ManagedOperationService(Generic[InputT, ResultT]):
@@ -252,7 +245,9 @@ class ManagedOperationService(Generic[InputT, ResultT]):
         self._cancel_events: dict[str, threading.Event] = {}
         self._runner_task: asyncio.Task[None] | None = None
         self._executor_tasks: set[asyncio.Task[BaseModel]] = set()
-        self._subscribers: set[_Subscriber[ResultT]] = set()
+        self._subscribers: dict[
+            OperationSubscription[ResultT], tuple[OperationPrincipal, str, str | None]
+        ] = {}
         self._accepting = True
         self._closed = False
         self._input_retention = (
@@ -1033,35 +1028,38 @@ class ManagedOperationService(Generic[InputT, ResultT]):
                     actor_id=actor_id,
                 )
             )
-            initial = OperationInitialCollection[ResultT](
-                operations=[self._snapshot(row) for row in rows],
-                operation_count=active_count + terminal_count,
-                active_count=active_count,
-                terminal_count=terminal_count,
-                history_complete=len(rows) == active_count + terminal_count,
-            )
-            subscriber = _Subscriber[ResultT](
+            return self._register_subscription(
                 principal,
                 scope_id,
-                self.subscriber_queue_size,
-                initial.history_complete,
+                tuple(self._snapshot(row) for row in rows),
+                active_count,
+                terminal_count,
             )
-            self._subscribers.add(subscriber)
 
-        def close() -> None:
-            subscriber.active = False
-            self._subscribers.discard(subscriber)
+    def _register_subscription(
+        self,
+        principal: OperationPrincipal,
+        scope_id: str,
+        initial: tuple[OperationSnapshot[ResultT], ...],
+        active_count: int,
+        terminal_count: int,
+        operation_id: str | None = None,
+    ) -> OperationSubscription[ResultT]:
+        def remove() -> None:
+            self._subscribers.pop(subscription, None)
 
-        return OperationSubscription(
-            initial=tuple(initial.operations),
-            operation_count=initial.operation_count,
-            active_count=initial.active_count,
-            terminal_count=initial.terminal_count,
-            history_complete=initial.history_complete,
-            queue=subscriber.queue,
-            closed=subscriber.closed,
-            on_close=close,
+        subscription = OperationSubscription[ResultT](
+            initial=initial,
+            operation_count=active_count + terminal_count,
+            active_count=active_count,
+            terminal_count=terminal_count,
+            history_complete=len(initial) == active_count + terminal_count,
+            queue=asyncio.Queue(maxsize=self.subscriber_queue_size),
+            closed=asyncio.Event(),
+            on_close=remove,
         )
+        self._subscribers[subscription] = (principal, scope_id, operation_id)
+        return subscription
 
     async def wait_for_terminal(
         self,
@@ -1078,32 +1076,15 @@ class ManagedOperationService(Generic[InputT, ResultT]):
             current = self.get(principal, operation_id)
             if current.state in TERMINAL_STATES:
                 return current
-
-            subscription = await self.subscribe(
-                principal, scope_id=current.subject.scope_id
+            if not self._accepting:
+                raise OperationQueueFull("The managed runtime is shutting down")
+            subscription = self._register_subscription(
+                principal, current.subject.scope_id, (current,), 1, 0, operation_id
             )
             try:
-                initial = next(
-                    (
-                        snapshot
-                        for snapshot in subscription.initial
-                        if snapshot.id == operation_id
-                    ),
-                    current,
-                )
-                if initial.state in TERMINAL_STATES:
-                    return initial
-
-                while True:
-                    event = await subscription.get()
-                    if event.kind != "snapshot":
-                        break
-                    if (
-                        event.snapshot is not None
-                        and event.snapshot.id == operation_id
-                        and event.snapshot.state in TERMINAL_STATES
-                    ):
-                        return event.snapshot
+                event = await subscription.get()
+                if event.snapshot is not None:
+                    return event.snapshot
             finally:
                 subscription.close()
 
@@ -1116,9 +1097,9 @@ class ManagedOperationService(Generic[InputT, ResultT]):
             max_terminal_history=self.max_terminal_history,
         )
         if deleted:
-            for subscriber in tuple(self._subscribers):
-                if subscriber.active:
-                    self._terminate_subscriber(subscriber, "resync_required")
+            for subscriber, (_, _, operation_id) in tuple(self._subscribers.items()):
+                if operation_id is None or operation_id in deleted:
+                    subscriber._finish("resync_required")
         return tuple(deleted)
 
     async def reconcile_input_retention(self) -> None:
@@ -1170,9 +1151,7 @@ class ManagedOperationService(Generic[InputT, ResultT]):
         self._lease.release()
         self._closed = True
         for subscriber in tuple(self._subscribers):
-            subscriber.active = False
-            subscriber.closed.set()
-        self._subscribers.clear()
+            subscriber._finish()
 
     def _ensure_runner(self) -> None:
         if self._runner_task is not None and not self._runner_task.done():
@@ -1589,17 +1568,25 @@ class ManagedOperationService(Generic[InputT, ResultT]):
         )
 
     def _publish(self, row: ManagedOperationRow) -> None:
+        if not self._subscribers:
+            return
         snapshot = self._snapshot(row)
         counts_by_actor: dict[tuple[str, str] | None, tuple[int, int]] = {}
-        for subscriber in tuple(self._subscribers):
-            if not subscriber.active or subscriber.scope_id != row["scope_id"]:
+        for subscriber, (principal, scope_id, operation_id) in tuple(
+            self._subscribers.items()
+        ):
+            if subscriber not in self._subscribers or scope_id != row["scope_id"]:
                 continue
-            if not self.principal_validator(subscriber.principal):
-                self._terminate_subscriber(subscriber, "authorization_revoked")
+            if not self.principal_validator(principal):
+                subscriber._finish("authorization_revoked")
                 continue
-            if not self._operation_visible_to_principal(subscriber.principal, row):
+            if not self._operation_visible_to_principal(principal, row):
                 continue
-            actor_kind, actor_id = self._actor_filter(subscriber.principal)
+            if operation_id is not None and (
+                operation_id != snapshot.id or snapshot.state not in TERMINAL_STATES
+            ):
+                continue
+            actor_kind, actor_id = self._actor_filter(principal)
             actor_key = (
                 (actor_kind, actor_id)
                 if actor_kind is not None and actor_id is not None
@@ -1621,21 +1608,7 @@ class ManagedOperationService(Generic[InputT, ResultT]):
                 terminal_count=terminal_count,
                 history_complete=subscriber.history_complete,
             )
-            if subscriber.queue.full():
-                self._terminate_subscriber(subscriber, "resync_required")
-                continue
-            subscriber.queue.put_nowait(event)
-
-    def _terminate_subscriber(
-        self,
-        subscriber: _Subscriber[ResultT],
-        kind: str,
-    ) -> None:
-        while not subscriber.queue.empty():
-            subscriber.queue.get_nowait()
-        subscriber.queue.put_nowait(OperationEvent[ResultT](kind=kind))
-        subscriber.active = False
-        self._subscribers.discard(subscriber)
+            subscriber._send(event)
 
     def _authorize(self, principal: OperationPrincipal, capability: str) -> None:
         if not self.principal_validator(principal):
