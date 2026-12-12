@@ -508,7 +508,7 @@ export const browserMockBridge: PlatformBridge = {
   ),
   notebook: createUnavailablePort<PlatformBridge['notebook']>(
     'Native notebook commands require the desktop runtime.',
-    { onChanged: () => () => undefined }
+    { adoptMarkdown: undefined, onChanged: () => () => undefined }
   ),
   administration: browserFallbacks.administration,
   lims: createBrowserMockLimsBridge(async () => {
