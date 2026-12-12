@@ -8,14 +8,14 @@ import {
 } from './recently-edited';
 
 const mocks = vi.hoisted(() => ({
-  refreshRecentlyEdited: vi.fn().mockResolvedValue([]),
+  loadRecentlyEdited: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('./recently-edited', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./recently-edited')>();
   return {
     ...actual,
-    refreshRecentlyEdited: mocks.refreshRecentlyEdited,
+    loadRecentlyEdited: mocks.loadRecentlyEdited,
   };
 });
 
@@ -44,11 +44,11 @@ const item = {
 describe('HomeWorkbench', () => {
   beforeEach(() => {
     resetRecentlyEditedSnapshotForTests();
-    mocks.refreshRecentlyEdited.mockReset().mockResolvedValue([]);
+    mocks.loadRecentlyEdited.mockReset().mockResolvedValue([]);
   });
 
   it('shows snapshot items after unmount/remount even when refresh never resolves ', () => {
-    mocks.refreshRecentlyEdited.mockImplementation(() => new Promise(() => {}));
+    mocks.loadRecentlyEdited.mockImplementation(() => new Promise(() => {}));
     publishRecentlyEditedSnapshot([item]);
     const { unmount } = render(<HomeWorkbench mode="files-empty" recentlyEditedReady />);
     expect(screen.getByText('Lab notes')).toBeInTheDocument();
@@ -64,10 +64,10 @@ describe('HomeWorkbench', () => {
     const view = render(<HomeWorkbench mode="home" recentlyEditedReady={false} />);
 
     expect(screen.queryByText('Lab notes')).not.toBeInTheDocument();
-    expect(mocks.refreshRecentlyEdited).not.toHaveBeenCalled();
+    expect(mocks.loadRecentlyEdited).not.toHaveBeenCalled();
 
     view.rerender(<HomeWorkbench mode="home" recentlyEditedReady />);
     expect(screen.getByText('Lab notes')).toBeInTheDocument();
-    expect(mocks.refreshRecentlyEdited).toHaveBeenCalledWith(50);
+    expect(mocks.loadRecentlyEdited).toHaveBeenCalledOnce();
   });
 });

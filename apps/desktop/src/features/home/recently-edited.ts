@@ -1,3 +1,4 @@
+import { create } from 'zustand';
 import { readWorkspaceRows, type WorkspaceRow } from '../../db/workspace-directory-read';
 import { platform } from '../../platform';
 import type { EntityColorContext } from '../../shared/entity-color-family';
@@ -256,36 +257,23 @@ export async function getRecentlyEdited(limit: number = 8): Promise<RecentlyEdit
   return deduped;
 }
 
-let recentlyEditedSnapshot: RecentlyEditedItem[] = [];
-const recentlyEditedListeners = new Set<(items: RecentlyEditedItem[]) => void>();
-
-export function peekRecentlyEditedSnapshot(): RecentlyEditedItem[] {
-  return recentlyEditedSnapshot;
-}
-
+export const useRecentlyEditedSnapshot = create<RecentlyEditedItem[]>(() => []);
+export const peekRecentlyEditedSnapshot = useRecentlyEditedSnapshot.getState;
 export function publishRecentlyEditedSnapshot(items: RecentlyEditedItem[]): void {
-  recentlyEditedSnapshot = items;
-  for (const listener of recentlyEditedListeners) listener(items);
-}
-
-export function subscribeRecentlyEditedSnapshot(
-  listener: (items: RecentlyEditedItem[]) => void
-): () => void {
-  recentlyEditedListeners.add(listener);
-  listener(recentlyEditedSnapshot);
-  return () => {
-    recentlyEditedListeners.delete(listener);
-  };
+  useRecentlyEditedSnapshot.setState(items, true);
 }
 
 let recentlyEditedInFlight: Promise<RecentlyEditedItem[]> | null = null;
 let recentlyEditedRefreshDirty = false;
 
 export function resetRecentlyEditedSnapshotForTests(): void {
-  recentlyEditedSnapshot = [];
-  recentlyEditedListeners.clear();
+  publishRecentlyEditedSnapshot([]);
   recentlyEditedInFlight = null;
   recentlyEditedRefreshDirty = false;
+}
+
+export function loadRecentlyEdited(): Promise<RecentlyEditedItem[]> {
+  return recentlyEditedInFlight ?? refreshRecentlyEdited();
 }
 
 export function refreshRecentlyEdited(limit: number = 50): Promise<RecentlyEditedItem[]> {
