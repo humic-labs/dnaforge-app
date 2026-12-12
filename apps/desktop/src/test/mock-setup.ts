@@ -174,21 +174,62 @@ function createBrowserMockUtilities() {
       const db = getConnection();
       return db.select<ChatEntityReferenceIpcRow[]>('SELECT * FROM entity_references', []);
     },
-    seedSavedReferenceMessage: async (content: string, referenceIds: string[]) => {
-      const { addMessage, createConversation } = await import('../db');
+    holdSavedMessageRead: async (conversationId: string) => {
+      const { getConnection } = await import('../db');
+      const db = getConnection();
+      const select = db.select;
+      let markStarted!: () => void;
+      let release!: () => void;
+      const started = new Promise<void>((resolve) => {
+        markStarted = resolve;
+      });
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      db.select = async <T>(sql: string, params?: Parameters<typeof select>[1]) => {
+        if (params?.[0] === conversationId && /FROM messages WHERE conversation_id/i.test(sql)) {
+          db.select = select;
+          markStarted();
+          await released;
+        }
+        return select<T>(sql, params);
+      };
+      return { started, release };
+    },
+    seedSavedChatMessage: async (
+      content: string,
+      referenceIds: string[] = [],
+      conversation: {
+        title?: string;
+        workspacePath?: string | null;
+        timestamp?: number;
+        role?: 'user' | 'assistant';
+      } = {}
+    ) => {
+      const { addMessage, createConversation, getConnection } = await import('../db');
       const { linkReferenceToMessage } = await import('../db/entity-references');
       const conversationId = crypto.randomUUID();
       const messageId = crypto.randomUUID();
-      await createConversation(conversationId, 'Saved references', null);
+      await createConversation(
+        conversationId,
+        conversation.title ?? 'Saved references',
+        conversation.workspacePath ?? null
+      );
       await addMessage({
         id: messageId,
         conversation_id: conversationId,
-        role: 'assistant',
+        role: conversation.role ?? 'assistant',
         content,
         tool_name: null,
         tool_call_id: null,
-        created_at: Date.now(),
+        created_at: conversation.timestamp ?? Date.now(),
       });
+      if (conversation.timestamp !== undefined) {
+        await getConnection().execute(
+          'UPDATE conversations SET created_at = ?, updated_at = ? WHERE id = ?',
+          [conversation.timestamp, conversation.timestamp, conversationId]
+        );
+      }
       for (const [position, id] of referenceIds.entries()) {
         await linkReferenceToMessage(messageId, id, position);
       }
