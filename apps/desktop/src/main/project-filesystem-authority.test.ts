@@ -212,8 +212,12 @@ describe('managed project root identity', () => {
     const logsRoot = join(electronPaths.userData, 'logs');
     const ipcWarmup = join(electronPaths.userData, '.ipc-warmup');
     await expect(
-      assertProjectFilesystemMutationAllowed(db, [logsRoot, ipcWarmup], managedRootDir)
+      assertProjectFilesystemMutationAllowed(db, [logsRoot], managedRootDir)
     ).resolves.toBeUndefined();
+
+    await expect(
+      assertProjectFilesystemMutationAllowed(db, [ipcWarmup], managedRootDir)
+    ).rejects.toThrow(/PROJECT_FILESYSTEM_AUTHORITY_REQUIRED/);
 
     const dialogTarget = join(electronPaths.home, 'exported-report.csv');
     registerDialogWritablePath(dialogTarget);

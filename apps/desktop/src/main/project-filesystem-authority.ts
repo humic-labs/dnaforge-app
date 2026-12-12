@@ -368,7 +368,6 @@ export async function assertProjectFilesystemMutationAllowed(
     'snapshots',
     'scenarios',
   ].map((name) => join(appDataRoot, name));
-  const ipcWarmupPath = workspaceMutationRootIdentity(join(appDataRoot, '.ipc-warmup'));
   const dialogWritableRoots = getDialogWritablePaths().map(workspaceMutationRootIdentity);
   const admittedProjectRoots = getAdmittedProjectRoots().map(workspaceMutationRootIdentity);
   const extraRoots = (options?.allowedExtraRoots ?? []).map(workspaceMutationRootIdentity);
@@ -384,8 +383,7 @@ export async function assertProjectFilesystemMutationAllowed(
   for (const value of paths) {
     const path = workspaceMutationRootIdentity(value);
     const owners = rows.filter((row) => isPathInsideBoundary(path, row.root));
-    const insideAllowedScratch =
-      path === ipcWarmupPath || scratchRoots.some((root) => isPathInsideBoundary(path, root));
+    const insideAllowedScratch = scratchRoots.some((root) => isPathInsideBoundary(path, root));
     const insideDialogGrant = dialogWritableRoots.some((root) => isPathInsideBoundary(path, root));
     const insideAdmittedProject = admittedProjectRoots.some(
       (root) => path !== root && isPathInsideBoundary(path, root)
