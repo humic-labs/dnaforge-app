@@ -234,6 +234,8 @@ vi.mock('../platform', () => ({
       writeTextFile: platformMocks.writeTextFile,
       mkdir: platformMocks.mkdir,
       rename: platformMocks.rename,
+      watchFile: vi.fn(async () => {}),
+      unwatchFile: vi.fn(async () => {}),
     },
     workspace: {
       listChildren,

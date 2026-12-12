@@ -5,7 +5,11 @@ import { readExpandedPaths, writeExpandedPaths } from '../shared/ui-persistence'
 
 const listing = vi.hoisted(() => vi.fn());
 vi.mock('../platform', () => ({
-  platform: () => ({ workspace: { listChildren: listing }, fs: { exists: async () => false } }),
+  platform: () => ({
+    on: () => () => {},
+    workspace: { listChildren: listing },
+    fs: { exists: async () => false, watchFile: async () => {}, unwatchFile: async () => {} },
+  }),
 }));
 
 const paths = [
