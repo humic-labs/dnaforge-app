@@ -1,3 +1,4 @@
+import { db as settings } from '../../main/__tests__/settings-panel-database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acknowledgeSheetSyncFinalization,
@@ -13,7 +14,6 @@ const local = vi.hoisted(() => ({
   scope: 'repo:project-a',
   ownerKey: 'account-a',
   connected: true,
-  settings: new Map<string, string>(),
 }));
 vi.mock('../../db/workspace-catalog', () => ({ resolveWorkspaceScope: async () => local.scope }));
 vi.mock('../../platform', () => ({
@@ -29,18 +29,7 @@ vi.mock('../../platform', () => ({
         ],
       }),
     },
-    db: {
-      select: async (_sql: string, params: unknown[]) => {
-        const key = params[0];
-        const value = typeof key === 'string' ? local.settings.get(key) : undefined;
-        return value === undefined ? [] : [{ value }];
-      },
-      execute: async (_sql: string, params: unknown[]) => {
-        if (typeof params[0] !== 'string' || typeof params[1] !== 'string')
-          throw new Error('Invalid settings write');
-        local.settings.set(params[0], params[1]);
-      },
-    },
+    db: settings,
   }),
 }));
 const connection = {
@@ -66,7 +55,6 @@ beforeEach(() => {
   local.scope = 'repo:project-a';
   local.ownerKey = 'account-a';
   local.connected = true;
-  local.settings.clear();
 });
 describe('device-local spreadsheet consent and publication receipts', () => {
   it('requires explicit local file approval bound to project identity and source configuration', async () => {
@@ -74,7 +62,7 @@ describe('device-local spreadsheet consent and publication receipts', () => {
     await expect(
       authorizeLocalSheetSync('/project', connection, '/other/private.xlsx')
     ).rejects.toThrow('Choose the workbook');
-    expect(local.settings.size).toBe(0);
+    expect(await settings.select('SELECT key FROM settings', [])).toEqual([]);
     await authorizeLocalSheetSync('/project', connection, connection.source.path);
     expect(await localSheetSyncAuthorization('/project', connection)).toBe('authorized');
     expect(
@@ -119,7 +107,7 @@ describe('device-local spreadsheet consent and publication receipts', () => {
   });
   it('does not treat malformed local settings or a portable enabled flag as permission', async () => {
     await authorizeLocalSheetSync('/project', connection, connection.source.path);
-    for (const key of local.settings.keys()) local.settings.set(key, '{corrupt');
+    await settings.execute('UPDATE settings SET value = ?', ['{corrupt']);
     expect(await localSheetSyncAuthorization('/project', connection)).toBe('required');
     await expect(setLocalSheetSyncActive('/project', connection, true)).rejects.toThrow(
       'Choose the workbook'

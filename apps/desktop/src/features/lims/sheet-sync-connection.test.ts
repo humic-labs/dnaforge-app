@@ -1,12 +1,15 @@
+import { sheetSyncWorkspace } from '../../main/__tests__/sheet-sync-workspace';
 import { describe, expect, it, vi } from 'vitest';
 import {
   parseSheetSyncConnection,
+  sheetSyncWorkspacePath,
+  sheetSyncConnectionRelativePath,
   writeSheetSyncConnection,
   type SheetSyncConnection,
 } from './sheet-sync-connection';
 import { sha256Hex } from '../primers/public/primer-artifact';
-const fs = vi.hoisted(() => ({ writeWorkspaceTextFileAtomic: vi.fn(async () => undefined) }));
-vi.mock('../../platform', () => ({ platform: () => ({ fs }) }));
+const disk = sheetSyncWorkspace();
+vi.mock('../../platform', () => ({ platform: () => ({ fs: disk.fs }) }));
 function connection(): SheetSyncConnection {
   const record = { kind: 'strain', name: 'K12', fields: { notes: 'Stable' } };
   return {
@@ -67,35 +70,46 @@ describe('durable spreadsheet checkpoint', () => {
   });
   it('creates only a workspace-owned checkpoint and binds replacements to the prior bytes', async () => {
     const first = await writeSheetSyncConnection({
-      workspaceRoot: '/project',
+      workspaceRoot: disk.root,
       connection: connection(),
       mutationToken: 'lease',
     });
-    expect(fs.writeWorkspaceTextFileAtomic).toHaveBeenLastCalledWith(
+    expect(disk.fs.writeWorkspaceTextFileAtomic).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        path: `/project/.waypoint/sheet-sync/${connection().id}.json`,
+        path: sheetSyncWorkspacePath(disk.root, sheetSyncConnectionRelativePath(connection().id)),
         mode: 'create',
         mutationToken: 'lease',
       })
     );
     await writeSheetSyncConnection({
-      workspaceRoot: '/project',
+      workspaceRoot: disk.root,
       connection: { ...connection(), revision: `sha256:${'b'.repeat(64)}` },
       expectedContent: first.content,
       mutationToken: 'lease',
     });
-    expect(fs.writeWorkspaceTextFileAtomic).toHaveBeenLastCalledWith(
+    expect(disk.fs.writeWorkspaceTextFileAtomic).toHaveBeenLastCalledWith(
       expect.objectContaining({
         mode: 'replace',
         expectedContentHash: await sha256Hex(first.content),
       })
     );
+    expect(JSON.parse(await disk.fs.readTextFile(first.path)).revision).toBe(
+      `sha256:${'b'.repeat(64)}`
+    );
+    await expect(
+      writeSheetSyncConnection({
+        workspaceRoot: disk.root,
+        connection: connection(),
+        expectedContent: first.content,
+        mutationToken: 'lease',
+      })
+    ).rejects.toThrow('changed since it was opened');
   });
   it('requires a new connection before changing the row-key mapping behind existing baselines', async () => {
     const value = connection();
     await expect(
       writeSheetSyncConnection({
-        workspaceRoot: '/project',
+        workspaceRoot: disk.root,
         connection: { ...value, source: { ...value.source, keyColumn: 'Different ID' } },
         expectedContent: JSON.stringify(value),
         mutationToken: 'lease',
@@ -108,7 +122,7 @@ describe('durable spreadsheet checkpoint', () => {
     value.checkpoints[0].source.fields = { concentration: Infinity };
     await expect(
       writeSheetSyncConnection({
-        workspaceRoot: '/project',
+        workspaceRoot: disk.root,
         connection: value,
         mutationToken: 'lease',
       })
