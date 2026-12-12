@@ -15,7 +15,6 @@ export default defineConfig({
   retries: 0,
   timeout: 60000,
   reporter: [['list']],
-  globalSetup: './sequence-webgl-setup.ts',
   outputDir: '../../test-results/sequence-webgl',
   use: {
     ...devices['Desktop Chrome'],

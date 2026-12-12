@@ -1,19 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { test, expect, type Page } from '@playwright/test';
+import { serveHarnessFixtures } from '../harness/harness-fixture-files';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 type FixtureName = 'puc19' | 's288c_chr1' | 's288c_chr4' | 'ecoli';
-
-const FIXTURE_FILES: Record<FixtureName, string> = {
-  puc19: 'test-fixtures/sequences/circular/pUC19.gb',
-  s288c_chr1: 'test-fixtures/genomes/yeast-S288C/S288C_chromosome_I.gb',
-  s288c_chr4: 'test-fixtures/genomes/yeast-chrIV/chrIV.gbff',
-  ecoli: 'test-fixtures/sequences/circular/ecoli-mg1655-complete.gb',
-};
-
-const REPOSITORY_ROOT = join(__dirname, '../..');
 
 interface VisualCase {
   id: string;
@@ -65,12 +54,7 @@ test.describe('canvas visual regression @canvas-visual', () => {
 
   for (const c of CASES) {
     test(`${c.id} matches golden`, async ({ page }) => {
-      await page.route(`**/harness-fixtures/${c.fixture}.gb`, (route) =>
-        route.fulfill({
-          contentType: 'text/plain',
-          body: readFileSync(join(REPOSITORY_ROOT, FIXTURE_FILES[c.fixture])),
-        })
-      );
+      await serveHarnessFixtures(page, `${c.fixture}.gb`);
       await page.addInitScript(() => {
         const style = document.createElement('style');
         style.textContent = `

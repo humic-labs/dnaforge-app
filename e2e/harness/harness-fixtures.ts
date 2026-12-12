@@ -1,9 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
 import { test as base, expect, type Page } from '@playwright/test';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 import { waitForCanvasContent, waitForPaintFlush } from '../helpers/wait-for-settled';
-import { harnessFixturePath } from './harness-fixture-files';
+import { serveHarnessFixtures } from './harness-fixture-files';
 
 export type DiagEvent =
   | { t: number; type: 'scroll'; scrollTop: number; scrollHeight: number; clientHeight: number }
@@ -273,14 +271,6 @@ export class Harness {
 export type HarnessFixtures = {
   harness: Harness;
 };
-
-async function serveHarnessFixtures(page: Page): Promise<void> {
-  await page.route('**/harness-fixtures/*', (route) => {
-    const path = harnessFixturePath(basename(new URL(route.request().url()).pathname));
-    if (!path) return route.fulfill({ status: 404, body: 'Unknown harness fixture' });
-    return route.fulfill({ contentType: 'text/plain', body: readFileSync(path) });
-  });
-}
 
 export const test = base.extend<HarnessFixtures>({
   harness: async ({ page }, use) => {
