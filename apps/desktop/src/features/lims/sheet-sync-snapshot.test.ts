@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sheetSyncWorkspace } from '../../test/fixtures/sheet-sync-workspace';
+import { sheetSyncWorkspace } from '../../main/__tests__/sheet-sync-workspace';
 import { describe, expect, it, vi } from 'vitest';
 import {
   parseSheetSyncSnapshot,

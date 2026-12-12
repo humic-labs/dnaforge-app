@@ -6,7 +6,7 @@ import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { writeWorkspaceTextFileAtomicInMain } from '../../main/primer-artifact-files';
-import { sheetSyncWorkspace } from '../../test/fixtures/sheet-sync-workspace';
+import { sheetSyncWorkspace } from '../../main/__tests__/sheet-sync-workspace';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
 import type { SheetSyncConnection, SheetSyncSnapshot } from './sheet-sync-connection';

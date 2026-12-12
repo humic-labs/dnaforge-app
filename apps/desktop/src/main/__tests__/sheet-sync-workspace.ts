@@ -1,7 +1,7 @@
 import { beforeEach, vi } from 'vitest';
-import { writeWorkspaceTextFileAtomicInMain } from '../../main/primer-artifact-files';
-import { nativePackageTextFiles } from '../../main/native-package-files';
-import { withTemporaryDirectory } from './temporary-directories';
+import { writeWorkspaceTextFileAtomicInMain } from '../primer-artifact-files';
+import { nativePackageTextFiles } from '../native-package-files';
+import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
 
 export function sheetSyncWorkspace() {
   let root: string;
