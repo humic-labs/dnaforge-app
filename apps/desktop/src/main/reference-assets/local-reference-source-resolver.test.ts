@@ -1,27 +1,21 @@
-import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, realpath, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   MAX_GENERIC_REFERENCE_FOLDER_ENTRIES,
   resolveGenericReferenceFolder,
   resolveLocalReferenceSelection,
 } from './local-reference-source-resolver';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
-const temporaryRoots: string[] = [];
 
 async function temporaryFolder(): Promise<string> {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'dnaforge-reference-folder-')));
-  temporaryRoots.push(root);
+  const root = await realpath(await makeTemporaryDirectory('dnaforge-reference-folder-'));
   return root;
 }
 
-afterEach(async () => {
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('local reference folder resolver', () => {
   it('resolves one FASTA and one GFF3 without exposing unrelated files', async () => {

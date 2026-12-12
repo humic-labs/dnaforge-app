@@ -1,8 +1,7 @@
 // @vitest-environment node
 
 import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as storage from '@waypoint/platform/node-storage';
 
@@ -10,6 +9,7 @@ import { strToU8, zipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveNcbiDatasetsSelection } from './ncbi-datasets-reference-resolver';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 const ACCESSION = 'GCF_000000001.1';
 const FASTA_PATH = `ncbi_dataset/data/${ACCESSION}/${ACCESSION}_fixture_genomic.fna`;
@@ -18,7 +18,6 @@ const REPORT_PATH = 'ncbi_dataset/data/assembly_data_report.jsonl';
 const CATALOG_PATH = 'ncbi_dataset/data/dataset_catalog.json';
 const FASTA = '>NC_000001.1 fixture chromosome\nACGTACGT\n';
 const GFF = '##gff-version 3\nNC_000001.1\tRefSeq\tregion\t1\t8\t.\t+\t.\tID=chr1\n';
-const temporaryRoots: string[] = [];
 
 beforeEach(() => {
   vi.spyOn(storage, 'readStorageCapacity').mockResolvedValue({
@@ -34,16 +33,13 @@ beforeEach(() => {
 });
 
 async function temporaryFolder(): Promise<string> {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'dnaforge-ncbi-package-')));
-  temporaryRoots.push(root);
+  const root = await realpath(await makeTemporaryDirectory('dnaforge-ncbi-package-'));
   return root;
 }
 
-afterEach(async () => {
+const makeTemporaryDirectory = temporaryDirectoryFixture();
+afterEach(() => {
   vi.restoreAllMocks();
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
 });
 
 describe('NCBI Datasets reference resolver', () => {

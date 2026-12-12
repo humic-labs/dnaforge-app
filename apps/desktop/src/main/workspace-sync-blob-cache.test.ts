@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
   lstat,
-  mkdtemp,
   open,
   readFile,
   readdir,
@@ -10,7 +9,6 @@ import {
   writeFile,
   type FileHandle,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -20,16 +18,15 @@ import {
   receiveWorkspaceSyncBlob,
   workspaceSyncBlobPath,
 } from './workspace-sync-blob-cache';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'sync-blobs-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('sync-blobs-');
   return { root, cacheRoot: join(root, 'cache') };
 }
-afterEach(async () => {
+const makeTemporaryDirectory = temporaryDirectoryFixture();
+afterEach(() => {
   vi.restoreAllMocks();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 

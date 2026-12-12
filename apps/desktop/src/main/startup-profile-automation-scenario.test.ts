@@ -3,29 +3,24 @@ import { randomUUID } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   realpathSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { prepareStartupProfile, type PrepareStartupProfileInput } from './startup-profile';
 import { classifyReleaseBuildStamp } from './release-stamp';
 import { isDisposableScenarioProfileAuthorized } from './scenario-profile';
+import { temporaryDirectoryFixtureSync } from '../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 afterEach(() => {
   vi.unstubAllEnvs();
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
 function automation() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'dnaforge-startup-contract-')));
-  roots.push(root);
+  const root = realpathSync(makeTemporaryDirectory('dnaforge-startup-contract-'));
   const profile = join(root, 'profile');
   const workspace = join(root, 'workspace');
   for (const directory of [profile, workspace, join(root, 'tmp')])

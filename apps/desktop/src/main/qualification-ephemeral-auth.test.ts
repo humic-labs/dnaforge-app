@@ -1,6 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { describe, expect, it } from 'vitest';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -14,13 +13,11 @@ import {
   qualifyEphemeralAuthLaunch,
   qualifyEphemeralAuthSource,
 } from './qualification-ephemeral-auth';
+import { temporaryDirectoryFixtureSync } from '../test/fixtures/temporary-directories';
 
 const SOURCE = 'a'.repeat(40);
-const temporaryRoots: string[] = [];
 
-afterEach(() => {
-  for (const root of temporaryRoots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 
 function input(overrides: Record<string, unknown> = {}) {
   const hosted = releaseBHostedAuthorityFromEnv('1', 'https://hosted.dnaforge.com');
@@ -57,8 +54,7 @@ describe('qualification ephemeral auth', () => {
   });
 
   it('binds the package to one fresh absolute profile and exact-source attempt marker', () => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'fixture-qualification-launch-')));
-    temporaryRoots.push(root);
+    const root = realpathSync(makeTemporaryDirectory('fixture-qualification-launch-'));
     const appDataPath = join(root, 'app-data');
     mkdirSync(appDataPath, { mode: 0o700 });
     const userDataPath = join(root, 'user-data');
@@ -106,8 +102,7 @@ describe('qualification ephemeral auth', () => {
     ['legacy shared profile', ['@waypoint', 'desktop']],
     ['another installed app-data profile', ['DNAForge-qualification']],
   ])('refuses the %s before profile startup', (_label, profileSegments) => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'fixture-shared-profile-')));
-    temporaryRoots.push(root);
+    const root = realpathSync(makeTemporaryDirectory('fixture-shared-profile-'));
     const appDataPath = join(root, 'app-data');
     mkdirSync(appDataPath, { mode: 0o700 });
     const userDataPath = join(appDataPath, ...profileSegments);

@@ -1,6 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,8 +12,8 @@ import {
   hostedReferenceCacheHealthPathV1,
   parseHostedReferenceCacheHealthV1,
 } from './hosted-reference-cache-reconciler';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
 
 function hostedEntry(
   id: string,
@@ -39,14 +37,13 @@ function hostedEntry(
 }
 
 async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'hosted-cache-reconciler-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('hosted-cache-reconciler-');
   return root;
 }
 
-afterEach(async () => {
+const makeTemporaryDirectory = temporaryDirectoryFixture();
+afterEach(() => {
   vi.useRealTimers();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 describe('HostedReferenceCacheReconciler', () => {

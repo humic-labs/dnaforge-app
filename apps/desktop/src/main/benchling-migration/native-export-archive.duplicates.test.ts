@@ -1,8 +1,7 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
 import { validateArchiveEntries } from './content-archive';
@@ -11,17 +10,13 @@ import {
   inspectNativeExportArchive,
   walkNativeExportArchive,
 } from './native-export-archive';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 describe('duplicate paths in a native export archive', () => {
-  const roots: string[] = [];
-
-  afterEach(async () => {
-    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-  });
+  const makeTemporaryDirectory = temporaryDirectoryFixture();
 
   async function source(entries: Parameters<typeof buildSyntheticNativeExportZip>[0]) {
-    const root = await mkdtemp(join(tmpdir(), 'duplicate-path-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('duplicate-path-');
     const fixture = buildSyntheticNativeExportZip(entries);
     const localPath = join(root, 'export.zip');
     await writeFile(localPath, Buffer.from(fixture.bytes));

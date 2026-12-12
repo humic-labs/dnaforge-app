@@ -4,7 +4,6 @@ import { createHash } from 'node:crypto';
 import {
   chmod,
   mkdir,
-  mkdtemp,
   readFile,
   realpath,
   rename,
@@ -13,9 +12,8 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   readTablePackageInMain,
   readTableSnapshotInMain,
@@ -35,12 +33,10 @@ import {
   WorkspaceFilePublicationUncertainError,
 } from './primer-artifact-files';
 import { syncDirectory } from './fs-durability';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 
 const documentId = '8b42f5f1-635e-4cda-a07b-8fc2531fc97e';
-const roots: string[] = [];
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 const hash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
 function head(value: string, previous?: TablePackageHead): TablePackageHead {
@@ -73,8 +69,7 @@ function head(value: string, previous?: TablePackageHead): TablePackageHead {
 }
 
 async function fixture() {
-  const workspaceRoot = await realpath(await mkdtemp(join(tmpdir(), 'table-publication-')));
-  roots.push(workspaceRoot);
+  const workspaceRoot = await realpath(await makeTemporaryDirectory('table-publication-'));
   const packageRoot = join(workspaceRoot, 'Samples');
   const original = head('original');
   const published = await writeTablePackageFiles(
@@ -361,8 +356,7 @@ describe('native table package publication', () => {
 
   it('rejects a linked metadata directory without reading or changing an outside target', async () => {
     const f = await fixture();
-    const root = await realpath(await mkdtemp(join(tmpdir(), 'table-outside-')));
-    roots.push(root);
+    const root = await realpath(await makeTemporaryDirectory('table-outside-'));
     const target = join(root, '.forge');
     await mkdir(target);
     const before = 'Outside identity must remain exact';

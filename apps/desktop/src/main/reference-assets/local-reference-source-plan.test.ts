@@ -1,29 +1,23 @@
 import { createHash } from 'node:crypto';
-import { copyFile, mkdtemp, readFile, realpath, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, readFile, realpath, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   inspectLocalReferenceSources,
   planLocalReferencePreparation,
   writeLocalReferencePreparationManifest,
 } from './local-reference-source-plan';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 const PROJECT_ROOT = resolve(process.cwd(), '../..');
 const PUC19_FASTA = join(PROJECT_ROOT, 'test-fixtures/indexed/pUC19/pUC19.fa');
 const PUC19_GFF3 = join(PROJECT_ROOT, 'test-fixtures/indexed/pUC19/pUC19.gff3.gz');
 
 describe('local reference source planning', () => {
-  const temporaryRoots: string[] = [];
-
-  afterEach(async () => {
-    await Promise.all(
-      temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-    );
-  });
+  const makeTemporaryDirectory = temporaryDirectoryFixture();
 
   it('turns the raw pUC19 FASTA+GFF3 pair into a stable parser-compatible plan', async () => {
     const cacheRoot = await temporaryRoot();
@@ -429,8 +423,7 @@ describe('local reference source planning', () => {
   });
 
   async function temporaryRoot(): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), 'dnaforge-local-reference-plan-'));
-    temporaryRoots.push(root);
+    const root = await makeTemporaryDirectory('dnaforge-local-reference-plan-');
     return root;
   }
 });

@@ -1,22 +1,18 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PreparedReferenceAssemblyEntryV1 } from '../shared/reference-assets-ipc';
 import {
   comparisonSourceProjectionId,
   type ComparisonSourceWindowRequest,
 } from '../shared/comparison-source';
 import { ComparisonSourceCommands } from './comparison-source-commands';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 
-const folders: string[] = [];
-afterEach(async () => {
-  await Promise.all(folders.splice(0).map((path) => rm(path, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 async function fixture() {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'dnaforge-comparison-window-')));
-  folders.push(root);
+  const root = await realpath(await makeTemporaryDirectory('dnaforge-comparison-window-'));
   const paf = 'puc19\t2686\t2000\t2010\t-\tpuc19\t2686\t180\t190\t10\t10\t60\tcg:Z:10=\n';
   const path = join(root, 'comparison.paf');
   await writeFile(path, paf);

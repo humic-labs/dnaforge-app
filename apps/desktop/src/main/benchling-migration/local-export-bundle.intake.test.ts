@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,18 +7,16 @@ import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-
 import { ContentArchive } from './content-archive';
 import { intakeLocalBenchlingExportBundle } from './local-export-bundle';
 import { selectExternalZipSource } from './external-zip-source';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-
-afterEach(async () => {
+const makeTemporaryDirectory = temporaryDirectoryFixture();
+afterEach(() => {
   vi.restoreAllMocks();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 describe('local Benchling ZIP intake', () => {
   it('uses the selected path directly for a new-layout source without ContentArchive intake', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'external-export-intake-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('external-export-intake-');
     const sourcePath = join(root, 'export.zip');
     await writeFile(
       sourcePath,
@@ -43,8 +40,7 @@ describe('local Benchling ZIP intake', () => {
   });
 
   it('does not rehash a blob immediately after the copy already hashed every byte', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'local-export-intake-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('local-export-intake-');
     const workspacePath = join(root, 'workspace');
     await mkdir(workspacePath, { recursive: true });
     const sourcePath = join(root, 'export.zip');

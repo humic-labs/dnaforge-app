@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as fsPromises from 'node:fs/promises';
@@ -10,16 +9,15 @@ vi.mock('node:fs/promises', async (original) => {
 });
 
 import { retainTrackSource } from './retained-track-source';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-afterEach(async () => {
+const makeTemporaryDirectory = temporaryDirectoryFixture();
+afterEach(() => {
   vi.restoreAllMocks();
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
 it('retains an independent, digest-verified source through removal of the original checkout and restart', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'retained-track-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('retained-track-');
   const path = join(root, 'fixture.bw');
   const bytes = Buffer.from('complete track bytes');
   await writeFile(path, bytes);
@@ -37,8 +35,7 @@ it('retains an independent, digest-verified source through removal of the origin
 });
 
 it('rejects truncated and wrong-content sources without publishing partial data', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'retained-track-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('retained-track-');
   const path = join(root, 'fixture.bw');
   await writeFile(path, 'bad');
   const sha256 = createHash('sha256').update('good').digest('hex');
@@ -51,8 +48,7 @@ it('rejects truncated and wrong-content sources without publishing partial data'
 });
 
 it('preserves a destination created by another writer during retention', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'retained-track-concurrent-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('retained-track-concurrent-');
   const path = join(root, 'fixture.bw');
   const bytes = Buffer.from('complete track bytes');
   await writeFile(path, bytes);

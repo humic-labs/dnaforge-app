@@ -1,17 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { automationUserDataPath } from './automation-profile';
 import { prepareStartupProfile } from './startup-profile';
 import { classifyReleaseBuildStamp } from './release-stamp';
+import { temporaryDirectoryFixtureSync } from '../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 afterEach(() => {
   vi.unstubAllEnvs();
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
 it('the real startup owner selects automation before inspecting or cloning shared data', () => {
@@ -43,8 +41,7 @@ it('the real startup owner selects automation before inspecting or cloning share
 });
 
 function fixture() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'dnaforge-agent-')));
-  roots.push(root);
+  const root = realpathSync(makeTemporaryDirectory('dnaforge-agent-'));
   const profile = join(root, 'profile');
   mkdirSync(profile, { mode: 0o700 });
   mkdirSync(join(root, 'tmp'), { mode: 0o700 });

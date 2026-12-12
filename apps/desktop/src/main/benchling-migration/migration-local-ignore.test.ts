@@ -1,20 +1,15 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { commitAllIfDirty, initManagedRepo, listFilesAtHead } from '../workspace-git';
 import { MIGRATION_LOCAL_IGNORE_BLOCK, mergeMigrationLocalIgnore } from './migration-local-ignore';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 describe('migration local ignore', () => {
-  const roots: string[] = [];
-
-  afterEach(async () => {
-    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-  });
+  const makeTemporaryDirectory = temporaryDirectoryFixture();
 
   it('appends one managed block without changing user rules', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'dnaforge-migration-ignore-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('dnaforge-migration-ignore-');
     await writeFile(join(root, '.gitignore'), '# My rules\n*.local\n', 'utf8');
 
     await mergeMigrationLocalIgnore(root);
@@ -38,8 +33,7 @@ describe('migration local ignore', () => {
   });
 
   it('keeps later managed commits from capturing migration state or source locators', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'dnaforge-migration-ignore-git-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('dnaforge-migration-ignore-git-');
     await initManagedRepo(root);
     await mergeMigrationLocalIgnore(root);
     await writeFile(join(root, 'design.gb'), 'LOCUS       design\nORIGIN\n//\n', 'utf8');

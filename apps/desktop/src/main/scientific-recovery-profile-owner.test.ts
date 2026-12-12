@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type SQLite from 'better-sqlite3';
 vi.mock('better-sqlite3', async () => {
   const { default: Database } = await vi.importActual<{ default: typeof SQLite }>('better-sqlite3');
@@ -22,14 +21,11 @@ vi.mock('better-sqlite3', async () => {
 });
 import { acquireScientificRecoveryProfileOwner } from './scientific-recovery-profile-owner';
 import { scientificRecoveryFeature } from './features/scientific-recovery';
+import { temporaryDirectoryFixtureSync } from '../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 function profile() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'scientific-profile-owner-')));
-  roots.push(root);
+  const root = realpathSync(makeTemporaryDirectory('scientific-profile-owner-'));
   const owner = JSON.stringify({
     schema: 'dnaforge.scientific-recovery-profile/v1',
     workspaceId: '31da3243-0000-4000-8000-000000000001',

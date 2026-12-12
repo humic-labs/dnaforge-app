@@ -1,8 +1,7 @@
 // @vitest-environment node
 
 import { createHash } from 'node:crypto';
-import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as storage from '@waypoint/platform/node-storage';
 
@@ -16,6 +15,7 @@ import {
   NCBI_REFERENCE_SOURCE_ADMISSION_V1,
   parseAdmitNcbiReferenceSourceCli,
 } from './ncbi-reference-source-admission';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 const ACCESSION = 'GCF_000000001.1';
 const EXTERNAL_ACCESSION = 'GCA_000000001.1';
@@ -51,7 +51,6 @@ const PRIMARY_CONTIG: HostedReferenceContigV1 = {
   circular: false,
   aliases: { refseq: SEQUENCE_A, ucsc: 'chr1' },
 };
-const temporaryRoots: string[] = [];
 
 beforeEach(() => {
   vi.spyOn(storage, 'readStorageCapacity').mockResolvedValue({
@@ -66,11 +65,9 @@ beforeEach(() => {
   });
 });
 
-afterEach(async () => {
+const makeTemporaryDirectory = temporaryDirectoryFixture();
+afterEach(() => {
   vi.restoreAllMocks();
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
 });
 
 describe('NCBI reference source admission', () => {
@@ -346,8 +343,7 @@ async function acquireExternalFixture(externalGff3 = EXTERNAL_GFF3): Promise<{
 }
 
 async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'dnaforge-ncbi-admission-'));
-  temporaryRoots.push(root);
+  const root = await makeTemporaryDirectory('dnaforge-ncbi-admission-');
   return root;
 }
 

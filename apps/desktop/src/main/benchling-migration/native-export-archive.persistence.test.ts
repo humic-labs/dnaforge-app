@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { zipSync } from 'fflate';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import yauzl, { type Options, type ZipFile } from 'yauzl';
 
 import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
@@ -13,17 +12,13 @@ import {
   inspectNativeExportArchive,
   persistNativeExportArchiveEntries,
 } from './native-export-archive';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 describe('native export archive persistence', () => {
-  const roots: string[] = [];
-
-  afterEach(async () => {
-    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-  });
+  const makeTemporaryDirectory = temporaryDirectoryFixture();
 
   it('bounds concurrent durable writes and keeps deterministic receipts', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'native-export-persistence-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('native-export-persistence-');
     const files = Array.from(
       { length: 7 },
       (_, index) => [`records/object-${index}.txt`, Buffer.from(`record ${index}`)] as const
@@ -70,8 +65,7 @@ describe('native export archive persistence', () => {
   });
 
   it('waits for in-flight writes before rejecting a concurrent failure', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'native-export-persistence-failure-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('native-export-persistence-failure-');
     const fixture = buildSyntheticNativeExportZip(
       Array.from({ length: 5 }, (_, index) => ({
         path: `records/failure-${index}.txt`,
@@ -119,8 +113,7 @@ describe('native export archive persistence', () => {
   });
 
   it('keeps the archive open until a pending metadata read settles after a write failure', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'native-export-pending-read-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('native-export-pending-read-');
     const fixture = buildSyntheticNativeExportZip(
       Array.from({ length: 5 }, (_, index) => ({
         path: `records/pending-${index}.txt`,

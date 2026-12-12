@@ -1,9 +1,8 @@
 // @vitest-environment node
 
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createNotebookTableAliases } from './notebook-table-aliases';
 import {
   richTableReference,
@@ -11,18 +10,15 @@ import {
 } from '../shared/table-document-reference';
 import type { TableDocumentCommandResult } from '../shared/table-document-command';
 import type { NativeNotebookScope } from './notebook-document-owner';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp' } }));
-const roots: string[] = [];
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 it.each([false, true])(
   'verifies unchanged table placements when parallel reference reads finish in a different order (unavailable: %s)',
   async (unavailable) => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), 'table-alias-order-')));
-    roots.push(root);
+    const root = await realpath(await makeTemporaryDirectory('table-alias-order-'));
     const projectId = 'fdce7427-d431-4a77-a686-5799c4aab3bd';
     const tableId = 'bde67e21-83bc-4f62-b5b0-33dc1be04327';
     const current = richTableReference(projectId, tableId);
