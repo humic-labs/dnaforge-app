@@ -970,8 +970,8 @@ test('the static analysis workflow requires exact selected and skipped job resul
     path.join(REPO_ROOT, '.github/workflows/static-analysis.yml'),
     'utf8'
   );
-  const job = workflow.split(/^  static-analysis:$/mu)[1]?.split(/^  \S/mu)[0];
-  const program = job?.match(/^          node -e '\n([\s\S]*?)^          '\s*$/mu)?.[1];
+  const job = workflow.split(/^ {2}static-analysis:$/mu)[1]?.split(/^ {2}\S/mu)[0];
+  const program = job?.match(/^ {10}node -e '\n([\s\S]*?)^ {10}'\s*$/mu)?.[1];
   assert.ok(program, 'missing static-analysis job verdict command');
 
   function check(selected, results, expectedError) {
