@@ -81,10 +81,6 @@ test('CSV opens in a file-backed editable table tab and saves values', async ({
   page,
   workspace,
 }) => {
-  test.skip(
-    true,
-    'known issue: tabular-file-viewer CSV test crashes the Electron renderer (page/context closed) — E2E-1155. LINUX-ONLY, established 2026-07-30: it does NOT reproduce on macOS (5/5 clean automated runs on a current build, plus a hand-driven run through the tabularCsvCrashRepro DevPanel preset), but it still dies on the Linux CI runner (e2e-electron run 30588438953, all 3 attempts). The crash also moved EARLIER than the original report — it now dies on the first-row-headers toggle click at line ~321, not the cell click at ~330. Unskip when E2E-1155 fixes the Linux renderer crash; reproduce on Linux, not a Mac.'
-  );
   const failures: string[] = [];
   page.on('pageerror', (err) => failures.push(`pageerror: ${err.message}`));
   page.on('console', (message) => {
