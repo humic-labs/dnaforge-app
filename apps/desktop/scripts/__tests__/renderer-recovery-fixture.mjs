@@ -40,6 +40,7 @@ async function fixture(repoRoot, appDir, ports) {
 
   for (const file of [
     'dev-single-instance-guard.cjs',
+    'lib/renderer-debugger.cjs',
     'dev-launch-profile.cjs',
     'background-electron-launch.cjs',
     'background-window-policy.cjs',

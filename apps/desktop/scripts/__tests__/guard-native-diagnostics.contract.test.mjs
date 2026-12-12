@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -52,6 +53,9 @@ async function failureFixture(t, mode) {
     'dev-launch-profile.cjs',
   ])
     copyFileSync(join(sourceScripts, file), put(appDir, `scripts/${file}`, ''));
+  const debuggerSource = join(sourceScripts, 'lib/renderer-debugger.cjs');
+  if (existsSync(debuggerSource))
+    copyFileSync(debuggerSource, put(appDir, 'scripts/lib/renderer-debugger.cjs', ''));
   put(root, 'package.json', '{"private":true}');
   put(
     root,
