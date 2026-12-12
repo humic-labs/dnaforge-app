@@ -272,11 +272,11 @@ export class LocalBenchlingMigrationCoordinator {
     }
     if (!isActiveProgressMigrationState(run.state)) return run;
 
-    const store = this.openStore(run.workspacePath);
     let recovered: MigrationRun;
     let shouldSchedule = false;
     let didPersistRecovery = false;
-    try {
+    {
+      using store = this.openStore(run.workspacePath);
       const durable = store.getRun();
       if (!durable) return run;
       if (this.runs.get(durable.id)?.operations.running) return durable;
@@ -296,8 +296,6 @@ export class LocalBenchlingMigrationCoordinator {
         shouldSchedule = true;
         didPersistRecovery = true;
       }
-    } finally {
-      store.close();
     }
     if (didPersistRecovery) {
       this.publish(
@@ -402,10 +400,10 @@ export class LocalBenchlingMigrationCoordinator {
     ) {
       throw new Error('This import has no file-specific retry available.');
     }
-    const store = this.openStore(failed.workspacePath);
     let failedEntryPath: string;
     let reviewedTables: RegistryTableMappingDecision[];
-    try {
+    {
+      using store = this.openStore(failed.workspacePath);
       const object = store.getSourceObject(failed.id, issue.sourceObjectId);
       const entryPath = object?.sourcePath;
       if (
@@ -424,8 +422,6 @@ export class LocalBenchlingMigrationCoordinator {
       reviewedTables = store
         .listImportDecisions(failed.id, failed.id)
         .filter((decision) => decision.kind === 'registry_table_mapping');
-    } finally {
-      store.close();
     }
     await verifyExternalZipSource(source);
     const entryPaths = [...(failed.localRetryExclusion?.entryPaths ?? []), failedEntryPath];
@@ -625,9 +621,9 @@ export class LocalBenchlingMigrationCoordinator {
     decision: ImportDecision
   ): Promise<MigrationRun> {
     const run = await this.requireRun(runId);
-    const store = this.openStore(run.workspacePath);
     let restartMode: LinkedItemRecoveryAttemptMode | null = null;
-    try {
+    {
+      using store = this.openStore(run.workspacePath);
       const attempt = store.getLinkedItemRecoveryAttempt(runId, attemptId);
       if (
         !attempt ||
@@ -646,8 +642,6 @@ export class LocalBenchlingMigrationCoordinator {
       } else {
         restartMode = attempt.mode;
       }
-    } finally {
-      store.close();
     }
     return restartMode ? this.trackLocalExportOperation(runId, restartMode, []) : run;
   }
@@ -658,12 +652,8 @@ export class LocalBenchlingMigrationCoordinator {
     sourceId: string
   ): Promise<string> {
     const run = await this.requireRun(runId);
-    const store = this.openStore(run.workspacePath);
-    try {
-      return resolveRecoveryLocationForRun(run, store, kind, sourceId);
-    } finally {
-      store.close();
-    }
+    using store = this.openStore(run.workspacePath);
+    return resolveRecoveryLocationForRun(run, store, kind, sourceId);
   }
 
   private async performLocalExportAttempt(
@@ -689,8 +679,8 @@ export class LocalBenchlingMigrationCoordinator {
       mode === 'workspace_append'
         ? (this.deps.appendWorkspaceExports ?? appendBenchlingExportsToWorkspace)
         : (this.deps.recoverLinkedItems ?? recoverLinkedItemsFromLocalExports);
-    const store = this.openStore(run.workspacePath);
     try {
+      using store = this.openStore(run.workspacePath);
       await recoverNativeCatalogRecordsWithDatabaseFence(this.deps.globalDb, run.workspacePath);
       if (initialBestEffortFallback) {
         const prior = store.getLinkedItemRecoveryAttempt(
@@ -811,7 +801,6 @@ export class LocalBenchlingMigrationCoordinator {
       }
     } finally {
       state.holdsMutationLease = false;
-      store.close();
       releaseMutation?.();
     }
   }
@@ -862,9 +851,9 @@ export class LocalBenchlingMigrationCoordinator {
     }
     const selectedAt = intakeDescriptor.selectedAt;
 
-    const store = this.openStore(requested.workspacePath);
     let provisional: MigrationRun;
-    try {
+    {
+      using store = this.openStore(requested.workspacePath);
       const durable = store.getRun();
       if (
         !durable ||
@@ -888,8 +877,6 @@ export class LocalBenchlingMigrationCoordinator {
         lastError: null,
       };
       store.saveRunWithImportDecisions(provisional, reviewedTables ?? []);
-    } finally {
-      store.close();
     }
     this.publishLocalBundleIntakeProgress(provisional, 0, intakeDescriptor.plannedCopyBytes);
     return provisional;
@@ -1071,9 +1058,9 @@ export class LocalBenchlingMigrationCoordinator {
               },
             }
           : provisional.scope;
-      const store = this.openStore(provisional.workspacePath);
       let completed: MigrationRun;
-      try {
+      {
+        using store = this.openStore(provisional.workspacePath);
         const durable = store.getRun();
         if (
           !durable ||
@@ -1120,8 +1107,6 @@ export class LocalBenchlingMigrationCoordinator {
         } else {
           store.saveRun(completed);
         }
-      } finally {
-        store.close();
       }
       this.publish(completed, 'Local Benchling export verified. Importing.');
       this.autoRunVerifiedLocalExport(completed);
@@ -1166,25 +1151,21 @@ export class LocalBenchlingMigrationCoordinator {
       | 'insufficient_storage'
       | 'source_unavailable' = 'migration_interrupted'
   ): MigrationRun {
-    const store = this.openStore(provisional.workspacePath);
-    try {
-      const durable = store.getRun();
-      if (!durable || durable.id !== provisional.id) {
-        throw new Error(`Benchling migration ${provisional.id} does not exist.`);
-      }
-      if (!isPendingLocalBundleIntakeRun(durable)) return durable;
-      const { localExportIntake: _abandonedIntake, ...withoutIntake } = durable;
-      const failed = transitionMigrationRun(withoutIntake, 'failed', this.now(), {
-        code,
-        message,
-        blocking: true,
-      });
-      store.saveRun(failed);
-      this.publish(failed, failed.lastError?.message);
-      return failed;
-    } finally {
-      store.close();
+    using store = this.openStore(provisional.workspacePath);
+    const durable = store.getRun();
+    if (!durable || durable.id !== provisional.id) {
+      throw new Error(`Benchling migration ${provisional.id} does not exist.`);
     }
+    if (!isPendingLocalBundleIntakeRun(durable)) return durable;
+    const { localExportIntake: _abandonedIntake, ...withoutIntake } = durable;
+    const failed = transitionMigrationRun(withoutIntake, 'failed', this.now(), {
+      code,
+      message,
+      blocking: true,
+    });
+    store.saveRun(failed);
+    this.publish(failed, failed.lastError?.message);
+    return failed;
   }
 
   private publishLocalBundleIntakeProgress(
@@ -1376,11 +1357,9 @@ export class LocalBenchlingMigrationCoordinator {
           message: 'Migration execution failed internally.',
           blocking: true,
         });
-        const store = this.openStore(current.workspacePath);
-        try {
+        {
+          using store = this.openStore(current.workspacePath);
           store.saveRun(failed);
-        } finally {
-          store.close();
         }
         this.publish(failed, 'Migration failed because an internal invariant was violated.');
         return failed;
@@ -1408,12 +1387,10 @@ export class LocalBenchlingMigrationCoordinator {
   async resume(runId: string): Promise<MigrationRun> {
     const run = await this.requireRun(runId);
     if (run.state === 'failed') {
-      const store = this.openStore(run.workspacePath);
       let retryRun: MigrationRun;
-      try {
+      {
+        using store = this.openStore(run.workspacePath);
         retryRun = store.recoverRun(run, { type: 'retry_preserved_local_zip', now: this.now() });
-      } finally {
-        store.close();
       }
       this.publish(retryRun, 'Retrying from the preserved ZIP and verified migration evidence.');
       return this.startAuthorized(runId, false);
@@ -1446,11 +1423,9 @@ export class LocalBenchlingMigrationCoordinator {
       throw new Error('Migration is not running or durably interrupted.');
     }
     const cancelled = transitionMigrationRun(run, 'cancelled_preserved', this.now(), run.lastError);
-    const store = this.openStore(run.workspacePath);
-    try {
+    {
+      using store = this.openStore(run.workspacePath);
       store.saveRun(cancelled);
-    } finally {
-      store.close();
     }
     this.publish(cancelled, 'Migration cancelled with captured evidence preserved.');
     return cancelled;
@@ -1478,11 +1453,9 @@ export class LocalBenchlingMigrationCoordinator {
         recoveryDisposition: PROJECTION_CONTRACT_START_OVER_DISPOSITION,
       },
     });
-    const store = this.openStore(run.workspacePath);
-    try {
+    {
+      using store = this.openStore(run.workspacePath);
       store.saveRun(failed);
-    } finally {
-      store.close();
     }
     this.ensureRunState(runId).autoResumeSuppressed = true;
     this.publish(
@@ -1496,27 +1469,19 @@ export class LocalBenchlingMigrationCoordinator {
     runId: string,
     options: { preserveRunState?: boolean } = {}
   ): Promise<ValidationReport | null> {
+    let workspacePath: string | null;
     if (options.preserveRunState) {
-      let workspacePath = this.runs.get(runId)?.workspacePath ?? null;
+      workspacePath = this.runs.get(runId)?.workspacePath ?? null;
       if (!workspacePath) {
         const scanned = await this.scanRuns({ readOnly: true });
         workspacePath = scanned.find((candidate) => candidate.id === runId)?.workspacePath ?? null;
       }
-      if (!workspacePath) throw new Error(`Benchling migration ${runId} does not exist.`);
-      const store = this.openReadOnlyStore(workspacePath);
-      try {
-        return store.getValidationReport(runId);
-      } finally {
-        store.close();
-      }
+    } else {
+      workspacePath = (await this.requireRun(runId)).workspacePath;
     }
-    const run = await this.requireRun(runId);
-    const store = this.openReadOnlyStore(run.workspacePath);
-    try {
-      return store.getValidationReport(runId);
-    } finally {
-      store.close();
-    }
+    if (!workspacePath) throw new Error(`Benchling migration ${runId} does not exist.`);
+    using store = this.openReadOnlyStore(workspacePath);
+    return store.getValidationReport(runId);
   }
 
   unlock(runId: string): Promise<MigrationRun> {
@@ -1602,9 +1567,9 @@ export class LocalBenchlingMigrationCoordinator {
     state.holdsMutationLease = true;
     this.discardingWorkspaces.add(expectedPath);
     try {
-      const store = this.openStore(run.workspacePath);
       let priorOutcome: import('./telemetry').BenchlingMigrationOutcome | null = null;
-      try {
+      {
+        using store = this.openStore(run.workspacePath);
         const receipts = store.listMigrationTelemetryTerminalReceipts(run.id);
         priorOutcome = receipts.at(-1)?.outcome ?? null;
         try {
@@ -1617,8 +1582,6 @@ export class LocalBenchlingMigrationCoordinator {
         } catch (error) {
           console.warn('[benchling-migration] telemetry outbox reconciliation deferred', error);
         }
-      } finally {
-        store.close();
       }
       await this.deps.discardWorkspace(dirname(expectedPath));
       if (priorOutcome && telemetry && origin) {
@@ -1694,12 +1657,10 @@ export class LocalBenchlingMigrationCoordinator {
               blocking: true,
             } satisfies NonNullable<MigrationPreflight['issue']>);
           const failed = transitionMigrationRun(run, 'failed', this.now(), issue);
-          const store = this.openStore(run.workspacePath);
-          try {
+          {
+            using store = this.openStore(run.workspacePath);
             store.saveRun(failed);
             this.publish(failed, issue.message, store);
-          } finally {
-            store.close();
           }
           onRunUpdated?.(failed);
           return failed;
@@ -1806,14 +1767,12 @@ export class LocalBenchlingMigrationCoordinator {
       if (entryPaths.length !== priorPaths.length + pendingPaths.length) {
         throw new Error('A fallback file failed validation again.');
       }
-      const store = this.openStore(failed.workspacePath);
       let reviewedTables: RegistryTableMappingDecision[];
-      try {
+      {
+        using store = this.openStore(failed.workspacePath);
         reviewedTables = store
           .listImportDecisions(failed.id, failed.id)
           .filter((decision) => decision.kind === 'registry_table_mapping');
-      } finally {
-        store.close();
       }
       const next = await this.importLocalBundle(
         source.originalPath,
@@ -1849,11 +1808,9 @@ export class LocalBenchlingMigrationCoordinator {
             }
           : null,
       };
-      const store = this.openStore(failed.workspacePath);
-      try {
+      {
+        using store = this.openStore(failed.workspacePath);
         store.saveRun(terminal);
-      } finally {
-        store.close();
       }
       this.publish(terminal, terminal.lastError?.message);
       return terminal;
@@ -1963,12 +1920,10 @@ export class LocalBenchlingMigrationCoordinator {
     const state = this.runs.get(runId);
     const knownPath = state?.workspacePath ?? null;
     if (knownPath) {
-      const store = this.openStore(knownPath);
       let run: MigrationRun | null;
-      try {
+      {
+        using store = this.openStore(knownPath);
         run = store.getRun();
-      } finally {
-        store.close();
       }
       if (run?.id === runId) {
         const recovered = run.state === 'draft' ? this.recoverDraftRun(run) : run;
@@ -1988,44 +1943,40 @@ export class LocalBenchlingMigrationCoordinator {
   }
 
   private recoverDraftRun(candidate: MigrationRun): MigrationRun {
-    const store = this.openStore(candidate.workspacePath);
-    try {
-      const durable = store.getRun();
-      if (!durable || durable.id !== candidate.id) {
-        throw new Error(`Benchling migration ${candidate.id} does not exist.`);
-      }
-      if (durable.state !== 'draft') return durable;
-      if (
-        durable.scope.kind === 'file' &&
-        durable.scope.acquisition === 'local_bundle' &&
-        !hasCompletedLocalSource(durable)
-      ) {
-        if (!isProvisionalLocalBundleRun(durable) || !durable.localExportIntake) {
-          const interrupted = transitionMigrationRun(durable, 'failed', this.now(), {
-            code: 'migration_interrupted',
-            message:
-              'DNAForge cannot safely resume this local export because its persisted source identity is missing. Choose the original ZIP export again.',
-            blocking: true,
-          });
-          store.saveRun(interrupted);
-          this.publish(interrupted, interrupted.lastError?.message);
-          return interrupted;
-        }
-        this.scheduleLocalBundleIntakeRecovery(durable);
-        return durable;
-      }
-      if (isLocalBundleFolderScope(durable.scope) && !hasCompletedLocalSource(durable)) {
-        const confirmed = transitionMigrationRun(durable, 'identity_confirmation', this.now());
-        store.saveRun(confirmed);
-        const recovered = transitionMigrationRun(confirmed, 'scope_planning', this.now());
-        store.saveRun(recovered);
-        this.publish(recovered, 'Migration setup recovered. Choose the same folder ZIP again.');
-        return recovered;
-      }
-      return this.retireUnsupportedProviderRun(durable, store);
-    } finally {
-      store.close();
+    using store = this.openStore(candidate.workspacePath);
+    const durable = store.getRun();
+    if (!durable || durable.id !== candidate.id) {
+      throw new Error(`Benchling migration ${candidate.id} does not exist.`);
     }
+    if (durable.state !== 'draft') return durable;
+    if (
+      durable.scope.kind === 'file' &&
+      durable.scope.acquisition === 'local_bundle' &&
+      !hasCompletedLocalSource(durable)
+    ) {
+      if (!isProvisionalLocalBundleRun(durable) || !durable.localExportIntake) {
+        const interrupted = transitionMigrationRun(durable, 'failed', this.now(), {
+          code: 'migration_interrupted',
+          message:
+            'DNAForge cannot safely resume this local export because its persisted source identity is missing. Choose the original ZIP export again.',
+          blocking: true,
+        });
+        store.saveRun(interrupted);
+        this.publish(interrupted, interrupted.lastError?.message);
+        return interrupted;
+      }
+      this.scheduleLocalBundleIntakeRecovery(durable);
+      return durable;
+    }
+    if (isLocalBundleFolderScope(durable.scope) && !hasCompletedLocalSource(durable)) {
+      const confirmed = transitionMigrationRun(durable, 'identity_confirmation', this.now());
+      store.saveRun(confirmed);
+      const recovered = transitionMigrationRun(confirmed, 'scope_planning', this.now());
+      store.saveRun(recovered);
+      this.publish(recovered, 'Migration setup recovered. Choose the same folder ZIP again.');
+      return recovered;
+    }
+    return this.retireUnsupportedProviderRun(durable, store);
   }
 
   private retireUnsupportedProviderRun(
@@ -2117,10 +2068,10 @@ export class LocalBenchlingMigrationCoordinator {
       existingOps?.discarding
     )
       return;
-    const store = this.openStore(run.workspacePath);
     let failed: LinkedItemRecoveryAttempt | undefined;
     let reviewedTables: RegistryTableMappingDecision[] = [];
-    try {
+    {
+      using store = this.openStore(run.workspacePath);
       const attempts = store.listLinkedItemRecoveryAttempts(run.id);
       failed = attempts.at(-1);
       if (
@@ -2133,8 +2084,6 @@ export class LocalBenchlingMigrationCoordinator {
       reviewedTables = store
         .listImportDecisions(run.id, failed.id)
         .filter((decision) => decision.kind === 'registry_table_mapping');
-    } finally {
-      store.close();
     }
     const sourcePaths = failed.intakeDescriptors.map((descriptor) => descriptor.sourcePath);
     void this.trackLocalExportOperation(

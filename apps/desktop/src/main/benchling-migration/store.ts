@@ -374,23 +374,31 @@ export function openWorkspaceMigrationStore(
   workspacePath: string,
   telemetry: Pick<BenchlingMigrationTelemetry, 'captureOrigin'> | null = null
 ): MigrationStore {
-  const dataPath = migrationDataPath(workspacePath);
-  mkdirSync(dataPath, { recursive: true });
-  const database = new Database(join(dataPath, MIGRATION_DATABASE_NAME));
-  database.pragma('busy_timeout = 5000');
-  database.pragma('journal_mode = WAL');
-  database.pragma('synchronous = FULL');
-  database.pragma('foreign_keys = ON');
-  return new MigrationStore(database, true, {}, telemetry);
+  mkdirSync(migrationDataPath(workspacePath), { recursive: true });
+  return openMigrationDatabase(workspacePath, false, telemetry);
 }
 
 export function openWorkspaceMigrationStoreReadOnly(workspacePath: string): MigrationStore {
-  const database = new Database(migrationDatabasePath(workspacePath), {
-    readonly: true,
-    fileMustExist: true,
+  return openMigrationDatabase(workspacePath, true, null);
+}
+
+function openMigrationDatabase(
+  workspacePath: string,
+  readOnly: boolean,
+  telemetry: Pick<BenchlingMigrationTelemetry, 'captureOrigin'> | null
+): MigrationStore {
+  const db = new Database(migrationDatabasePath(workspacePath), {
+    readonly: readOnly,
+    fileMustExist: readOnly,
   });
-  database.pragma('busy_timeout = 5000');
-  return new MigrationStore(database, true, {}, null, { readOnly: true });
+  try {
+    db.pragma('busy_timeout = 5000');
+    if (!readOnly) db.pragma('journal_mode = WAL');
+    return new MigrationStore(db, true, {}, telemetry, { readOnly });
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 export class MigrationStore {
@@ -444,6 +452,10 @@ export class MigrationStore {
   close(): void {
     if (this.ownsDatabase && this.db.open) this.db.close();
   }
+  [Symbol.dispose](): void {
+    this.close();
+  }
+
   saveRun(run: MigrationRun): void {
     const existing = this.getRun();
     if (existing) {
@@ -2248,16 +2260,6 @@ export class MigrationStore {
       CREATE INDEX IF NOT EXISTS idx_linked_item_recovery_attempt_run
         ON linked_item_recovery_attempt (run_id);
 
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_linked_item_recovery_one_active_attempt
-        ON linked_item_recovery_attempt (run_id)
-        WHERE state IN (
-          'copying',
-          'parsing',
-          'awaiting_conflict_resolution',
-          'reconciling',
-          'validating'
-        );
-
       CREATE TABLE IF NOT EXISTS linked_item_recovery_artifact (
         id TEXT PRIMARY KEY,
         run_id TEXT NOT NULL,
@@ -2381,18 +2383,6 @@ export class MigrationStore {
         }
       })();
     }
-    this.db.exec(`
-      DROP INDEX IF EXISTS idx_linked_item_recovery_one_active_attempt;
-      CREATE UNIQUE INDEX idx_linked_item_recovery_one_active_attempt
-        ON linked_item_recovery_attempt (run_id)
-        WHERE state IN (
-          'copying',
-          'parsing',
-          'awaiting_conflict_resolution',
-          'reconciling',
-          'validating'
-        );
-    `);
     const version = this.db
       .prepare("SELECT value FROM migration_meta WHERE key = 'schema_version'")
       .get() as { value: string } | undefined;
@@ -2408,23 +2398,30 @@ export class MigrationStore {
       );
     }
     this.assertPersistedProviderTaskPrivacySafe();
-    this.db.transaction(() => {
-      this.db
-        .prepare(
-          `INSERT INTO migration_meta (key, value) VALUES ('schema_version', ?)
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-        )
-        .run(String(MIGRATION_SCHEMA_VERSION));
-      this.db
-        .prepare(
-          `INSERT INTO migration_meta (key, value) VALUES (?, ?)
-           ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-        )
-        .run(
-          PROVIDER_TASK_PRIVACY_MIGRATION_MARKER_KEY,
-          PROVIDER_TASK_PRIVACY_MIGRATION_MARKER_VALUE
-        );
-    })();
+    const indexName = 'idx_linked_item_recovery_one_active_attempt';
+    const indexSql = `CREATE UNIQUE INDEX ${indexName} ON linked_item_recovery_attempt (run_id)
+      WHERE state IN ('copying', 'parsing', 'awaiting_conflict_resolution', 'reconciling', 'validating')`;
+    this.db
+      .transaction(() => {
+        const existing = this.db
+          .prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name=?")
+          .pluck()
+          .get(indexName);
+        if (existing !== indexSql) {
+          this.db.exec(`DROP INDEX IF EXISTS ${indexName}; ${indexSql}`);
+        }
+        this.db
+          .prepare(
+            `INSERT INTO migration_meta (key,value) VALUES ('schema_version', ?), (?, ?)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE value <> excluded.value`
+          )
+          .run(
+            String(MIGRATION_SCHEMA_VERSION),
+            PROVIDER_TASK_PRIVACY_MIGRATION_MARKER_KEY,
+            PROVIDER_TASK_PRIVACY_MIGRATION_MARKER_VALUE
+          );
+      })
+      .immediate();
   }
 
   private assertPersistedProviderTaskPrivacySafe(): void {

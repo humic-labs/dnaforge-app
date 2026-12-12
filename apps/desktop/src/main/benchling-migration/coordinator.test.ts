@@ -24,7 +24,10 @@ import {
 } from './store';
 import type { LinkedItemRecoveryAttempt } from './store';
 import { buildSyntheticNativeExportZip } from './__fixtures__/native-export-zip-fixture';
-import { acquireWorkspaceMutationShared } from '../workspace-sync-mutation-lease';
+import {
+  acquireWorkspaceMutationShared,
+  tryAcquireWorkspaceMutationShared,
+} from '../workspace-sync-mutation-lease';
 import { runLocalProjectionWorkerJob } from './local-projection-worker-job';
 import { ContentArchive } from './content-archive';
 import { appendBenchlingExportsToWorkspace } from './workspace-append-executor';
@@ -1471,6 +1474,28 @@ describe('LocalBenchlingMigrationCoordinator ZIP-only boundary', () => {
     await expect(failingStart).rejects.toThrow(/explicit Resume action/i);
     await Promise.resolve();
     expect(internals.runs.get(paused.id)?.control).toBeNull();
+  });
+
+  it('releases the workspace when opening the append database fails', async () => {
+    const run = await createRun(LOCAL_SCOPE, 'append-open-failure');
+    const subject = new LocalBenchlingMigrationCoordinator({
+      globalDb,
+      managedRootDir: root,
+      openStore(path) {
+        const release = tryAcquireWorkspaceMutationShared(path);
+        if (!release) throw new Error('Cannot open append database');
+        release();
+        return stores.openStore(path);
+      },
+      discardWorkspace: async () => undefined,
+      renderValidator: async () => [],
+    });
+    await expect(subject.appendWorkspaceExports(run.id, ['export.zip'])).rejects.toThrow(
+      'Cannot open append database'
+    );
+    const release = tryAcquireWorkspaceMutationShared(run.workspacePath);
+    expect(release).toBeTypeOf('function');
+    release?.();
   });
 
   it('blocks discard during auto-resume, best-effort recovery, workspace creation, and active mutation leases', async () => {
