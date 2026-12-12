@@ -1,3 +1,4 @@
+import { enqueueWorkingCopyOperation } from './working-copy-requests';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import type { ScientificAcceptedDocumentRevision } from '@waypoint/domain-services';
 import { NativeDocumentCommandError } from '../shared/native-document-error';
@@ -483,8 +484,8 @@ export class NativeSequenceWorkingCopyOwner {
     request: SequenceDocumentRequest,
     operation: () => Promise<SequenceDocumentSnapshot | { save: Promise<SequenceDocumentSnapshot> }>
   ): Promise<SequenceDocumentSnapshot> {
-    const fingerprint = hash(JSON.stringify(request));
-    if (request.requestId) {
+    const fingerprint = request.requestId ? hash(JSON.stringify(request)) : undefined;
+    if (request.requestId && fingerprint) {
       const previous = document.requests.get(request.requestId);
       if (previous) {
         if (previous.fingerprint !== fingerprint)
@@ -492,13 +493,9 @@ export class NativeSequenceWorkingCopyOwner {
         return previous.promise;
       }
     }
-    const admitted = document.tail.then(operation);
-    document.tail = admitted.then(
-      () => undefined,
-      () => undefined
-    );
+    const admitted = enqueueWorkingCopyOperation(document, operation);
     const pending = admitted.then((result) => ('save' in result ? result.save : result));
-    if (request.requestId) {
+    if (request.requestId && fingerprint) {
       document.requests.set(request.requestId, { fingerprint, promise: pending });
       if (document.requests.size > 256)
         document.requests.delete(document.requests.keys().next().value!);
@@ -594,7 +591,7 @@ export class NativeSequenceWorkingCopyOwner {
     const legacy = legacySequenceDraftSchema.parse(input),
       scope = await this.options.resolve(legacy.documentId, false),
       document = await this.open(scope);
-    const pending = document.tail.then(async () => {
+    const pending = enqueueWorkingCopyOperation(document, async () => {
       scope.assertCurrent();
       const current = this.model.getState(),
         saved = current.savedSequences[legacy.documentId];
@@ -660,10 +657,6 @@ export class NativeSequenceWorkingCopyOwner {
         recoveryId: hash(JSON.stringify(document.recovery)),
       };
     });
-    document.tail = pending.then(
-      () => undefined,
-      () => undefined
-    );
     return pending;
   }
 

@@ -43,6 +43,22 @@ async function fixture(name: string, content: string, pause?: () => Promise<void
 }
 
 describe('native file working copies without a view', () => {
+  it('expires old refused edits and replays recent refusals without another write', async () => {
+    const f = await fixture('notes.txt', 'original');
+    const initial = await f.inspect();
+    const edit = (id: number) => f.owner.execute({
+      target: { path: f.path },
+      operation: { kind: 'replace-string', oldText: 'original', newText: 'saved' },
+      expectedRevision: initial.revision,
+      requestId: String(id),
+    });
+    f.storeRecord.mockRejectedValue(new Error('storage unavailable'));
+    for (let id = 0; id <= 256; id++) await expect(edit(id)).rejects.toThrow('storage unavailable');
+    f.storeRecord.mockResolvedValue(undefined);
+    await expect(edit(256)).rejects.toThrow('storage unavailable');
+    await expect(edit(0)).resolves.toMatchObject({ content: 'saved' });
+  });
+
   it('cannot publish an edit whose recovery write was refused', async () => {
     const f = await fixture('notes.txt', 'original');
     const first = await f.inspect();
