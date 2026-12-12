@@ -38,7 +38,7 @@ jobs:
       publication: ${{ steps.select.outputs.publication }}
       prefix: ${{ steps.select.outputs.prefix }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -135,7 +135,7 @@ jobs:
       VITE_POSTHOG_API_KEY: ${{ secrets.POSTHOG_KEY }}
       TELEMETRY_ACTOR_ASSERTION_PUBLIC_KEY: ${{ secrets.TELEMETRY_ACTOR_ASSERTION_PUBLIC_KEY }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
@@ -335,7 +335,7 @@ jobs:
       TELEMETRY_ACTOR_ASSERTION_PUBLIC_KEY: ${{ secrets.TELEMETRY_ACTOR_ASSERTION_PUBLIC_KEY }}
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
@@ -435,7 +435,7 @@ jobs:
       DNAFORGE_MAC_EXPECTED_SIGNER: ${{ vars.DNAFORGE_MAC_EXPECTED_SIGNER || 'humic' }}
       WAYPOINT_E2E_FORCE_SWIFTSHADER: ${{ matrix.arch == 'x64' && '1' || '0' }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -500,7 +500,7 @@ jobs:
     env:
       VERSION: ${{ needs.select.outputs.version }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -546,7 +546,7 @@ jobs:
       VERSION: ${{ needs.select.outputs.version }}
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -601,7 +601,7 @@ jobs:
       UPDATE_MIRROR_REPO: ${{ vars.UPDATE_MIRROR_REPO }}
       UPDATE_MIRROR_PAGES_URL: ${{ vars.UPDATE_MIRROR_PAGES_URL }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -644,7 +644,7 @@ jobs:
       UPDATE_MIRROR_PAGES_URL: ${{ vars.UPDATE_MIRROR_PAGES_URL }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - uses: ./.github/actions/desktop-release-tools
         with: { version: '${{ needs.select.outputs.version }}', plan: 'false' }
@@ -686,7 +686,7 @@ jobs:
     permissions: { contents: read, actions: read }
     env: *publication
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - id: tools
         uses: ./.github/actions/desktop-release-tools
@@ -757,7 +757,7 @@ jobs:
     permissions: { contents: read, actions: read }
     env: *publication
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - id: tools
         uses: ./.github/actions/desktop-release-tools
@@ -792,7 +792,7 @@ jobs:
     permissions: { contents: write, actions: read }
     env: *publication
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - id: tools
         uses: ./.github/actions/desktop-release-tools
