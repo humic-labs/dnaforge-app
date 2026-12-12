@@ -8,7 +8,6 @@ import {
   useEffect,
   useRef,
   useMemo,
-  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -55,6 +54,7 @@ import { HoverTooltip } from './HoverTooltip';
 import { ViewerControls } from './ViewerControls';
 import { AdvancedSettingsDrawer } from './AdvancedSettingsDrawer';
 import { useAdvancedSettingsDrawerState } from '../advancedSettingsDrawerState';
+import { useViewerContextMenu } from '../hooks/useViewerContextMenu';
 import { ContextMenu } from './ContextMenu';
 import { StructureViewerOverlayControls } from './StructureViewerOverlayControls';
 import {
@@ -65,7 +65,6 @@ import {
   useResidueHighlight,
   useSelectionSideChainOverlay,
   useMolstarInteraction,
-  useClickDetection,
   useHoveredResidueName,
   useHighlightActions,
   useSavedSelectionProjections,
@@ -73,8 +72,6 @@ import {
   useSavedSelectionEdit,
   useFocusClick,
   useSelectionActions,
-  classifyMolstarCanvasPoint,
-  residueAtMolstarCanvasPoint,
 } from '../hooks';
 import type {
   Structure3dAttrs,
@@ -112,7 +109,6 @@ import {
 } from '../utils/structureScope';
 import { residueTargetsFromExtractedQueryChains } from '../utils/structureLinkTargets';
 import { polymerResidueDisplayProjectionsFromExtractedQueryChains } from '../utils/polymerResidueDisplay';
-import { residueFromContextMenuTarget } from '../utils/contextMenuResidue';
 import { buildStructureAskAiSelectionInput } from '../utils/structureAskAiInput';
 import type { MolstarPlugin } from '../molstar';
 import { resolveStructureWorkspaceRoot } from '../utils/savedSelectionPersistence';
@@ -230,9 +226,6 @@ export function Structure3dPanel({
   const [plugin, setPlugin] = useState<MolstarPlugin | null>(null);
   const [storySelectionRevision, setStorySelectionRevision] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
-
-  const [contextMenuTarget, setContextMenuTarget] = useState<ResidueLocation | null>(null);
   const [localAdvancedOpen, setLocalAdvancedOpen] = useState(false);
   const storedAdvancedOpen = useAdvancedSettingsDrawerState((state) =>
     viewerInstanceId ? Boolean(state.open[viewerInstanceId]) : false
@@ -784,6 +777,19 @@ export function Structure3dPanel({
     restoreReferenceView
   );
 
+  const { menu, closeMenu, onContextMenuCapture, clickHandlers } = useViewerContextMenu({
+    plugin,
+    interactionKey,
+    structureLink,
+    hasHoveredResidue: !!scopedInteractionState.hovered,
+    attrsRef: structureDataRef,
+    selectTarget: (target) => setSelected(interactionKey, [target], target),
+    onBlankPrimaryCanvasClick: () => {
+      handleClearSelection();
+      handleResetCamera();
+    },
+  });
+
   const handleStructureKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       if (event.defaultPrevented) return;
@@ -817,15 +823,14 @@ export function Structure3dPanel({
           'replace'
         );
       } else if (clear) {
-        if (contextMenuPos !== null) {
-          setContextMenuPos(null);
-          setContextMenuTarget(null);
+        if (menu !== null) {
+          closeMenu();
         } else {
           handleClearSelection();
         }
       }
     },
-    [handleScopedResiduesSelect, scopedSequenceData, handleClearSelection, contextMenuPos]
+    [handleScopedResiduesSelect, scopedSequenceData, handleClearSelection, menu, closeMenu]
   );
 
   const handleCanvasKeyboardFocus = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
@@ -870,84 +875,17 @@ export function Structure3dPanel({
     [handleUpdateAttrs]
   );
 
-  const canonicalContextResidue = useCallback(
-    (residue: ResidueLocation | null): ResidueLocation | null => {
-      const scopedResidue = scopedResidueOrNull(residue, structureDataRef.current);
-      if (!scopedResidue) return null;
-      return structureLink
-        ? (canonicalResidueLocationForStructureLink(structureLink, scopedResidue) ?? scopedResidue)
-        : scopedResidue;
-    },
-    [structureLink]
-  );
-
-  const openContextMenu = useCallback(
-    (
-      position: { x: number; y: number },
-      explicitTarget: ResidueLocation | null | undefined,
-      materializeTarget: boolean
-    ) => {
-      const liveInteractionState = filterInteractionStateForScopes(
-        useStructure3dStore.getState().interactionState[interactionKey],
-        structureDataRef.current
-      );
-
-      const target = canonicalContextResidue(
-        explicitTarget === undefined ? liveInteractionState.hovered : explicitTarget
-      );
-      if (materializeTarget && liveInteractionState.selected.length === 0 && target) {
-        setSelected(interactionKey, [target], target);
-      }
-      setContextMenuTarget(target);
-      setContextMenuPos(position);
-    },
-    [canonicalContextResidue, interactionKey, setSelected]
-  );
-
-  const handleRightClick = useCallback(
-    (position: { x: number; y: number; target: EventTarget | null }) => {
-      const canvasResidue = residueAtMolstarCanvasPoint(
-        plugin,
-        position.target,
-        position.x,
-        position.y
-      );
-      openContextMenu({ x: position.x, y: position.y }, canvasResidue, true);
-    },
-    [openContextMenu, plugin]
-  );
-
-  const handlePanelContextMenu = useCallback(
-    (event: ReactMouseEvent<HTMLDivElement>) => {
-      const element = event.target instanceof Element ? event.target : null;
-      if (element?.closest('[data-testid="structure-context-menu"]')) return;
-      event.preventDefault();
-      event.stopPropagation();
-
-      if (element?.tagName === 'CANVAS') return;
-
-      const domResidue = residueFromContextMenuTarget(event.target);
-      openContextMenu({ x: event.clientX, y: event.clientY }, domResidue ?? null, true);
-    },
-    [openContextMenu]
-  );
-
-  const handleCloseContextMenu = useCallback(() => {
-    setContextMenuPos(null);
-    setContextMenuTarget(null);
-  }, []);
-
   const handlePanelPrimaryPointerDownCapture = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (event.button > 0 || contextMenuPos === null) return;
+      if (event.button > 0 || menu === null) return;
       const element = event.target instanceof Element ? event.target : null;
       if (element?.closest('[data-testid="structure-context-menu"]')) return;
-      handleCloseContextMenu();
+      closeMenu();
     },
-    [contextMenuPos, handleCloseContextMenu]
+    [menu, closeMenu]
   );
 
-  const handleContextCenterSelection = createContextCenterHandler(contextMenuTarget);
+  const handleContextCenterSelection = createContextCenterHandler(menu?.target ?? null);
 
   const askAiResidues = useMemo<ResidueLocation[]>(
     () => scopedInteractionState.selected,
@@ -988,24 +926,6 @@ export function Structure3dPanel({
     if (!askAiInput) return;
     void agentPrompt.ask();
   }, [askAiInput, agentPrompt.ask]);
-
-  const handleBlankPrimaryCanvasClick = useCallback(() => {
-    handleClearSelection();
-    handleResetCamera();
-  }, [handleClearSelection, handleResetCamera]);
-
-  const clickHandlers = useClickDetection({
-    onRightClick: handleRightClick,
-    onBlankPrimaryCanvasClick: handleBlankPrimaryCanvasClick,
-    classifyPrimaryCanvasClick: ({ target, clientX, clientY }) =>
-      classifyMolstarCanvasPoint(plugin, target, clientX, clientY),
-    hasHoveredResidue: !!scopedInteractionState.hovered,
-    getHasHoveredResidue: () =>
-      !!filterInteractionStateForScopes(
-        useStructure3dStore.getState().interactionState[interactionKey],
-        structureDataRef.current
-      ).hovered,
-  });
 
   const handleLoad = useCallback(() => {
     void (async () => {
@@ -1147,7 +1067,7 @@ export function Structure3dPanel({
       data-structure-id={structureId}
       data-render-state={isLoaded ? 'loaded' : 'loading'}
       className="h-full flex flex-col bg-bg select-none"
-      onContextMenuCapture={handlePanelContextMenu}
+      onContextMenuCapture={onContextMenuCapture}
       onPointerDownCapture={handlePanelPrimaryPointerDownCapture}
     >
       {activeMeasurement && (
@@ -1344,9 +1264,9 @@ export function Structure3dPanel({
           />
 
           <ContextMenu
-            position={contextMenuPos}
-            onClose={handleCloseContextMenu}
-            targetResidue={contextMenuTarget}
+            position={menu}
+            onClose={closeMenu}
+            targetResidue={menu?.target ?? null}
             selectedResidues={scopedInteractionState.selected}
             onCenterSelection={handleContextCenterSelection}
             onAskAI={askAiInput ? handleAskAI : undefined}

@@ -20,7 +20,6 @@ import {
   useRef,
   useEffect,
   useLayoutEffect,
-  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { LazyMolstarViewer } from '../LazyMolstarViewer';
 import { useOptionalReferenceContext } from '../../../entity-ref/reference-context';
@@ -36,6 +35,7 @@ import { HoverTooltip } from './HoverTooltip';
 import { ViewerControls } from './ViewerControls';
 import { MolViewSpecColorControls } from './MolViewSpecColorControls';
 import { AdvancedSettingsDrawer } from './AdvancedSettingsDrawer';
+import { useViewerContextMenu } from '../hooks/useViewerContextMenu';
 import { ContextMenu } from './ContextMenu';
 import { StructureViewerOverlayControls } from './StructureViewerOverlayControls';
 import {
@@ -43,7 +43,6 @@ import {
   useResidueHighlight,
   useSelectionSideChainOverlay,
   useMolstarInteraction,
-  useClickDetection,
   useHoveredResidueName,
   useHighlightActions,
   useSavedSelectionProjections,
@@ -51,8 +50,6 @@ import {
   useSavedSelectionEdit,
   useFocusClick,
   useSelectionActions,
-  classifyMolstarCanvasPoint,
-  residueAtMolstarCanvasPoint,
 } from '../hooks';
 import { useStructure3dStore, DEFAULT_INTERACTION_STATE } from '../store';
 import { useShallow } from 'zustand/react/shallow';
@@ -68,8 +65,6 @@ import { promoteScopedPdbSceneFromChains } from '../utils/scopedPdbSceneUpgrade'
 import { createStructureRenderModel } from '../utils/structureRenderModel';
 import { availableViewRecipesForStructure } from '../utils/viewRecipeAvailability';
 import { focusStructureSceneMember } from '../utils/structureScene';
-import { canonicalResidueLocationForStructureLink } from '../utils/residueSelectionBridge';
-import { residueFromContextMenuTarget } from '../utils/contextMenuResidue';
 import { buildStructureAskAiSelectionInput } from '../utils/structureAskAiInput';
 import {
   advancedSettingsForStructureView,
@@ -173,9 +168,6 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
   const [isResizing, setIsResizing] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
-  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
-
-  const [contextMenuTarget, setContextMenuTarget] = useState<ResidueLocation | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [plugin, setPlugin] = useState<MolstarPlugin | null>(null);
   const workspaceFolders = useWorkspaceStore((state) => state.folders);
@@ -585,67 +577,17 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
     onUpdateAttrs(promoted);
   }, [sequenceData, attrs.sourceId, attrs.providerIdentityKey, attrs.scene, onUpdateAttrs]);
 
-  const canonicalContextResidue = useCallback(
-    (residue: ResidueLocation | null | undefined): ResidueLocation | null => {
-      const scopedResidue = scopedResidueOrNull(residue ?? null, attrsRef.current);
-      if (!scopedResidue) return null;
-      return structureLink
-        ? (canonicalResidueLocationForStructureLink(structureLink, scopedResidue) ?? scopedResidue)
-        : scopedResidue;
-    },
-    [structureLink]
-  );
+  const { menu, closeMenu, onContextMenuCapture, clickHandlers } = useViewerContextMenu({
+    plugin,
+    interactionKey,
+    structureLink,
+    hasHoveredResidue: !!scopedInteractionState.hovered,
+    attrsRef,
+    selectTarget: (target) => handleScopedResidueSelect(target, 'replace'),
+    onBlankPrimaryCanvasClick: handleClearSelection,
+  });
 
-  const openContextMenu = useCallback(
-    (
-      position: { x: number; y: number },
-      explicitTarget: ResidueLocation | null | undefined,
-      materializeTarget: boolean
-    ) => {
-      const target = canonicalContextResidue(explicitTarget);
-      const liveSelection = filterInteractionStateForScopes(
-        useStructure3dStore.getState().interactionState[interactionKey],
-        attrsRef.current
-      ).selected;
-      if (materializeTarget && liveSelection.length === 0 && target) {
-        handleScopedResidueSelect(target, 'replace');
-      }
-      setContextMenuPos(position);
-      setContextMenuTarget(target);
-    },
-    [canonicalContextResidue, handleScopedResidueSelect, interactionKey]
-  );
-
-  const handleRightClick = useCallback(
-    (position: { x: number; y: number; target: EventTarget | null }) => {
-      const target = residueAtMolstarCanvasPoint(plugin, position.target, position.x, position.y);
-      openContextMenu({ x: position.x, y: position.y }, target, true);
-    },
-    [openContextMenu, plugin]
-  );
-
-  const handleViewerContextMenu = useCallback(
-    (event: ReactMouseEvent<HTMLDivElement>) => {
-      const element = event.target instanceof Element ? event.target : null;
-      if (element?.closest('[data-testid="structure-context-menu"]')) return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (element?.tagName === 'CANVAS') return;
-      openContextMenu(
-        { x: event.clientX, y: event.clientY },
-        residueFromContextMenuTarget(event.target),
-        true
-      );
-    },
-    [openContextMenu]
-  );
-
-  const handleCloseContextMenu = useCallback(() => {
-    setContextMenuPos(null);
-    setContextMenuTarget(null);
-  }, []);
-
-  const handleContextCenterSelection = createContextCenterHandler(contextMenuTarget);
+  const handleContextCenterSelection = createContextCenterHandler(menu?.target ?? null);
 
   const askAiResidues = useMemo<ResidueLocation[]>(
     () => scopedInteractionState.selected,
@@ -685,19 +627,6 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
     if (!askAiInput) return;
     void agentPrompt.ask();
   }, [askAiInput, agentPrompt.ask]);
-
-  const clickHandlers = useClickDetection({
-    onRightClick: handleRightClick,
-    onBlankPrimaryCanvasClick: handleClearSelection,
-    classifyPrimaryCanvasClick: ({ target, clientX, clientY }) =>
-      classifyMolstarCanvasPoint(plugin, target, clientX, clientY),
-    hasHoveredResidue: !!scopedInteractionState.hovered,
-    getHasHoveredResidue: () =>
-      !!filterInteractionStateForScopes(
-        useStructure3dStore.getState().interactionState[interactionKey],
-        attrsRef.current
-      ).hovered,
-  });
 
   useMolstarInteraction(
     plugin,
@@ -834,7 +763,7 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
       className="relative select-none"
       ref={containerRef}
       data-structure-agent-host={stableStructureId}
-      onContextMenuCapture={handleViewerContextMenu}
+      onContextMenuCapture={onContextMenuCapture}
     >
       <MolecularViewWorkspace>
         <div
@@ -982,9 +911,9 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
             }
           />
           <ContextMenu
-            position={contextMenuPos}
-            onClose={handleCloseContextMenu}
-            targetResidue={contextMenuTarget}
+            position={menu}
+            onClose={closeMenu}
+            targetResidue={menu?.target ?? null}
             selectedResidues={scopedInteractionState.selected}
             onCenterSelection={handleContextCenterSelection}
             onAskAI={askAiInput ? handleAskAI : undefined}

@@ -48,6 +48,22 @@ function Harness({
 }
 
 describe('PortalMenu', () => {
+  it('closes a point menu before the editor behind it handles Escape', () => {
+    const close = vi.fn();
+    const editorKeyDown = vi.fn((event) => event.preventDefault());
+    render(
+      <>
+        <textarea aria-label="Notebook" onKeyDown={editorKeyDown} />
+        <PortalMenu role="menu" open anchorPoint={{ x: 20, y: 20 }} onRequestClose={close}>
+          <button>Center selection</button>
+        </PortalMenu>
+      </>
+    );
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(close).toHaveBeenCalledWith('escape');
+    expect(editorKeyDown).not.toHaveBeenCalled();
+  });
+
   it.each([5, 45])('aligns the first submenu row after a %ipx inset', (inset) => {
     rectSpy?.mockImplementation(function (this: HTMLElement) {
       const surface = this.getAttribute('data-testid') === 'menu';
