@@ -44,7 +44,7 @@ function rowMapOf(
   const a = layout.assign(records, maxRows);
   const m = new Map<string, number>();
   records.forEach((r, i) => {
-    if (a.rows[i] >= 0) m.set(r.readId, a.rows[i]);
+    if (a.rows[i] >= 0) m.set(pileupReadPlacementKey(r), a.rows[i]);
   });
   return m;
 }
@@ -52,7 +52,7 @@ function rowMapOf(
 function collisions(records: PileupRecord[], map: Map<string, number>): number {
   const byRow = new Map<number, PileupRecord[]>();
   for (const r of records) {
-    const row = map.get(r.readId);
+    const row = map.get(pileupReadPlacementKey(r));
     if (row == null) continue;
     let bucket = byRow.get(row);
     if (!bucket) byRow.set(row, (bucket = []));
@@ -120,35 +120,57 @@ describe('PersistentRowLayout (JBrowse2-style)', () => {
     const PAD = 10_000;
     const prev = new Map<string, number>();
     let moves = 0;
+    let movesAfterRepacking = 0;
     for (let w = 0; w <= 40_000; w += 5_000) {
       const buf = inRange(reads, w - PAD, w + VW + PAD);
       const map = rowMapOf(layout, buf, 200);
+      const repacked = rowMapOf(new PersistentRowLayout(), buf, 200);
+      expect(collisions(buf, map)).toBe(0);
       layout.retain(buf);
       for (const r of inRange(reads, w, w + VW)) {
-        const a = prev.get(r.readId);
-        const b = map.get(r.readId);
-        if (a != null && b != null && a !== b) moves++;
+        const key = pileupReadPlacementKey(r);
+        const before = prev.get(key);
+        const after = map.get(key);
+        if (before == null || after == null) continue;
+        if (before !== after) moves++;
+        const freshRow = repacked.get(key);
+        if (freshRow != null && before !== freshRow) movesAfterRepacking++;
       }
       for (const [id, row] of map) prev.set(id, row);
     }
     expect(moves).toBe(0);
+    expect(movesAfterRepacking).toBeGreaterThan(0);
   });
 
-  it('retain() evicts reads no longer present (bounded memory) and stays collision-free', () => {
-    const reads = makeReads(200_000, 33, 3);
-    const layout = new PersistentRowLayout();
-    const VW = 8_000;
-    const PAD = 8_000;
-    let maxPlaced = 0;
-    for (let w = 0; w <= 160_000; w += 8_000) {
-      const buf = inRange(reads, w - PAD, w + VW + PAD);
-      const map = rowMapOf(layout, buf, 200);
-      layout.retain(inRange(reads, w - 2 * PAD, w + VW + 2 * PAD));
-      expect(collisions(buf, map)).toBe(0);
-      maxPlaced = Math.max(maxPlaced, buf.length);
+  it.each([
+    { coverage: 33, region: 200_000, lastWindow: 160_000, maxRows: 200, seed: 3 },
+    { coverage: 200, region: 120_000, lastWindow: 60_000, maxRows: 300, seed: 5 },
+  ])(
+    'evicts expired placements and keeps rows collision-free at $coverage× coverage',
+    ({ coverage, region, lastWindow, maxRows, seed }) => {
+      const reads = makeReads(region, coverage, seed);
+      const layout = new PersistentRowLayout();
+      const VW = 8_000;
+      const PAD = 8_000;
+      let maxPlaced = 0;
+      for (let w = 0; w <= lastWindow; w += 8_000) {
+        const buf = inRange(reads, w - PAD, w + VW + PAD);
+        const map = rowMapOf(layout, buf, maxRows);
+        const active = inRange(reads, w - 2 * PAD, w + VW + 2 * PAD);
+        layout.retain(active);
+        expect(collisions(buf, map)).toBe(0);
+        const retained = layout.retainedPlacementCount();
+        expect(retained).toBeLessThanOrEqual(active.length);
+        expect(layout.retainedIntervalCount()).toBe(retained);
+        maxPlaced = Math.max(maxPlaced, retained);
+      }
+      expect(maxPlaced).toBeGreaterThan(0);
+      expect(maxPlaced).toBeLessThan(reads.length);
+      layout.retain([]);
+      expect(layout.retainedPlacementCount()).toBe(0);
+      expect(layout.retainedIntervalCount()).toBe(0);
     }
-    expect(maxPlaced).toBeLessThan(reads.length);
-  });
+  );
 
   it('overflow past maxRows is reported as hidden (never silently dropped)', () => {
     const reads = makeReads(20_000, 200, 4);
