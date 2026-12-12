@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { createServer } from 'net';
 
+export const TEST_PROFILE_ENV = '.dnaforge-e2e.env';
+
 export function parseEnvFile(content: string): Record<string, string> {
   const result: Record<string, string> = {};
 
@@ -94,11 +96,17 @@ export function parseE2eOwnedSidecarAuthority(
 
 export function loadConfig(
   appPath: string,
-  options?: { strict?: boolean; runtimeSidecarAuthority?: RuntimeSidecarAuthority }
+  options?: {
+    strict?: boolean;
+    runtimeSidecarAuthority?: RuntimeSidecarAuthority;
+    testProfile?: string;
+  }
 ): Record<string, string> {
   if (_config) return _config;
 
-  const envLocalPath = join(appPath, '.env.local');
+  const testConfig = options?.testProfile && join(options.testProfile, TEST_PROFILE_ENV);
+  const envLocalPath =
+    testConfig && existsSync(testConfig) ? testConfig : join(appPath, '.env.local');
 
   if (!existsSync(envLocalPath)) {
     if (options?.strict) {

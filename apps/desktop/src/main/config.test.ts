@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 import {
+  TEST_PROFILE_ENV,
   parseEnvFile,
   loadConfig,
   resetConfig,
@@ -10,6 +11,7 @@ import {
   reallocateEphemeralApiPort,
   getApiPort,
   getApiUrl,
+  isExplicitApiPort,
   isExplicitE2eTestRuntime,
   parseE2eOwnedSidecarAuthority,
 } from './config';
@@ -69,6 +71,32 @@ VITE_API_URL=http://localhost:8004
 describe('loadConfig strict mode', () => {
   beforeEach(() => {
     resetConfig();
+  });
+
+  it('keeps fixed and ephemeral test ports isolated from the development configuration', async () => {
+    using build = createTemporaryDirectory('desktop-build-');
+    using profile = createTemporaryDirectory('electron-profile-');
+    const development = join(build.path, '.env.local');
+    const contents = 'API_PORT=18321\nDEVELOPMENT_ONLY=1\n';
+    writeFileSync(development, contents);
+    expect(loadConfig(build.path, { testProfile: profile.path })).toEqual({
+      API_PORT: '18321',
+      DEVELOPMENT_ONLY: '1',
+    });
+    for (const port of ['18322', '']) {
+      resetConfig();
+      writeFileSync(join(profile.path, TEST_PROFILE_ENV), port ? `API_PORT=${port}\n` : '');
+      expect(loadConfig(build.path, { testProfile: profile.path })).toEqual(
+        port ? { API_PORT: port } : {}
+      );
+      await ensureApiPort();
+      if (port) expect(getApiPort()).toBe(port);
+      else expect(getApiPort()).toMatch(/^\d+$/);
+      expect(isExplicitApiPort()).toBe(Boolean(port));
+    }
+    resetConfig();
+    expect(loadConfig(build.path).API_PORT).toBe('18321');
+    expect(readFileSync(development, 'utf8')).toBe(contents);
   });
 
   it('throws when .env.local is missing and strict=true', () => {

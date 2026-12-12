@@ -1,7 +1,10 @@
 // @electron-lane linux
 import { openImportFilesMenu } from './helpers/application-menu';
-import { loadPostHogTestCollector, type PostHogTestCollector } from './helpers/load-posthog-test-collector';
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
+import {
+  loadPostHogTestCollector,
+  type PostHogTestCollector,
+} from './helpers/load-posthog-test-collector';
+import { ELECTRON_MAIN, configureTestSidecar } from './helpers/electron-application-paths';
 import { _electron, type ElectronApplication } from '@playwright/test';
 import {
   existsSync,
@@ -23,8 +26,6 @@ import {
   restoreOpenDialog,
 } from './custom-reference-import/native-open-dialog';
 import { readWorkspaceRoots } from './helpers/renderer-workspace-mount';
-
-
 
 const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
 const POSTHOG_API_KEY = ['phc', 'e2e2045', 'import', 'e2e'].join('_');
@@ -80,8 +81,7 @@ DEFINITION  DNAFORGE_SEQUENCE_PARSE_CANARY_8A21
     apiKey: POSTHOG_API_KEY,
     allowedOrigin: 'file://',
   });
-  const previousBuildEnv = existsSync(BUILD_ENV_LOCAL) ? readFileSync(BUILD_ENV_LOCAL) : null;
-  writeFileSync(BUILD_ENV_LOCAL, 'API_PORT=8098\n');
+  configureTestSidecar(userDataDir, 8098);
 
   let app: ElectronApplication | null = null;
   try {
@@ -333,8 +333,6 @@ DEFINITION  DNAFORGE_SEQUENCE_PARSE_CANARY_8A21
     if (app) await restoreOpenDialog(app).catch(() => undefined);
     await app?.close().catch(() => undefined);
     await collector.close().catch(() => undefined);
-    if (previousBuildEnv) writeFileSync(BUILD_ENV_LOCAL, previousBuildEnv);
-    else rmSync(BUILD_ENV_LOCAL, { force: true });
     rmSync(userDataDir, { recursive: true, force: true });
     rmSync(sourceDir, { recursive: true, force: true });
   }
