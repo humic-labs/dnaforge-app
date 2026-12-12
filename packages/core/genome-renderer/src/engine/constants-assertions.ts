@@ -1,14 +1,6 @@
 import { expect } from 'vitest';
 
-export interface ConstantsImpl {
-  binBp(level: number): number;
-  tileSpanBp(level: number): number;
-  tileIndex(globalBp: number, level: number): number;
-  tileGlobalStart(index: number, level: number): number;
-  tileGlobalEnd(index: number, level: number): number;
-  maxLevelForLength(totalLengthBp: number): number;
-  TILE_PX: number;
-}
+type ConstantsImpl = typeof import('./constants');
 
 export function assertBinBp(impl: ConstantsImpl): void {
   expect(impl.binBp(0)).toBe(1);

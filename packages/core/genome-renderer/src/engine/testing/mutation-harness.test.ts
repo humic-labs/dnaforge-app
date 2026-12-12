@@ -1,45 +1,22 @@
-import { describe, it, expect } from 'vitest';
-import {
-  runCatches,
-  runCatchesAsync,
-  assertMutantKilled,
-  assertCorrectImplPasses,
-} from './mutation-harness';
+import { expect, it } from 'vitest';
+import { applyMutation } from './mutation-harness';
 
-describe('engine/testing/mutation-harness — honesty', () => {
-  it('runCatches: true when the block throws, false when it does not', () => {
-    expect(
-      runCatches(() => {
-        throw new Error('boom');
-      })
-    ).toBe(true);
-    expect(runCatches(() => {})).toBe(false);
-  });
+it('a source substitution changes exactly one site', () => {
+  const mutation = { before: '+= 1', after: '-= 1' };
+  expect(applyMutation('count += 1', mutation)).toBe('count -= 1');
+  expect(() => applyMutation('unchanged', mutation)).toThrow('Expected one source mutation site');
+  expect(() => applyMutation('x += 1; y += 1;', mutation)).toThrow(
+    'Expected one source mutation site'
+  );
+});
 
-  it('runCatchesAsync: true when the block rejects, false when it resolves', async () => {
-    expect(await runCatchesAsync(async () => Promise.reject(new Error('x')))).toBe(true);
-    expect(await runCatchesAsync(async () => {})).toBe(false);
-  });
-
-  it('assertMutantKilled PASSES for a throwing block (mutant killed)', () => {
-    assertMutantKilled('killed', () => {
-      throw new Error('mutant detected');
-    });
-  });
-
-  it('assertMutantKilled THROWS for a non-throwing block (mutant SURVIVED)', () => {
-    expect(() => assertMutantKilled('survivor', () => {})).toThrow();
-  });
-
-  it('assertCorrectImplPasses PASSES for a non-throwing block', () => {
-    assertCorrectImplPasses('ok', () => {});
-  });
-
-  it('assertCorrectImplPasses THROWS when the correct-impl block throws', () => {
-    expect(() =>
-      assertCorrectImplPasses('broken', () => {
-        throw new Error('should not happen');
-      })
-    ).toThrow();
-  });
+it('the same expression can be changed independently in each method', () => {
+  const source = 'class Worker { first() { return 1; } last() { return 1; } }';
+  const mutation = { before: 'return 1', after: 'return 2', method: 'last' };
+  expect(applyMutation(source, mutation)).toBe(
+    'class Worker { first() { return 1; } last() { return 2; } }'
+  );
+  expect(() => applyMutation(source, { ...mutation, method: 'missing' })).toThrow(
+    'Expected one method'
+  );
 });

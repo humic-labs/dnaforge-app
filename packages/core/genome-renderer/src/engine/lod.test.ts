@@ -1,15 +1,8 @@
+import * as lod from './lod';
 import { describe, it, expect } from 'vitest';
 import type { Chromosome } from '../chromosome';
 import { buildAssembly } from '../assembly-layout';
-import {
-  bpPerPx,
-  baseLevelForBpPerPx,
-  pickLevel,
-  shouldPrefetchCoarser,
-  shouldPrefetchFiner,
-  visibleTiles,
-  PREFETCH_MARGIN_TILES,
-} from './lod';
+import { bpPerPx, pickLevel, visibleTiles, PREFETCH_MARGIN_TILES } from './lod';
 import { binBp } from './constants';
 import {
   assertBaseLevel,
@@ -19,7 +12,6 @@ import {
   assertVisibleTilesLeftClamp,
   assertVisibleTilesRightClamp,
   assertVisibleTilesEndExclusive,
-  type LodImpl,
 } from './lod-assertions';
 
 function chrom(id: string, length: number): Chromosome {
@@ -27,23 +19,13 @@ function chrom(id: string, length: number): Chromosome {
 }
 const asm = buildAssembly('test', 'test', [chrom('chr1', 10_000), chrom('chr2', 8_000)]);
 
-const impl: LodImpl = {
-  bpPerPx,
-  baseLevelForBpPerPx,
-  pickLevel,
-  shouldPrefetchCoarser,
-  shouldPrefetchFiner,
-  visibleTiles,
-  PREFETCH_MARGIN_TILES,
-};
-
 describe('engine/lod — LOD pick + visible tiles', () => {
   it('bpPerPx = (end-start)/px', () => {
     expect(bpPerPx({ globalStart: 0, globalEnd: 1000, viewportPx: 100 })).toBe(10);
   });
 
-  it('base level = finest L with binBp(L) >= bpPerPx', () => assertBaseLevel(impl));
-  it('hysteresis: sticks within band, switches only past the edges', () => assertHysteresis(impl));
+  it('base level = finest L with binBp(L) >= bpPerPx', () => assertBaseLevel(lod));
+  it('hysteresis: sticks within band, switches only past the edges', () => assertHysteresis(lod));
   it('zoom-in hysteresis keeps presented coverage bins within two density columns', () => {
     const view = { globalStart: 0, globalEnd: 373_000, viewportPx: 1_000 };
     const level = pickLevel(view, 22, 10);
@@ -51,17 +33,17 @@ describe('engine/lod — LOD pick + visible tiles', () => {
     expect(binBp(level) / bpPerPx(view)).toBeLessThanOrEqual(2);
     expect(level).toBe(9);
   });
-  it('prefetch the adjacent handoff LOD before switching levels', () => assertPrefetch(impl));
+  it('prefetch the adjacent handoff LOD before switching levels', () => assertPrefetch(lod));
 
-  it('visibleTiles bounds = core tiles + 1-tile margin', () => assertVisibleTilesBounds(impl, asm));
+  it('visibleTiles bounds = core tiles + 1-tile margin', () => assertVisibleTilesBounds(lod, asm));
   it('visibleTiles orders core viewport tiles before speculative margin tiles', () => {
     const tiles = visibleTiles({ globalStart: 3000, globalEnd: 5000, viewportPx: 1000 }, 0, asm, 2);
     expect(tiles.map((t) => t.index)).toEqual([2, 3, 4, 1, 5, 0, 6]);
   });
-  it('visibleTiles left-clamps to >= 0', () => assertVisibleTilesLeftClamp(impl, asm));
-  it('visibleTiles right-clamps to maxTileIndex', () => assertVisibleTilesRightClamp(impl, asm));
+  it('visibleTiles left-clamps to >= 0', () => assertVisibleTilesLeftClamp(lod, asm));
+  it('visibleTiles right-clamps to maxTileIndex', () => assertVisibleTilesRightClamp(lod, asm));
   it('visibleTiles end-exclusive on the global range', () =>
-    assertVisibleTilesEndExclusive(impl, asm));
+    assertVisibleTilesEndExclusive(lod, asm));
 
   it('PREFETCH_MARGIN_TILES is 1', () => expect(PREFETCH_MARGIN_TILES).toBe(1));
 

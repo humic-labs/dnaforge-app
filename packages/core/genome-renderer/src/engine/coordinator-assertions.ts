@@ -1,24 +1,29 @@
 import { expect } from 'vitest';
 import type { Assembly } from '../assembly';
-import type { TileCache } from './tile-cache';
+import { TileCoordinator } from './coordinator';
+import { TileCache } from './tile-cache';
 import { FakeInMemoryTileSource, type TileKey } from './tile-source';
 
-export interface CoordinatorLike {
-  setViewport(view: { globalStart: number; globalEnd: number; viewportPx: number }): void;
-  readonly epoch: number;
-  readonly level: number | null;
-  readonly inFlight: number;
+export function makeHarness(
+  assembly: Assembly,
+  source?: FakeInMemoryTileSource,
+  Coordinator = TileCoordinator
+) {
+  const src = source ?? new FakeInMemoryTileSource({ id: 's', levelRange: [0, 30], manual: true });
+  const cache = new TileCache({ maxEntries: 256, maxBytes: 1e9 });
+  const ready: TileKey[] = [];
+  const errors: Array<{ key: TileKey; reason: string }> = [];
+  const coord = new Coordinator({
+    assembly,
+    sources: [src],
+    cache,
+    onTileReady: (k) => ready.push(k),
+    onTileError: (key, reason) => errors.push({ key, reason }),
+  });
+  return { coord, source: src, cache, ready, errors };
 }
 
-export interface Harness {
-  coord: CoordinatorLike;
-  source: FakeInMemoryTileSource;
-  cache: TileCache;
-  ready: TileKey[];
-  errors: Array<{ key: TileKey; reason: string }>;
-}
-
-export type MakeHarness = (asm: Assembly, source: FakeInMemoryTileSource) => Harness;
+type MakeHarness = typeof makeHarness;
 
 const FINE = { level: [0, 30] as const };
 
