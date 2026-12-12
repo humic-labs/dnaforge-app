@@ -6,13 +6,6 @@ interface PointerStart {
   time: number;
 }
 
-interface SecondaryPointerGesture {
-  pointerId: number;
-  originX: number;
-  originY: number;
-  maxDistanceSquared: number;
-}
-
 const MAX_CLICK_DISTANCE = 5;
 const MAX_CLICK_DISTANCE_SQUARED = MAX_CLICK_DISTANCE * MAX_CLICK_DISTANCE;
 
@@ -43,6 +36,43 @@ function isClickEvent(start: PointerStart | null, endX: number, endY: number): b
 
 function isCanvasTarget(target: EventTarget | null): boolean {
   return (target as HTMLElement)?.tagName === 'CANVAS';
+}
+
+function trackRightClick(
+  { pointerId, clientX, clientY }: React.PointerEvent,
+  onClick: NonNullable<UseClickDetectionOptions['onRightClick']>
+): AbortController {
+  const controller = new window.AbortController();
+  const options = { capture: true, signal: controller.signal };
+  let dragged = false;
+  function track(event: PointerEvent) {
+    if (event.pointerId !== pointerId) return;
+    const dx = event.clientX - clientX;
+    const dy = event.clientY - clientY;
+    if (dx * dx + dy * dy > MAX_CLICK_DISTANCE_SQUARED) dragged = true;
+  }
+  window.addEventListener('pointermove', track, options);
+  window.addEventListener(
+    'pointerup',
+    (event) => {
+      if (event.pointerId !== pointerId) return;
+      track(event);
+      controller.abort();
+      if (!dragged && isCanvasTarget(event.target)) {
+        onClick({ x: event.clientX, y: event.clientY, target: event.target });
+      }
+    },
+    options
+  );
+  window.addEventListener(
+    'pointercancel',
+    (event) => {
+      if (event.pointerId === pointerId) controller.abort();
+    },
+    options
+  );
+  window.addEventListener('blur', () => controller.abort(), options);
+  return controller;
 }
 
 function recordClickDetectionDiagnostic(
@@ -91,7 +121,6 @@ interface UseClickDetectionOptions {
 
 interface ClickDetectionHandlers {
   onPointerDownCapture: (e: React.PointerEvent) => void;
-  onPointerMoveCapture: (e: React.PointerEvent) => void;
   onPointerUpCapture: (e: React.PointerEvent) => void;
   onPointerCancelCapture: (e: React.PointerEvent) => void;
   onContextMenu: (e: React.MouseEvent) => void;
@@ -99,83 +128,24 @@ interface ClickDetectionHandlers {
 
 export function useClickDetection(options: UseClickDetectionOptions): ClickDetectionHandlers {
   const primaryPointerStartRef = useRef<PointerStart | null>(null);
-  const secondaryGestureRef = useRef<SecondaryPointerGesture | null>(null);
+  const secondaryGestureRef = useRef<AbortController | null>(null);
   const latestRef = useRef(options);
   latestRef.current = options;
 
   useEffect(() => {
     return () => {
       primaryPointerStartRef.current = null;
-      secondaryGestureRef.current = null;
+      secondaryGestureRef.current?.abort();
     };
   }, []);
-
-  const updateSecondaryGesture = useCallback(
-    (event: { pointerId: number; clientX: number; clientY: number }) => {
-      const gesture = secondaryGestureRef.current;
-      if (!gesture || event.pointerId !== gesture.pointerId) return;
-      const dx = event.clientX - gesture.originX;
-      const dy = event.clientY - gesture.originY;
-      gesture.maxDistanceSquared = Math.max(gesture.maxDistanceSquared, dx * dx + dy * dy);
-    },
-    []
-  );
-
-  const finishSecondaryGesture = useCallback(
-    (event: {
-      pointerId: number;
-      clientX: number;
-      clientY: number;
-      target: EventTarget | null;
-    }) => {
-      const gesture = secondaryGestureRef.current;
-      if (!gesture || event.pointerId !== gesture.pointerId) return;
-      updateSecondaryGesture(event);
-      secondaryGestureRef.current = null;
-      if (
-        gesture.maxDistanceSquared <= MAX_CLICK_DISTANCE_SQUARED &&
-        isCanvasTarget(event.target)
-      ) {
-        latestRef.current.onRightClick?.({
-          x: event.clientX,
-          y: event.clientY,
-          target: event.target,
-        });
-      }
-    },
-    [updateSecondaryGesture]
-  );
-
-  const cancelSecondaryGesture = useCallback((pointerId?: number) => {
-    const gesture = secondaryGestureRef.current;
-    if (!gesture || (pointerId !== undefined && pointerId !== gesture.pointerId)) return;
-    secondaryGestureRef.current = null;
-  }, []);
-
-  useEffect(() => {
-    const handlePointerCancel = (event: PointerEvent) => cancelSecondaryGesture(event.pointerId);
-    const handleWindowBlur = () => cancelSecondaryGesture();
-    window.addEventListener('pointermove', updateSecondaryGesture, true);
-    window.addEventListener('pointerup', finishSecondaryGesture, true);
-    window.addEventListener('pointercancel', handlePointerCancel, true);
-    window.addEventListener('blur', handleWindowBlur);
-    return () => {
-      window.removeEventListener('pointermove', updateSecondaryGesture, true);
-      window.removeEventListener('pointerup', finishSecondaryGesture, true);
-      window.removeEventListener('pointercancel', handlePointerCancel, true);
-      window.removeEventListener('blur', handleWindowBlur);
-    };
-  }, [cancelSecondaryGesture, finishSecondaryGesture, updateSecondaryGesture]);
 
   const onPointerDownCapture = useCallback((e: React.PointerEvent) => {
     recordClickDetectionDiagnostic('pointerdown', e, latestRef.current);
     if (e.button === 2 && isCanvasTarget(e.target)) {
-      secondaryGestureRef.current = {
-        pointerId: e.pointerId,
-        originX: e.clientX,
-        originY: e.clientY,
-        maxDistanceSquared: 0,
-      };
+      secondaryGestureRef.current?.abort();
+      secondaryGestureRef.current = trackRightClick(e, (position) =>
+        latestRef.current.onRightClick?.(position)
+      );
       return;
     }
 
@@ -184,61 +154,49 @@ export function useClickDetection(options: UseClickDetectionOptions): ClickDetec
     }
   }, []);
 
-  const onPointerUpCapture = useCallback(
-    (e: React.PointerEvent) => {
-      const start = primaryPointerStartRef.current;
-      if (e.button === 0) primaryPointerStartRef.current = null;
-      const targetIsCanvas = isCanvasTarget(e.target);
-      recordClickDetectionDiagnostic('pointerup', e, latestRef.current);
+  const onPointerUpCapture = useCallback((e: React.PointerEvent) => {
+    const start = primaryPointerStartRef.current;
+    if (e.button === 0) primaryPointerStartRef.current = null;
+    const targetIsCanvas = isCanvasTarget(e.target);
+    recordClickDetectionDiagnostic('pointerup', e, latestRef.current);
 
-      if (e.button === 2) {
-        finishSecondaryGesture(e);
-        return;
-      }
+    if (e.button === 0 && targetIsCanvas && start) {
+      const isClick = isClickEvent(start, e.clientX, e.clientY);
+      const hasModifier = Boolean(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
+      recordClickDetectionDiagnostic('left-canvas-pointerup-classified', e, latestRef.current, {
+        isClick,
+        hasModifier,
+      });
 
-      if (e.button === 0 && targetIsCanvas && start) {
-        const isClick = isClickEvent(start, e.clientX, e.clientY);
-        const hasModifier = Boolean(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
-        recordClickDetectionDiagnostic('left-canvas-pointerup-classified', e, latestRef.current, {
-          isClick,
-          hasModifier,
-        });
-
-        if (isClick && !hasModifier) {
-          const classification =
-            latestRef.current.classifyPrimaryCanvasClick?.({
-              target: e.target,
-              clientX: e.clientX,
-              clientY: e.clientY,
-            }) ?? 'unknown';
-          const shouldCallBlankPrimaryCanvasClick = classification === 'empty';
-          recordClickDetectionDiagnostic(
-            'primary-canvas-click-preserve-selection',
-            e,
-            latestRef.current,
-            {
-              isClick: true,
-              hasModifier,
-              primaryCanvasClassification: classification,
-              calledBlankPrimaryCanvasClick: shouldCallBlankPrimaryCanvasClick,
-            }
-          );
-          if (shouldCallBlankPrimaryCanvasClick) {
-            latestRef.current.onBlankPrimaryCanvasClick?.();
+      if (isClick && !hasModifier) {
+        const classification =
+          latestRef.current.classifyPrimaryCanvasClick?.({
+            target: e.target,
+            clientX: e.clientX,
+            clientY: e.clientY,
+          }) ?? 'unknown';
+        const shouldCallBlankPrimaryCanvasClick = classification === 'empty';
+        recordClickDetectionDiagnostic(
+          'primary-canvas-click-preserve-selection',
+          e,
+          latestRef.current,
+          {
+            isClick: true,
+            hasModifier,
+            primaryCanvasClassification: classification,
+            calledBlankPrimaryCanvasClick: shouldCallBlankPrimaryCanvasClick,
           }
+        );
+        if (shouldCallBlankPrimaryCanvasClick) {
+          latestRef.current.onBlankPrimaryCanvasClick?.();
         }
       }
-    },
-    [finishSecondaryGesture]
-  );
+    }
+  }, []);
 
-  const onPointerCancelCapture = useCallback(
-    (e: React.PointerEvent) => {
-      cancelSecondaryGesture(e.pointerId);
-      if (e.button === 0) primaryPointerStartRef.current = null;
-    },
-    [cancelSecondaryGesture]
-  );
+  const onPointerCancelCapture = useCallback((e: React.PointerEvent) => {
+    if (e.button === 0) primaryPointerStartRef.current = null;
+  }, []);
 
   const onContextMenu = useCallback((e: React.MouseEvent) => {
     if (isCanvasTarget(e.target)) {
@@ -248,7 +206,6 @@ export function useClickDetection(options: UseClickDetectionOptions): ClickDetec
 
   return {
     onPointerDownCapture,
-    onPointerMoveCapture: updateSecondaryGesture,
     onPointerUpCapture,
     onPointerCancelCapture,
     onContextMenu,

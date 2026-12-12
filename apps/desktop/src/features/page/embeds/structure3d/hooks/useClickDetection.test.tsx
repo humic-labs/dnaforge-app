@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useClickDetection } from './useClickDetection';
@@ -44,15 +44,30 @@ function readEmptyClickDiagnostics() {
   ).__WAYPOINT_MOLSTAR_EMPTY_CLICK__;
 }
 
-function renderClickDetectionWithoutResidue(
-  onRightClick: Parameters<typeof useClickDetection>[0]['onRightClick']
-) {
-  return renderHook(() =>
-    useClickDetection({
-      onRightClick,
-      hasHoveredResidue: false,
-    })
-  );
+function renderViewer() {
+  const onRightClick = vi.fn();
+  function Viewer() {
+    return (
+      <div {...useClickDetection({ onRightClick, hasHoveredResidue: false })}>
+        <canvas />
+      </div>
+    );
+  }
+  const { container, unmount } = render(<Viewer />);
+  const canvas = container.querySelector('canvas')!;
+  function pointer(type: string, x = 10, pointerId = 1, target: Element = canvas) {
+    const event = new MouseEvent(type, {
+      button: 2,
+      clientX: x,
+      clientY: 20,
+      bubbles: true,
+      cancelable: true,
+    });
+    Object.defineProperty(event, 'pointerId', { value: pointerId });
+    fireEvent(target, event);
+    return event;
+  }
+  return { canvas, onRightClick, pointer, unmount };
 }
 
 describe('useClickDetection', () => {
@@ -213,107 +228,80 @@ describe('useClickDetection', () => {
   });
 
   it('lets MolStar receive the full right-button pointer stream and opens once on release', () => {
-    const canvas = document.createElement('canvas');
-    const onRightClick = vi.fn();
-    const { result } = renderClickDetectionWithoutResidue(onRightClick);
-    const down = pointerEvent(canvas, { button: 2, clientX: 10, clientY: 20 });
-    const up = pointerEvent(canvas, { button: 2, clientX: 10, clientY: 20 });
-
-    act(() => {
-      result.current.onPointerDownCapture(down);
-      result.current.onPointerUpCapture(up);
-    });
-
-    expect(down.stopPropagation).not.toHaveBeenCalled();
-    expect(up.stopPropagation).not.toHaveBeenCalled();
+    const { canvas, onRightClick, pointer } = renderViewer();
+    const receive = vi.fn();
+    canvas.addEventListener('pointerdown', receive);
+    canvas.addEventListener('pointerup', receive);
+    pointer('pointerdown');
+    pointer('pointerup');
+    expect(receive).toHaveBeenCalledTimes(2);
     expect(onRightClick).toHaveBeenCalledTimes(1);
     expect(onRightClick).toHaveBeenCalledWith({ x: 10, y: 20, target: canvas });
   });
 
   it('suppresses the browser context menu without deciding click versus drag', () => {
-    const canvas = document.createElement('canvas');
-    const onRightClick = vi.fn();
-    const { result } = renderClickDetectionWithoutResidue(onRightClick);
-    const contextMenu = pointerEvent(canvas, {
-      button: 2,
-      clientX: 10,
-      clientY: 20,
-    }) as unknown as React.MouseEvent;
-
-    act(() => {
-      result.current.onPointerDownCapture(pointerEvent(canvas, { button: 2 }));
-      result.current.onContextMenu(contextMenu);
-    });
-
-    expect(contextMenu.preventDefault).toHaveBeenCalledTimes(1);
+    const { onRightClick, pointer } = renderViewer();
+    pointer('pointerdown');
+    expect(pointer('contextmenu').defaultPrevented).toBe(true);
     expect(onRightClick).not.toHaveBeenCalled();
   });
 
   it('uses maximum observed movement so drag-out-and-back never becomes a click', () => {
-    const canvas = document.createElement('canvas');
-    const onRightClick = vi.fn();
-    const { result } = renderClickDetectionWithoutResidue(onRightClick);
-
-    act(() => {
-      result.current.onPointerDownCapture(
-        pointerEvent(canvas, { button: 2, pointerId: 7, clientX: 10, clientY: 20 })
-      );
-      result.current.onPointerMoveCapture(
-        pointerEvent(canvas, { button: 2, pointerId: 7, clientX: 40, clientY: 20 })
-      );
-      result.current.onPointerMoveCapture(
-        pointerEvent(canvas, { button: 2, pointerId: 7, clientX: 10, clientY: 20 })
-      );
-      result.current.onPointerUpCapture(
-        pointerEvent(canvas, { button: 2, pointerId: 7, clientX: 10, clientY: 20 })
-      );
-    });
-
+    const { onRightClick, pointer } = renderViewer();
+    pointer('pointerdown');
+    pointer('pointermove', 40, 1, document.body);
+    pointer('pointermove', 10);
+    pointer('pointerup');
     expect(onRightClick).not.toHaveBeenCalled();
   });
 
   it('treats a long stationary right-button hold as a click', () => {
     vi.useFakeTimers();
-    const canvas = document.createElement('canvas');
-    const onRightClick = vi.fn();
-    const { result } = renderClickDetectionWithoutResidue(onRightClick);
-
-    act(() => {
-      result.current.onPointerDownCapture(pointerEvent(canvas, { button: 2 }));
-      vi.advanceTimersByTime(2_000);
-      result.current.onPointerUpCapture(pointerEvent(canvas, { button: 2 }));
-    });
-
+    const { onRightClick, pointer } = renderViewer();
+    pointer('pointerdown');
+    vi.advanceTimersByTime(2_000);
+    pointer('pointerup');
     expect(onRightClick).toHaveBeenCalledTimes(1);
-    vi.useRealTimers();
   });
 
   it('clears a cancelled right-button gesture and ignores a later release', () => {
-    const canvas = document.createElement('canvas');
-    const onRightClick = vi.fn();
-    const { result } = renderClickDetectionWithoutResidue(onRightClick);
-
-    act(() => {
-      result.current.onPointerDownCapture(pointerEvent(canvas, { button: 2, pointerId: 9 }));
-      result.current.onPointerCancelCapture(pointerEvent(canvas, { button: 2, pointerId: 9 }));
-      result.current.onPointerUpCapture(pointerEvent(canvas, { button: 2, pointerId: 9 }));
-    });
-
+    const { onRightClick, pointer } = renderViewer();
+    pointer('pointerdown');
+    pointer('pointercancel');
+    pointer('pointerup');
     expect(onRightClick).not.toHaveBeenCalled();
   });
 
   it('does not complete a gesture from a different pointer or outside the canvas', () => {
-    const canvas = document.createElement('canvas');
-    const outside = document.createElement('div');
-    const onRightClick = vi.fn();
-    const { result } = renderClickDetectionWithoutResidue(onRightClick);
+    const { onRightClick, pointer } = renderViewer();
+    pointer('pointerdown');
+    pointer('pointerup', 10, 2);
+    pointer('pointerup', 10, 1, document.body);
+    pointer('pointerup');
+    expect(onRightClick).not.toHaveBeenCalled();
+  });
 
-    act(() => {
-      result.current.onPointerDownCapture(pointerEvent(canvas, { button: 2, pointerId: 11 }));
-      result.current.onPointerUpCapture(pointerEvent(canvas, { button: 2, pointerId: 12 }));
-      result.current.onPointerUpCapture(pointerEvent(outside, { button: 2, pointerId: 11 }));
-    });
+  it('installs window tracking only during a right-button gesture', () => {
+    const subscribe = vi.spyOn(window, 'addEventListener');
+    const moves = () => subscribe.mock.calls.filter(([type]) => type === 'pointermove');
+    const { pointer } = renderViewer();
+    expect(moves()).toHaveLength(0);
+    pointer('pointerdown');
+    expect(moves()).toHaveLength(1);
+    const options = moves()[0][2] as AddEventListenerOptions;
+    expect(options.signal?.aborted).toBe(false);
+    pointer('pointerup');
+    expect(options.signal?.aborted).toBe(true);
+  });
 
+  it('releases active gesture listeners on blur and unmount', () => {
+    const { onRightClick, pointer, unmount } = renderViewer();
+    pointer('pointerdown');
+    fireEvent(window, new Event('blur'));
+    pointer('pointerup');
+    pointer('pointerdown');
+    unmount();
+    pointer('pointerup', 10, 1, document.body);
     expect(onRightClick).not.toHaveBeenCalled();
   });
 });
