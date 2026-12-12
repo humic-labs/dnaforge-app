@@ -313,21 +313,31 @@ export function findFileEntryByPath(entries: FileEntry[], targetPath: string): F
 function preserveExpandedChildren(
   loaded: FileEntry[],
   current: FileEntry[],
-  expanded: ReadonlySet<string>
+  expanded: ReadonlySet<string>,
+  refreshed: ReadonlyMap<string, FileEntry[]>
 ): FileEntry[] {
   const currentByPath = new Map(current.map((entry) => [entry.path, entry]));
   return loaded.map((entry) => {
     const previous = currentByPath.get(entry.path);
-    if (!entry.isDirectory || !previous?.isDirectory) return entry;
-    if (entry.children === undefined) {
-      return expanded.has(entry.path) && previous.children !== undefined
-        ? { ...entry, children: previous.children }
-        : entry;
+    const children = refreshed.get(entry.path);
+    if (children) {
+      return {
+        ...entry,
+        children: preserveExpandedChildren(
+          children,
+          entry.isDirectory && previous?.isDirectory ? (previous.children ?? []) : [],
+          expanded,
+          refreshed
+        ),
+        isLoading: false,
+      };
     }
-    return {
-      ...entry,
-      children: preserveExpandedChildren(entry.children, previous.children ?? [], expanded),
-    };
+    return entry.isDirectory &&
+      previous?.isDirectory &&
+      expanded.has(entry.path) &&
+      previous.children !== undefined
+      ? { ...entry, children: previous.children }
+      : entry;
   });
 }
 
@@ -411,7 +421,7 @@ export function useFileBrowser(
 
       try {
         const rootListing = await readDirectoryEntries(workspacePath, workspacePath, listingMode);
-        let nextEntries = rootListing.files;
+        const refreshed = new Map<string, FileEntry[]>();
         const nextCatalogEntries = new Map<string, readonly WorkspaceBrowserCatalogEntry[]>([
           [workspacePath, rootListing.catalog],
         ]);
@@ -425,35 +435,25 @@ export function useFileBrowser(
         const restoredDirectories = await mapAtFixedConcurrency(
           pathsToRestore,
           EXPANDED_DIRECTORY_READ_CONCURRENCY,
-          async (path): Promise<PromiseSettledResult<DirectoryEntries>> => {
-            try {
-              return {
-                status: 'fulfilled',
-                value: await readDirectoryEntries(workspacePath, path, listingMode),
-              };
-            } catch (reason) {
-              return { status: 'rejected', reason };
-            }
-          }
+          (path) =>
+            readDirectoryEntries(workspacePath, path, listingMode).then(
+              (listing) => ({ listing }) as const,
+              (error: unknown) => ({ error }) as const
+            )
         );
 
         for (const [index, expandedPath] of pathsToRestore.entries()) {
-          try {
-            const restored = restoredDirectories[index];
-            if (restored.status === 'rejected') throw restored.reason;
-            const children = restored.value;
-            nextEntries = updateEntriesWithChildren(
-              nextEntries,
-              expandedPath,
-              children.files,
-              false
-            );
+          const restored = restoredDirectories[index];
+          if ('listing' in restored) {
+            const children = restored.listing;
+            refreshed.set(expandedPath, children.files);
             nextCatalogEntries.set(expandedPath, children.catalog);
             nextPartialError ??= children.partialError;
-          } catch (err) {
+          } else {
+            const err = restored.error;
             console.error(`Failed to refresh expanded directory ${expandedPath}:`, err);
             if (options?.rejectOnFailure && !isMissingDirectoryError(err)) throw err;
-            nextEntries = updateEntriesWithChildren(nextEntries, expandedPath, [], false);
+            refreshed.set(expandedPath, []);
             if (isMissingDirectoryError(err)) gone.push(expandedPath);
           }
         }
@@ -466,9 +466,10 @@ export function useFileBrowser(
           });
           setEntries((currentEntries) => {
             const next = preserveExpandedChildren(
-              nextEntries,
+              rootListing.files,
               currentEntries,
-              expandedPathsRef.current
+              expandedPathsRef.current,
+              refreshed
             );
             entriesRef.current = next;
             return next;
@@ -572,22 +573,21 @@ export function useFileBrowser(
 
   const expandDirectory = useCallback(
     async (path: string) => {
-      setEntries((prev) => {
-        const next = updateEntriesWithChildren(prev, path, undefined, true);
-        entriesRef.current = next;
-        return next;
-      });
+      const showChildren = (children: FileEntry[] | undefined, expanded = false) => {
+        setEntries((entries) => {
+          const next = updateEntriesWithChildren(entries, path, children, children === undefined);
+          entriesRef.current = next;
+          if (expanded) expandedPathsRef.current = new Set([...expandedPathsRef.current, path]);
+          return next;
+        });
+      };
+      showChildren(undefined);
 
       try {
         if (!workspacePath) return;
         const children = await readDirectoryEntries(workspacePath, path, listingMode);
         if (mountedRef.current) {
-          setEntries((prev) => {
-            const next = updateEntriesWithChildren(prev, path, children.files, false);
-            entriesRef.current = next;
-            expandedPathsRef.current = new Set([...expandedPathsRef.current, path]);
-            return next;
-          });
+          showChildren(children.files, true);
           setCatalogEntriesByParent((previous) => new Map(previous).set(path, children.catalog));
           if (children.partialError) setPartialError(children.partialError);
           setExpandedPaths((prev) => {
@@ -598,13 +598,7 @@ export function useFileBrowser(
         }
       } catch (err) {
         console.error(`Failed to read directory ${path}:`, err);
-        if (mountedRef.current) {
-          setEntries((prev) => {
-            const next = updateEntriesWithChildren(prev, path, [], false);
-            entriesRef.current = next;
-            return next;
-          });
-        }
+        if (mountedRef.current) showChildren([]);
       }
     },
     [listingMode, workspacePath]
