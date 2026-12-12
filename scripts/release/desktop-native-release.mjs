@@ -101,19 +101,23 @@ export function requireReleaseAdmission(state, { run, jobs } = {}) {
   assert.equal(matches[0].conclusion, 'success', 'Protected release approval did not succeed');
 }
 
-export function officialArtifacts(state, version) {
-  const response = api(state, `actions/runs/${state.controllerRunId}/artifacts?per_page=100`);
-  assert.ok(response.total_count <= 100, 'Artifact roster requires explicit pagination');
+export function selectNativeArtifacts(artifacts, version) {
   return Object.fromEntries(
     NATIVE_PLATFORMS.map((platform) => {
       const name = `desktop-${platform}-${version}`;
-      const matches = response.artifacts.filter((item) => item.name === name && !item.expired);
-      assert.equal(matches.length, 1, `Exact native artifact is missing or ambiguous: ${name}`);
-      const item = matches[0];
+      const matches = artifacts.filter((item) => item.name === name && !item.expired);
+      assert.ok(matches.length > 0, `Native artifact is missing: ${name}`);
+      const item = matches.reduce((latest, next) => (next.id > latest.id ? next : latest));
       assert.match(item.digest ?? '', /^sha256:[0-9a-f]{64}$/);
       return [platform, { name, apiDigest: item.digest.slice(7), id: item.id }];
     })
   );
+}
+
+export function officialArtifacts(state, version) {
+  const response = api(state, `actions/runs/${state.controllerRunId}/artifacts?per_page=100`);
+  assert.ok(response.total_count <= 100, 'Artifact roster requires explicit pagination');
+  return selectNativeArtifacts(response.artifacts, version);
 }
 
 async function payloadIdentity(dir, version) {

@@ -17,6 +17,7 @@ import {
   prepareProductionActivation,
   renderPlanSummary,
   requireReleaseAdmission,
+  selectNativeArtifacts,
 } from './desktop-native-release.mjs';
 import {
   ROLLOUT_ID_PLACEHOLDER,
@@ -401,6 +402,23 @@ test('a rerun is judged by the latest attempt of each job', () => {
     ['native-canary-windows-x64', 'success'],
     ['approve', 'success'],
   ]);
+});
+
+test('a rebuilt platform uses the artifact the rerun downloaded', () => {
+  const sha = (c) => `sha256:${c.repeat(64)}`;
+  const artifacts = [
+    { id: 30, name: 'desktop-windows-x64-1.2.3', digest: sha('c'), expired: false },
+    { id: 10, name: 'desktop-windows-x64-1.2.3', digest: sha('a'), expired: false },
+    { id: 11, name: 'desktop-macos-arm64-1.2.3', digest: sha('b'), expired: false },
+    { id: 12, name: 'desktop-macos-x64-1.2.3', digest: sha('d'), expired: false },
+    { id: 40, name: 'desktop-macos-x64-1.2.3', digest: sha('e'), expired: true },
+  ];
+  assert.deepEqual(selectNativeArtifacts(artifacts, '1.2.3'), {
+    'macos-arm64': { name: 'desktop-macos-arm64-1.2.3', apiDigest: 'b'.repeat(64), id: 11 },
+    'macos-x64': { name: 'desktop-macos-x64-1.2.3', apiDigest: 'd'.repeat(64), id: 12 },
+    'windows-x64': { name: 'desktop-windows-x64-1.2.3', apiDigest: 'c'.repeat(64), id: 30 },
+  });
+  assert.throws(() => selectNativeArtifacts(artifacts.slice(1), '1.2.4'), /missing: desktop-macos-arm64-1\.2\.4/);
 });
 
 test('production activation starts only from a restored canary both authorities agree on', () => {
