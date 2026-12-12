@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { openRegistryFilterCategory } from './lims-shared';
 
 import { expect, test } from './electron-fixtures';
@@ -15,11 +16,7 @@ test.describe('unconnected relationships on the entity', () => {
     await ensureOriginalProjectForRegistryFixture(page);
     await page.waitForFunction(
       () => {
-        const api = (
-          window as unknown as {
-            electronAPI?: { lims?: { registerEntity?: unknown; applyImportBatch?: unknown } };
-          }
-        ).electronAPI;
+        const api = (window as unknown as Partial<InstalledRendererControls>).electronAPI;
         return Boolean(api?.lims?.registerEntity && api?.lims?.applyImportBatch);
       },
       undefined,
@@ -28,18 +25,7 @@ test.describe('unconnected relationships on the entity', () => {
 
     const seeded = await page.evaluate(
       async ({ joined }) => {
-        const lims = (
-          window as unknown as {
-            electronAPI: {
-              lims: {
-                registerEntity: (input: unknown) => Promise<{ id: string }>;
-                applyImportBatch: (input: unknown) => Promise<{
-                  insertedEntityIds: Array<{ recordId: string; entityId: string }>;
-                }>;
-              };
-            };
-          }
-        ).electronAPI.lims;
+        const lims = (window as unknown as InstalledRendererControls).electronAPI.lims;
 
         const reporter = await lims.registerEntity({
           kind: 'strain',

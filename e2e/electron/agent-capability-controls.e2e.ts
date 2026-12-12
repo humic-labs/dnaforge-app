@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -755,17 +756,7 @@ test.describe('agent capability controls', () => {
           name: 'F25 second fixture context',
         });
         const root = (project as unknown as { rootPath: string }).rootPath;
-        const bridge = (
-          window as unknown as {
-            __test: {
-              openProjectSourceForTest: (
-                source: { kind: 'local-folder'; path: string },
-                options: { inPlace: boolean; replaceCurrent: boolean; telemetrySource: string }
-              ) => Promise<unknown>;
-              getWorkspaceRootPaths: () => string[];
-            };
-          }
-        ).__test;
+        const bridge = (window as unknown as InstalledRendererControls).__test;
         await bridge.openProjectSourceForTest(
           { kind: 'local-folder', path: root },
           { inPlace: true, replaceCurrent: false, telemetrySource: 'e2e' }
@@ -967,16 +958,7 @@ test.describe('agent capability controls', () => {
       page = await restartCollection();
       const reopened = await page.evaluate(
         async ({ root, second }) => {
-          const bridge = (
-            window as unknown as {
-              __test: {
-                openProjectSourceForTest: (
-                  source: { kind: 'local-folder'; path: string },
-                  options: { inPlace: boolean; replaceCurrent: boolean; telemetrySource: string }
-                ) => Promise<unknown>;
-              };
-            }
-          ).__test;
+          const bridge = (window as unknown as InstalledRendererControls).__test;
           await bridge.openProjectSourceForTest(
             { kind: 'local-folder', path: second },
             { inPlace: true, replaceCurrent: false, telemetrySource: 'e2e' }
@@ -1516,11 +1498,7 @@ test.describe('agent capability controls', () => {
       .toBe(startingInvocationCount + 1);
     const parentConversationId = await page.evaluate(
       () =>
-        (
-          window as unknown as {
-            __chatStore: { getState(): { currentConversationId: string } };
-          }
-        ).__chatStore.getState().currentConversationId
+        (window as unknown as InstalledRendererControls).__chatStore.getState().currentConversationId
     );
 
     if (
@@ -1570,11 +1548,7 @@ test.describe('agent capability controls', () => {
         () =>
           restarted.evaluate(
             () =>
-              (
-                window as unknown as {
-                  __chatStore: { getState(): { currentConversationId: string } };
-                }
-              ).__chatStore.getState().currentConversationId
+              (window as unknown as InstalledRendererControls).__chatStore.getState().currentConversationId
           ),
         { timeout: 20_000 }
       )

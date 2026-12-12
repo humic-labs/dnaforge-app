@@ -5,7 +5,7 @@ import { webglElectronFixture, webglPageFixture } from './fixtures/webgl-electro
 import { expectSettled } from '../helpers/wait-for-settled';
 import { fixturePath, type TestWorkspace } from './fixtures/git-workspace';
 import { isScenarioPresetReady } from '../helpers/desktop-test-window';
-import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import type { DesktopTestWindow, InstalledRendererControls } from '../helpers/desktop-test-window';
 import {
   createFixtureSequenceProject,
   fixtureSequenceProjectPath,
@@ -269,11 +269,7 @@ test.describe('WebGL tab portal lifecycle', () => {
     }
 
     const residency = await page.evaluate(() => {
-      const snapshot = (
-        window as unknown as {
-          __webglStateSnapshot: typeof snapshotWebGLState;
-        }
-      ).__webglStateSnapshot();
+      const snapshot = (window as unknown as InstalledRendererControls).__webglStateSnapshot();
       return {
         aliveVisible: snapshot.instances.filter(
           (instance) => instance.visible && instance.app.alive
@@ -419,11 +415,7 @@ async function applyManyTabsPreset(
 ): Promise<void> {
   await page.waitForFunction(isScenarioPresetReady, undefined, { timeout: 30_000 });
   await page.evaluate(async (id) => {
-    const scenarios = (
-      window as unknown as {
-        __scenarios: { applyDevScenarioPreset: (preset: string) => Promise<void> };
-      }
-    ).__scenarios;
+    const scenarios = (window as unknown as InstalledRendererControls).__scenarios;
     await scenarios.applyDevScenarioPreset(id);
   }, presetId);
 }
@@ -499,11 +491,7 @@ async function readWebGLResidency(page: Page): Promise<{
   aliveInstanceIds: string[];
 }> {
   return page.evaluate(() => {
-    const snapshot = (
-      window as unknown as {
-        __webglStateSnapshot: typeof snapshotWebGLState;
-      }
-    ).__webglStateSnapshot();
+    const snapshot = (window as unknown as InstalledRendererControls).__webglStateSnapshot();
     return {
       aliveVisible: snapshot.instances.filter((instance) => instance.visible && instance.app.alive)
         .length,
@@ -520,11 +508,7 @@ async function readWebGLResidency(page: Page): Promise<{
 
 async function readSingleVisibleWebGLInstanceId(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const visible = (
-      window as unknown as {
-        __webglStateSnapshot: typeof snapshotWebGLState;
-      }
-    )
+    const visible = (window as unknown as InstalledRendererControls)
       .__webglStateSnapshot()
       .instances.filter((instance) => instance.visible && instance.app.alive);
     if (visible.length !== 1) {

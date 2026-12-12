@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test, expect, type ElectronTestFixtures } from './electron-fixtures';
@@ -14,15 +15,7 @@ type ElectronPage = ElectronTestFixtures['page'];
 
 async function openPersistedChat(page: ElectronPage): Promise<string> {
   return page.evaluate(async () => {
-    const app = window as unknown as {
-      __chatStore: {
-        getState: () => { newConversation: (workspacePath: string | null) => Promise<string> };
-      };
-      __workspaceStore: {
-        getState: () => { folders: Array<{ path: string; pinned?: boolean }> };
-      };
-      __test: { getCanvasStore: () => { openChatTab: (conversationId: string) => unknown } };
-    };
+    const app = window as unknown as InstalledRendererControls;
     const workspacePath =
       app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
     const conversationId = await app.__chatStore.getState().newConversation(workspacePath);
@@ -150,20 +143,7 @@ test.describe('reference chip durability (Electron)', () => {
 
     await page.evaluate(
       async ({ conversationId, refId }) => {
-        const app = window as unknown as {
-          __test: {
-            getEntityReferenceForTest: (id: string) => Promise<Record<string, unknown> | null>;
-          };
-          __chatStore: {
-            getState: () => {
-              setPendingDraft: (draft: {
-                text: string;
-                references: Array<Record<string, unknown>>;
-                conversationId: string;
-              }) => void;
-            };
-          };
-        };
+        const app = window as unknown as InstalledRendererControls;
         const reference = await app.__test.getEntityReferenceForTest(refId);
         if (!reference) throw new Error(`created reference ${refId} was not readable`);
         app.__chatStore.getState().setPendingDraft({

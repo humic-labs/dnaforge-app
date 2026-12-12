@@ -1,9 +1,9 @@
 // @electron-lane manual: needs prepared assembly data and WAYPOINT_ASSEMBLY_E2E=1
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import type { WebGLSnapshot } from '../../packages/core/genome-renderer/src/index';
 import {
   assertFixtureLaunchCustody,
   closeAndVerifyExited,
@@ -212,11 +212,7 @@ test.describe('assembly open — deferred features + texture overview', () => {
     const axisMountedMs = await page
       .waitForFunction(
         () => {
-          const snap = (
-            window as unknown as {
-              __webglStateSnapshot?: () => Partial<Pick<WebGLSnapshot, 'instances'>>;
-            }
-          ).__webglStateSnapshot?.();
+          const snap = (window as unknown as Partial<InstalledRendererControls>).__webglStateSnapshot?.();
           let max = 0;
           for (const i of snap?.instances ?? []) {
             const len = i.genome?.length ?? 0;
@@ -317,11 +313,7 @@ test.describe('assembly open — deferred features + texture overview', () => {
 
     const readVisibleBp = () =>
       page.evaluate(() => {
-        const snap = (
-          window as unknown as {
-            __webglStateSnapshot?: () => Partial<Pick<WebGLSnapshot, 'instances'>>;
-          }
-        ).__webglStateSnapshot?.();
+        const snap = (window as unknown as Partial<InstalledRendererControls>).__webglStateSnapshot?.();
         for (const i of snap?.instances ?? []) {
           const vr = i.state?.viewportRange;
           if (vr && vr[1] > vr[0]) return vr[1] - vr[0];
@@ -330,11 +322,7 @@ test.describe('assembly open — deferred features + texture overview', () => {
       });
 
     const assemblyLength = await page.evaluate(() => {
-      const snap = (
-        window as unknown as {
-          __webglStateSnapshot?: () => Partial<Pick<WebGLSnapshot, 'instances'>>;
-        }
-      ).__webglStateSnapshot?.();
+      const snap = (window as unknown as Partial<InstalledRendererControls>).__webglStateSnapshot?.();
       return Math.max(0, ...(snap?.instances ?? []).map((i) => i.genome?.length ?? 0));
     });
     expect(assemblyLength).toBeGreaterThan(DETAIL_WINDOW_BP);

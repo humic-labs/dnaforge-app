@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import type { Page } from '@playwright/test';
 import { collectPageErrors, test, expect, testWithWorkspace } from './electron-fixtures';
 import { assertCanvasHasContent } from '../helpers/canvas-pixel-assertions';
@@ -1671,9 +1672,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     });
     await page.waitForFunction(isScenarioPresetAndTestBridgeReady, null, { timeout: 10_000 });
     await page.evaluate(() => {
-      const runtime = window as unknown as {
-        __webglExposeForTests?: boolean;
-      };
+      const runtime = window as unknown as Partial<InstalledRendererControls>;
       runtime.__webglExposeForTests = true;
       const scenarios = window.__scenarios as {
         applyDevScenarioPreset: (presetId: string) => Promise<void>;
@@ -1682,18 +1681,14 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     });
     await page.waitForFunction(
       () => {
-        const runtime = window as unknown as {
-          __webglRenderer?: { getPrimerDebugSnapshot?: () => { pbsHandles?: number } };
-        };
+        const runtime = window as unknown as Partial<InstalledRendererControls>;
         return (runtime.__webglRenderer?.getPrimerDebugSnapshot?.().pbsHandles ?? 0) >= 2;
       },
       null,
       { timeout: 10_000 }
     );
     await page.evaluate(() => {
-      const runtime = window as unknown as {
-        __webglSetZoom?: (zoom: number) => void;
-      };
+      const runtime = window as unknown as Partial<InstalledRendererControls>;
       runtime.__webglSetZoom?.(2);
     });
     await expect
@@ -1706,9 +1701,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
       .toBe(2);
     await page.waitForFunction(
       () => {
-        const runtime = window as unknown as {
-          __webglRenderer?: { getPrimerDebugSnapshot?: () => { pbsHandles?: number } };
-        };
+        const runtime = window as unknown as Partial<InstalledRendererControls>;
         return (runtime.__webglRenderer?.getPrimerDebugSnapshot?.().pbsHandles ?? 0) >= 2;
       },
       null,
@@ -3177,11 +3170,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
       return target.__webglReady === true;
     });
     await page.evaluate(() => {
-      const target = window as unknown as {
-        __webglState?: unknown;
-        __webglRenderer?: { getMaxZoom?: (state: unknown) => number };
-        __webglSetZoom?: (zoom: number) => void;
-      };
+      const target = window as unknown as Partial<InstalledRendererControls>;
       const maxZoom =
         target.__webglState && target.__webglRenderer?.getMaxZoom
           ? target.__webglRenderer.getMaxZoom(target.__webglState)
@@ -3196,11 +3185,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
       const design = store?.activeDesignId ? store.designs[store.activeDesignId] : null;
       const region = design?.regions[0];
       const state = (window as unknown as { __webglState?: { zoom?: number } }).__webglState;
-      const snapshot = (
-        window as unknown as {
-          __webglStateSnapshot?: () => { instances?: Array<{ frameCount?: number }> };
-        }
-      ).__webglStateSnapshot?.();
+      const snapshot = (window as unknown as Partial<InstalledRendererControls>).__webglStateSnapshot?.();
       return region
         ? {
             id: region.id,
@@ -3219,14 +3204,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
     await expect
       .poll(async () => {
         return page.evaluate((frameBefore) => {
-          const target = window as unknown as {
-            __webglState?: { zoom?: number; highlightRange?: [number, number] | null };
-            __webglGenome?: { length?: number };
-            __webglRenderer?: {
-              getViewCenterBp?: (state: unknown) => number;
-            };
-            __webglStateSnapshot?: () => { instances?: Array<{ frameCount?: number }> };
-          };
+          const target = window as unknown as Partial<InstalledRendererControls>;
           const zoom = target.__webglState?.zoom ?? null;
           const genomeLength = target.__webglGenome?.length ?? null;
           const frameCount = target.__webglStateSnapshot?.().instances?.[0]?.frameCount ?? null;
@@ -3260,9 +3238,7 @@ test.describe('assembly builder UI cleanup (Electron)', () => {
       });
 
     const frameAfter = await page.evaluate(() => {
-      const target = window as unknown as {
-        __webglStateSnapshot?: () => { instances?: Array<{ frameCount?: number }> };
-      };
+      const target = window as unknown as Partial<InstalledRendererControls>;
       return target.__webglStateSnapshot?.().instances?.[0]?.frameCount ?? null;
     });
     expect(frameAfter).toBeGreaterThan(part.frameBefore ?? -1);

@@ -3,9 +3,8 @@ import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test as base, expect, fileTreeItemByName } from './electron-fixtures';
 import { createTestWorkspace, type TestWorkspace } from './fixtures/git-workspace';
 import { writeFileSync } from 'fs';
-import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { basename, join } from 'path';
-import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import type { DesktopTestWindow, InstalledRendererControls } from '../helpers/desktop-test-window';
 
 const test = base.extend<{ compatibilityProject: TestWorkspace }>({
   // eslint-disable-next-line no-empty-pattern
@@ -31,11 +30,7 @@ test('Recently Edited admits writable workspaces and rejects reference workspace
   await page.waitForFunction(
     () =>
       Boolean(
-        (
-          window as unknown as {
-            __scenarios?: { applyDevScenarioPreset?: unknown };
-          }
-        ).__scenarios?.applyDevScenarioPreset
+        (window as unknown as Partial<InstalledRendererControls>).__scenarios?.applyDevScenarioPreset
       ),
     undefined,
     { timeout: 30_000 }
@@ -61,10 +56,7 @@ test('Recently Edited admits writable workspaces and rejects reference workspace
     });
   });
   const scenarioRoots = await page.evaluate(async () => {
-    const runtime = window as unknown as {
-      __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-      __workspaceStore: AppDevStores['__workspaceStore'];
-    };
+    const runtime = window as unknown as InstalledRendererControls;
     await runtime.__scenarios.applyDevScenarioPreset('recently-edited-reference-boundary');
     return runtime.__workspaceStore.getState().folders.map(({ path, name, pinned }) => ({
       path,
@@ -244,10 +236,7 @@ test('Recently Edited surfaces a raw (never catalog-registered) file from git hi
   await expect(page.getByTestId('text-editor-filename')).toHaveText(fileName);
 
   const reopened = await page.evaluate((workspaceRoot) => {
-    const runtime = window as unknown as {
-      __workspaceStore: { getState: () => { folders: Array<{ path: string }> } };
-      __test: Pick<RendererTestApi, 'getCanvasState'>;
-    };
+    const runtime = window as unknown as InstalledRendererControls;
     const canvas = runtime.__test.getCanvasState();
     const focused = canvas.panels.find((panel) => panel.id === canvas.focusedPanelId);
     return {

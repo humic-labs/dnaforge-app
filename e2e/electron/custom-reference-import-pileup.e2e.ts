@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
@@ -1315,21 +1316,7 @@ test.describe('custom reference import through real BAM pileup', () => {
           .toBe(true);
       } catch (error) {
         const webgl = await activeJourney.page.evaluate(() => {
-          const snapshot = (
-            window as unknown as {
-              __webglStateSnapshot?: () => {
-                instances?: Array<{
-                  instanceId?: unknown;
-                  visible?: unknown;
-                  frameCount?: unknown;
-                  msSinceLastFrame?: unknown;
-                  frameCircuit?: unknown;
-                  state?: { viewportRange?: unknown };
-                  app?: { alive?: unknown };
-                }>;
-              };
-            }
-          ).__webglStateSnapshot?.();
+          const snapshot = (window as unknown as Partial<InstalledRendererControls>).__webglStateSnapshot?.();
           return (snapshot?.instances ?? []).map((instance) => ({
             instanceId: instance.instanceId ?? null,
             visible: instance.visible ?? null,

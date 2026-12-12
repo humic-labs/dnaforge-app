@@ -1,6 +1,6 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { createNotebookInWorkspace } from './helpers/notebook-creation';
-import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { reconcileWorkspaceAndWait } from './helpers/reconcile-workspace';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import {
@@ -25,7 +25,6 @@ import {
   buildNotebookPackageMetadata,
   serializeNotebookPackageMetadata,
 } from '../../apps/desktop/src/db/notebook-package';
-import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { isScenarioPresetReady } from '../helpers/desktop-test-window';
 
 import {
@@ -201,15 +200,7 @@ async function notebookPageRow(
     .poll(
       async () => {
         rows = await page.evaluate(async (queryTitle) => {
-          const db = (
-            window as unknown as {
-              electronAPI: {
-                db: {
-                  select: (sql: string, params?: unknown[]) => Promise<unknown>;
-                };
-              };
-            }
-          ).electronAPI.db;
+          const db = (window as unknown as InstalledRendererControls).electronAPI.db;
           return (await db.select(
             `SELECT id, title, content FROM pages WHERE title = ? ORDER BY updated_at DESC`,
             [queryTitle]
@@ -1141,13 +1132,7 @@ test('the same portable notebook id in two workspaces produces two scoped projec
       .poll(
         () =>
           page.evaluate(async () => {
-            const db = (
-              window as unknown as {
-                electronAPI: {
-                  db: { select: (sql: string, params?: unknown[]) => Promise<unknown> };
-                };
-              }
-            ).electronAPI.db;
+            const db = (window as unknown as InstalledRendererControls).electronAPI.db;
             return (await db.select(
               `SELECT ce.id AS catalog_id, p.id AS page_id
                FROM catalog_entities ce
@@ -1162,11 +1147,7 @@ test('the same portable notebook id in two workspaces produces two scoped projec
       .toHaveLength(2);
 
     const projected = await page.evaluate(async () => {
-      const db = (
-        window as unknown as {
-          electronAPI: { db: { select: (sql: string, params?: unknown[]) => Promise<unknown> } };
-        }
-      ).electronAPI.db;
+      const db = (window as unknown as InstalledRendererControls).electronAPI.db;
       return (await db.select(
         `SELECT ce.id AS catalog_id, p.id AS page_id
          FROM catalog_entities ce
@@ -1201,11 +1182,7 @@ futureFormatTest(
     ).toBeVisible({ timeout: 30_000 });
     await reconcileWorkspaceAndWait(page, workspace.dir);
     const projected = await page.evaluate(async (title) => {
-      const db = (
-        window as unknown as {
-          electronAPI: { db: { select: (sql: string, params?: unknown[]) => Promise<unknown> } };
-        }
-      ).electronAPI.db;
+      const db = (window as unknown as InstalledRendererControls).electronAPI.db;
       const pages = (await db.select('SELECT id FROM pages WHERE title = ?', [title])) as unknown[];
       const catalog = (await db.select('SELECT id FROM catalog_entities WHERE name = ?', [
         title,
@@ -1231,14 +1208,7 @@ base('notebook content extension preset opens cleanly from its real package', as
   await page.waitForFunction(isScenarioPresetReady);
 
   const applied = await page.evaluate(async () => {
-    const runtime = window as unknown as {
-      __scenarios: {
-        applyDevScenarioPreset: (id: string) => Promise<void>;
-      };
-      __test: Pick<RendererTestApi, 'getPageStore'>;
-      __canvasStore: AppDevStores['__canvasStore'];
-      __workspaceStore: AppDevStores['__workspaceStore'];
-    };
+    const runtime = window as unknown as InstalledRendererControls;
 
     await runtime.__scenarios.applyDevScenarioPreset('notebook-content-extensions');
     const pageState = runtime.__test.getPageStore();
