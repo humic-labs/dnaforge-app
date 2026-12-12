@@ -2,7 +2,7 @@ import { act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { installNativeWheelSource } from '../../../platform/src/wheel-input.test-helper';
 import type { useCanvasWorkerDraw } from '../hooks/useCanvasWorkerDraw';
-import { installRecordingCanvas, uninstallRecordingCanvas } from './recording-canvas-context';
+import { installRecordingCanvas, uninstallRecordingCanvas } from '../testing/recording-canvas-context';
 
 const draws = vi.hoisted(() => ({
   latest: null as Parameters<typeof useCanvasWorkerDraw>[0] | null,

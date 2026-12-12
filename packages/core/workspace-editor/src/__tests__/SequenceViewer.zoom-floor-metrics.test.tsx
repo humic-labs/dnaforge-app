@@ -2,7 +2,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SequenceViewer } from '../SequenceViewer';
-import { shortSequence } from '../testing/short-wrapped-zoom';
+import { shortSequence } from './short-wrapped-zoom';
 
 describe('wrapped fit boundary during zoom-dependent metric changes', () => {
   it('retains its minimum when zooming in changes glyph sizes and visible detail tracks', () => {

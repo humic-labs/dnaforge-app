@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { SequenceViewer } from '../SequenceViewer';
-import { shortSequence } from '../testing/short-wrapped-zoom';
+import { shortSequence } from './short-wrapped-zoom';
 
 describe('short wrapped sequence zoom boundary', () => {
   it.each([false, true])(

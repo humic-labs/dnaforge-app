@@ -1,6 +1,6 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { installRecordingCanvas, uninstallRecordingCanvas } from './recording-canvas-context';
+import { installRecordingCanvas, uninstallRecordingCanvas } from '../testing/recording-canvas-context';
 
 export const shortSequence = {
   id: 'short-zoom-boundary',

@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
 import { useState } from 'react';
 import { expect, it } from 'vitest';
-import { advanceFrames, latestDraw } from '../testing/wrapped-zoom-frames';
+import { advanceFrames, latestDraw } from './wrapped-zoom-frames';
 import { SequenceViewer } from '../SequenceViewer';
 
 it('keeps the finite wrapped origin at the top-left during off-center zoom and release', () => {
