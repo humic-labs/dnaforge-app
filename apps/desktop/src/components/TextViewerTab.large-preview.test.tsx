@@ -40,11 +40,6 @@ vi.mock('../features/canvas/store', () => {
   };
 });
 
-vi.mock('./CodeEditor', () => ({
-  __esModule: true,
-  default: () => <div data-testid="code-editor-mounted" />,
-}));
-
 function encode(text: string): Uint8Array {
   return new TextEncoder().encode(text);
 }
@@ -86,7 +81,7 @@ describe('TextViewerTab large preview', () => {
       length: MAX_SEQUENCE_TEXT_RANGE_BYTES,
     });
     expect(mocks.readFile).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('code-editor-mounted')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /^Code editor for / })).not.toBeInTheDocument();
   });
 
   it('keeps the sampled preview for other text files', async () => {
@@ -107,7 +102,7 @@ describe('TextViewerTab large preview', () => {
     expect(screen.getByText(/showing the first/i)).toBeInTheDocument();
     expect(screen.getByText(/@read_000001/)).toBeInTheDocument();
     expect(screen.queryByText('Failed to load file')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('code-editor-mounted')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /^Code editor for / })).not.toBeInTheDocument();
   });
 
   it('does not use project streaming for a retained external FASTQ', async () => {
@@ -127,6 +122,6 @@ describe('TextViewerTab large preview', () => {
     expect(screen.getByText(/Preview is skipped/i)).toBeInTheDocument();
     expect(mocks.readSequenceTextRange).not.toHaveBeenCalled();
     expect(mocks.readFile).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('code-editor-mounted')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /^Code editor for / })).not.toBeInTheDocument();
   });
 });

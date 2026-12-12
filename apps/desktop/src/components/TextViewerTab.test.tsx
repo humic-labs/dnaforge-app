@@ -1,8 +1,11 @@
-import { documentLifecycle } from '../shared/document-lifecycle';
 /** @vitest-environment jsdom */
+import { language as languageFacet } from '@codemirror/language';
+import { editorView, editText } from '../test/fixtures/code-editor';
+import { setMockFileContent } from '../test/platform-mocks';
+import { documentLifecycle } from '../shared/document-lifecycle';
 
 import { webcrypto } from 'node:crypto';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, cleanup, act } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { TextViewerTab } from './TextViewerTab';
@@ -13,89 +16,9 @@ afterEach(() => {
   cleanup();
 });
 
-const mockWriteTextFile = vi.fn().mockResolvedValue(undefined);
-vi.mock('../platform', () => ({
-  platform: () => ({
-    fs: {
-      readFile: vi.fn().mockResolvedValue(new Uint8Array()),
-      readTextFile: vi.fn().mockResolvedValue(''),
-      writeTextFileAtomic: mockWriteTextFile,
-      readDir: vi.fn().mockResolvedValue([]),
-      mkdir: vi.fn().mockResolvedValue(undefined),
-      stat: vi.fn().mockResolvedValue({ size: 0, isFile: true, isDirectory: false, mtime: 0 }),
-      exists: vi.fn().mockResolvedValue(false),
-      rename: vi.fn().mockResolvedValue(undefined),
-    },
-  }),
-  initPlatform: vi.fn().mockResolvedValue(undefined),
-}));
-
-const mockUpdateTabByEntityId = vi.fn();
-vi.mock('../features/canvas/store', () => ({
-  useCanvasStore: Object.assign(
-    (selector: (state: unknown) => unknown) => {
-      const state = {
-        updateTabByEntityId: mockUpdateTabByEntityId,
-        panels: {},
-        focusedPanelId: null,
-      };
-      return selector(state);
-    },
-    { getState: () => ({ panels: {} }) }
-  ),
-}));
-
-interface MockCodeEditorProps {
-  value: string;
-  onChange: (v: string) => void;
-  language: string;
-  darkMode: boolean;
-  showLineNumbers: boolean;
-  wordWrap: boolean;
-}
-function MockCodeEditor({
-  value,
-  onChange,
-  language,
-  darkMode,
-  showLineNumbers,
-  wordWrap,
-}: MockCodeEditorProps) {
-  return (
-    <textarea
-      data-testid="text-editor-textarea"
-      data-language={language}
-      data-dark={String(darkMode)}
-      data-line-numbers={String(showLineNumbers)}
-      data-word-wrap={String(wordWrap)}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  );
-}
-vi.mock('./CodeEditor', () => ({
-  __esModule: true,
-  default: MockCodeEditor,
-  CodeEditor: MockCodeEditor,
-}));
-
-vi.mock('../utils/fileTypes', () => ({
-  getFilename: (path: string) => path.split('/').pop() ?? path,
-  getLanguageForFile: (path: string) => {
-    const ext = path.split('.').pop()?.toLowerCase();
-    if (ext === 'ts' || ext === 'tsx') return 'typescript';
-    if (ext === 'js') return 'javascript';
-    if (ext === 'py') return 'python';
-    if (ext === 'json') return 'json';
-    return 'plaintext';
-  },
-  isBinaryContent: (buffer: Uint8Array) => {
-    for (let i = 0; i < Math.min(buffer.length, 100); i++) {
-      if (buffer[i] === 0) return true;
-    }
-    return false;
-  },
-}));
+beforeAll(async () => {
+  await platformModule.initPlatform();
+});
 
 function openTextFile() {
   render(<TextViewerTab filePath="/path/to/file.ts" />);
@@ -119,16 +42,17 @@ async function openTextFileWithFakeTimers() {
 
 function openEditorAt(filePath: string) {
   render(<TextViewerTab filePath={filePath} />);
-  return screen.findByTestId('text-editor-textarea', undefined, { timeout: 1000 });
+  return screen.findByRole('textbox', { name: /^Code editor for / }, { timeout: 1000 });
 }
 
 function modifyEditorText() {
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'modified content' } });
+  editText(screen.getByRole('textbox'), 'modified content');
 }
 
 describe('TextViewerTab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setMockFileContent('/path/to/file.ts', 'const original = true;');
     vi.stubGlobal('crypto', webcrypto);
   });
 
@@ -198,7 +122,7 @@ describe('TextViewerTab', () => {
       expect(isBrowserOnly()).toBe(false);
       render(<TextViewerTab filePath="/project/notes.txt" />);
 
-      expect(await screen.findByTestId('text-editor-textarea')).toHaveValue(content);
+      expect(editorView(await screen.findByRole('textbox')).state.doc.toString()).toBe(content);
       expect(subscribeFileDocuments).not.toHaveBeenCalled();
     } finally {
       cleanup();
@@ -229,8 +153,8 @@ describe('TextViewerTab', () => {
         function expectSettings(lines: boolean, wrap: boolean) {
           expect(linesButton.classList.contains('bg-accent/10')).toBe(lines);
           expect(wrapButton.classList.contains('bg-accent/10')).toBe(wrap);
-          expect(editor).toHaveAttribute('data-line-numbers', String(lines));
-          expect(editor).toHaveAttribute('data-word-wrap', String(wrap));
+          expect(Boolean(editorView(editor).dom.querySelector('.cm-lineNumbers'))).toBe(lines);
+          expect(editor.classList.contains('cm-lineWrapping')).toBe(wrap);
         }
         expectSettings(true, true);
         fireEvent.click(linesButton);
@@ -306,7 +230,8 @@ describe('TextViewerTab', () => {
       ['notes.txt', 'plaintext'],
     ])('uses %s with the %s editor language', async (file, language) => {
       const editor = await openEditorAt(`/path/to/${file}`);
-      expect(editor).toHaveAttribute('data-language', language);
+      expect(screen.getByTestId('text-editor-language')).toHaveTextContent(language);
+      expect(Boolean(editorView(editor).state.facet(languageFacet))).toBe(language !== 'plaintext');
     });
   });
 
@@ -314,11 +239,11 @@ describe('TextViewerTab', () => {
     it('allows editing text content', async () => {
       await openTextFile();
 
-      const textarea = screen.getByRole('textbox');
-      expect(textarea).toBeInTheDocument();
+      const textbox = screen.getByRole('textbox');
+      expect(textbox).toBeInTheDocument();
 
-      fireEvent.change(textarea, { target: { value: 'new content' } });
-      expect(textarea).toHaveValue('new content');
+      editText(textbox, 'new content');
+      expect(editorView(textbox).state.doc.toString()).toBe('new content');
     });
 
     it('shows Modified indicator when content changes', async () => {
@@ -383,6 +308,9 @@ describe('TextViewerTab', () => {
       });
 
       vi.useRealTimers();
+      expect(await platformModule.platform().fs.readTextFile('/path/to/file.ts')).toBe(
+        'modified content'
+      );
     });
 
     it('clears dirty state after save', async () => {
@@ -410,11 +338,11 @@ describe('TextViewerTab', () => {
     it('reverts content when Discard is clicked', async () => {
       await openTextFile();
 
-      const textarea = screen.getByRole('textbox');
-      const originalValue = (textarea as HTMLTextAreaElement).value;
+      const textbox = screen.getByRole('textbox');
+      const originalValue = editorView(textbox).state.doc.toString();
 
-      fireEvent.change(textarea, { target: { value: 'modified content' } });
-      expect(textarea).toHaveValue('modified content');
+      editText(textbox, 'modified content');
+      expect(editorView(textbox).state.doc.toString()).toBe('modified content');
 
       await waitFor(() => {
         expect(screen.getByRole('button', { name: /discard/i })).toBeInTheDocument();
@@ -422,7 +350,7 @@ describe('TextViewerTab', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /discard/i }));
 
-      expect(textarea).toHaveValue(originalValue);
+      expect(editorView(textbox).state.doc.toString()).toBe(originalValue);
     });
 
     it('clears dirty state after discard', async () => {

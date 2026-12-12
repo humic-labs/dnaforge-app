@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { editorView } from '../../test/fixtures/code-editor';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ThirdPartyNoticesPort } from '../../shared/ipc/third-party-notices.contract';
@@ -8,33 +8,12 @@ const bridge = vi.hoisted(() => ({
 }));
 vi.mock('../../platform', () => ({ platform: () => ({ thirdPartyNotices: bridge.notices }) }));
 
-const editor = vi.hoisted(() => ({
-  view: {
-    state: { selection: { main: { to: 0 } } },
-    dispatch: vi.fn(),
-  },
-}));
-vi.mock('../CodeEditor', () => ({
-  default: function CodeEditorStub({
-    value,
-    onReady,
-  }: {
-    value: string;
-    onReady?: (view: unknown) => void;
-  }) {
-    useEffect(() => onReady?.(editor.view), [onReady]);
-    return <pre data-testid="code-editor-content">{value}</pre>;
-  },
-}));
-
 import { AboutSettingsSection } from '../AboutSettingsSection';
 import { OpenSourceLicensesSetting, nextMatch } from '../OpenSourceLicenses';
 
 const NOTICES = '# Third-party notices for DNAForge 1.0.0\n\nalpha MIT\nbeta MIT\n';
 
 beforeEach(() => {
-  editor.view.state.selection.main.to = 0;
-  editor.view.dispatch.mockClear();
   bridge.notices = {
     read: vi.fn(async () => ({ status: 'available' as const, text: NOTICES })),
     openChromiumLicenses: vi.fn(async () => true),
@@ -57,23 +36,19 @@ describe('open-source licenses view', () => {
 
   it('shows the shipped list and finds text from the cursor, wrapping at the end', async () => {
     await openDialog();
-    expect(await screen.findByTestId('code-editor-content')).toHaveTextContent(
-      'Third-party notices for DNAForge 1.0.0'
-    );
+    const view = editorView(await screen.findByRole('textbox', { name: 'Open-source licenses' }));
+    expect(view.state.doc.toString()).toBe(NOTICES);
     const find = screen.getByTestId('open-source-licenses-find');
     fireEvent.change(find, { target: { value: 'MIT' } });
-    fireEvent.submit(find);
+    const dispatch = vi.spyOn(view, 'dispatch');
     const first = NOTICES.indexOf('MIT');
-    expect(editor.view.dispatch).toHaveBeenLastCalledWith({
-      selection: { anchor: first, head: first + 3 },
-      scrollIntoView: true,
-    });
-    editor.view.state.selection.main.to = NOTICES.lastIndexOf('MIT') + 3;
-    fireEvent.submit(find);
-    expect(editor.view.dispatch).toHaveBeenLastCalledWith({
-      selection: { anchor: first, head: first + 3 },
-      scrollIntoView: true,
-    });
+    const last = NOTICES.lastIndexOf('MIT');
+    for (const offset of [first, last, first]) {
+      fireEvent.submit(find);
+      expect(view.state.selection.main.from).toBe(offset);
+      expect(view.state.selection.main.to).toBe(offset + 3);
+      expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ scrollIntoView: true }));
+    }
     fireEvent.change(find, { target: { value: 'GPL-9' } });
     fireEvent.submit(find);
     expect(screen.getByTestId('open-source-licenses-no-match')).toHaveTextContent('No matches');

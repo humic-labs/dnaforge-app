@@ -1,3 +1,4 @@
+import { editorView, editText } from '../test/fixtures/code-editor';
 import { userMessage } from '@waypoint/user-messages';
 import 'fake-indexeddb/auto';
 import { createHash, webcrypto } from 'node:crypto';
@@ -72,30 +73,6 @@ vi.mock('../features/canvas/components/TabPortalTarget', () => ({
     </div>
   ),
 }));
-vi.mock('./CodeEditor', () => ({
-  default: ({
-    value,
-    onChange,
-    onSave,
-    readOnly,
-  }: {
-    value: string;
-    onChange: (text: string) => void;
-    onSave: () => Promise<boolean>;
-    readOnly: boolean;
-  }) => (
-    <textarea
-      aria-label="Text buffer"
-      value={value}
-      readOnly={readOnly}
-      onChange={(event) => onChange(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === 's' && event.metaKey) void onSave();
-      }}
-    />
-  ),
-}));
-
 let filePath = '';
 let caseNumber = 0;
 const fingerprintText = (text: string) =>
@@ -154,11 +131,18 @@ function Scene() {
 function editor(id = tabId) {
   return within(screen.getByTestId(`editor-${id}`)).getByRole('textbox');
 }
+function editorText(id = tabId) {
+  return editorView(editor(id)).state.doc.toString();
+}
+function expectEditorText(text: string, id = tabId) {
+  return waitFor(() => expect(editorText(id)).toBe(text));
+}
 function edit(text: string, id = tabId) {
-  fireEvent.change(editor(id), { target: { value: text } });
+  editText(editor(id), text);
 }
 function save(id = tabId) {
-  fireEvent.keyDown(editor(id), { key: 's', metaKey: true });
+  const mac = /Mac/.test(navigator.platform);
+  fireEvent.keyDown(editor(id), { key: 's', ctrlKey: !mac, metaKey: mac });
 }
 function closeAndSave(id = tabId) {
   fireEvent.click(screen.getByTestId(`tab-close-${id}`));
@@ -171,7 +155,7 @@ function stillOpen(id = tabId) {
 }
 async function mount() {
   render(<Scene />);
-  await screen.findByDisplayValue(baseline);
+  await expectEditorText(baseline);
 }
 async function finish(index: number, error?: Error) {
   const write = await waitFor(() => {
@@ -258,9 +242,9 @@ describe('text Save and Close durable revision', () => {
     });
     render(<Scene />);
     await waitFor(() => expect(screen.queryByText('Loading file...')).not.toBeInTheDocument());
-    expect(screen.queryByRole('textbox', { name: 'Text buffer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /^Code editor for / })).not.toBeInTheDocument();
     act(() => useWorkspaceStore.getState().addFolder('/synthetic', 'Recovered project'));
-    expect(await screen.findByRole('textbox', { name: 'Text buffer' })).toHaveValue(baseline);
+    await expectEditorText(baseline);
     expect(io.files.get(filePath)).toBe(baseline);
     expect(io.writeTextFileAtomic).not.toHaveBeenCalled();
   });
@@ -270,7 +254,7 @@ describe('text Save and Close durable revision', () => {
     edit(editA);
     await waitFor(() => expect(retainedDraft()?.payload).toBe(editA));
     act(() => useWorkspaceStore.getState().addFolder('/synthetic', 'Recovered project'));
-    expect(await screen.findByRole('textbox', { name: 'Text buffer' })).toHaveValue(editA);
+    await expectEditorText(editA);
     expect(io.files.get(filePath)).toBe(baseline);
     expect(io.writeTextFileAtomic).not.toHaveBeenCalled();
   });
@@ -278,9 +262,12 @@ describe('text Save and Close durable revision', () => {
   it('honors native read-only admission when the canvas tab has no read-only hint', async () => {
     nativeOwner(true);
     await mount();
-    expect(screen.getByRole('textbox', { name: 'Text buffer' })).toHaveAttribute('readonly');
-    edit(editA);
-    expect(screen.getByRole('textbox', { name: 'Text buffer' })).toHaveValue(baseline);
+    expect(screen.getByRole('textbox', { name: /^Code editor for / })).toHaveAttribute(
+      'contenteditable',
+      'false'
+    );
+    fireEvent.keyDown(editor(), { key: 'Enter' });
+    expect(editorText()).toBe(baseline);
     expect(io.writeTextFileAtomic).not.toHaveBeenCalled();
     expect(io.files.get(filePath)).toBe(baseline);
   });
@@ -290,9 +277,7 @@ describe('text Save and Close durable revision', () => {
     cleanup();
     io.files.set(filePath, 'updated outside the editor');
     render(<Scene />);
-    expect(await screen.findByRole('textbox', { name: 'Text buffer' })).toHaveValue(
-      'updated outside the editor'
-    );
+    await expectEditorText('updated outside the editor');
   });
 
   it('keeps a reopened view loading until its retired save owner settles', async () => {
@@ -312,7 +297,7 @@ describe('text Save and Close durable revision', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.getByText('Loading file...')).toBeInTheDocument();
     await finish(0);
-    await screen.findByDisplayValue(editA);
+    await expectEditorText(editA, replacement);
     edit(editB, replacement);
     await waitFor(async () =>
       expect(retainedDraft()).toMatchObject({
@@ -360,7 +345,7 @@ describe('text Save and Close durable revision', () => {
     useToastStore.getState().clearToasts();
     nativeOwner();
     render(<Scene />);
-    await screen.findByDisplayValue(editA);
+    await expectEditorText(editA);
     await waitFor(() =>
       expect(
         useToastStore
@@ -375,7 +360,7 @@ describe('text Save and Close durable revision', () => {
     await act(async () => {
       useToastStore.getState().invokeToastAction(offer.id, 0);
     });
-    await screen.findByDisplayValue(editB);
+    await expectEditorText(editB);
     expect(io.files.get(filePath)).toBe(editA);
     expect(retainedDraft()).toMatchObject({ baseline: fingerprintText(editA), payload: editB });
   });
@@ -471,12 +456,12 @@ describe('text Save and Close durable revision', () => {
       await finish(0);
       await waitFor(() => expect(writes[1]?.text).toBe(editB));
       expect(editedDuringRebase).toBe(true);
-      expect(editor()).toHaveValue(editC);
+      expect(editorText()).toBe(editC);
       await finish(1);
       await waitFor(() => expect(writes[2]?.text).toBe(editC));
       await finish(2, new Error('controlled C write failure'));
       expect(stillOpen()).toBe(true);
-      expect(editor()).toHaveValue(editC);
+      expect(editorText()).toBe(editC);
       expect(retainedDraft()).toMatchObject({
         baseline: fingerprintText(editB),
         payload: editC,
@@ -500,7 +485,7 @@ describe('text Save and Close durable revision', () => {
     expect(stillOpen()).toBe(true);
     await finish(1, new Error('controlled B write failure'));
     expect(stillOpen()).toBe(true);
-    expect(editor()).toHaveValue(editB);
+    expect(editorText()).toBe(editB);
     expect(completions.map((result) => result.success)).toEqual([false]);
     expect(
       useToastStore
@@ -534,7 +519,7 @@ describe('text Save and Close durable revision', () => {
         failure
       );
       expect(io.records.get(filePath)?.documentId).toMatch(/^file-document:/);
-      expect(editor()).toHaveValue(editA);
+      expect(editorText()).toBe(editA);
       expect(io.files.get(filePath)).toBe(baseline);
       expect(stillOpen()).toBe(true);
     } finally {
@@ -562,7 +547,7 @@ describe('text Save and Close durable revision', () => {
       const client = getFileDocumentClient(filePath);
       await waitFor(() => expect(client.error).toBe(editFailure.message));
       await finish(0, writeFailure);
-      expect(editor()).toHaveValue(editB);
+      expect(editorText()).toBe(editB);
       expect(client.content).toBe(editB);
       expect(client.error).toBe(editFailure.message);
       expect(io.files.get(filePath)).toBe(baseline);
@@ -579,7 +564,7 @@ describe('text Save and Close durable revision', () => {
         ).toBe(true)
       );
       expect(writes).toHaveLength(1);
-      expect(editor()).toHaveValue(editB);
+      expect(editorText()).toBe(editB);
       expect(io.files.get(filePath)).toBe(baseline);
     } finally {
       report.mockRestore();
@@ -607,7 +592,7 @@ describe('text Save and Close durable revision', () => {
         { filePath, tabId, documentId: io.records.get(filePath)?.documentId },
         failure
       );
-      expect(editor()).toHaveValue(editA);
+      expect(editorText()).toBe(editA);
       expect(io.files.get(filePath)).toBe(baseline);
     } finally {
       report.mockRestore();
@@ -629,7 +614,7 @@ describe('text Save and Close durable revision', () => {
         await waitFor(() =>
           expect(screen.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
         );
-        expect(editor()).toHaveValue(editA);
+        expect(editorText()).toBe(editA);
         expect(io.files.get(filePath)).toBe(baseline);
         fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }));
         await finish(timing === 'deferred' ? 1 : 0);
@@ -672,7 +657,7 @@ describe('text Save and Close durable revision', () => {
     expect(screen.getByText('Loading file...')).toBeInTheDocument();
     await waitFor(() => expect(writes).toHaveLength(1));
     await finish(0);
-    await screen.findByDisplayValue(editA);
+    await expectEditorText(editA, replacement);
     edit(editB, replacement);
     closeAndSave(replacement);
     expect(stillOpen(replacement)).toBe(true);
@@ -695,7 +680,7 @@ describe('text Save and Close durable revision', () => {
     closeAndSave();
     expect(prior.success).toBe(false);
     expect(stillOpen()).toBe(true);
-    expect(editor()).toHaveValue(editB);
+    expect(editorText()).toBe(editB);
     await finish(1);
     await waitFor(() => expect(stillOpen()).toBe(false));
     expect(io.files.get(filePath)).toBe(editB);
@@ -709,8 +694,8 @@ describe('text Save and Close durable revision', () => {
       label: 'Duplicate text',
     });
     render(<Scene />);
-    await screen.findAllByDisplayValue(baseline);
-    await waitFor(() => expect(editor(sibling)).toHaveValue(baseline));
+    await expectEditorText(baseline);
+    await expectEditorText(baseline, sibling);
     edit(editB);
     expect(
       useCanvasStore.getState().panels.main.tabs.find((tab) => tab.id === tabId)?.isDirty
@@ -718,7 +703,7 @@ describe('text Save and Close durable revision', () => {
     expect(
       useCanvasStore.getState().panels[secondPanel]?.tabs.find((tab) => tab.id === sibling)?.isDirty
     ).toBe(true);
-    expect(editor(sibling)).toHaveValue(editB);
+    expect(editorText(sibling)).toBe(editB);
     closeAndSave();
     await act(async () => {});
     expect(stillOpen()).toBe(true);
@@ -738,8 +723,8 @@ describe('text Save and Close durable revision', () => {
       label: 'Duplicate text',
     });
     render(<Scene />);
-    await screen.findAllByDisplayValue(baseline);
-    await waitFor(() => expect(editor(sibling)).toHaveValue(baseline));
+    await expectEditorText(baseline);
+    await expectEditorText(baseline, sibling);
     edit(editA);
     edit(editB, sibling);
     let completed = false;
@@ -773,7 +758,7 @@ describe('text Save and Close durable revision', () => {
       await waitFor(() => expect(stillOpen()).toBe(choice === 'Cancel'));
       expect(writes).toEqual([]);
       expect(io.files.get(filePath)).toBe(baseline);
-      if (choice === 'Cancel') expect(editor()).toHaveValue(editB);
+      if (choice === 'Cancel') expect(editorText()).toBe(editB);
     }
   );
 
