@@ -1,8 +1,7 @@
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { exec as git } from 'dugite';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn() },
@@ -19,15 +18,12 @@ vi.mock('./path-allowlist', () => ({
 
 import { ipcMain } from 'electron';
 import { registerShellHandlers } from './shell';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 it('real shell status never runs repository fsmonitor while returning changed files', async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'untrusted-shell-repository-')));
-  roots.push(root);
+  const root = await realpath(await makeTemporaryDirectory('untrusted-shell-repository-'));
   const marker = join(root, 'executed');
   const helper = join(root, 'monitor.cjs');
   await writeFile(

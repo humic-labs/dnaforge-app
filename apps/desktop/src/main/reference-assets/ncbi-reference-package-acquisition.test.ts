@@ -1,8 +1,7 @@
 // @vitest-environment node
 
 import { createHash } from 'node:crypto';
-import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { chmod, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as storage from '@waypoint/platform/node-storage';
 
@@ -18,6 +17,7 @@ import {
   readNcbiDatasetsSequenceReport,
 } from './ncbi-reference-package-acquisition';
 import type { HostedReferenceExternalAnnotationSourceV1 } from './hosted-reference-external-annotation-source';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 const ACCESSION = 'GCF_000000001.1';
 const SEQUENCE_ID = 'NC_000001.1';
@@ -50,7 +50,6 @@ const SUPPORTED_LARGE_SEQUENCE_REPORT_BYTES = 27_139_558;
 const OVERSIZED_SEQUENCE_REPORT_BYTES = 64 * 1024 * 1024 + 1;
 const OVERSIZED_STANDARD_METADATA_PADDING_BYTES = 16 * 1024 * 1024;
 const STREAM_CHUNK_BYTES = 1024 * 1024;
-const temporaryRoots: string[] = [];
 
 beforeEach(() => {
   vi.spyOn(storage, 'readStorageCapacity').mockResolvedValue({
@@ -65,11 +64,9 @@ beforeEach(() => {
   });
 });
 
-afterEach(async () => {
+const makeTemporaryDirectory = temporaryDirectoryFixture();
+afterEach(() => {
   vi.restoreAllMocks();
-  await Promise.all(
-    temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
 });
 
 describe('NCBI reference-package acquisition', () => {
@@ -451,8 +448,7 @@ describe('NCBI reference-package acquisition', () => {
 });
 
 async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'dnaforge-ncbi-acquisition-'));
-  temporaryRoots.push(root);
+  const root = await makeTemporaryDirectory('dnaforge-ncbi-acquisition-');
   return root;
 }
 

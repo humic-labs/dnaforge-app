@@ -1,27 +1,22 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { prepareAgentProcessConfinement } from './agent-process-confinement';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir(), getVersion: () => 'test' } }));
 
 const exec = promisify(execFile);
-const retainedRoots: string[] = [];
-afterEach(async () => {
-  await Promise.all(
-    retainedRoots.splice(0).map((root) => rm(root, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe.skipIf(process.platform !== 'darwin')('agent process project authority', () => {
   it.each(['default', 'bypassPermissions', ':danger-full-access'])(
     'confines native file writes, shell and child processes even with %s inner permissions',
     async (permissions) => {
-      const root = await realpath(await mkdtemp(join(tmpdir(), 'dna4162-agent-')));
-      retainedRoots.push(root);
+      const root = await realpath(await makeTemporaryDirectory('dna4162-agent-'));
       const workspace = join(root, 'managed-workspaces', 'owner', 'repo');
       const scratch = join(root, 'scratch');
       const privateRoot = join(root, 'private-policy');

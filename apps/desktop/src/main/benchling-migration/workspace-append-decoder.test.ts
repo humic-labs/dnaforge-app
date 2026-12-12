@@ -1,8 +1,7 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   buildNestedFolderTreeNativeExportFixture,
@@ -19,13 +18,9 @@ import { inspectNativeExportArchive } from './native-export-archive';
 import { surveyRegistryTableReviews } from './registry-table-review';
 import { buildProjectionPlan } from './projection';
 import type { RegistryTableMappingDecision } from '../../shared/benchling-registry-table-review';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-
-afterEach(async () => {
-  const { rm } = await import('node:fs/promises');
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 const DESTINATION_FOLDER = 'lib_APPEND_DESTINATION';
 const APPEND_CONTEXT = {
@@ -797,8 +792,7 @@ async function artifactFor(fixture: SyntheticZipFixture): Promise<{
   archive: ContentArchive;
   zipPath: string;
 }> {
-  const root = await mkdtemp(join(tmpdir(), 'workspace-append-decoder-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('workspace-append-decoder-');
   const zipPath = join(root, 'appended.zip');
   await writeFile(zipPath, fixture.bytes);
   const archive = new ContentArchive(join(root, 'archive'));

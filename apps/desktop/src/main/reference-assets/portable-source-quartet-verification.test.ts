@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fileIntegrity from './reference-preparation-file-integrity';
@@ -15,16 +14,15 @@ import {
   type IndexedSourceQuartet,
 } from './portable-source-quartet-verification';
 import type { AssemblyAnnotationSceneReadRequest } from '../../shared/indexed-genome';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-afterEach(async () => {
+const makeTemporaryDirectory = temporaryDirectoryFixture();
+afterEach(() => {
   vi.restoreAllMocks();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'portable-source-quartet-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('portable-source-quartet-');
   const paths: IndexedSourceQuartet = [
     join(root, 'chr1.fa.gz'),
     join(root, 'chr1.fa.gz.fai'),

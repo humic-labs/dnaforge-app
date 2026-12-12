@@ -1,7 +1,6 @@
 import '../../test/fixtures/temporary-project-electron';
-import { afterEach, expect, it } from 'vitest';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { expect, it } from 'vitest';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import {
@@ -11,15 +10,12 @@ import {
 import { materializeImportedSequencePackages } from './sequence-package-import';
 import { preflightLegacySequencePackages } from './sequence-package-preflight';
 import { buildSequencePackageDocument } from '../../db/sequence-package';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 const genbank = 'LOCUS       Protected 12 bp DNA linear SYN\nORIGIN\n        1 acgtacgtacgt\n//\n';
 async function root() {
-  const path = await mkdtemp(join(tmpdir(), 'migration-protected-receipt-'));
-  roots.push(path);
+  const path = await makeTemporaryDirectory('migration-protected-receipt-');
   return path;
 }
 

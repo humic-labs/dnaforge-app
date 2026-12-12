@@ -1,7 +1,6 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AgentExtensionStore } from './extension-store';
 import { selectManagedSkills } from '../../shared/agent-capability-controls';
 import type {
@@ -9,10 +8,8 @@ import type {
   SkillMutationObservationContext,
   SkillReceiptPublisher,
 } from './skill-observation-contract';
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 const origin = {
   consentScope: '10000000-0000-4000-8000-000000000001',
   contextId: '10000000-0000-4000-8000-000000000002',
@@ -35,8 +32,7 @@ const input = {
   enabled: true,
 };
 async function fixture(publisher?: SkillReceiptPublisher) {
-  const root = await mkdtemp(join(tmpdir(), 'dnaforge-skill-observation-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('dnaforge-skill-observation-');
   const filePath = join(root, 'extensions.json');
   const idGenerator = vi.fn(() => 'private-native-skill-1');
   let clock = 50;

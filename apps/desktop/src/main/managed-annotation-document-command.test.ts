@@ -1,8 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testSequenceRecord } from '@waypoint/sequence-utils/test-support';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { serializeSequenceForInPlaceSave } from '@waypoint/sequence-utils';
 import { annotationInputRevision } from '../shared/annotation-input-revision';
@@ -16,16 +15,15 @@ import {
 import { sha256Text } from './primer-artifact-files';
 import * as durability from './fs-durability';
 import type { ResolvedSequenceEditLineage } from './sequence-edit-lineage';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-afterEach(async () => {
+const makeTemporaryDirectory = temporaryDirectoryFixture();
+afterEach(() => {
   vi.restoreAllMocks();
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'dna-native-annotation-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('dna-native-annotation-');
   const sourcePath = join(root, 'notes.gb');
   const initial = serializeSequenceForInPlaceSave(
     testSequenceRecord({ id: 'document-1', name: 'ordinary-file', sequence: 'ATGC' }),
@@ -543,8 +541,7 @@ describe('native managed annotation document commands', () => {
 
   it('refuses a symlink to a file outside the authorized workspace', async () => {
     const f = await fixture();
-    const outside = await mkdtemp(join(tmpdir(), 'dna-outside-annotation-'));
-    roots.push(outside);
+    const outside = await makeTemporaryDirectory('dna-outside-annotation-');
     const outsidePath = join(outside, 'untouched.gb');
     await writeFile(outsidePath, f.initial);
     await rm(f.sourcePath);

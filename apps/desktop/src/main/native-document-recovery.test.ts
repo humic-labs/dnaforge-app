@@ -1,6 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { serializeSequenceForInPlaceSave } from '@waypoint/sequence-utils';
@@ -14,16 +13,15 @@ import {
 import { sha256Text } from './primer-artifact-files';
 import { hasWorkspaceSyncMutationLeaseForTest } from './workspace-sync-mutation-lease';
 import { commitPathsIfDirty, initManagedRepo, resolveHeadCommit } from './workspace-git';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-afterEach(async () => {
+const makeTemporaryDirectory = temporaryDirectoryFixture();
+afterEach(() => {
   vi.restoreAllMocks();
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
 async function fixture() {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'native-document-recovery-')));
-  roots.push(root);
+  const root = await realpath(await makeTemporaryDirectory('native-document-recovery-'));
   const document = { documentId: 'doc-1', workspaceRoot: root, sourcePath: join(root, 'notes.gb') };
   const sequence = {
     id: document.documentId,

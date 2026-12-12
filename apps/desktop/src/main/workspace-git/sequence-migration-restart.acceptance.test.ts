@@ -2,15 +2,12 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', getVersion: () => '1.0.0' },
@@ -18,11 +15,9 @@ vi.mock('electron', () => ({
 }));
 
 import { initManagedRepo, commitAllIfDirty } from './index';
+import { temporaryDirectoryFixtureSync } from '../../test/fixtures/temporary-directories';
 
-const cleanup: string[] = [];
-afterEach(() => {
-  for (const path of cleanup.splice(0)) rmSync(path, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixtureSync();
 const genbank =
   'LOCUS       retained  12 bp    DNA     linear SYN\nORIGIN\n        1 atgacgatcgat\n//\n';
 const fasta = `>first DNA plasmid\n${'ACGT'.repeat(100)}\n>second DNA plasmid\n${'GATTA'.repeat(80)}\n`;
@@ -52,8 +47,7 @@ describe('automatic sequence migration after real process exit', () => {
   ])(
     'settles $name without new identities or unrelated Git changes',
     async ({ filename, source, packageCount }) => {
-      const temporary = mkdtempSync(join(tmpdir(), 'sequence-migration-restart-'));
-      cleanup.push(temporary);
+      const temporary = makeTemporaryDirectory('sequence-migration-restart-');
       const root = join(temporary, 'project');
       mkdirSync(root);
       await initManagedRepo(root);

@@ -2,10 +2,9 @@ import { createRegisteredProjectAuthorityFixture } from './__tests__/registered-
 // @vitest-environment node
 
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   ensureManagedGenBankAnnotationIds,
   listManagedGenBankAnnotations,
@@ -28,13 +27,9 @@ import type {
 } from '../shared/sequence-document';
 import type { SequenceDocumentSaveResult } from '../shared/sequence-edit-lineage';
 import { WORKSPACE_SYNC_DATABASE_BUSY_MESSAGE } from '../shared/workspace-sync-errors';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 
-const directories: string[] = [];
-afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((path) => rm(path, { recursive: true, force: true }))
-  );
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 const inspect = {
   kind: 'inspect' as const,
   start: 0,
@@ -54,8 +49,7 @@ async function fixture(
     pendingSave?: Extract<SequenceDocumentSaveResult, { status: 'accepted-pending' }>;
   } = {}
 ) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'native-sequence-working-copy-')));
-  directories.push(root);
+  const root = await realpath(await makeTemporaryDirectory('native-sequence-working-copy-'));
   const path = join(root, options.source?.name ?? 'native.gb'),
     documentId = 'native-sequence-owner';
   await writeFile(
@@ -548,8 +542,7 @@ describe('native sequence working copy without a view', () => {
         await release.promise;
       },
     });
-    const otherRoot = await realpath(await mkdtemp(join(tmpdir(), 'native-sequence-other-')));
-    directories.push(otherRoot);
+    const otherRoot = await realpath(await makeTemporaryDirectory('native-sequence-other-'));
     const otherPath = join(otherRoot, 'other.txt');
     await writeFile(otherPath, 'other project remains unchanged');
     registry.register(f.root);

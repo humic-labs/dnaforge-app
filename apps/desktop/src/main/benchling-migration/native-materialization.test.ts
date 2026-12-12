@@ -1,8 +1,7 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type {
   MigrationRun,
@@ -28,13 +27,10 @@ import {
   parseNativeWorkspaceManifest,
   serializeNativeWorkspaceManifest,
 } from '../../shared/native-workspace-manifest';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 describe('native Benchling migration materialization', () => {
-  const roots: string[] = [];
-
-  afterEach(async () => {
-    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-  });
+  const makeTemporaryDirectory = temporaryDirectoryFixture();
 
   it('materializes normalized registry ZIP rows with typed fields, pinned schemas and scoped relationships', async () => {
     const fixture = buildSyntheticNativeExportZip([
@@ -84,8 +80,7 @@ describe('native Benchling migration materialization', () => {
     const sourceObjects = (await readLocalRegistryTableRows(archive)).map(
       (row) => row.sourceObject
     );
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-registry-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-registry-');
     const run: MigrationRun = {
       ...migrationRun(workspacePath),
       externalZipSource: {
@@ -253,8 +248,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('records honest LIMS applicability without inferring unsupported biological kinds', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-materialization-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-materialization-');
 
     const sources = [
       source('dna-1', 'dna_sequence', 'Unclassified DNA', { bases: 'ATGC' }),
@@ -328,8 +322,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('keeps bounded classification evidence portable on its source notebook without classifying the notebook', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'classification-portable-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('classification-portable-');
     const html = `<p>Forward primer: <span class="internalLink" data-internal-link='{"id":"seq_OLIGO001","iconId":"oligo"}'><a href="https://benchling.com/fixture/seq_OLIGO001-candidate/edit">Candidate</a></span></p>`;
     const notebook = source('etr_NOTEBOOK01', 'notebook_entry', 'Experiment', {
       html,
@@ -395,8 +388,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('builds a v2 catalog record without reading a synthetic evidence file', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-v2-record-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-v2-record-');
     const strain = source('bfi_STRAINAA', 'strain', 'Strain A', {
       kind: 'benchling_strain',
       displayName: 'Strain A',
@@ -454,8 +446,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('materializes sequence LIMS rows from bounded sequence facts', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-bounded-facts-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-bounded-facts-');
     const dna = source('dna-bounded', 'dna_sequence', 'Bounded DNA', {
       bases: 'acgtacgt',
       topology: 'circular',
@@ -517,8 +508,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('materializes one native object with links from every folder membership', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-membership-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-membership-');
     const dna = source('dna-1', 'dna_sequence', 'Shared DNA', { bases: 'ATGC' });
     const dnaReceipt = receipt(dna.id, 'shared.gb', 'native-dna-1');
     await mkdir(join(workspacePath, 'Benchling Imports'), { recursive: true });
@@ -550,8 +540,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('carries the exact provider relationship identity into the portable link evidence', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-link-evidence-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-link-evidence-');
     const child = source('seq_CHILD', 'dna_sequence', 'Child DNA', { bases: 'ATGC' });
     const parent = source('seq_PARENT', 'dna_sequence', 'Parent DNA', { bases: 'ATGC' });
     const childReceipt = receipt(child.id, 'child.gb', 'native-child');
@@ -583,8 +572,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('carries ambiguous strain relationships into the LIMS pending-reference plan', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-pending-plan-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-pending-plan-');
     const strainContent = (displayName: string) => ({
       kind: 'benchling_strain',
       displayName,
@@ -650,8 +638,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('keeps an unresolved relationship exact provider identity in the pending plan', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-pending-identity-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-pending-identity-');
     const child = source('bfi_CHILDAAA', 'strain', 'Child', {
       kind: 'benchling_strain',
       displayName: 'Child',
@@ -701,8 +688,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('materializes strains and zero-base DNA as built-in database-backed LIMS entities', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-records-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-records-');
     const strain = source('bfi_STRAINAA', 'strain', 'Shared synthetic strain', {
       kind: 'benchling_strain',
       displayName: 'Shared synthetic strain',
@@ -837,8 +823,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('keeps Benchling missing-value sentinels as source evidence instead of native strain fields', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-missing-strain-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-missing-strain-');
     const strain = source('bfi_MISSINGA', 'strain', 'Incomplete synthetic strain', {
       kind: 'benchling_strain',
       displayName: 'Incomplete synthetic strain',
@@ -880,8 +865,7 @@ describe('native Benchling migration materialization', () => {
   });
 
   it('links a recovered LIMS entity to an existing imported LIMS entity', async () => {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-native-recovery-links-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-native-recovery-links-');
     const existing = source('dna-existing', 'dna_sequence', 'Existing DNA', { bases: 'ATGC' });
     const recovered = source('dna-recovered', 'dna_sequence', 'Recovered DNA', {
       bases: 'GCTA',

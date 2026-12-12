@@ -1,7 +1,6 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createTestDb } from '../__tests__/test-db';
 import { acquireWorkspaceSyncMutationLease } from '../workspace-sync-mutation-lease';
 import { commitAllIfDirty, initManagedRepo } from '../workspace-git';
@@ -11,17 +10,13 @@ import {
   adoptWorkspaceHistory,
   isVisibleMigrationHistoryRun,
 } from './adopt-workspace-history';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 describe('adopt workspace history', () => {
-  const roots: string[] = [];
-
-  afterEach(async () => {
-    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-  });
+  const makeTemporaryDirectory = temporaryDirectoryFixture();
 
   async function fixture(repoUuid: string | null = null) {
-    const workspacePath = await mkdtemp(join(tmpdir(), 'dnaforge-adopt-workspace-'));
-    roots.push(workspacePath);
+    const workspacePath = await makeTemporaryDirectory('dnaforge-adopt-workspace-');
     const db = createTestDb();
     db.exec(`
       CREATE TABLE workspaces (

@@ -3,17 +3,14 @@
 import { createHash } from 'node:crypto';
 import {
   mkdir,
-  mkdtemp,
   readFile,
   readdir,
   realpath,
-  rm,
   unlink,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { buildDefaultMolecularDocument } from '../../shared/default-molecular-view';
 import { serializeMolecularDocument } from '../../shared/molecular-document';
 import {
@@ -28,15 +25,13 @@ import {
   materializeCoordinatePackage,
   renameExtensionNamedMolecularViews,
 } from './coordinate-package-import';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
 const PDB =
   'HEADER    TABLE EVIDENCE\nATOM      1  CA  ALA A   1      11.104  13.207   2.100  1.00 20.00           C\nEND\n';
 const documentId = 'f231ddca-5a5f-4bd5-ae9a-1169d23b6d11';
-const roots: string[] = [];
 
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function packageBytes(root: string): Promise<Record<string, string>> {
   const files: Record<string, string> = {};
@@ -54,9 +49,8 @@ async function packageBytes(root: string): Promise<Record<string, string>> {
 
 async function fixture(marker: 'current' | 'malformed' | 'future') {
   const workspaceRoot = await realpath(
-    await mkdtemp(join(tmpdir(), 'table-attachment-migration-'))
+    await makeTemporaryDirectory('table-attachment-migration-')
   );
-  roots.push(workspaceRoot);
   const packageRoot = join(workspaceRoot, 'Experimental table');
   const snapshot = parseTableSnapshot(
     JSON.stringify({

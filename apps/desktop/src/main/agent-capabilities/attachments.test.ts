@@ -1,22 +1,16 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { renderUserMessagePayload, userMessagePayloadFromError } from '@waypoint/user-messages';
 
 import { AgentAttachmentStore } from './attachments';
+import { temporaryDirectoryFixture } from '../../test/fixtures/temporary-directories';
 
-const roots: string[] = [];
-
-afterEach(async () => {
-  const { rm } = await import('node:fs/promises');
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'fixture-attachments-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('fixture-attachments-');
   return {
     root,
     store: new AgentAttachmentStore({ rootDir: join(root, 'store'), maxBytes: 32_000 }),

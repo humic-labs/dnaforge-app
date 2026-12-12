@@ -1,5 +1,4 @@
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MolecularDocumentLibrary } from './molecular-document-library';
@@ -20,6 +19,7 @@ import { scopedProjectionId, workspaceScopeKey } from '../shared/workspace-scope
 import { savedFileWorkspace } from './saved-file-publication';
 import { restoreSavedFileSource } from './saved-file-sources';
 import { ensureSchema } from './schema';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 
 let retained: ReturnType<typeof createFileTestDb>;
 beforeEach(() => {
@@ -29,14 +29,10 @@ beforeEach(() => {
 afterEach(() => retained.cleanup());
 const store = { db: () => retained.db };
 
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 async function destination() {
-  const root = await mkdtemp(join(tmpdir(), 'molecular-document-test-'));
-  roots.push(root);
+  const root = await makeTemporaryDirectory('molecular-document-test-');
   return { workspaceRoot: root, path: join(root, 'views', 'Pocket.dnaforge-molecular.json') };
 }
 

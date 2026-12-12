@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TrackViewLibrary } from './track-view-library';
@@ -8,6 +7,7 @@ import { trackViewFixture } from '../shared/track-view-fixture';
 import { createFileTestDb } from './__tests__/test-db';
 import { ensureSchema } from './schema';
 import { beforeEach } from 'vitest';
+import { temporaryDirectoryFixture } from '../test/fixtures/temporary-directories';
 
 let retained: ReturnType<typeof createFileTestDb>;
 beforeEach(() => {
@@ -17,15 +17,11 @@ beforeEach(() => {
 afterEach(() => retained.cleanup());
 const store = {db:() => retained.db};
 
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
-});
+const makeTemporaryDirectory = temporaryDirectoryFixture();
 
 describe('Track view file authority', () => {
   it('projects six physical metadata/document files into five named views after restart', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-mixed-library-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-mixed-library-');
     const libraryRoot = join(root, 'library');
     const library = new TrackViewLibrary(libraryRoot,store);
     const expected = [];
@@ -62,8 +58,7 @@ describe('Track view file authority', () => {
     expect(await readFile(expected[1].path, 'utf8')).toContain('Research view 1');
   });
   it('lists a named file in the default folder exactly once and opens a file by path', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-test-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-test-');
     const path = join(root, 'My genes.dnaforge-track-view.json');
     const library = new TrackViewLibrary(root,store);
     const saved = await library.save({
@@ -85,8 +80,7 @@ describe('Track view file authority', () => {
     expect(await restarted.read(saved.document.id)).toEqual(renamed);
   });
   it('saves to a chosen project folder and reopens that exact file after restart', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-test-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-test-');
     const project = join(root, 'project');
     await mkdir(join(project, 'views'), { recursive: true });
     const path = join(project, 'views', 'My view.dnaforge-track-view.json');
@@ -111,8 +105,7 @@ describe('Track view file authority', () => {
   });
 
   it('reconciles a restored viewport with a newer track setting on disk', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-reconcile-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-reconcile-');
     const library = new TrackViewLibrary(root,store);
     const base = await library.save({ document: trackViewFixture(), expectedRevision: null });
     const annotation = {
@@ -141,8 +134,7 @@ describe('Track view file authority', () => {
   });
 
   it('combines independent edits to the same alignment track and preserves its source', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-merge-lane-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-merge-lane-');
     const library = new TrackViewLibrary(root,store);
     const track = {
       trackId: 'reads',
@@ -175,8 +167,7 @@ describe('Track view file authority', () => {
   });
 
   it('keeps both versions of an overlapping viewport edit under distinct saved identities', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-conflict-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-conflict-');
     const library = new TrackViewLibrary(root,store);
     const base = await library.save({ document: trackViewFixture(), expectedRevision: null });
     const newer = await library.save({
@@ -197,8 +188,7 @@ describe('Track view file authority', () => {
   });
 
   it('does not follow a symlink out of the personal library when opening a view', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-test-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-test-');
     const personal = join(root, 'personal');
     const outside = join(root, 'outside');
     await mkdir(personal);
@@ -213,8 +203,7 @@ describe('Track view file authority', () => {
   });
 
   it('refuses to replace another file at the chosen destination', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-test-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-test-');
     const path = join(root, 'Existing.dnaforge-track-view.json');
     await writeFile(path, 'original bytes');
     const library = new TrackViewLibrary(join(root, 'library'),store);
@@ -229,8 +218,7 @@ describe('Track view file authority', () => {
   });
 
   it('rejects destinations outside the chosen root, including symlink escapes', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-test-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-test-');
     const project = join(root, 'project');
     const outside = join(root, 'outside');
     await mkdir(project);
@@ -254,8 +242,7 @@ describe('Track view file authority', () => {
   });
 
   it('keeps the real file authoritative when the sidebar location index cannot be written', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-test-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-test-');
     const libraryRoot = join(root, 'library');
     const document = trackViewFixture();
     await mkdir(join(libraryRoot, `${document.id}.location.json`), { recursive: true });
@@ -274,8 +261,7 @@ describe('Track view file authority', () => {
   });
 
   it('discovers a named file when its secondary location entry is lost', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-test-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-test-');
     const document = trackViewFixture();
     await writeFile(join(root, 'Genes.dnaforge-track-view.json'), JSON.stringify(document));
     const library = new TrackViewLibrary(root,store);
@@ -286,8 +272,7 @@ describe('Track view file authority', () => {
   });
 
   it('keeps two views on one reference across restart and refuses a stale overwrite', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-test-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-test-');
     const library = new TrackViewLibrary(root,store);
     const a = await library.save({ document: trackViewFixture(), expectedRevision: null });
     const b = await library.save({
@@ -311,8 +296,7 @@ describe('Track view file authority', () => {
     expect((await restarted.read(b.document.id)).document.name).toBe('Coverage');
   });
   it('reports corrupt files while retaining readable views and rejects path traversal', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'track-view-test-'));
-    roots.push(root);
+    const root = await makeTemporaryDirectory('track-view-test-');
     const library = new TrackViewLibrary(root,store);
     await library.save({ document: trackViewFixture(), expectedRevision: null });
     await writeFile(join(root, 'broken.dnaforge-track-view.json'), '{');
