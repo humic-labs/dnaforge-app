@@ -5,7 +5,7 @@ description = "FastAPI backend for Molecular Biology Suite"
 license = "GPL-3.0-only"
 requires-python = ">=3.11"
 dependencies = [
-    "fastapi[standard]>=0.161.0",
+    "fastapi[standard-no-fastapi-cloud-cli]>=0.161.0",
     "uvicorn[standard]>=0.32.0",
     "pydantic>=2.0.0",
     "pydantic-settings>=2.0.0",
