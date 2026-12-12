@@ -20,7 +20,8 @@ function requestRenderer(url, method, params, timeoutMs, closeResponse = 'wait')
         ? setTimeout(() => finish(new Error('Timed out connecting to CDP')), 10000)
         : startDeadline();
     try {
-      socket = new WebSocket(url.href);
+      const DebuggerSocket = globalThis.WebSocket ?? require('ws');
+      socket = new DebuggerSocket(url.href);
       if (closeResponse === 'empty') socket.addEventListener('close', () => finish(null, null));
       else if (closeResponse === 'reject')
         socket.addEventListener('close', () =>
