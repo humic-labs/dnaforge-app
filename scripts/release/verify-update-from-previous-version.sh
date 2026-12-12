@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+source scripts/release/macos-acceptance-app.sh
 
 CANDIDATE_VERSION="${1:?usage: verify-update-from-previous-version.sh <candidate-version> <arm64|x64> <previous-version>}"
 ARCH="${2:?usage: verify-update-from-previous-version.sh <candidate-version> <arm64|x64> <previous-version>}"
@@ -133,39 +134,6 @@ release_update_cache() {
   UPDATER_CACHE_CLAIMED=0
 }
 
-assert_no_dnaforge_main_processes() {
-  local live
-  live="$(pgrep -x DNAForge 2>/dev/null || true)"
-  [ -z "$live" ] || fail "refusing canonical-profile mutation while DNAForge PID(s) ${live//$'\n'/,} are alive"
-}
-
-claim_canonical_profile() {
-  [ "$PROFILE_CLAIMED" = 0 ] || fail "canonical profile is already claimed"
-  assert_no_dnaforge_main_processes
-  mkdir "$CANONICAL_USER_DATA" || fail "could not atomically claim canonical profile"
-  printf '%s' "$PROFILE_OWNER_TOKEN" > "$PROFILE_OWNER_MARKER"
-  chmod 600 "$PROFILE_OWNER_MARKER"
-  PROFILE_CLAIMED=1
-}
-
-safe_remove_canonical_profile() {
-  [ "$PROFILE_CLAIMED" = 1 ] || return 0
-  if [ ! -d "$CANONICAL_USER_DATA" ] || [ -L "$CANONICAL_USER_DATA" ] || \
-    [ ! -f "$PROFILE_OWNER_MARKER" ] || [ -L "$PROFILE_OWNER_MARKER" ] || \
-    [ "$(cat "$PROFILE_OWNER_MARKER" 2>/dev/null || true)" != "$PROFILE_OWNER_TOKEN" ]; then
-    echo "WARNING: canonical profile ownership marker changed or disappeared; leaving $CANONICAL_USER_DATA in place for inspection" >&2
-    ls -la "$CANONICAL_USER_DATA" > "$EVIDENCE_ROOT/canonical-profile-after-run.txt" 2>&1 || true
-    return 1
-  fi
-  if [ -n "$(pgrep -x DNAForge 2>/dev/null || true)" ]; then
-    echo "REFUSING CLEANUP: a DNAForge main process is still alive" >&2
-    return 1
-  fi
-  rm -rf "$CANONICAL_USER_DATA" || return 1
-  [ ! -e "$CANONICAL_USER_DATA" ] && [ ! -L "$CANONICAL_USER_DATA" ] || return 1
-  PROFILE_CLAIMED=0
-}
-
 force_cleanup_exact_app() {
   if [ -n "$APP_PROFILE" ]; then
     node scripts/release/process-exit-oracle.mjs \
@@ -176,30 +144,8 @@ force_cleanup_exact_app() {
 }
 
 strict_quit_exact_app() {
-  local label=$1 timeout=${2:-60}
   [ -n "$APP_PID" ] || return 0
-  kill -0 "$APP_PID" 2>/dev/null || fail "$label app exited before the normal quit proof"
-  [ -n "$APP_PROFILE" ] || fail "$label app has no bound profile identity"
-  local process_snapshot
-  process_snapshot="$(node scripts/release/process-exit-oracle.mjs snapshot-process-tree "$APP_PID")" || \
-    fail "$label could not capture the app process tree"
-  APP_PROCESS_SNAPSHOT="$process_snapshot"
-  local quit_request
-  if ! quit_request="$(
-    node scripts/release/request-macos-normal-quit.mjs "$APP_PID" "$EXECUTABLE" "$APP_PATH" 2>&1
-  )"; then
-    printf '%s\n' "$quit_request" >&2
-    printf '%s\n' "$quit_request" > "$EVIDENCE_ROOT/${label}-quit-request.txt"
-    fail "$label normal app quit request failed"
-  fi
-  printf '%s\n' "$quit_request" > "$EVIDENCE_ROOT/${label}-quit-request.txt"
-  if ! node scripts/release/process-exit-oracle.mjs \
-    "$APP_PID" "$timeout" "$EXECUTABLE" "$APP_PROFILE" 3 "$process_snapshot" "$APP_PATH" \
-    > "$EVIDENCE_ROOT/${label}-exit-oracle.txt" 2>&1; then
-    cat "$EVIDENCE_ROOT/${label}-exit-oracle.txt" >&2
-    fail "$label app or one of its bundle-owned sidecars survived normal quit"
-  fi
-  APP_PID=""
+  quit_acceptance_app "$1" "$APP_PROFILE" 60 installed
   APP_PROFILE=""
 }
 
@@ -367,19 +313,6 @@ launch_with_profile() {
     fail "could not capture the launched app process identity"
 }
 
-find_exact_app_pid() {
-  while IFS= read -r pid; do
-    [ -n "$pid" ] || continue
-    command="$(ps -ww -p "$pid" -o command= 2>/dev/null || true)"
-    command="${command#"${command%%[![:space:]]*}"}"
-    if [ "$command" = "$EXECUTABLE" ] || [[ "$command" == "$EXECUTABLE "* ]]; then
-      printf '%s' "$pid"
-      return 0
-    fi
-  done < <(pgrep -x DNAForge 2>/dev/null || true)
-  return 1
-}
-
 restore_previous_public_app() {
   strict_quit_exact_app "candidate before predecessor restore"
   if [ -e "$APP_PATH" ]; then
@@ -543,17 +476,7 @@ assert_app_bytes_unchanged "$PREVIOUS_EXECUTABLE_SHA256" "$PREVIOUS_ASAR_SHA256"
 BOOT_LOG="$CANONICAL_USER_DATA/logs/main-boot.log"
 BOOT_OFFSET=0
 [ ! -f "$BOOT_LOG" ] || BOOT_OFFSET="$(stat -f%z "$BOOT_LOG")"
-PROCESS_SNAPSHOT="$(node scripts/release/process-exit-oracle.mjs snapshot-process-tree "$APP_PID")" || \
-  fail "could not capture the previous app process tree before installation"
-node scripts/release/request-macos-normal-quit.mjs "$APP_PID" "$EXECUTABLE" "$APP_PATH" \
-  > "$EVIDENCE_ROOT/primary-install-quit-request.txt" 2>&1 || \
-  fail "normal app quit request failed"
-if ! node scripts/release/process-exit-oracle.mjs "$APP_PID" 180 - - 3 "$PROCESS_SNAPSHOT" \
-  > "$EVIDENCE_ROOT/primary-install-exit-oracle.txt" 2>&1; then
-  cat "$EVIDENCE_ROOT/primary-install-exit-oracle.txt" >&2
-  fail "previous app or one of its sidecars did not exit for installation"
-fi
-APP_PID=""
+quit_acceptance_app primary-install "$APP_PROFILE" 180 predecessor
 APP_PROFILE=""
 
 wait_for_candidate_relaunch "$BOOT_LOG" "$BOOT_OFFSET" primary
@@ -588,17 +511,7 @@ if [ "$CANARY_MODE" != bootstrap ]; then
   BOOT_LOG="$CANONICAL_USER_DATA/logs/main-boot.log"
   BOOT_OFFSET=0
   [ ! -f "$BOOT_LOG" ] || BOOT_OFFSET="$(stat -f%z "$BOOT_LOG")"
-  PROCESS_SNAPSHOT="$(node scripts/release/process-exit-oracle.mjs snapshot-process-tree "$APP_PID")" || \
-    fail "could not capture the fallback app process tree before installation"
-  node scripts/release/request-macos-normal-quit.mjs "$APP_PID" "$EXECUTABLE" "$APP_PATH" \
-    > "$EVIDENCE_ROOT/fallback-install-quit-request.txt" 2>&1 || \
-    fail "fallback normal app quit request failed"
-  if ! node scripts/release/process-exit-oracle.mjs "$APP_PID" 180 - - 3 "$PROCESS_SNAPSHOT" \
-    > "$EVIDENCE_ROOT/fallback-install-exit-oracle.txt" 2>&1; then
-    cat "$EVIDENCE_ROOT/fallback-install-exit-oracle.txt" >&2
-    fail "fallback previous app or one of its sidecars did not exit for installation"
-  fi
-  APP_PID=""
+  quit_acceptance_app fallback-install "$APP_PROFILE" 180 predecessor
   APP_PROFILE=""
   wait_for_candidate_relaunch "$BOOT_LOG" "$BOOT_OFFSET" fallback
   assert_user_data_preserved "$CANONICAL_USER_DATA"

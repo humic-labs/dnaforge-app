@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+source scripts/release/macos-acceptance-app.sh
 
 CANDIDATE_DMG_PATH="${1:?usage: verify-macos-direct-download-install.sh <candidate.dmg> <candidate-version> <previous.dmg> <previous-version>}"
 EXPECTED_VERSION="${2:?usage: verify-macos-direct-download-install.sh <candidate.dmg> <candidate-version> <previous.dmg> <previous-version>}"
@@ -65,50 +66,6 @@ fail() {
   exit 1
 }
 
-assert_no_dnaforge_main_processes() {
-  local live
-  live="$(pgrep -x DNAForge 2>/dev/null || true)"
-  [ -z "$live" ] || fail "refusing canonical-profile mutation while DNAForge PID(s) ${live//$'\n'/,} are alive"
-}
-
-claim_canonical_profile() {
-  [ "$PROFILE_CLAIMED" = 0 ] || fail 'canonical profile is already claimed'
-  assert_no_dnaforge_main_processes
-  [ ! -e "$CANONICAL_USER_DATA" ] || fail "packaged profile already exists: $CANONICAL_USER_DATA"
-  mkdir "$CANONICAL_USER_DATA" || fail 'could not atomically claim canonical profile'
-  printf '%s' "$PROFILE_OWNER_TOKEN" > "$PROFILE_OWNER_MARKER"
-  chmod 600 "$PROFILE_OWNER_MARKER"
-  PROFILE_CLAIMED=1
-}
-
-safe_remove_canonical_profile() {
-  [ "$PROFILE_CLAIMED" = 1 ] || return 0
-  if [ "$(cat "$PROFILE_OWNER_MARKER" 2>/dev/null || true)" != "$PROFILE_OWNER_TOKEN" ]; then
-    echo 'REFUSING CLEANUP: canonical profile ownership marker changed or disappeared' >&2
-    return 1
-  fi
-  if [ -n "$(pgrep -x DNAForge 2>/dev/null || true)" ]; then
-    echo 'REFUSING CLEANUP: a DNAForge main process is still alive' >&2
-    return 1
-  fi
-  rm -rf "$CANONICAL_USER_DATA"
-  PROFILE_CLAIMED=0
-}
-
-find_exact_app_pid() {
-  while IFS= read -r pid; do
-    [ -n "$pid" ] || continue
-    local command
-    command="$(ps -ww -p "$pid" -o command= 2>/dev/null || true)"
-    command="${command#"${command%%[![:space:]]*}"}"
-    if [ "$command" = "$EXECUTABLE" ] || [[ "$command" == "$EXECUTABLE "* ]]; then
-      printf '%s' "$pid"
-      return 0
-    fi
-  done < <(pgrep -x DNAForge 2>/dev/null || true)
-  return 1
-}
-
 cleanup_exact_app() {
   node scripts/release/process-exit-oracle.mjs \
     terminate-scoped "$EXECUTABLE" "$PROFILE" "$APP_PATH" 5 "$APP_PROCESS_SNAPSHOT" >/dev/null 2>&1 || return 1
@@ -139,36 +96,6 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 claim_canonical_profile
-
-strict_quit_exact_app() {
-  local label=$1
-  if [ -z "$APP_PID" ] || ! kill -0 "$APP_PID" 2>/dev/null; then
-    fail "$label has no live app to quit normally"
-  fi
-  local process_snapshot
-  process_snapshot="$(node scripts/release/process-exit-oracle.mjs snapshot-process-tree "$APP_PID")" || \
-    fail "$label could not capture the app process tree"
-  APP_PROCESS_SNAPSHOT="$process_snapshot"
-  if ! node scripts/release/request-macos-normal-quit.mjs "$APP_PID" "$EXECUTABLE" "$APP_PATH" \
-    > "$EVIDENCE_ROOT/${label}-quit-request.txt" 2>&1; then
-    cat "$EVIDENCE_ROOT/${label}-quit-request.txt" >&2
-    ps -ww -p "$APP_PID" -o pid=,ppid=,stat=,etime=,command= \
-      > "$EVIDENCE_ROOT/${label}-quit-process.txt" 2>&1 || true
-    [ ! -f "$BOOT_LOG" ] || cp "$BOOT_LOG" "$EVIDENCE_ROOT/${label}-quit-main-boot.log"
-    fail "$label normal app quit request failed"
-  fi
-  if node scripts/release/process-exit-oracle.mjs \
-    "$APP_PID" 60 "$EXECUTABLE" "$PROFILE" 3 "$process_snapshot" "$APP_PATH" \
-    > "$EVIDENCE_ROOT/${label}-exit-oracle.txt" 2>&1; then
-    APP_PID=""
-    return 0
-  fi
-  cat "$EVIDENCE_ROOT/${label}-exit-oracle.txt" >&2
-  ps -ww -p "$APP_PID" -o pid=,ppid=,stat=,etime=,command= \
-    > "$EVIDENCE_ROOT/${label}-quit-process.txt" 2>&1 || true
-  [ ! -f "$BOOT_LOG" ] || cp "$BOOT_LOG" "$EVIDENCE_ROOT/${label}-quit-main-boot.log"
-  fail "$label app did not exit after a successful normal quit request"
-}
 
 prepare_profile() {
   local preserve=$1
@@ -303,12 +230,12 @@ install_from_dmg "$CANDIDATE_DMG_PATH" "$EXPECTED_VERSION"
 FRESH_OFFSET=0
 [ ! -f "$BOOT_LOG" ] || FRESH_OFFSET="$(stat -f%z "$BOOT_LOG")"
 launch_and_verify "$FRESH_OFFSET" fresh-install "$EXPECTED_VERSION" 1 launchservices 1
-strict_quit_exact_app fresh-install
+quit_acceptance_app fresh-install "$PROFILE" 60 installed
 [ -s "$PROFILE/dnaforge.db" ] || fail 'fresh candidate launch did not create its SQLite profile'
 
 FRESH_RELAUNCH_OFFSET="$(stat -f%z "$BOOT_LOG")"
 launch_and_verify "$FRESH_RELAUNCH_OFFSET" fresh-relaunch "$EXPECTED_VERSION" 1 launchservices 1
-strict_quit_exact_app fresh-relaunch
+quit_acceptance_app fresh-relaunch "$PROFILE" 60 installed
 
 safe_remove_canonical_profile || fail 'could not safely reset the claimed canonical profile'
 claim_canonical_profile
@@ -317,7 +244,7 @@ install_from_dmg "$PREVIOUS_DMG_PATH" "$PREVIOUS_VERSION"
 PREVIOUS_OFFSET=0
 [ ! -f "$BOOT_LOG" ] || PREVIOUS_OFFSET="$(stat -f%z "$BOOT_LOG")"
 launch_and_verify "$PREVIOUS_OFFSET" previous-profile-seed "$PREVIOUS_VERSION" 0 direct-predecessor-fixture 0
-strict_quit_exact_app previous-profile-seed
+quit_acceptance_app previous-profile-seed "$PROFILE" 60 installed
 [ "$(cat "$PROFILE/direct-install-profile-sentinel")" = "$SENTINEL_VALUE" ] || fail 'previous install lost the upgrade profile sentinel'
 [ -s "$PROFILE/dnaforge.db" ] || fail 'previous install did not create a real SQLite upgrade profile'
 node --no-warnings scripts/release/profile-preservation-sentinel.mjs seed \
@@ -330,13 +257,13 @@ launch_and_verify "$UPGRADE_OFFSET" direct-upgrade "$EXPECTED_VERSION" 1 launchs
 [ "$(cat "$PROFILE/direct-install-profile-sentinel")" = "$SENTINEL_VALUE" ] || fail 'direct DMG upgrade lost the prior-version profile sentinel'
 node --no-warnings scripts/release/profile-preservation-sentinel.mjs assert \
   "$PROFILE/dnaforge.db" "$DATABASE_SENTINEL_KEY" "$DATABASE_SENTINEL_VALUE"
-strict_quit_exact_app direct-upgrade
+quit_acceptance_app direct-upgrade "$PROFILE" 60 installed
 
 UPGRADE_RELAUNCH_OFFSET="$(stat -f%z "$BOOT_LOG")"
 launch_and_verify "$UPGRADE_RELAUNCH_OFFSET" direct-upgrade-relaunch "$EXPECTED_VERSION" 1 launchservices 1
 node --no-warnings scripts/release/profile-preservation-sentinel.mjs assert \
   "$PROFILE/dnaforge.db" "$DATABASE_SENTINEL_KEY" "$DATABASE_SENTINEL_VALUE"
-strict_quit_exact_app direct-upgrade-relaunch
+quit_acceptance_app direct-upgrade-relaunch "$PROFILE" 60 installed
 
 [ "$(cat "$PROFILE_OWNER_MARKER" 2>/dev/null || true)" = "$PROFILE_OWNER_TOKEN" ] || \
   fail 'canonical profile ownership marker was not preserved'

@@ -10,6 +10,7 @@ on:
       - scripts/release/desktop-qualify.mjs
       - scripts/release/desktop-native-lane.mjs
       - scripts/release/verify-macos-direct-download-install.sh
+      - scripts/release/macos-acceptance-app.sh
 
 permissions:
   contents: read

@@ -114,6 +114,8 @@ test('normal quit preserves AppKit rejection details', () => {
 
 test('the macOS update journey uses the shared exact-PID normal quit helper', () => {
   const source = readFileSync('scripts/release/verify-update-from-previous-version.sh', 'utf8');
-  assert.match(source, /scripts\/release\/request-macos-normal-quit\.mjs/u);
-  assert.doesNotMatch(source, /tell application .* to quit/u);
+  const shared = readFileSync('scripts/release/macos-acceptance-app.sh', 'utf8');
+  assert.match(source, /^source scripts\/release\/macos-acceptance-app\.sh$/mu);
+  assert.match(shared, /scripts\/release\/request-macos-normal-quit\.mjs/u);
+  assert.doesNotMatch(source + shared, /tell application .* to quit/u);
 });
