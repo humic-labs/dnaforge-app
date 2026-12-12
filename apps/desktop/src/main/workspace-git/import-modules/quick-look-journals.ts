@@ -35,7 +35,6 @@ import {
   beginQuickLookRendererMutationBlock,
   commitAllIfDirty,
   QUICK_LOOK_PROMOTION_OWNER_FILE,
-  type QuickLookPromotionWriteLease,
 } from '../index';
 import {
   findManagedRepoRoot,
@@ -457,18 +456,7 @@ export async function recoverQuickLookPackagePromotions(
   }
 }
 
-async function importQuickLookPackageIntoWorkspaceRootInternal(
-  snapshot: VerifiedQuickLookPackageSnapshot,
-  targetRoot: string,
-  deps: QuickLookPackageImportDeps,
-  options: {
-    readonly commit?: boolean;
-    readonly recover?: boolean;
-    readonly packageName?: string;
-    readonly publicationKey?: string;
-  },
-  lockManagedWorkspace: boolean
-): Promise<ImportFileResult> {
+async function admittedImportTarget(targetRoot: string, deps: QuickLookPackageImportDeps) {
   const realTarget = await realpath(targetRoot);
   if (!(await stat(realTarget)).isDirectory()) {
     throw new Error(`Import target is not a directory: ${targetRoot}`);
@@ -477,6 +465,47 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
     throw new Error('Refusing to import into an unknown workspace root.');
   }
 
+  return realTarget;
+}
+
+function publicationKey(sourceKey: string, independentCopies?: boolean) {
+  return independentCopies
+    ? createHash('sha256')
+        .update('independent:' + sourceKey)
+        .digest('hex')
+    : sourceKey;
+}
+
+function importDirectoryName(name: string, fallback: string) {
+  return (
+    name
+      .trim()
+      .replace(/[/\\:*?"<>|]+/gu, '-')
+      .replace(/^[.\s]+|[.\s]+$/gu, '') || fallback
+  );
+}
+
+function packageDirectoryName(snapshot: VerifiedQuickLookPackageSnapshot, name?: string) {
+  const product = basename(snapshot.productRelativePath);
+  return importDirectoryName(name ?? basename(product, extname(product)), 'Imported sequence');
+}
+
+async function reserveImportDirectory(parent: string, stem: string) {
+  for (let suffix = 0; suffix <= 1000; suffix += 1) {
+    const root = join(parent, suffix ? `${stem} (${suffix})` : stem);
+    const lease = await beginQuickLookPromotionWrite(root);
+    try {
+      await mkdir(root, { recursive: false, mode: 0o700 });
+      return { root, lease };
+    } catch (error) {
+      lease.release();
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || suffix === 1000) throw error;
+    }
+  }
+  throw new Error(`Could not choose a collision-free directory for ${stem}.`);
+}
+
+async function inspectPackageSource(snapshot: VerifiedQuickLookPackageSnapshot) {
   const sourceRootMetadata = await lstat(snapshot.packageRoot);
   if (!sourceRootMetadata.isDirectory() || sourceRootMetadata.isSymbolicLink()) {
     throw new Error('Quick Look package root is not a physical directory.');
@@ -492,130 +521,36 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
     throw new Error('Quick Look package manifest is incomplete.');
   }
 
-  const retainPublishedSequences = (packageRoot: string) =>
-    retainImportedPackages(
-      deps,
-      targetRoot,
-      sequenceRootsFromPackageFiles(
-        snapshot.files.map((file) => fromPackageRelative(file.relativePath, packageRoot))
-      )
-    );
+  return { sourceRoot, markerRelativePath, expectedFiles };
+}
 
-  const productName = basename(snapshot.productRelativePath);
-  const productExtension = extname(productName);
-  const rawStem = productExtension
-    ? productName.slice(0, productName.length - productExtension.length)
-    : productName;
-  const packageStem =
-    (options.packageName ?? rawStem)
-      .trim()
-      .replace(/[/\\:*?"<>|]+/gu, '-')
-      .replace(/^[.\s]+|[.\s]+$/gu, '') || 'Imported sequence';
-
-  const mutationRoot = findManagedRepoRoot(realTarget) ?? realTarget;
-  const operation = async (): Promise<ImportFileResult> => {
-    const sourceKey = options.publicationKey ?? promotionRecordKey(snapshot, realTarget);
-    const recordKey = deps.independentCopies
-      ? createHash('sha256')
-          .update('independent:' + sourceKey)
-          .digest('hex')
-      : sourceKey;
-    const recordPath = join(deps.promotionJournalRoot, `${recordKey}.json`);
-    if (options.recover !== false && (await lstat(recordPath).catch(() => null))) {
-      await recoverPromotionRecord(recordPath, deps);
-    }
-    const priorRecord = await readPromotionRecord(recordPath);
+async function preparePackageCopy(
+  snapshot: VerifiedQuickLookPackageSnapshot,
+  {
+    sourceRoot,
+    markerRelativePath,
+    expectedFiles,
+  }: Awaited<ReturnType<typeof inspectPackageSource>>,
+  independentCopies?: boolean
+) {
+  let savedMarker: string | undefined;
+  let savedFiles = snapshot.files;
+  if (independentCopies) {
+    const original = await readFile(join(sourceRoot, markerRelativePath));
     if (
-      priorRecord?.state === 'completed' &&
-      priorRecord.recordKey === recordKey &&
-      priorRecord.realTarget === realTarget &&
-      (deps.independentCopies ||
-        options.publicationKey ||
-        promotionRecordMatchesSnapshot(priorRecord, snapshot, realTarget)) &&
-      isCanonicalPromotionCandidate(priorRecord) &&
-      (await completedPublishedPackageMatches(priorRecord, options.publicationKey))
-    ) {
-      const destPath = fromPackageRelative(
-        priorRecord.productRelativePath,
-        join(targetRoot, priorRecord.candidateName)
-      );
-      if (lockManagedWorkspace) await retainPublishedSequences(priorRecord.candidateRoot);
-      return {
-        destPath,
-        relPath: relative(targetRoot, destPath),
-        committed: priorRecord.committed,
-        packageProductPaths: [destPath],
-      };
-    }
-
-    const token = randomUUID();
-    let destinationPackageRoot: string | null = null;
-    let destinationPackageName: string | null = null;
-    let promotionRecord: QuickLookPromotionRecord | null = null;
-    let activeWriteLease: QuickLookPromotionWriteLease | null = null;
-    let published = false;
-    try {
-      for (let suffix = 0; suffix <= 1000; suffix += 1) {
-        const candidateName = suffix === 0 ? packageStem : `${packageStem} (${suffix})`;
-        const candidate = join(realTarget, candidateName);
-        const candidateWriteLease = await beginQuickLookPromotionWrite(candidate);
-        try {
-          await mkdir(candidate, { recursive: false, mode: 0o700 });
-          destinationPackageRoot = candidate;
-          destinationPackageName = candidateName;
-          activeWriteLease = candidateWriteLease;
-          break;
-        } catch (error) {
-          candidateWriteLease.release();
-          const code = (error as NodeJS.ErrnoException).code;
-          if (code === 'EEXIST' && suffix < 1000) continue;
-          throw error;
-        }
-      }
-      if (!destinationPackageRoot || !destinationPackageName) {
-        throw new Error(`Could not choose a collision-free package name for ${productName}.`);
-      }
-      const destinationIdentity = await physicalDirectoryIdentity(destinationPackageRoot);
-      let savedMarker: string | undefined;
-      let savedFiles = snapshot.files;
-      if (deps.independentCopies) {
-        const original = await readFile(join(sourceRoot, markerRelativePath));
-        if (
-          createHash('sha256').update(original).digest('hex') !==
-          expectedFiles.get(markerRelativePath)
-        )
-          throw new Error('The preview package metadata changed during import.');
-        const document = parseSequencePackageDocument(original.toString('utf8'));
-        savedMarker = serializeSequencePackageDocument({ ...document, id: randomUUID() });
-        const markerHash = createHash('sha256').update(savedMarker).digest('hex');
-        savedFiles = snapshot.files.map((file) =>
-          file.relativePath === markerRelativePath ? { ...file, sha256: markerHash } : file
-        );
-      }
-      if (!destinationIdentity) {
-        throw new Error('Quick Look promotion destination is not a physical directory.');
-      }
-      promotionRecord = {
-        schema: QUICK_LOOK_PROMOTION_RECORD_SCHEMA,
-        state: 'active',
-        recordKey,
-        token,
-        realTarget,
-        candidateRoot: destinationPackageRoot,
-        candidateName: destinationPackageName,
-        candidateDevice: destinationIdentity.device,
-        candidateInode: destinationIdentity.inode,
-        productRelativePath: snapshot.productRelativePath,
-        files: savedFiles,
-        committed: false,
-      };
-      await writeQuickLookJournal(recordPath, promotionRecord);
-      await writeFile(
-        join(destinationPackageRoot, QUICK_LOOK_PROMOTION_OWNER_FILE),
-        `${JSON.stringify({ token })}\n`,
-        { flag: 'wx', mode: 0o600 }
-      );
-
+      createHash('sha256').update(original).digest('hex') !== expectedFiles.get(markerRelativePath)
+    )
+      throw new Error('The preview package metadata changed during import.');
+    const document = parseSequencePackageDocument(original.toString('utf8'));
+    savedMarker = serializeSequencePackageDocument({ ...document, id: randomUUID() });
+    const markerHash = createHash('sha256').update(savedMarker).digest('hex');
+    savedFiles = snapshot.files.map((file) =>
+      file.relativePath === markerRelativePath ? { ...file, sha256: markerHash } : file
+    );
+  }
+  return {
+    files: savedFiles,
+    async writeTo(destinationPackageRoot: string) {
       const filesInPublicationOrder = [
         ...savedFiles.filter((file) => file.relativePath !== markerRelativePath),
         ...savedFiles.filter((file) => file.relativePath === markerRelativePath),
@@ -635,12 +570,104 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
           throw new Error(`Quick Look package changed while copying: ${file.relativePath}`);
         }
       }
+    },
+  };
+}
 
+export async function importQuickLookPackageIntoWorkspaceRoot(
+  snapshot: VerifiedQuickLookPackageSnapshot,
+  targetRoot: string,
+  deps: QuickLookPackageImportDeps,
+  options: {
+    readonly commit?: boolean;
+    readonly recover?: boolean;
+    readonly packageName?: string;
+    readonly publicationKey?: string;
+  } = {}
+): Promise<ImportFileResult> {
+  const realTarget = await admittedImportTarget(targetRoot, deps);
+  const source = await inspectPackageSource(snapshot);
+  const retainPublishedSequences = (packageRoot: string) =>
+    retainImportedPackages(
+      deps,
+      targetRoot,
+      sequenceRootsFromPackageFiles(
+        snapshot.files.map((file) => fromPackageRelative(file.relativePath, packageRoot))
+      )
+    );
+
+  const mutationRoot = findManagedRepoRoot(realTarget) ?? realTarget;
+  return withQuickLookWorkspacePublicationLock(deps.db, mutationRoot, async () => {
+    const sourceKey = options.publicationKey ?? promotionRecordKey(snapshot, realTarget);
+    const recordKey = publicationKey(sourceKey, deps.independentCopies);
+    const recordPath = join(deps.promotionJournalRoot, `${recordKey}.json`);
+    if (options.recover !== false && (await lstat(recordPath).catch(() => null))) {
+      await recoverPromotionRecord(recordPath, deps);
+    }
+    const priorRecord = await readPromotionRecord(recordPath);
+    if (
+      priorRecord?.state === 'completed' &&
+      priorRecord.recordKey === recordKey &&
+      priorRecord.realTarget === realTarget &&
+      (deps.independentCopies ||
+        options.publicationKey ||
+        promotionRecordMatchesSnapshot(priorRecord, snapshot, realTarget)) &&
+      isCanonicalPromotionCandidate(priorRecord) &&
+      (await completedPublishedPackageMatches(priorRecord, options.publicationKey))
+    ) {
+      const destPath = fromPackageRelative(
+        priorRecord.productRelativePath,
+        join(targetRoot, priorRecord.candidateName)
+      );
+      await retainPublishedSequences(priorRecord.candidateRoot);
+      return {
+        destPath,
+        relPath: relative(targetRoot, destPath),
+        committed: priorRecord.committed,
+        packageProductPaths: [destPath],
+      };
+    }
+
+    const token = randomUUID();
+    const prepared = await preparePackageCopy(snapshot, source, deps.independentCopies);
+    const { root: destinationPackageRoot, lease } = await reserveImportDirectory(
+      realTarget,
+      packageDirectoryName(snapshot, options.packageName)
+    );
+    const destinationPackageName = basename(destinationPackageRoot);
+    let promotionRecord: QuickLookPromotionRecord | null = null;
+    let published = false;
+    try {
+      const destinationIdentity = await physicalDirectoryIdentity(destinationPackageRoot);
+      if (!destinationIdentity)
+        throw new Error('Quick Look promotion destination is not a physical directory.');
+      promotionRecord = {
+        schema: QUICK_LOOK_PROMOTION_RECORD_SCHEMA,
+        state: 'active',
+        recordKey,
+        token,
+        realTarget,
+        candidateRoot: destinationPackageRoot,
+        candidateName: destinationPackageName,
+        candidateDevice: destinationIdentity.device,
+        candidateInode: destinationIdentity.inode,
+        productRelativePath: snapshot.productRelativePath,
+        files: prepared.files,
+        committed: false,
+      };
+      await writeQuickLookJournal(recordPath, promotionRecord);
+      await writeFile(
+        join(destinationPackageRoot, QUICK_LOOK_PROMOTION_OWNER_FILE),
+        `${JSON.stringify({ token })}\n`,
+        { flag: 'wx', mode: 0o600 }
+      );
+
+      await prepared.writeTo(destinationPackageRoot);
       if (
         !(await verifyPromotedPackage(
           destinationPackageRoot,
           snapshot.productRelativePath,
-          savedFiles
+          prepared.files
         ))
       ) {
         throw new Error('Copied Quick Look package does not match its verified snapshot.');
@@ -650,7 +677,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
       await writeQuickLookJournal(recordPath, promotionRecord);
       await rm(join(destinationPackageRoot, QUICK_LOOK_PROMOTION_OWNER_FILE), { force: true });
       published = true;
-      activeWriteLease?.allowGitPublication();
+      lease.allowGitPublication();
 
       const lexicalPackageRoot = join(targetRoot, destinationPackageName);
       const destPath = fromPackageRelative(snapshot.productRelativePath, lexicalPackageRoot);
@@ -661,7 +688,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
         try {
           const oid = await commitAllIfDirty(repoRoot, `Import ${relPath}`, {
             forceInclude: snapshot.files.map((file) =>
-              fromPackageRelative(file.relativePath, destinationPackageRoot!)
+              fromPackageRelative(file.relativePath, destinationPackageRoot)
             ),
           });
           committed = oid !== null;
@@ -679,7 +706,7 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
           error
         )
       );
-      if (lockManagedWorkspace) await retainPublishedSequences(lexicalPackageRoot);
+      await retainPublishedSequences(lexicalPackageRoot);
       return {
         destPath,
         relPath,
@@ -694,42 +721,10 @@ async function importQuickLookPackageIntoWorkspaceRootInternal(
           }
         }
       } finally {
-        activeWriteLease?.release();
+        lease.release();
       }
     }
-  };
-  return lockManagedWorkspace
-    ? withQuickLookWorkspacePublicationLock(deps.db, mutationRoot, operation)
-    : operation();
-}
-
-export async function importQuickLookPackageIntoWorkspaceRoot(
-  snapshot: VerifiedQuickLookPackageSnapshot,
-  targetRoot: string,
-  deps: QuickLookPackageImportDeps,
-  options: {
-    readonly commit?: boolean;
-    readonly recover?: boolean;
-    readonly packageName?: string;
-    readonly publicationKey?: string;
-  } = {}
-): Promise<ImportFileResult> {
-  return importQuickLookPackageIntoWorkspaceRootInternal(snapshot, targetRoot, deps, options, true);
-}
-
-async function importQuickLookPackageIntoWorkspaceRootLocked(
-  snapshot: VerifiedQuickLookPackageSnapshot,
-  targetRoot: string,
-  deps: QuickLookPackageImportDeps,
-  options: { readonly commit?: boolean; readonly recover?: boolean }
-): Promise<ImportFileResult> {
-  return importQuickLookPackageIntoWorkspaceRootInternal(
-    snapshot,
-    targetRoot,
-    deps,
-    options,
-    false
-  );
+  });
 }
 
 const QUICK_LOOK_SET_PROMOTION_SCHEMA = 'dnaforge.quick-look-set-promotion.v1';
@@ -913,6 +908,29 @@ function isCanonicalQuickLookSetRecord(record: QuickLookSetPromotionRecord): boo
   });
 }
 
+async function discardUnpublishedSet(record: QuickLookSetPromotionRecord, journalPath: string) {
+  if (await exactOwnedSetRoot(record, record.stagingRoot)) {
+    await rm(record.stagingRoot, { recursive: true, force: true });
+    await rm(journalPath, { force: true });
+    return true;
+  }
+  if (
+    (await exactSetRootIdentity(record, record.stagingRoot)) &&
+    (await ownerToken(record.stagingRoot)) === null
+  ) {
+    try {
+      await rmdir(record.stagingRoot);
+      await rm(journalPath, { force: true });
+      return true;
+    } catch (error) {
+      if (!isMissingPathError(error) && (error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') {
+        throw error;
+      }
+    }
+  }
+  return false;
+}
+
 async function recoverQuickLookSetPromotionRecord(
   journalPath: string,
   deps: ImportFileIntoWorkspaceDeps
@@ -966,24 +984,9 @@ async function recoverQuickLookSetPromotionRecord(
       await retirePackagePromotionRecordsForWorkspace(record.stagingRoot, dirname(journalPath));
       return;
     }
-    if (await exactOwnedSetRoot(record, record.stagingRoot)) {
-      await rm(record.stagingRoot, { recursive: true, force: true });
-      await rm(journalPath, { force: true });
+    if (await discardUnpublishedSet(record, journalPath)) {
+      await retirePackagePromotionRecordsForWorkspace(record.stagingRoot, dirname(journalPath));
       return;
-    }
-    if (
-      (await exactSetRootIdentity(record, record.stagingRoot)) &&
-      (await ownerToken(record.stagingRoot)) === null
-    ) {
-      try {
-        await rmdir(record.stagingRoot);
-        await rm(journalPath, { force: true });
-        return;
-      } catch (error) {
-        if (!isMissingPathError(error) && (error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') {
-          throw error;
-        }
-      }
     }
     const [stagingCandidate, finalCandidate] = await Promise.all([
       lstat(record.stagingRoot).catch(() => null),
@@ -1024,22 +1027,11 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
     };
   }
 
-  const realTarget = await realpath(targetRoot);
-  if (!(await stat(realTarget)).isDirectory()) {
-    throw new Error(`Import target is not a directory: ${targetRoot}`);
-  }
-  if (!(await isAdmittedWorkspaceDestination(deps.db, deps.managedRootDir, realTarget))) {
-    throw new Error('Refusing to import into an unknown workspace root.');
-  }
-
+  const realTarget = await admittedImportTarget(targetRoot, deps);
   const mutationRoot = findManagedRepoRoot(realTarget) ?? realTarget;
   return withQuickLookWorkspacePublicationLock(deps.db, mutationRoot, async () => {
     const sourceKey = quickLookSetRecordKey(snapshot, realTarget);
-    const recordKey = deps.independentCopies
-      ? createHash('sha256')
-          .update('independent:' + sourceKey)
-          .digest('hex')
-      : sourceKey;
+    const recordKey = publicationKey(sourceKey, deps.independentCopies);
     const recordPath = join(deps.promotionJournalRoot, `set-${recordKey}.json`);
     if (await lstat(recordPath).catch(() => null)) {
       await recoverQuickLookSetPromotionRecord(recordPath, deps);
@@ -1063,111 +1055,69 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
       );
     }
 
-    const extension = extname(snapshot.sourceFileName);
-    const sourceStem = snapshot.sourceFileName.slice(
-      0,
-      snapshot.sourceFileName.length - extension.length
+    const groupStem = importDirectoryName(
+      snapshot.sourceFileName.slice(
+        0,
+        snapshot.sourceFileName.length - extname(snapshot.sourceFileName).length
+      ),
+      'Imported sequences'
     );
-    const safeGroupStem =
-      sourceStem
-        .trim()
-        .replace(/[/\\:*?"<>|]+/gu, '-')
-        .replace(/^[.\s]+|[.\s]+$/gu, '') || 'Imported sequences';
+    const { root: finalRoot, lease } = await reserveImportDirectory(realTarget, groupStem);
     const token = randomUUID();
-    let finalRoot: string | null = null;
-    let journal: QuickLookSetPromotionRecord | null = null;
-    for (let suffix = 0; suffix <= 1000; suffix += 1) {
-      const candidate = join(
-        realTarget,
-        suffix === 0 ? safeGroupStem : `${safeGroupStem} (${suffix})`
-      );
-      try {
-        await mkdir(candidate, { recursive: false, mode: 0o700 });
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code === 'EEXIST' && suffix < 1000) continue;
-        throw error;
-      }
-      try {
-        const identity = await physicalDirectoryIdentity(candidate);
-        if (!identity) throw new Error('Quick Look set destination is not a physical directory.');
-        journal = {
-          schema: QUICK_LOOK_SET_PROMOTION_SCHEMA,
-          state: 'active',
-          recordKey,
-          token,
-          realTarget,
-          stagingRoot: candidate,
-          finalRoot: candidate,
-          device: identity.device,
-          inode: identity.inode,
-          sourceFileName: snapshot.sourceFileName,
-          records: [],
-          committed: false,
-        };
-        await writeQuickLookJournal(recordPath, journal);
-        await writeFile(
-          join(candidate, QUICK_LOOK_PROMOTION_OWNER_FILE),
-          `${JSON.stringify({ token })}\n`,
-          { flag: 'wx', mode: 0o600 }
-        );
-        finalRoot = candidate;
-        break;
-      } catch (error) {
-        if ((await ownerToken(candidate)) === token) {
-          await rm(candidate, { recursive: true, force: true });
-          await rm(recordPath, { force: true });
-        } else {
-          await rmdir(candidate).catch(() => undefined);
-          if (!(await lstat(candidate).catch(() => null))) {
-            await rm(recordPath, { force: true });
-          }
-        }
-        throw error;
-      }
-    }
-    if (!finalRoot || !journal) {
-      throw new Error('Could not choose a collision-free Quick Look group name.');
-    }
-
-    const stagingRoot = finalRoot;
+    let journal: QuickLookSetPromotionRecord | undefined;
     let published = false;
     try {
+      const identity = await physicalDirectoryIdentity(finalRoot);
+      if (!identity) throw new Error('Quick Look set destination is not a physical directory.');
+      journal = {
+        schema: QUICK_LOOK_SET_PROMOTION_SCHEMA,
+        state: 'active',
+        recordKey,
+        token,
+        realTarget,
+        stagingRoot: finalRoot,
+        finalRoot,
+        device: identity.device,
+        inode: identity.inode,
+        sourceFileName: snapshot.sourceFileName,
+        records: [],
+        committed: false,
+      };
+      await writeQuickLookJournal(recordPath, journal);
+      await writeFile(
+        join(finalRoot, QUICK_LOOK_PROMOTION_OWNER_FILE),
+        `${JSON.stringify({ token })}\n`,
+        { flag: 'wx', mode: 0o600 }
+      );
       const recordEntries: QuickLookSetPromotionRecord['records'][number][] = [];
       for (const record of snapshot.records) {
-        const promoted = await importQuickLookPackageIntoWorkspaceRootLocked(
-          record,
-          stagingRoot,
-          deps,
-          {
-            commit: false,
-            recover: false,
-          }
-        );
-        recordEntries.push({
-          recordId: record.recordId,
-          childName: basename(dirname(promoted.destPath)),
-          productRelativePath: record.productRelativePath,
-          files: deps.independentCopies
-            ? await Promise.all(
-                record.files.map(async (file) =>
-                  file.relativePath === '.forge/plasmid.json'
-                    ? {
-                        ...file,
-                        sha256: await sha256File(
-                          join(dirname(promoted.destPath), file.relativePath)
-                        ),
-                      }
-                    : file
-                )
-              )
-            : record.files,
-        });
+        if (
+          !(await exactOwnedSetRoot(journal, finalRoot)) ||
+          (await admittedImportTarget(finalRoot, deps)) !== finalRoot
+        ) {
+          throw new Error('The Quick Look group was replaced during import.');
+        }
+        const source = await inspectPackageSource(record);
+        const prepared = await preparePackageCopy(record, source, deps.independentCopies);
+        const child = await reserveImportDirectory(finalRoot, packageDirectoryName(record));
+        try {
+          await prepared.writeTo(child.root);
+          recordEntries.push({
+            recordId: record.recordId,
+            childName: basename(child.root),
+            productRelativePath: record.productRelativePath,
+            files: prepared.files,
+          });
+        } finally {
+          child.lease.release();
+        }
       }
       journal = { ...journal, records: recordEntries };
       await writeQuickLookJournal(recordPath, journal);
-      await retirePackagePromotionRecordsForWorkspace(stagingRoot, deps.promotionJournalRoot);
-      if (!(await verifyQuickLookSetAtRoot(journal, finalRoot))) {
+      if (
+        !(await exactOwnedSetRoot(journal, finalRoot)) ||
+        !(await verifyQuickLookSetAtRoot(journal, finalRoot))
+      ) {
         throw new Error('Copied Quick Look package set does not match its verified snapshot.');
       }
 
@@ -1175,6 +1125,7 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
       await writeQuickLookJournal(recordPath, journal);
       await rm(join(finalRoot, QUICK_LOOK_PROMOTION_OWNER_FILE), { force: true });
       published = true;
+      lease.allowGitPublication();
       let committed = false;
       const repoRoot = findManagedRepoRoot(realTarget);
       if (repoRoot) {
@@ -1194,27 +1145,17 @@ export async function importQuickLookGenerationIntoWorkspaceRoot(
       }
       journal = { ...journal, committed };
       await writeQuickLookJournal(recordPath, journal);
-      const completedGroupRoot = journal.finalRoot;
       await retainImportedPackages(
         deps,
         targetRoot,
-        journal.records.map((record) => join(completedGroupRoot, record.childName))
+        journal.records.map((record) => join(finalRoot, record.childName))
       );
       return quickLookSetResult(journal, targetRoot);
     } finally {
-      if (!published && (await exactOwnedSetRoot(journal, stagingRoot))) {
-        await retirePackagePromotionRecordsForWorkspace(stagingRoot, deps.promotionJournalRoot);
-        await rm(stagingRoot, { recursive: true, force: true });
-        await rm(recordPath, { force: true });
-      } else if (
-        !published &&
-        (await exactSetRootIdentity(journal, stagingRoot)) &&
-        (await ownerToken(stagingRoot)) === null
-      ) {
-        await rmdir(stagingRoot).catch(() => undefined);
-        if (!(await lstat(stagingRoot).catch(() => null))) {
-          await rm(recordPath, { force: true });
-        }
+      try {
+        if (!published && journal) await discardUnpublishedSet(journal, recordPath);
+      } finally {
+        lease.release();
       }
     }
   });
