@@ -1,32 +1,15 @@
 // @electron-lane linux
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
-import { launchStandaloneElectron } from './helpers/standalone-electron';
-import { test, expect, type ElectronApplication } from '@playwright/test';
-import { join } from 'path';
-import {
-  mkdtempSync,
-  mkdirSync,
-  writeFileSync,
-  openSync,
-  ftruncateSync,
-  closeSync,
-  rmSync,
-  existsSync,
-  unlinkSync,
-} from 'fs';
-import { homedir } from 'os';
-import { ELECTRON_E2E_API_PORT } from './helpers/e2e-api-port';
+import { test, expect } from './electron-fixtures';
+import { join } from 'node:path';
+import { closeSync, ftruncateSync, openSync } from 'node:fs';
 
-const TEST_API_PORT = ELECTRON_E2E_API_PORT;
+test.use({ startupMode: 'empty-e2e' });
 
-const TEST_USERDATA_ROOT = join(homedir(), '.waypoint-test');
-
-const FIXTURE_ROOT = join(homedir(), '.waypoint-test', 'oversized-fixtures');
 const HARD_CAP = 256 * 1024 * 1024;
 const FIXTURE_SIZE = 300 * 1024 * 1024;
 
 function createSparseFile(path: string, size: number): void {
-  mkdirSync(FIXTURE_ROOT, { recursive: true });
   const fd = openSync(path, 'w');
   try {
     ftruncateSync(fd, size);
@@ -35,95 +18,74 @@ function createSparseFile(path: string, size: number): void {
   }
 }
 
-test('persisted oversized tab is deferred on startup', async () => {
+test('persisted oversized tab is deferred on startup', async ({
+  electronApp,
+  relaunchElectron,
+  workspace,
+}) => {
   expect(FIXTURE_SIZE).toBeGreaterThan(HARD_CAP);
 
-  mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
-  const userDataDir = mkdtempSync(join(TEST_USERDATA_ROOT, 'oversize-startup-'));
-  writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
-
-  const fixturePath = join(FIXTURE_ROOT, `oversize-${process.pid}-${Date.now()}.gb`);
+  const fixturePath = join(workspace.dir, 'oversize.gb');
   createSparseFile(fixturePath, FIXTURE_SIZE);
+  const phase1Page = await electronApp.firstWindow();
+  await phase1Page.waitForLoadState('domcontentloaded');
+  await phase1Page.waitForSelector('body', { timeout: 20_000 });
 
-  let phase1: ElectronApplication | null = null;
-  let phase2: ElectronApplication | null = null;
-  try {
-    phase1 = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-    const phase1Page = await phase1.firstWindow();
-    await phase1Page.waitForLoadState('domcontentloaded');
-    await phase1Page.waitForSelector('body', { timeout: 20_000 });
-
-    await phase1Page.evaluate(
-      ({ fixture }) => {
-        const state = {
-          state: {
-            panels: {
-              main: {
-                id: 'main',
-                tabs: [
-                  {
-                    id: 'phase1-tab',
-                    type: 'sequence',
-                    entityId: fixture,
-                    label: fixture.split('/').pop() ?? 'oversize.gb',
-                  },
-                ],
-                activeTabId: 'phase1-tab',
-              },
+  await phase1Page.evaluate(
+    ({ fixture }) => {
+      const state = {
+        state: {
+          panels: {
+            main: {
+              id: 'main',
+              tabs: [
+                {
+                  id: 'phase1-tab',
+                  type: 'sequence',
+                  entityId: fixture,
+                  label: fixture.split('/').pop() ?? 'oversize.gb',
+                },
+              ],
+              activeTabId: 'phase1-tab',
             },
-            layout: { type: 'panel', panelId: 'main' },
-            focusedPanelId: 'main',
           },
-          version: 1,
-        };
-        localStorage.setItem('waypoint-desktop-canvas', JSON.stringify(state));
-      },
-      { fixture: fixturePath }
-    );
-    await phase1.close();
-    phase1 = null;
+          layout: { type: 'panel', panelId: 'main' },
+          focusedPanelId: 'main',
+        },
+        version: 1,
+      };
+      localStorage.setItem('waypoint-desktop-canvas', JSON.stringify(state));
+    },
+    { fixture: fixturePath }
+  );
+  const phase2 = await relaunchElectron(undefined, 'app');
+  const phase2Page = await phase2.firstWindow();
+  await phase2Page.waitForLoadState('domcontentloaded');
 
-    phase2 = await launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT });
-    const phase2Page = await phase2.firstWindow();
-    await phase2Page.waitForLoadState('domcontentloaded');
+  const pageErrors: string[] = [];
+  phase2Page.on('pageerror', (err) => pageErrors.push(err.message));
+  phase2Page.on('crash', () => pageErrors.push('renderer crashed'));
 
-    const pageErrors: string[] = [];
-    phase2Page.on('pageerror', (err) => pageErrors.push(err.message));
-    phase2Page.on('crash', () => pageErrors.push('renderer crashed'));
+  await phase2Page.waitForSelector('[data-testid="files-button"]', {
+    timeout: 20_000,
+  });
 
-    await phase2Page.waitForSelector('[data-testid="files-button"]', {
-      timeout: 20_000,
-    });
+  await phase2Page.waitForFunction(() => {
+    const ts = (window as unknown as RendererTestWindow).__test;
+    return ts?.getCanvasStore?.()?.oversizeScanComplete === true;
+  });
 
-    await phase2Page.waitForFunction(
-      () => {
-        const ts = (window as unknown as RendererTestWindow).__test;
-        return ts?.getCanvasStore?.()?.oversizeScanComplete === true;
-      },
-      { timeout: 10_000 }
-    );
-
-    const targetTabLoadStatus = await phase2Page.evaluate((target) => {
-      const ts = (window as unknown as RendererTestWindow).__test;
-      const store = ts?.getCanvasStore?.();
-      if (!store) return null;
-      for (const panel of Object.values(store.panels)) {
-        const tab = panel.tabs.find((t) => t.entityId === target);
-        if (tab) return tab.loadStatus ?? null;
-      }
-      return null;
-    }, fixturePath);
-    expect(targetTabLoadStatus).toBe('deferred-oversized');
-
-    expect(pageErrors).toEqual([]);
-  } finally {
-    if (phase2) await phase2.close().catch(() => undefined);
-    if (phase1) await phase1.close().catch(() => undefined);
-    rmSync(userDataDir, { recursive: true, force: true });
-    if (existsSync(fixturePath)) {
-      try {
-        unlinkSync(fixturePath);
-      } catch {}
+  const targetTabLoadStatus = await phase2Page.evaluate((target) => {
+    const ts = (window as unknown as RendererTestWindow).__test;
+    const store = ts?.getCanvasStore?.();
+    if (!store) return null;
+    for (const panel of Object.values(store.panels)) {
+      const tab = panel.tabs.find((t) => t.entityId === target);
+      if (tab) return tab.loadStatus ?? null;
     }
-  }
+    return null;
+  }, fixturePath);
+  expect(targetTabLoadStatus).toBe('deferred-oversized');
+
+  expect(pageErrors).toEqual([]);
 });

@@ -1,7 +1,7 @@
 // @electron-lane linux
-import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
+import { waitForFilesWindow } from './helpers/standalone-electron';
 import { expect, type ElectronApplication } from '@playwright/test';
-import { workspaceImportTest } from './fixtures/workspace-import-session';
+import { test } from './fixtures/workspace-import-files';
 import { join } from 'path';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'fs';
 import {
@@ -11,12 +11,6 @@ import {
 } from './custom-reference-import/native-open-dialog';
 import { openRootAddPicker } from './helpers/explorer-add-picker';
 
-const TEST_API_PORT = '8099';
-
-const test = workspaceImportTest(
-  (userDataDir) => launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT }),
-  (app) => app.close()
-);
 const PUC19 = readFileSync(
   join(__dirname, '../../test-fixtures/sequences/circular/pUC19.gb'),
   'utf8'
@@ -96,17 +90,15 @@ async function placeIntoFirstRoot(page: import('@playwright/test').Page) {
 
 test.describe('import wizard (L3)', () => {
   test('Add exposes the type-first agent, migration, and Registry import routes', async ({
-    importSession,
+    electronApp: app,
+    importFiles: { userDataDir, sourceDir },
   }) => {
-    const { userDataDir, sourceDir } = importSession;
     const zippedProject = join(userDataDir, 'agent-project.zip');
     writeFileSync(zippedProject, 'deterministic ZIP picker fixture');
 
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     mkdirSync(join(sourceDir, 'sequences'));
     writeFileSync(join(sourceDir, 'sequences', 'README.txt'), 'Sequence packages live here.\n');
-
-    const app = await importSession.launch();
     try {
       const { page, repoPath } = await bootWithWorkspace(app, sourceDir, 'in-place');
 
@@ -185,14 +177,12 @@ test.describe('import wizard (L3)', () => {
   });
 
   test('Add creates a real editable zero-base DNA sequence package in a nested folder', async ({
-    importSession,
+    electronApp: app,
+    importFiles: { sourceDir },
   }) => {
-    const { sourceDir } = importSession;
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
     mkdirSync(join(sourceDir, 'sequences'));
     writeFileSync(join(sourceDir, 'sequences', 'README.txt'), 'Sequence packages live here.\n');
-
-    const app = await importSession.launch();
     try {
       const { page, repoPath } = await bootWithWorkspace(app, sourceDir, 'in-place');
       const nestedDestination = join(repoPath, 'sequences');
@@ -322,15 +312,13 @@ test.describe('import wizard (L3)', () => {
   });
 
   test('Registry DNA import stores one managed artifact and auto-registers it', async ({
-    importSession,
+    electronApp: app,
+    importFiles: { sourceDir, looseDir },
   }) => {
-    const { sourceDir, looseDir } = importSession;
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
 
     const loosePath = join(looseDir, 'two-exon.gb');
     writeFileSync(loosePath, GB);
-
-    const app = await importSession.launch();
     const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
     await app.evaluate(({ dialog }, selectedPath) => {
@@ -382,16 +370,14 @@ test.describe('import wizard (L3)', () => {
   });
 
   test('Registry DNA import splits one real multi-record GenBank into every managed entity', async ({
-    importSession,
+    electronApp: app,
+    importFiles: { sourceDir, looseDir },
   }) => {
-    const { sourceDir, looseDir } = importSession;
     writeFileSync(join(sourceDir, 'seed.gb'), GB);
 
     const loosePath = join(looseDir, 'two-real-records.gb');
     const multiGenBank = `${PUC19.trimEnd()}\n${MIOC}`;
     writeFileSync(loosePath, multiGenBank);
-
-    const app = await importSession.launch();
     const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
     await app.evaluate(({ dialog }, selectedPath) => {
@@ -447,14 +433,14 @@ test.describe('import wizard (L3)', () => {
     expect(readFileSync(loosePath, 'utf8')).toBe(multiGenBank);
   });
 
-  test('Confirm copies the dropped file into the managed repo', async ({ importSession }) => {
-    const { sourceDir, looseDir } = importSession;
+  test('Confirm copies the dropped file into the managed repo', async ({
+    electronApp: app,
+    importFiles: { sourceDir, looseDir },
+  }) => {
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
 
     const loosePath = join(looseDir, 'two-exon.gb');
     writeFileSync(loosePath, GB);
-
-    const app = await importSession.launch();
     const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
     await fireImport(page, [loosePath]);
@@ -475,16 +461,14 @@ test.describe('import wizard (L3)', () => {
   });
 
   test('an ambiguous all-ACGT generic FASTA survives import byte-for-byte instead of becoming false DNA', async ({
-    importSession,
+    electronApp: app,
+    importFiles: { sourceDir, looseDir },
   }) => {
-    const { sourceDir, looseDir } = importSession;
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
 
     const loosePath = join(looseDir, 'ambiguous.fasta');
     const ambiguous = '>mystery\nACGTACGTACGTACGTACG\n';
     writeFileSync(loosePath, ambiguous);
-
-    const app = await importSession.launch();
     const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
     await fireImport(page, [loosePath]);
@@ -517,14 +501,14 @@ test.describe('import wizard (L3)', () => {
     expect(existsSync(join(repoPath, 'ambiguous.fasta'))).toBe(false);
   });
 
-  test('Cancel writes NOTHING to the managed repo', async ({ importSession }) => {
-    const { sourceDir, looseDir } = importSession;
+  test('Cancel writes NOTHING to the managed repo', async ({
+    electronApp: app,
+    importFiles: { sourceDir, looseDir },
+  }) => {
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
 
     const loosePath = join(looseDir, 'two-exon.gb');
     writeFileSync(loosePath, GB);
-
-    const app = await importSession.launch();
     const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
     const durableRootEntries = () =>
@@ -544,15 +528,13 @@ test.describe('import wizard (L3)', () => {
   });
 
   test('"Send an agent in" opens the chat with the imported file attached (D2)', async ({
-    importSession,
+    electronApp: app,
+    importFiles: { sourceDir, looseDir },
   }) => {
-    const { sourceDir, looseDir } = importSession;
     writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
 
     const loosePath = join(looseDir, 'two-exon.gb');
     writeFileSync(loosePath, GB);
-
-    const app = await importSession.launch();
     const { page, repoPath } = await bootWithWorkspace(app, sourceDir);
 
     await fireImport(page, [loosePath]);

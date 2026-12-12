@@ -1,30 +1,15 @@
 // @electron-lane linux
-import { standaloneElectronLaunchOptions } from './helpers/standalone-electron';
 import { expect, type ElectronApplication } from '@playwright/test';
-import { workspaceImportTest } from './fixtures/workspace-import-session';
+import { test, expectImportProfile } from './fixtures/workspace-import-files';
 import { join } from 'path';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'fs';
 import { execFileSync } from 'node:child_process';
 import { resolveEmbeddedGitDir, resolveGitBinary } from 'dugite';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
-import {
-  closeAndVerifyExited,
-  launchFixtureElectron,
-  fileTreeItemByName,
-} from './electron-fixtures';
+import { fileTreeItemByName } from './electron-fixtures';
 import { expectScientificMolstarDraw } from './helpers/expect-scientific-molstar-draw';
 import { waitForWorkspaceReconciliation } from './helpers/renderer-workspace-mount';
 
-const TEST_API_PORT = '8099';
-
-const test = workspaceImportTest(
-  (profile) =>
-    launchFixtureElectron(
-      profile,
-      standaloneElectronLaunchOptions(profile, { sidecarPort: TEST_API_PORT })
-    ),
-  closeAndVerifyExited
-);
 const PUC19 = readFileSync(
   join(__dirname, '../../test-fixtures/sequences/circular/pUC19.gb'),
   'utf8'
@@ -63,13 +48,14 @@ async function bootAndEnableManagedMount(
 }
 
 test('@tripwire managed workspace: mount imports a private git copy, indexes HEAD, opens a sequence, and survives restart', async ({
-  importSession,
+  electronApp: initialApp,
+  relaunchElectron,
+  importFiles: { userDataDir, sourceDir },
 }) => {
-  const { userDataDir, sourceDir } = importSession;
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
 
   const reconciliationFailures: string[] = [];
-  let app = await importSession.launch();
+  let app = initialApp;
   let page = await bootAndEnableManagedMount(app, sourceDir, reconciliationFailures);
   const managedRoot = join(userDataDir, 'managed-workspaces');
 
@@ -155,7 +141,8 @@ test('@tripwire managed workspace: mount imports a private git copy, indexes HEA
     { timeout: 15_000 }
   );
 
-  app = await importSession.launch();
+  app = await relaunchElectron(undefined, 'app');
+  await expectImportProfile(app, userDataDir);
   page = await bootAndEnableManagedMount(app, sourceDir, reconciliationFailures);
   // A fixed wait gives a duplicate import time to appear; polling for one entry would pass at once.
   await page.waitForTimeout(2_000);
@@ -165,9 +152,9 @@ test('@tripwire managed workspace: mount imports a private git copy, indexes HEA
 });
 
 test('managed workspace: a loose structure file becomes a molecular view package', async ({
-  importSession,
+  electronApp: app,
+  importFiles: { userDataDir, sourceDir },
 }) => {
-  const { userDataDir, sourceDir } = importSession;
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
   const coordinates = readFileSync(
     join(__dirname, '../../test-fixtures/structure-complexes/rcsb/1FS0.pdb'),
@@ -176,7 +163,6 @@ test('managed workspace: a loose structure file becomes a molecular view package
   writeFileSync(join(sourceDir, '1FS0.pdb'), coordinates);
 
   const reconciliationFailures: string[] = [];
-  const app = await importSession.launch();
   await bootAndEnableManagedMount(app, sourceDir, reconciliationFailures);
   const managedRoot = join(userDataDir, 'managed-workspaces');
   await expect
@@ -200,9 +186,9 @@ test('managed workspace: a loose structure file becomes a molecular view package
 });
 
 test('managed workspace: a binary CIF file becomes a molecular view with its exact bytes', async ({
-  importSession,
+  electronApp: app,
+  importFiles: { userDataDir, sourceDir },
 }) => {
-  const { userDataDir, sourceDir } = importSession;
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
   const bytes = readFileSync(
     join(__dirname, '../../test-fixtures/structure-complexes/rcsb/1FS0.bcif')
@@ -210,7 +196,6 @@ test('managed workspace: a binary CIF file becomes a molecular view with its exa
   writeFileSync(join(sourceDir, '1FS0.bcif'), bytes);
 
   const reconciliationFailures: string[] = [];
-  const app = await importSession.launch();
   const page = await bootAndEnableManagedMount(app, sourceDir, reconciliationFailures);
   const managedRoot = join(userDataDir, 'managed-workspaces');
   await expect
@@ -247,9 +232,9 @@ test('managed workspace: a binary CIF file becomes a molecular view with its exa
 });
 
 test('managed workspace: an old compute result folder stays indexed in place and its structure opens', async ({
-  importSession,
+  electronApp: app,
+  importFiles: { userDataDir, sourceDir },
 }) => {
-  const { userDataDir, sourceDir } = importSession;
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
   const jobDir = join(sourceDir, 'compute', 'boltz', 'r1');
   mkdirSync(jobDir, { recursive: true });
@@ -271,7 +256,6 @@ test('managed workspace: an old compute result folder stays indexed in place and
   writeFileSync(join(jobDir, 'compute-job.json'), record);
 
   const reconciliationFailures: string[] = [];
-  const app = await importSession.launch();
   const page = await bootAndEnableManagedMount(app, sourceDir, reconciliationFailures);
   const managedRoot = join(userDataDir, 'managed-workspaces');
   await expect
@@ -321,9 +305,9 @@ test('managed workspace: an old compute result folder stays indexed in place and
 });
 
 test('managed workspace: imports and retains a real long Unicode notebook path without a renderer error', async ({
-  importSession,
+  electronApp: app,
+  importFiles: { userDataDir, sourceDir },
 }) => {
-  const { userDataDir, sourceDir } = importSession;
   const folder = [
     ...Array(3).fill('qualification-parent-with-retained-original-names'),
     'notebooks',
@@ -336,7 +320,6 @@ test('managed workspace: imports and retains a real long Unicode notebook path w
   writeFileSync(join(sourceDir, relativePath), contents);
 
   const failures: string[] = [];
-  const app = await importSession.launch();
   const page = await bootAndEnableManagedMount(app, sourceDir, failures);
   const managedRoot = join(userDataDir, 'managed-workspaces');
   let repo = '';

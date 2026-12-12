@@ -1,16 +1,10 @@
 // @electron-lane linux
-import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
+import { waitForFilesWindow } from './helpers/standalone-electron';
 import { expect } from '@playwright/test';
-import { workspaceImportTest } from './fixtures/workspace-import-session';
+import { test } from './fixtures/workspace-import-files';
 import { join } from 'path';
 import { writeFileSync } from 'fs';
 
-const TEST_API_PORT = '8099';
-
-const test = workspaceImportTest(
-  (userDataDir) => launchStandaloneElectron(userDataDir, { sidecarPort: TEST_API_PORT }),
-  (app) => app.close()
-);
 const FILE_COUNT = 6;
 
 type ProgressEvent = {
@@ -28,14 +22,12 @@ type ProgressBridge = {
 };
 
 test('folder import emits determinate progress over IPC and cleans up the ghost row', async ({
-  importSession,
+  electronApp: app,
+  importFiles: { sourceDir },
 }) => {
-  const { sourceDir } = importSession;
   for (let i = 0; i < FILE_COUNT; i += 1) {
     writeFileSync(join(sourceDir, `seq-${i}.gb`), `LOCUS seq${i} ${100 + i} bp\nORIGIN\n//\n`);
   }
-
-  const app = await importSession.launch();
   const page = await waitForFilesWindow(app);
   await page.waitForFunction(
     () => Boolean((window as unknown as ProgressBridge).__test?.importFolderWithProgress),
