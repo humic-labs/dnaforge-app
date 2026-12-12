@@ -27,6 +27,7 @@ import { useOptionalReferenceContext } from '../../../entity-ref/reference-conte
 import { formatMolstarViewerDisplayError } from '../molstar-viewer-error';
 import type { SequenceViewerProps } from './SequenceViewer';
 import { StructureViewerFrame } from './StructureViewerFrame';
+import { useViewerHighlightGroups } from '../hooks/useSavedSelectionProjections';
 import { useNativeChainVisibility } from '../hooks/useNativeChainVisibility';
 import { residueLocationsForChain } from './SequenceTrack';
 import { useStructureLinkRegistry } from '../../../../structure-drawer/state/use-structure-link-registry';
@@ -77,7 +78,6 @@ import {
 } from '../utils/viewRecipe';
 import {
   chainMatchesScopes,
-  filterHighlightGroupsForScopes,
   filterInteractionStateForScopes,
   filterLigandsForScopes,
   filterSequenceDataForScopes,
@@ -280,18 +280,11 @@ export function LoadedViewer({ attrs, onUpdateAttrs, onReset, structureId }: Loa
     attrs.savedSelectionRefs,
     attrs.structureArtifactRef
   );
-  const mergedHighlightGroups = useMemo(
-    () => [...(attrs.highlightGroups ?? []), ...durableSelections.groups],
-    [attrs.highlightGroups, durableSelections.groups]
-  );
-  const activeHighlightGroups = useMemo(() => {
-    const durableIds = new Set((attrs.savedSelectionRefs ?? []).map((ref) => ref.selectionId));
-    return mergedHighlightGroups.filter((group) => !durableIds.has(group.id));
-  }, [attrs.savedSelectionRefs, mergedHighlightGroups]);
-  const scopedHighlightGroups = useMemo(
-    () =>
-      filterHighlightGroupsForScopes(activeHighlightGroups, scopedSequenceData, attrs, ligandData),
-    [activeHighlightGroups, scopedSequenceData, attrs, ligandData]
+  const { mergedHighlightGroups, scopedHighlightGroups } = useViewerHighlightGroups(
+    attrs,
+    durableSelections.groups,
+    scopedSequenceData,
+    ligandData
   );
 
   const hoveredResidueName3 = useHoveredResidueName(

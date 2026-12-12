@@ -116,16 +116,21 @@ describe('selections saved on a molecular view ', () => {
     );
   });
 
-  it('reloads a view-file selection for the viewer', async () => {
-    const saved = await saveOnView();
+  it('reads each view once when restoring several saved selections', async () => {
+    const first = await saveOnView();
+    const second = await saveOnView();
+    const read = vi.mocked(platform().molecularDocuments.read);
+    read.mockClear();
+    const refs = [first.ref, second.ref];
     const loaded = await loadSavedSelectionProjectionsFromFolders(
       [{ path: ROOT }],
-      [saved.ref],
+      refs,
       undefined
     );
     expect(loaded.errors).toEqual([]);
-    expect(loaded.groups).toHaveLength(1);
+    expect(loaded.groups.map((group) => group.id)).toEqual(refs.map((ref) => ref.selectionId));
     expect(loaded.groups[0].label).toBe('Pocket residues');
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it('renames a view-file selection by appending a revision', async () => {

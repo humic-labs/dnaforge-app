@@ -230,12 +230,13 @@ export async function loadSavedSelectionProjectionsFromFolders(
   groups: HighlightGroup[];
   errors: Array<{ ref: SavedSelectionViewRef; error: string }>;
 }> {
+  const views = new Map<string, MolecularDocument>();
   const groups: HighlightGroup[] = [];
   const errors: Array<{ ref: SavedSelectionViewRef; error: string }> = [];
   for (const ref of refs) {
     try {
       if (isMolecularViewPath(ref.artifactPath)) {
-        groups.push(await projectSelectionFromView(folders, ref));
+        groups.push(await projectSelectionFromView(folders, ref, views));
         continue;
       }
       const candidates = isAbsolutePathLike(ref.artifactPath)
@@ -243,7 +244,7 @@ export async function loadSavedSelectionProjectionsFromFolders(
         : folders.map((folder) => resolveWorkspaceArtifactPath(folder.path, ref.artifactPath));
       const uniqueCandidates = [...new Set(candidates)];
       const matches: Array<{ path: string; document: SavedResidueSelectionDocument }> = [];
-      const invalid: Array<{ path: string; error: string }> = [];
+      let firstInvalid: string | undefined;
       for (const path of uniqueCandidates) {
         if (!(await platform().fs.exists(path))) continue;
         try {
@@ -252,23 +253,13 @@ export async function loadSavedSelectionProjectionsFromFolders(
           );
           if (document.id === ref.selectionId) matches.push({ path, document });
         } catch (error) {
-          invalid.push({ path, error: error instanceof Error ? error.message : String(error) });
+          firstInvalid ??= `${path}: ${error instanceof Error ? error.message : String(error)}`;
         }
       }
-      if (matches.length === 0) {
-        if (invalid.length > 0) {
-          throw new Error(`${invalid[0].path}: ${invalid[0].error}`);
-        }
-        throw new Error(`artifact not found in mounted projects: ${ref.artifactPath}`);
-      }
-      if (matches.length > 1) {
-        throw new Error(
-          `selection identity is ambiguous across mounted projects: ${matches
-            .map((match) => match.path)
-            .join(', ')}`
-        );
-      }
-      const document = matches[0].document;
+      const { document } = uniqueSelectionMatch(
+        matches,
+        firstInvalid ?? `artifact not found in mounted projects: ${ref.artifactPath}`
+      );
       assertSavedSelectionStructureCompatibility(document, ref.revisionId, structureArtifactRef);
       groups.push(
         projectSavedSelectionRevisionToHighlightGroup(document, ref.revisionId, ref.visible)
@@ -280,40 +271,47 @@ export async function loadSavedSelectionProjectionsFromFolders(
   return { groups, errors };
 }
 
+function uniqueSelectionMatch<T extends { path: string }>(matches: T[], missing: string): T {
+  if (!matches.length) throw new Error(missing);
+  if (matches.length > 1) {
+    throw new Error(
+      `selection identity is ambiguous across mounted projects: ${matches.map((match) => match.path).join(', ')}`
+    );
+  }
+  return matches[0];
+}
+
 async function projectSelectionFromView(
   folders: ReadonlyArray<{ path: string }>,
-  ref: SavedSelectionViewRef
+  ref: SavedSelectionViewRef,
+  views: Map<string, MolecularDocument>
 ): Promise<HighlightGroup> {
-  const candidates = isAbsolutePathLike(ref.artifactPath)
-    ? folders
-        .filter(
-          (folder) => findWorkspaceRootForPath([...folders], ref.artifactPath) === folder.path
-        )
-        .map((folder) => ({ workspaceRoot: folder.path, path: ref.artifactPath }))
-    : folders.map((folder) => ({
-        workspaceRoot: folder.path,
-        path: resolveWorkspaceArtifactPath(folder.path, ref.artifactPath),
-      }));
+  const root = isAbsolutePathLike(ref.artifactPath)
+    ? findWorkspaceRootForPath([...folders], ref.artifactPath)
+    : undefined;
   const matches: Array<{
     path: string;
     view: MolecularDocument;
     selection: SavedResidueSelectionDocument;
   }> = [];
-  for (const candidate of candidates) {
-    if (!(await platform().fs.exists(candidate.path))) continue;
-    const view = (await platform().molecularDocuments.read(candidate)).document;
-    const selection = view.selections?.find((entry) => entry.id === ref.selectionId);
-    if (selection) matches.push({ path: candidate.path, view, selection });
+  for (const { path: workspaceRoot } of folders) {
+    if (root !== undefined && workspaceRoot !== root) continue;
+    const path = resolveWorkspaceArtifactPath(workspaceRoot, ref.artifactPath);
+    if (!(await platform().fs.exists(path))) continue;
+    const key = JSON.stringify([workspaceRoot, path]);
+    let view = views.get(key);
+    let selection = view?.selections?.find((entry) => entry.id === ref.selectionId);
+    if (!view || !selection?.revisions.some((revision) => revision.id === ref.revisionId)) {
+      view = (await platform().molecularDocuments.read({ workspaceRoot, path })).document;
+      views.set(key, view);
+      selection = view.selections?.find((entry) => entry.id === ref.selectionId);
+    }
+    if (selection) matches.push({ path, view, selection });
   }
-  if (matches.length === 0)
-    throw new Error(`selection not found in its molecular view: ${ref.artifactPath}`);
-  if (matches.length > 1)
-    throw new Error(
-      `selection identity is ambiguous across mounted projects: ${matches
-        .map((match) => match.path)
-        .join(', ')}`
-    );
-  const [{ view, selection }] = matches;
+  const { view, selection } = uniqueSelectionMatch(
+    matches,
+    `selection not found in its molecular view: ${ref.artifactPath}`
+  );
   assertSelectionMatchesView(selection, ref.revisionId, view);
   return projectSavedSelectionRevisionToHighlightGroup(selection, ref.revisionId, ref.visible);
 }
@@ -514,8 +512,7 @@ export async function createViewForSelection(input: {
       expectedRevision: null,
     });
     useWorkspaceStore.getState().bumpFileTreeRefresh();
-    const { readMolecularDocument } =
-      await import('../../../../molecular-documents/services');
+    const { readMolecularDocument } = await import('../../../../molecular-documents/services');
     const saved = await readMolecularDocument(path, input.workspaceRoot);
     return {
       attrs: {
