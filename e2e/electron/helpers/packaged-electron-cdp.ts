@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createServer } from 'net';
+import { reserveLoopbackPort } from '../fixtures/loopback-port-state.ts';
 import {
   chromium,
   type Browser,
@@ -53,22 +53,6 @@ export function selectRendererTarget(targets: CdpTarget[]): CdpTarget | undefine
   );
 }
 
-async function reserveLoopbackPort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (!address || typeof address === 'string') {
-        server.close();
-        reject(new Error('Could not reserve a packaged Electron CDP port'));
-        return;
-      }
-      server.close((error) => (error ? reject(error) : resolve(address.port)));
-    });
-  });
-}
-
 function waitForExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(true);
   return new Promise((resolve) => {
@@ -112,61 +96,56 @@ export async function savePackagedContextTrace(
   return saved === true;
 }
 
-export async function rendererHasMountedRoot(
-  target: CdpTarget,
-  timeoutMs: number
-): Promise<boolean> {
-  if (!target.webSocketDebuggerUrl || !target.url || target.url === ':') return false;
-  const webSocketDebuggerUrl = target.webSocketDebuggerUrl;
-
-  return new Promise<boolean>((resolve) => {
-    const socket = new WebSocket(webSocketDebuggerUrl);
-    let finishing = false;
-    let resolved = false;
-    let detachTimer: ReturnType<typeof setTimeout> | undefined;
-    const resolveOnce = (mounted: boolean): void => {
-      if (resolved) return;
-      resolved = true;
-      if (detachTimer) clearTimeout(detachTimer);
-      resolve(mounted);
-    };
-    const finish = (mounted: boolean): void => {
-      if (finishing) return;
-      finishing = true;
+function evaluateDebugTarget<T>(
+  url: string,
+  expression: string,
+  timeoutMs: number,
+  waitForDetach = false
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const socket = new WebSocket(url);
+    const detached = new Promise<void>((done) =>
+      socket.addEventListener('close', () => done(), { once: true })
+    );
+    let finished = false;
+    const finish = (outcome: () => void): void => {
+      if (finished) return;
+      finished = true;
       clearTimeout(timer);
-      if (socket.readyState === WebSocket.CLOSED) {
-        resolveOnce(mounted);
-        return;
-      }
-      socket.addEventListener('close', () => resolveOnce(mounted), { once: true });
       try {
-        socket.close();
-      } catch {
-        resolveOnce(false);
+        if (socket.readyState !== WebSocket.CLOSED) socket.close();
+      } catch (error) {
+        reject(error);
         return;
       }
-      detachTimer = setTimeout(() => resolveOnce(false), Math.min(500, Math.max(1, timeoutMs)));
-    };
-    const timer = setTimeout(() => finish(false), timeoutMs);
-
-    socket.addEventListener('error', () => finish(false));
-    socket.addEventListener('close', () => {
-      if (!finishing) {
-        finishing = true;
-        clearTimeout(timer);
-        resolveOnce(false);
+      if (waitForDetach && socket.readyState !== WebSocket.CLOSED) {
+        void settleWithin(
+          detached.then(() => true),
+          Math.min(500, Math.max(1, timeoutMs))
+        ).then((closed) =>
+          closed ? outcome() : reject(new Error('Packaged Electron debugger did not detach'))
+        );
+      } else {
+        outcome();
       }
-    });
+    };
+    const fail = (error: unknown): void => finish(() => reject(error));
+    const timer = setTimeout(
+      () => fail(new Error('Packaged Electron debug evaluation timed out')),
+      timeoutMs
+    );
+    socket.addEventListener('close', () =>
+      fail(new Error('Packaged Electron debugger disconnected'))
+    );
+    socket.addEventListener('error', () =>
+      fail(new Error('Packaged Electron inspector WebSocket failed'))
+    );
     socket.addEventListener('open', () => {
       socket.send(
         JSON.stringify({
           id: 1,
           method: 'Runtime.evaluate',
-          params: {
-            expression:
-              "document.readyState !== 'loading' && Boolean(document.getElementById('root')?.childElementCount)",
-            returnByValue: true,
-          },
+          params: { expression, awaitPromise: true, returnByValue: true },
         })
       );
     });
@@ -174,14 +153,44 @@ export async function rendererHasMountedRoot(
       try {
         const message = JSON.parse(String(event.data)) as {
           id?: number;
-          result?: { result?: { value?: unknown } };
+          error?: { message?: string };
+          result?: {
+            exceptionDetails?: { text?: string; exception?: { description?: string } };
+            result?: { value?: T };
+          };
         };
-        if (message.id === 1) finish(message.result?.result?.value === true);
-      } catch {
-        finish(false);
+        if (message.id !== 1) return;
+        if (message.error)
+          throw new Error(message.error.message ?? 'Packaged Electron evaluation failed');
+        const exception = message.result?.exceptionDetails;
+        if (exception)
+          throw new Error(
+            exception.exception?.description ??
+              exception.text ??
+              'Packaged Electron evaluation threw'
+          );
+        finish(() => resolve(message.result?.result?.value as T));
+      } catch (error) {
+        fail(error);
       }
     });
   });
+}
+
+export async function rendererHasMountedRoot(
+  target: CdpTarget,
+  timeoutMs: number
+): Promise<boolean> {
+  if (!target.webSocketDebuggerUrl || !target.url || target.url === ':') return false;
+  return evaluateDebugTarget<unknown>(
+    target.webSocketDebuggerUrl,
+    "document.readyState !== 'loading' && Boolean(document.getElementById('root')?.childElementCount)",
+    timeoutMs,
+    true
+  ).then(
+    (mounted) => mounted === true,
+    () => false
+  );
 }
 
 export async function closePackagedSession(
@@ -268,58 +277,7 @@ async function evaluateNodeInspector<T>(port: number, expression: string): Promi
     throw new Error('Packaged Electron exposed no main-process inspector target');
   }
 
-  return new Promise<T>((resolve, reject) => {
-    const socket = new WebSocket(webSocketDebuggerUrl);
-    const timer = setTimeout(() => {
-      socket.close();
-      reject(new Error('Packaged Electron main-process evaluation timed out'));
-    }, 10_000);
-    const finish = (callback: () => void): void => {
-      clearTimeout(timer);
-      socket.close();
-      callback();
-    };
-
-    socket.addEventListener('error', () => {
-      finish(() => reject(new Error('Packaged Electron main inspector WebSocket failed')));
-    });
-    socket.addEventListener('open', () => {
-      socket.send(
-        JSON.stringify({
-          id: 1,
-          method: 'Runtime.evaluate',
-          params: { expression, awaitPromise: true, returnByValue: true },
-        })
-      );
-    });
-    socket.addEventListener('message', (event) => {
-      const message = JSON.parse(String(event.data)) as {
-        id?: number;
-        error?: { message?: string };
-        result?: {
-          exceptionDetails?: { text?: string; exception?: { description?: string } };
-          result?: { value?: T };
-        };
-      };
-      if (message.id !== 1) return;
-      if (message.error) {
-        finish(() => reject(new Error(message.error?.message ?? 'Main-process evaluation failed')));
-        return;
-      }
-      if (message.result?.exceptionDetails) {
-        const details = message.result.exceptionDetails;
-        finish(() =>
-          reject(
-            new Error(
-              details.exception?.description ?? details.text ?? 'Main-process evaluation threw'
-            )
-          )
-        );
-        return;
-      }
-      finish(() => resolve(message.result?.result?.value as T));
-    });
-  });
+  return evaluateDebugTarget<T>(webSocketDebuggerUrl, expression, 10_000);
 }
 
 export async function launchPackagedManagedRuntime(options: LaunchPackagedElectronOptions) {
