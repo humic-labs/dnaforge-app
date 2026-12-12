@@ -292,7 +292,13 @@ jobs:
           AWS_DEFAULT_REGION: auto
           BUCKET: ${{ secrets.CANDIDATE_R2_BUCKET_NAME }}
           ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
-        run: aws s3 cp "$STAGE" "s3://$BUCKET/desktop/$VERSION/run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/macos-$ARCH/" --recursive --endpoint-url "https://$ACCOUNT.r2.cloudflarestorage.com" --only-show-errors
+        run: |
+          for attempt in 1 2 3; do
+            aws s3 cp "$STAGE" "s3://$BUCKET/desktop/$VERSION/run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/macos-$ARCH/" --recursive --endpoint-url "https://$ACCOUNT.r2.cloudflarestorage.com" --only-show-errors && exit 0
+            echo "::warning::Candidate upload attempt $attempt failed"
+            [ "$attempt" = 3 ] || sleep $((attempt * 30))
+          done
+          exit 1
 
   windows:
     name: Windows x64
@@ -411,7 +417,14 @@ jobs:
           AWS_DEFAULT_REGION: auto
           BUCKET: ${{ secrets.CANDIDATE_R2_BUCKET_NAME }}
           ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
-        run: aws s3 cp $env:STAGE "s3://$env:BUCKET/desktop/$env:VERSION/run-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT/windows-x64/" --recursive --endpoint-url "https://$env:ACCOUNT.r2.cloudflarestorage.com" --only-show-errors
+        run: |
+          foreach ($attempt in 1..3) {
+            aws s3 cp $env:STAGE "s3://$env:BUCKET/desktop/$env:VERSION/run-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT/windows-x64/" --recursive --endpoint-url "https://$env:ACCOUNT.r2.cloudflarestorage.com" --only-show-errors
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Write-Output "::warning::Candidate upload attempt $attempt failed"
+            if ($attempt -lt 3) { Start-Sleep -Seconds (30 * $attempt) }
+          }
+          exit 1
 
   qualify_macos:
     name: Qualify macOS ${{ matrix.arch }} install
