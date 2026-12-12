@@ -4,11 +4,10 @@ import { UI_COMPACT_FIELD_LABEL_CLASS } from '../../../../../components/ui/style
 
 import { StructureColorSelect } from './StructureColorSelect';
 
-import { memo, useState, useRef } from 'react';
+import { memo } from 'react';
 import type {
   Structure3dColorMode,
   ViewRecipe,
-  HighlightGroup,
   StructureScene,
   StructureComplexMember,
   StructureViewState,
@@ -16,7 +15,6 @@ import type {
 } from '../types';
 import { getColorOptions, type StructureScoreContext } from '../utils/structureScoreState';
 import { ViewRecipeDropdown } from './ViewRecipeDropdown';
-import { SelectionsDrawer } from './SelectionsDrawer';
 import { StructureFocusSelect } from './StructureFocusSelect';
 import { visualLayersForView } from '../utils/viewLayerOverrides';
 
@@ -33,8 +31,6 @@ interface ViewerControlsProps {
   scene?: StructureScene;
   view?: StructureViewState;
   focusableMembers?: StructureComplexMember[];
-  highlightGroups?: HighlightGroup[];
-  selectionLoadErrors?: ReadonlyArray<string>;
   sideChains?: StructureSideChainVisualizationState;
   onColorModeChange: (value: Structure3dColorMode) => void;
   onShowWaterChange: (value: boolean) => void;
@@ -42,9 +38,6 @@ interface ViewerControlsProps {
   onVisibleBackboneSideChainsChange?: (value: boolean) => void;
   onSelectRecipe: (recipe: ViewRecipe) => void;
   onFocusMemberChange?: (memberId: string) => void;
-  onActivateHighlight?: (groupId: string) => void;
-  onRenameHighlight?: (groupId: string, newLabel: string) => void | Promise<void>;
-  onDeleteHighlight?: (groupId: string) => void;
 }
 
 export const ViewerControls = memo(function ViewerControls({
@@ -58,8 +51,6 @@ export const ViewerControls = memo(function ViewerControls({
   scene,
   view,
   focusableMembers,
-  highlightGroups,
-  selectionLoadErrors,
   sideChains,
   onColorModeChange,
   onShowWaterChange,
@@ -67,14 +58,8 @@ export const ViewerControls = memo(function ViewerControls({
   onVisibleBackboneSideChainsChange,
   onSelectRecipe,
   onFocusMemberChange,
-  onActivateHighlight,
-  onRenameHighlight,
-  onDeleteHighlight,
 }: ViewerControlsProps) {
   const colorOptions = getColorOptions(source);
-  const [isSelectionsOpen, setIsSelectionsOpen] = useState(false);
-  const selectionsCount = highlightGroups?.length || 0;
-  const selectionsContainerRef = useRef<HTMLDivElement>(null);
   const focusMembers = focusableMembers ?? scene?.members ?? [];
   const visualLayers = view ? visualLayersForView(view) : [];
   const showFocusControl =
@@ -149,32 +134,6 @@ export const ViewerControls = memo(function ViewerControls({
           </label>
         )}
       </div>
-
-      {onActivateHighlight && onRenameHighlight && onDeleteHighlight && (
-        <div ref={selectionsContainerRef} className="mt-auto pt-2 border-t border-border">
-          <button
-            onClick={() => setIsSelectionsOpen(!isSelectionsOpen)}
-            className={`w-full text-[10px] px-1.5 py-1 rounded border transition-colors ${
-              selectionsCount > 0
-                ? 'border-accent text-accent hover:bg-accent/10'
-                : 'border-border text-fg-muted wp-interactive'
-            }`}
-          >
-            Selections{selectionsCount > 0 ? ` (${selectionsCount})` : ''}
-          </button>
-          <SelectionsDrawer
-            isOpen={isSelectionsOpen}
-            onClose={() => setIsSelectionsOpen(false)}
-            highlightGroups={highlightGroups || []}
-            loadErrors={selectionLoadErrors}
-            onActivate={onActivateHighlight}
-            onRename={onRenameHighlight}
-            onDelete={onDeleteHighlight}
-            triggerRef={selectionsContainerRef}
-            layout="sidebar"
-          />
-        </div>
-      )}
     </div>
   );
 });
