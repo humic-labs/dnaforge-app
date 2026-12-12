@@ -59,7 +59,6 @@ type FixtureHold = {
 };
 
 const retainedFixtures = new Set<FixtureHold>();
-let latestFailure: FixtureHold | undefined;
 
 function deferredClose() {
   let resolve!: (value: void | PromiseLike<void>) => void;
@@ -71,6 +70,36 @@ function deferredClose() {
   return { promise, resolve, reject };
 }
 
+function trackClose(operation: () => Promise<void>) {
+  let pending: Promise<void> | undefined;
+  let outcome: Outcome = 'not-requested';
+  return {
+    get outcome() {
+      return outcome;
+    },
+    run(): Promise<void> {
+      if (pending) return pending;
+      const completion = deferredClose();
+      pending = completion.promise;
+      void pending.catch(() => undefined);
+      outcome = 'pending';
+      const reject = (error: unknown) => {
+        outcome = 'rejected';
+        completion.reject(error);
+      };
+      try {
+        operation().then(() => {
+          outcome = 'returned';
+          completion.resolve(undefined);
+        }, reject);
+      } catch (error) {
+        reject(error);
+      }
+      return pending;
+    },
+  };
+}
+
 export async function useStdioClient<C extends FixtureClient>(
   client: C,
   inner: PublicStdioTransport,
@@ -80,27 +109,16 @@ export async function useStdioClient<C extends FixtureClient>(
     observe?: (observation: StdioFixtureObservation) => void | Promise<void>;
   }
 ): Promise<void> {
-  if (
-    latestFailure?.unresolved ||
-    retainedFixtures.size >= 3 ||
-    [...retainedFixtures].some((hold) => hold.unresolved)
-  ) {
+  if (retainedFixtures.size >= 3 || [...retainedFixtures].some((hold) => hold.unresolved)) {
     throw new Error('Unresolved MCP fixture lifetime; retain handles for ROOT attention');
   }
 
   const publicClose = deferredClose();
   const pids = new Set<number>();
   let start: Outcome = 'not-requested';
-  let clientClose: Outcome = 'not-requested';
-  let sdkTransportClose: Outcome = 'not-requested';
   let publicCloseObserved = false;
-  let clientClosePromise: Promise<void> | undefined;
-  let transportClosePromise: Promise<void> | undefined;
-  let primaryPresent = false;
-  let primary: unknown;
   let closeFailurePresent = false;
   let closeFailure: unknown;
-  let firstSecondaryPresent = false;
   let firstSecondary: unknown;
   let secondaryCount = 0;
   let observerRetired = false;
@@ -119,11 +137,7 @@ export async function useStdioClient<C extends FixtureClient>(
   retainedFixtures.add(hold);
 
   const secondary = (stage: string, error: unknown): void => {
-    if (!firstSecondaryPresent) {
-      firstSecondaryPresent = true;
-      firstSecondary = error;
-    }
-    secondaryCount++;
+    if (secondaryCount++ === 0) firstSecondary = error;
 
     if (hold.secondary.length < 8) hold.secondary.push({ stage, error });
   };
@@ -157,6 +171,10 @@ export async function useStdioClient<C extends FixtureClient>(
     }
   };
 
+  const transportClose = trackClose(() => {
+    rememberPid();
+    return inner.close();
+  });
   const transport: PublicStdioTransport = {
     get pid() {
       return inner.pid;
@@ -216,73 +234,29 @@ export async function useStdioClient<C extends FixtureClient>(
     send(message, sendOptions) {
       return inner.send(message, sendOptions);
     },
-    close() {
-      if (transportClosePromise) return transportClosePromise;
-      const completion = deferredClose();
-      transportClosePromise = completion.promise;
-
-      void completion.promise.catch(() => undefined);
-      rememberPid();
-      sdkTransportClose = 'pending';
-      try {
-        const pending = inner.close();
-        pending.then(
-          () => {
-            sdkTransportClose = 'returned';
-            completion.resolve(undefined);
-          },
-          (error: unknown) => {
-            sdkTransportClose = 'rejected';
-            completion.reject(error);
-          }
-        );
-      } catch (error) {
-        sdkTransportClose = 'rejected';
-        completion.reject(error);
-      }
-      return completion.promise;
-    },
+    close: transportClose.run,
   };
   hold.transport = transport;
 
-  const closeClientOnce = (): Promise<void> => {
-    if (clientClosePromise) return clientClosePromise;
-    const completion = deferredClose();
-    clientClosePromise = completion.promise;
-    void completion.promise.catch(() => undefined);
+  const requiresAttention = () =>
+    start !== 'not-requested' && (!publicCloseObserved || pids.size === 0);
+  const clientClose = trackClose(() => {
     rememberPid();
-    hold.unresolved = start !== 'not-requested' && (!publicCloseObserved || pids.size === 0);
-    clientClose = 'pending';
-    try {
-      const pending = originalClientClose.call(client);
-      pending.then(
-        () => {
-          clientClose = 'returned';
-          completion.resolve(undefined);
-        },
-        (error: unknown) => {
-          clientClose = 'rejected';
-          completion.reject(error);
-        }
-      );
-    } catch (error) {
-      clientClose = 'rejected';
-      completion.reject(error);
-    }
-    return completion.promise;
-  };
+    hold.unresolved = requiresAttention();
+    return originalClientClose.call(client);
+  });
   const snapshot = (phase: StdioFixtureObservation['phase']): StdioFixtureObservation => ({
     label: options.label,
     phase,
     start,
-    clientClose,
-    sdkTransportClose,
+    clientClose: clientClose.outcome,
+    sdkTransportClose: transportClose.outcome,
     retainedPids: [...pids],
     publicTransportCloseObserved: publicCloseObserved,
     closeEvidence: 'PUBLIC_TRANSPORT_CALLBACK_ONLY',
-    primaryPresent,
+    primaryPresent: hold.primaryPresent,
     secondaryFailureCount: secondaryCount,
-    rootAttentionRequired: start !== 'not-requested' && (!publicCloseObserved || pids.size === 0),
+    rootAttentionRequired: requiresAttention(),
     outerLifetimeStatus: 'UNKNOWN_REQUIRES_NATIVE_SUPERVISION',
     childExitStatus: null,
     childSignal: null,
@@ -303,24 +277,22 @@ export async function useStdioClient<C extends FixtureClient>(
   };
 
   try {
-    client.close = closeClientOnce;
+    client.close = clientClose.run;
     await client.connect(transport);
     await use(client);
   } catch (error) {
-    primaryPresent = true;
-    primary = error;
     hold.primaryPresent = true;
     hold.primary = error;
   }
 
   try {
-    await closeClientOnce();
+    await clientClose.run();
   } catch (error) {
     closeFailurePresent = true;
     closeFailure = error;
     secondary('client-close', error);
   }
-  hold.unresolved = start !== 'not-requested' && (!publicCloseObserved || pids.size === 0);
+  hold.unresolved = requiresAttention();
   await report('sdk-close-settled');
   if (start !== 'not-requested') {
     await publicClose.promise;
@@ -328,10 +300,9 @@ export async function useStdioClient<C extends FixtureClient>(
   hold.unresolved = start !== 'not-requested' && pids.size === 0;
   await report(start === 'not-requested' ? 'not-started' : 'public-close-observed');
   if (!hold.unresolved) retainedFixtures.delete(hold);
-  if (primaryPresent || firstSecondaryPresent || hold.unresolved) latestFailure = hold;
-  if (primaryPresent) throw primary;
+  if (hold.primaryPresent) throw hold.primary;
   if (closeFailurePresent) throw closeFailure;
-  if (firstSecondaryPresent) throw firstSecondary;
+  if (secondaryCount) throw firstSecondary;
   if (hold.unresolved) {
     throw new Error('MCP public PID was not observed; lifetime UNKNOWN, retain ROOT attention');
   }
