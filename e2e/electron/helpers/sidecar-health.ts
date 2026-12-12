@@ -26,16 +26,28 @@ export async function waitForSidecar(apiUrl?: string): Promise<void> {
     .toBe(true);
 }
 
-export async function waitForSidecarHttpStatus(apiUrl: string): Promise<void> {
+export async function waitForSidecarHttpStatus(
+  apiUrl: string,
+  {
+    timeout,
+    intervals,
+    requestTimeout,
+  }: { timeout: number; intervals: number[]; requestTimeout?: number } = explicitUrlPolling()
+): Promise<void> {
   const url = healthUrl(apiUrl);
   await expect
-    .poll(async () => {
-      try {
-        const response = await fetch(url);
-        return response.ok ? 'ok' : `http-${response.status}`;
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-    }, explicitUrlPolling())
+    .poll(
+      async () => {
+        try {
+          const response = await fetch(url, {
+            signal: requestTimeout ? AbortSignal.timeout(requestTimeout) : undefined,
+          });
+          return response.ok ? 'ok' : `http-${response.status}`;
+        } catch (error) {
+          return error instanceof Error ? error.message : String(error);
+        }
+      },
+      { timeout, intervals }
+    )
     .toBe('ok');
 }

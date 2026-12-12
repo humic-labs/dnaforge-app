@@ -3,7 +3,11 @@ import { ELECTRON_MAIN } from './electron-application-paths';
 
 export function standaloneElectronLaunchOptions(
   userDataDir: string,
-  { workspaceDir, sidecarPort }: { workspaceDir?: string; sidecarPort?: string } = {}
+  {
+    workspaceDir,
+    sidecarPort,
+    disableGpu = true,
+  }: { workspaceDir?: string; sidecarPort?: string; disableGpu?: boolean } = {}
 ) {
   const { DESKTOP_DEV_PORT: _unused, ...env } = process.env;
   const sandbox = process.env.CI ? ['--no-sandbox'] : [];
@@ -21,7 +25,12 @@ export function standaloneElectronLaunchOptions(
         ];
   return {
     args,
-    env: { ...env, ELECTRON_DISABLE_GPU: '1', NODE_ENV: 'test', WAYPOINT_TEST: '1' },
+    env: {
+      ...env,
+      ...(disableGpu ? { ELECTRON_DISABLE_GPU: '1' } : {}),
+      NODE_ENV: 'test',
+      WAYPOINT_TEST: '1',
+    },
     timeout: 30_000,
   };
 }
