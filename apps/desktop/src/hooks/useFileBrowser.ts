@@ -4,10 +4,14 @@ import {
   captureProjectLifecycle,
   type ProjectLifecycle,
 } from '../features/workspace-loader/workspace-telemetry';
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useMemo, useCallback, useEffect, useRef } from 'react';
+import { createStore, useStore } from 'zustand';
 import { platform } from '../platform';
 
-import { pathIsAtOrUnder, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  pathIsAtOrUnder,
+  stripTrailingSep,
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { registerWorkspaceDisplayParticipant } from '../services/workspace-display-participants';
 import { readExpandedPaths, writeExpandedPaths } from '../shared/ui-persistence';
 import { retainExpandedBranch } from '../shared/tree-expansion';
@@ -76,29 +80,22 @@ export interface ProjectTreeReceipt {
   phase: 'tree_ready' | 'tree_partial' | 'tree_failed';
 }
 
-export interface UseFileBrowserReturn {
+interface FileBrowserState {
   projectTreeReceipt?: ProjectTreeReceipt;
-
   entries: FileEntry[];
-
+  expandedPaths: Set<string>;
   loading: boolean;
-
   error: string | null;
-
   catalogEntriesByParent: ReadonlyMap<string, readonly WorkspaceBrowserCatalogEntry[]>;
-
   partialError: WorkspaceBrowserPartialError | null;
+}
 
+export interface UseFileBrowserReturn extends FileBrowserState {
   refresh: () => Promise<void>;
-
   expandDirectory: (path: string) => Promise<void>;
-
   expandPathChain: (paths: string[]) => Promise<void>;
-
   collapseDirectory: (path: string) => void;
   collapseOtherDirectories: (path: string) => void;
-
-  expandedPaths: Set<string>;
 }
 
 function getExtension(filename: string): string | null {
@@ -346,25 +343,25 @@ export function useFileBrowser(
   persistExpansion = false,
   listingMode: BrowserListingMode = 'workspace'
 ): UseFileBrowserReturn {
-  const [entries, setEntries] = useState<FileEntry[]>([]);
-  const [projectTreeReceipt, setProjectTreeReceipt] = useState<ProjectTreeReceipt>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [catalogEntriesByParent, setCatalogEntriesByParent] = useState<
-    ReadonlyMap<string, readonly WorkspaceBrowserCatalogEntry[]>
-  >(new Map());
-  const [partialError, setPartialError] = useState<WorkspaceBrowserPartialError | null>(null);
-
-  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(() =>
-    persistExpansion && workspacePath ? new Set(readExpandedPaths(workspacePath)) : new Set()
+  const { tree, listDirectory } = useMemo(
+    () => ({
+      tree: createStore<FileBrowserState>(() => ({
+        entries: [],
+        expandedPaths: new Set(
+          persistExpansion && workspacePath ? readExpandedPaths(workspacePath) : []
+        ),
+        loading: false,
+        error: null,
+        partialError: null,
+        catalogEntriesByParent: new Map(),
+      })),
+      listDirectory: workspacePath
+        ? (path: string) => readDirectoryEntries(workspacePath, path, listingMode)
+        : null,
+    }),
+    [listingMode, persistExpansion, workspacePath]
   );
-
-  const expandedRootRef = useRef<string | null>(
-    persistExpansion && workspacePath ? workspacePath : null
-  );
-  const entriesRef = useRef(entries);
-  const expandedPathsRef = useRef(expandedPaths);
-
+  const state = useStore(tree);
   const loadGenerationRef = useRef(0);
 
   const mountedRef = useRef(true);
@@ -376,26 +373,14 @@ export function useFileBrowser(
     };
   }, []);
 
-  useEffect(() => {
-    entriesRef.current = entries;
-  }, [entries]);
-
-  useEffect(() => {
-    expandedPathsRef.current = expandedPaths;
-  }, [expandedPaths]);
-
   const loadRoot = useCallback(
     async (options?: {
       preserveExpanded?: boolean;
-      restore?: boolean;
       rejectOnFailure?: boolean;
       beforePublish?: () => void;
     }) => {
-      if (!workspacePath) {
+      if (!workspacePath || !listDirectory) {
         options?.beforePublish?.();
-        setEntries([]);
-        setCatalogEntriesByParent(new Map());
-        setPartialError(null);
         return false;
       }
 
@@ -405,38 +390,32 @@ export function useFileBrowser(
           ? captureProjectLifecycle(workspacePath)
           : undefined;
       options?.beforePublish?.();
-      setProjectTreeReceipt(undefined);
       const isCurrent = () => mountedRef.current && loadGenerationRef.current === generation;
-
-      if (options?.restore && persistExpansion) {
-        const seeded = new Set(readExpandedPaths(workspacePath));
-        expandedPathsRef.current = seeded;
-        expandedRootRef.current = workspacePath;
-        setExpandedPaths(seeded);
-      }
-
-      setLoading(true);
-      setError(null);
-      setPartialError(null);
+      tree.setState({
+        projectTreeReceipt: undefined,
+        loading: true,
+        error: null,
+        partialError: null,
+      });
 
       try {
-        const rootListing = await readDirectoryEntries(workspacePath, workspacePath, listingMode);
+        const replayExpanded = options?.preserveExpanded;
+        const pathsToRestore = replayExpanded
+          ? Array.from(tree.getState().expandedPaths).sort((a, b) => a.length - b.length)
+          : [];
+        const rootListing = await listDirectory(workspacePath);
         const refreshed = new Map<string, FileEntry[]>();
         const nextCatalogEntries = new Map<string, readonly WorkspaceBrowserCatalogEntry[]>([
           [workspacePath, rootListing.catalog],
         ]);
         let nextPartialError = rootListing.partialError;
-        const replayExpanded = options?.preserveExpanded || options?.restore;
-        const pathsToRestore = replayExpanded
-          ? Array.from(expandedPathsRef.current).sort((a, b) => a.length - b.length)
-          : [];
 
-        const gone: string[] = [];
+        const missing = new Set<string>();
         const restoredDirectories = await mapAtFixedConcurrency(
           pathsToRestore,
           EXPANDED_DIRECTORY_READ_CONCURRENCY,
           (path) =>
-            readDirectoryEntries(workspacePath, path, listingMode).then(
+            listDirectory(path).then(
               (listing) => ({ listing }) as const,
               (error: unknown) => ({ error }) as const
             )
@@ -454,77 +433,62 @@ export function useFileBrowser(
             console.error(`Failed to refresh expanded directory ${expandedPath}:`, err);
             if (options?.rejectOnFailure && !isMissingDirectoryError(err)) throw err;
             refreshed.set(expandedPath, []);
-            if (isMissingDirectoryError(err)) gone.push(expandedPath);
+            if (isMissingDirectoryError(err)) missing.add(expandedPath);
           }
         }
 
         if (isCurrent()) {
           options?.beforePublish?.();
-          setProjectTreeReceipt({
-            lifecycle,
-            phase: nextPartialError ? 'tree_partial' : 'tree_ready',
-          });
-          setEntries((currentEntries) => {
-            const next = preserveExpandedChildren(
-              rootListing.files,
-              currentEntries,
-              expandedPathsRef.current,
-              refreshed
-            );
-            entriesRef.current = next;
-            return next;
-          });
-          setCatalogEntriesByParent((previous) => {
-            const next = new Map(nextCatalogEntries);
-            for (const path of expandedPathsRef.current) {
-              const catalog = previous.get(path);
-              if (!next.has(path) && catalog) next.set(path, catalog);
+          tree.setState((current) => {
+            const expandedPaths = replayExpanded ? current.expandedPaths : new Set<string>();
+            const survivingPaths = missing.size
+              ? new Set([...expandedPaths].filter((path) => !missing.has(path)))
+              : expandedPaths;
+            for (const path of survivingPaths) {
+              const catalog = current.catalogEntriesByParent.get(path);
+              if (!nextCatalogEntries.has(path) && catalog) nextCatalogEntries.set(path, catalog);
             }
-            return next;
+            return {
+              entries: preserveExpandedChildren(
+                rootListing.files,
+                current.entries,
+                current.expandedPaths,
+                refreshed
+              ),
+              catalogEntriesByParent: nextCatalogEntries,
+              expandedPaths: survivingPaths,
+              partialError: nextPartialError,
+              projectTreeReceipt: {
+                lifecycle,
+                phase: nextPartialError ? 'tree_partial' : 'tree_ready',
+              },
+            };
           });
-          setPartialError(nextPartialError);
-
-          if (!replayExpanded) {
-            const nextExpandedPaths = new Set<string>();
-            expandedPathsRef.current = nextExpandedPaths;
-            setExpandedPaths(nextExpandedPaths);
-          } else if (gone.length > 0) {
-            const nextExpandedPaths = new Set(expandedPathsRef.current);
-            for (const dead of gone) nextExpandedPaths.delete(dead);
-            expandedPathsRef.current = nextExpandedPaths;
-            setExpandedPaths(nextExpandedPaths);
-          }
         }
         return isCurrent();
       } catch (err) {
         if (!isCurrent()) return false;
-        // Main closes a project before this window removes its tree, so a read in between finds
-        // nothing to list.
+        options?.beforePublish?.();
+        const cleared = { entries: [], catalogEntriesByParent: new Map(), partialError: null };
         if (isClosedProjectError(err)) {
-          options?.beforePublish?.();
-          entriesRef.current = [];
-          setEntries([]);
-          setCatalogEntriesByParent(new Map());
-          setPartialError(null);
+          tree.setState(cleared);
           return true;
         }
         console.error('Failed to read workspace directory:', err);
-        options?.beforePublish?.();
-        setProjectTreeReceipt({ lifecycle, phase: 'tree_failed' });
-        setError(toUserMessage(err, 'failure.failed-to-read-directory'));
-        entriesRef.current = [];
-        setEntries([]);
-        setCatalogEntriesByParent(new Map());
-        setPartialError(null);
+        tree.setState({
+          ...cleared,
+          projectTreeReceipt: { lifecycle, phase: 'tree_failed' },
+          error: toUserMessage(err, 'failure.failed-to-read-directory'),
+        });
         if (options?.rejectOnFailure) throw err;
         return false;
       } finally {
         if (isCurrent()) {
-          setLoading(false);
+          tree.setState({ loading: false });
         }
       }
     },
-    [listingMode, persistExpansion, workspacePath]
+    [listDirectory, listingMode, persistExpansion, workspacePath, tree]
   );
 
   useEffect(() => {
@@ -560,146 +524,116 @@ export function useFileBrowser(
   }, [loadRoot, listingMode, persistExpansion, workspacePath]);
 
   useEffect(() => {
-    void loadRoot(persistExpansion ? { restore: true } : { preserveExpanded: false });
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadRoot]);
+    void loadRoot({ preserveExpanded: persistExpansion });
+  }, [loadRoot, persistExpansion]);
 
   useEffect(() => {
-    if (!persistExpansion || !workspacePath) return;
-    if (expandedRootRef.current !== workspacePath) return;
-    writeExpandedPaths(workspacePath, Array.from(expandedPaths));
-  }, [expandedPaths, workspacePath, persistExpansion]);
+    if (persistExpansion && workspacePath)
+      writeExpandedPaths(workspacePath, [...state.expandedPaths]);
+  }, [state.expandedPaths, workspacePath, persistExpansion]);
 
-  const expandDirectory = useCallback(
-    async (path: string) => {
-      const showChildren = (children: FileEntry[] | undefined, expanded = false) => {
-        setEntries((entries) => {
-          const next = updateEntriesWithChildren(entries, path, children, children === undefined);
-          entriesRef.current = next;
-          if (expanded) expandedPathsRef.current = new Set([...expandedPathsRef.current, path]);
-          return next;
-        });
-      };
-      showChildren(undefined);
-
+  const loadDirectory = useCallback(
+    async (path: string, reveal: boolean) => {
+      if (!listDirectory) return;
+      if (!reveal)
+        tree.setState(({ entries }) => ({
+          entries: updateEntriesWithChildren(entries, path, undefined, true),
+        }));
       try {
-        if (!workspacePath) return;
-        const children = await readDirectoryEntries(workspacePath, path, listingMode);
-        if (mountedRef.current) {
-          showChildren(children.files, true);
-          setCatalogEntriesByParent((previous) => new Map(previous).set(path, children.catalog));
-          if (children.partialError) setPartialError(children.partialError);
-          setExpandedPaths((prev) => {
-            const next = new Set([...prev, path]);
-            expandedPathsRef.current = next;
-            return next;
-          });
-        }
-      } catch (err) {
-        console.error(`Failed to read directory ${path}:`, err);
-        if (mountedRef.current) showChildren([]);
-      }
-    },
-    [listingMode, workspacePath]
-  );
-
-  const expandPathChain = useCallback(
-    async (paths: string[]) => {
-      const uniquePaths = paths.filter((path, index) => path && paths.indexOf(path) === index);
-      if (uniquePaths.length === 0) return;
-
-      let nextEntries = entriesRef.current;
-      const nextExpandedPaths = new Set(expandedPathsRef.current);
-      let changed = false;
-
-      for (const [index, path] of uniquePaths.entries()) {
-        const entry = findFileEntryByPath(nextEntries, path);
-        if (!entry?.isDirectory) continue;
-
-        const nextPath = uniquePaths[index + 1];
-        const needsRefresh =
-          nextPath !== undefined &&
-          pathIsAtOrUnder(nextPath, path) &&
-          !findFileEntryByPath(nextEntries, nextPath);
-        if (entry.children !== undefined && !needsRefresh) {
-          if (!nextExpandedPaths.has(path)) {
-            nextExpandedPaths.add(path);
-            changed = true;
-          }
-          continue;
-        }
-
-        try {
-          if (!workspacePath) break;
-          const children = await readDirectoryEntries(workspacePath, path, listingMode);
-          const cached = new Map((entry.children ?? []).map((child) => [child.path, child]));
+        const children = await listDirectory(path);
+        if (!mountedRef.current) return;
+        tree.setState((current) => {
+          const directory = findFileEntryByPath(current.entries, path);
+          if (!directory?.isDirectory) return current;
+          const cached = new Map((directory.children ?? []).map((child) => [child.path, child]));
           const files = children.files.map((child) => {
             const previous = cached.get(child.path);
             return child.isDirectory && previous?.isDirectory
               ? { ...child, children: previous.children, isLoading: previous.isLoading }
               : child;
           });
-          nextEntries = updateEntriesWithChildren(nextEntries, path, files, false);
-          setCatalogEntriesByParent((previous) => new Map(previous).set(path, children.catalog));
-          if (children.partialError) setPartialError(children.partialError);
-          nextExpandedPaths.add(path);
-          changed = true;
-        } catch (err) {
-          console.error(`Failed to read directory ${path}:`, err);
-          nextEntries = updateEntriesWithChildren(nextEntries, path, [], false);
-
-          nextExpandedPaths.delete(path);
-          changed = true;
-        }
-      }
-
-      if (changed && mountedRef.current) {
-        entriesRef.current = nextEntries;
-        expandedPathsRef.current = nextExpandedPaths;
-        setEntries(nextEntries);
-        setExpandedPaths(nextExpandedPaths);
+          return {
+            entries: updateEntriesWithChildren(current.entries, path, files, false),
+            catalogEntriesByParent: new Map(current.catalogEntriesByParent).set(
+              path,
+              children.catalog
+            ),
+            partialError: children.partialError ?? current.partialError,
+            expandedPaths: new Set(current.expandedPaths).add(path),
+          };
+        });
+      } catch (err) {
+        console.error(`Failed to read directory ${path}:`, err);
+        if (mountedRef.current)
+          tree.setState((current) => {
+            const expandedPaths = new Set(current.expandedPaths);
+            if (reveal) expandedPaths.delete(path);
+            return {
+              entries: updateEntriesWithChildren(current.entries, path, [], false),
+              expandedPaths,
+            };
+          });
       }
     },
-    [listingMode, workspacePath]
+    [listDirectory, tree]
   );
 
-  const collapseDirectory = useCallback((path: string) => {
-    setExpandedPaths((prev) => {
-      const next = new Set<string>();
-      for (const candidate of prev) {
-        if (candidate === path || pathIsAtOrUnder(candidate, path)) continue;
-        next.add(candidate);
-      }
-      expandedPathsRef.current = next;
-      return next;
-    });
-  }, []);
+  const expandDirectory = useCallback(
+    (path: string) => loadDirectory(path, false),
+    [loadDirectory]
+  );
 
-  const collapseOtherDirectories = useCallback((path: string) => {
-    setExpandedPaths((previous) => {
-      const next = retainExpandedBranch(previous, path);
-      expandedPathsRef.current = next;
-      return next;
-    });
-  }, []);
+  const expandPathChain = useCallback(
+    async (paths: string[]) => {
+      const uniquePaths = [...new Set(paths.filter(Boolean))];
+      for (const [index, path] of uniquePaths.entries()) {
+        const { entries, expandedPaths } = tree.getState();
+        const entry = findFileEntryByPath(entries, path);
+        if (!entry?.isDirectory) continue;
+        const nextPath = uniquePaths[index + 1];
+        if (
+          entry.children === undefined ||
+          (nextPath && pathIsAtOrUnder(nextPath, path) && !findFileEntryByPath(entries, nextPath))
+        ) {
+          await loadDirectory(path, true);
+        } else if (!expandedPaths.has(path)) {
+          tree.setState({ expandedPaths: new Set(expandedPaths).add(path) });
+        }
+      }
+    },
+    [tree, loadDirectory]
+  );
+
+  const collapseDirectory = useCallback(
+    (path: string) => {
+      tree.setState(({ expandedPaths }) => ({
+        expandedPaths: new Set(
+          [...expandedPaths].filter((candidate) => !pathIsAtOrUnder(candidate, path))
+        ),
+      }));
+    },
+    [tree]
+  );
+
+  const collapseOtherDirectories = useCallback(
+    (path: string) => {
+      tree.setState(({ expandedPaths }) => ({
+        expandedPaths: retainExpandedBranch(expandedPaths, path),
+      }));
+    },
+    [tree]
+  );
 
   const refresh = useCallback(async () => {
     await loadRoot({ preserveExpanded: true });
   }, [loadRoot]);
 
   return {
-    projectTreeReceipt,
-    entries,
-    loading,
-    error,
-    catalogEntriesByParent,
-    partialError,
+    ...state,
     refresh,
     expandDirectory,
     expandPathChain,
     collapseDirectory,
     collapseOtherDirectories,
-    expandedPaths,
   };
 }

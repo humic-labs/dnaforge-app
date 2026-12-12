@@ -77,6 +77,31 @@ describe('useFileBrowser', () => {
     installListChildrenMock();
   });
 
+  it('keeps a sibling folder open when an earlier file reveal finishes', async () => {
+    const held = Promise.withResolvers<void>();
+    platformMocks.readDir.mockImplementation(async (path: string) => {
+      if (path === '/lab/a') await held.promise;
+      const names = path === '/lab' ? ['a', 'b'] : ['notes.txt'];
+      return names.map((name) => ({ name, isDirectory: path === '/lab', isFile: path !== '/lab' }));
+    });
+    const { result } = renderHook(() => useFileBrowser('/lab'));
+    await waitFor(() => expect(result.current.entries).toHaveLength(2));
+    let reveal!: Promise<void>;
+    act(() => {
+      reveal = result.current.expandPathChain(['/lab/a']);
+    });
+    await act(() => result.current.expandDirectory('/lab/b'));
+    await act(async () => {
+      held.resolve();
+      await reveal;
+    });
+    expect(result.current.expandedPaths).toEqual(new Set(['/lab/a', '/lab/b']));
+    expect(result.current.entries.map((entry) => entry.children?.[0].name)).toEqual([
+      'notes.txt',
+      'notes.txt',
+    ]);
+  });
+
   it('retains children revealed while an earlier root refresh is in flight', async () => {
     const directories: Record<
       string,
