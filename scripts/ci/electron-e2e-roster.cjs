@@ -31,7 +31,7 @@ const HELP =
   'Make the first line of the spec: // @electron-lane linux | macos-gpu | manual: <reason> | live-provider: <reason> | informational';
 
 function parseLane(content, spec) {
-  const [first, ...rest] = content.replace(/^﻿/u, '').split(/\r?\n/u);
+  const [first, ...rest] = content.replace(/^\uFEFF/u, '').split(/\r?\n/u);
   if (rest.some((line) => line.includes('@electron-lane')))
     throw new Error(`${spec} mentions @electron-lane after its first line. ${HELP}`);
   const match = LANE_LINE.exec(first);

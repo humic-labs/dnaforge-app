@@ -777,6 +777,7 @@ export function registerBenchlingMigrationHandlers({
       if (released) return;
       released = true;
       unsubscribe?.();
+      unsubscribe = undefined;
       void Promise.all(managedPaths.map(releasePreparedArchive));
     };
     const discard = (runId: string) => {
