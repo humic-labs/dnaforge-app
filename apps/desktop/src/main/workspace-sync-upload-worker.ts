@@ -259,20 +259,19 @@ const DEFAULT_RETRY_BASE_DELAY_MS = 5_000;
 const DEFAULT_RETRY_MAX_DELAY_MS = 5 * 60_000;
 const DEFAULT_MAX_ATTEMPTS = 5;
 
+interface ActiveUpload {
+  job?: { id: string; workspaceUuid: string };
+  controller: AbortController;
+  result: Promise<WorkspaceSyncUploadRunResult>;
+}
+
 export class WorkspaceSyncUploadWorker {
   private readonly timers = new Map<string, unknown>();
-  private readonly activeFlushCounts = new Map<string, number>();
-  private readonly activeFlushes = new Map<Promise<WorkspaceSyncUploadRunResult>, string>();
+  private readonly activeFlushes = new Map<string, Promise<WorkspaceSyncUploadRunResult>>();
   private readonly remotePullLeases = new Set<string>();
   private readonly deferredChangesDuringPull = new Set<string>();
   private readonly deferredChangesDuringUpload = new Set<string>();
-  private readonly activeUploadWorkspaces = new Set<string>();
-  private readonly activeUploadJobIds = new Set<string>();
-  private readonly activeUploadRunsByJobId = new Map<
-    string,
-    Promise<WorkspaceSyncUploadRunResult>
-  >();
-  private readonly activeRequestControllers = new Set<AbortController>();
+  private readonly activeUploads = new Set<ActiveUpload>();
   private readonly pausedWorkspaces = new Set<string>();
   private stopping = false;
 
@@ -292,30 +291,34 @@ export class WorkspaceSyncUploadWorker {
     this.deferredChangesDuringPull.clear();
     this.deferredChangesDuringUpload.clear();
     this.pausedWorkspaces.clear();
-    for (const controller of this.activeRequestControllers) controller.abort();
+    for (const { controller } of this.activeUploads) controller.abort();
   }
 
   async stopAndWaitForIdle(): Promise<void> {
     this.beginStopping();
     await this.waitForIdle();
-    this.activeFlushCounts.clear();
     this.remotePullLeases.clear();
   }
 
   async waitForIdle(workspaceUuid?: string): Promise<void> {
-    let active = this.activeFlushPromises(workspaceUuid);
-    while (active.length > 0) {
+    while (true) {
+      const active = workspaceUuid === undefined ? [...this.activeFlushes.values()] : [];
+      const flush = workspaceUuid === undefined ? undefined : this.activeFlushes.get(workspaceUuid);
+      if (flush) active.push(flush);
+      for (const upload of this.activeUploads) {
+        if (workspaceUuid === undefined || upload.job?.workspaceUuid === workspaceUuid)
+          active.push(upload.result);
+      }
+      if (!active.length) return;
       await Promise.allSettled(active);
-      active = this.activeFlushPromises(workspaceUuid);
     }
   }
 
-  private activeFlushPromises(workspaceUuid?: string): Promise<WorkspaceSyncUploadRunResult>[] {
-    return [...this.activeFlushes.entries()]
-      .filter(([, activeWorkspaceUuid]) =>
-        workspaceUuid ? activeWorkspaceUuid === workspaceUuid : true
-      )
-      .map(([promise]) => promise);
+  private hasActiveUpload(workspaceUuid: string) {
+    return (
+      this.activeFlushes.has(workspaceUuid) ||
+      [...this.activeUploads].some((upload) => upload.job?.workspaceUuid === workspaceUuid)
+    );
   }
 
   pauseWorkspace(workspaceUuid: string): void {
@@ -334,7 +337,7 @@ export class WorkspaceSyncUploadWorker {
   }
 
   getActiveUploadJobIds(): readonly string[] {
-    return [...this.activeUploadJobIds];
+    return [...this.activeUploads].flatMap(({ job }) => (job ? [job.id] : []));
   }
 
   beginRemotePull(workspaceUuid: string): boolean {
@@ -342,8 +345,7 @@ export class WorkspaceSyncUploadWorker {
       this.stopping ||
       this.pausedWorkspaces.has(workspaceUuid) ||
       this.remotePullLeases.has(workspaceUuid) ||
-      this.activeUploadWorkspaces.has(workspaceUuid) ||
-      (this.activeFlushCounts.get(workspaceUuid) ?? 0) > 0 ||
+      this.hasActiveUpload(workspaceUuid) ||
       this.timers.has(workspaceUuid)
     ) {
       return false;
@@ -370,10 +372,7 @@ export class WorkspaceSyncUploadWorker {
       this.deferredChangesDuringPull.add(workspaceUuid);
       return;
     }
-    if (
-      this.activeUploadWorkspaces.has(workspaceUuid) ||
-      (this.activeFlushCounts.get(workspaceUuid) ?? 0) > 0
-    ) {
+    if (this.hasActiveUpload(workspaceUuid)) {
       this.deferredChangesDuringUpload.add(workspaceUuid);
       return;
     }
@@ -404,147 +403,164 @@ export class WorkspaceSyncUploadWorker {
       return Promise.resolve({ status: 'idle' });
     }
 
-    const existing = [...this.activeFlushes.entries()].find(
-      ([, activeWorkspaceUuid]) => activeWorkspaceUuid === workspaceUuid
-    )?.[0];
+    const existing = this.activeFlushes.get(workspaceUuid);
     if (existing) return existing;
-
-    const flush = withActiveFilesystemWork(() => this.runFlushWorkspace(workspaceUuid, options));
-    this.activeFlushes.set(flush, workspaceUuid);
-    void flush.then(
-      () => this.activeFlushes.delete(flush),
-      () => this.activeFlushes.delete(flush)
+    const flush = withActiveFilesystemWork(() =>
+      this.runFlushWorkspace(workspaceUuid, options).finally(() => {
+        this.activeFlushes.delete(workspaceUuid);
+        this.scheduleDeferredUpload(workspaceUuid);
+      })
     );
+    this.activeFlushes.set(workspaceUuid, flush);
     return flush;
+  }
+
+  private scheduleDeferredUpload(workspaceUuid: string) {
+    if (
+      !this.hasActiveUpload(workspaceUuid) &&
+      this.deferredChangesDuringUpload.delete(workspaceUuid)
+    ) {
+      this.scheduleWorkspaceChanged(workspaceUuid);
+    }
   }
 
   private async runFlushWorkspace(
     workspaceUuid: string,
     options: { force?: boolean }
   ): Promise<WorkspaceSyncUploadRunResult> {
-    this.activeFlushCounts.set(workspaceUuid, (this.activeFlushCounts.get(workspaceUuid) ?? 0) + 1);
+    const existing = this.timers.get(workspaceUuid);
+    if (existing) {
+      this.clearDebounceTimer(existing);
+      this.timers.delete(workspaceUuid);
+    }
+
+    let queued: WorkspaceSyncQueueJob | null;
     try {
-      const existing = this.timers.get(workspaceUuid);
-      if (existing) {
-        this.clearDebounceTimer(existing);
-        this.timers.delete(workspaceUuid);
-      }
+      queued = await this.enqueueUpload(workspaceUuid, options);
+    } catch (error) {
+      if (errorCode(error) === 'LOCAL_CAPTURE_OBSOLETE')
+        this.deferredChangesDuringUpload.add(workspaceUuid);
+      throw error;
+    }
+    if (!queued) return { status: 'idle' };
 
-      let queued: WorkspaceSyncQueueJob | null;
-      try {
-        queued = await this.enqueueUpload(workspaceUuid, options);
-      } catch (error) {
-        if (errorCode(error) === 'LOCAL_CAPTURE_OBSOLETE')
-          this.deferredChangesDuringUpload.add(workspaceUuid);
-        throw error;
-      }
-      if (!queued) return { status: 'idle' };
-
-      if (queued.status === 'blocked') {
-        const activeAccountId = await this.deps.getActiveAccountId();
-        const binding = requireBindingByWorkspaceUuid(this.db, workspaceUuid);
-        if (
-          queued.errorCode === 'ACCOUNT_PAUSED' &&
-          activeAccountId !== null &&
-          activeAccountId === binding.owner_account_id
-        ) {
-          queued = resumeAccountPausedWorkspaceSyncJob(this.db, {
-            id: queued.id,
-            activeAccountId,
-            nowMs: this.nowMs(),
-          });
-        }
-        if (queued.status === 'blocked') {
-          return {
-            status: 'failed',
-            job: queued,
-            errorCode: queued.errorCode ?? 'ACCOUNT_PAUSED',
-          };
-        }
-      }
-
-      if (queued.status === 'failed') {
-        if (options.force && isForceRetryableWorkspaceSyncFailure(queued)) {
-          const retryJob = queued;
-          await this.withDatabaseFence(() =>
-            this.db.transaction(() => {
-              const before = getWorkspaceSyncQueueJob(this.db, retryJob.id);
-              const nowMs = this.nowMs();
-              const requeued = requeueWorkspaceSyncJob(this.db, {
-                id: retryJob.id,
-                nowMs,
-                resetAttemptCount: true,
-              });
-              if (before?.status === 'failed' && requeued.status === 'pending') {
-                acceptWorkspaceSyncUploadTelemetry(this.db, {
-                  job: requeued,
-                  ownerAccountId: requireBindingByWorkspaceUuid(this.db, workspaceUuid)
-                    .owner_account_id,
-                  nowMs,
-                  retry: true,
-                  parentOperationId: before.acceptedOperationId,
-                });
-              }
-            })()
-          );
-          publishWorkspaceSyncUploadTelemetry(this.db, retryJob.id);
-        } else {
-          return {
-            status: 'failed',
-            job: queued,
-            errorCode: queued.errorCode ?? 'UNKNOWN',
-          };
-        }
-      } else if (queued.status === 'retry_wait' && options.force) {
-        requeueWorkspaceSyncJob(this.db, {
+    if (queued.status === 'blocked') {
+      const activeAccountId = await this.deps.getActiveAccountId();
+      const binding = requireBindingByWorkspaceUuid(this.db, workspaceUuid);
+      if (
+        queued.errorCode === 'ACCOUNT_PAUSED' &&
+        activeAccountId !== null &&
+        activeAccountId === binding.owner_account_id
+      ) {
+        queued = resumeAccountPausedWorkspaceSyncJob(this.db, {
           id: queued.id,
+          activeAccountId,
           nowMs: this.nowMs(),
-          resetAttemptCount: false,
         });
       }
-
-      const result = await this.runNext(queued.id);
-      if (result.status !== 'idle') return result;
-
-      const unclaimed = getWorkspaceSyncQueueJob(this.db, queued.id);
-      if (unclaimed?.status === 'succeeded') return result;
-      return {
-        status: 'failed',
-        job: unclaimed ?? queued,
-        errorCode: unclaimed?.errorCode ?? 'UPLOAD_NOT_PERFORMED',
-      };
-    } finally {
-      const remaining = (this.activeFlushCounts.get(workspaceUuid) ?? 1) - 1;
-      if (remaining === 0) {
-        this.activeFlushCounts.delete(workspaceUuid);
-        if (
-          this.deferredChangesDuringUpload.delete(workspaceUuid) &&
-          isWorkspaceSyncBindingEnabled(this.db, workspaceUuid)
-        ) {
-          this.scheduleWorkspaceChanged(workspaceUuid);
-        }
-      } else {
-        this.activeFlushCounts.set(workspaceUuid, remaining);
+      if (queued.status === 'blocked') {
+        return {
+          status: 'failed',
+          job: queued,
+          errorCode: queued.errorCode ?? 'ACCOUNT_PAUSED',
+        };
       }
     }
+
+    if (queued.status === 'failed') {
+      if (options.force && isForceRetryableWorkspaceSyncFailure(queued)) {
+        const retryJob = queued;
+        await this.withDatabaseFence(() =>
+          this.db.transaction(() => {
+            const before = getWorkspaceSyncQueueJob(this.db, retryJob.id);
+            const nowMs = this.nowMs();
+            const requeued = requeueWorkspaceSyncJob(this.db, {
+              id: retryJob.id,
+              nowMs,
+              resetAttemptCount: true,
+            });
+            if (before?.status === 'failed' && requeued.status === 'pending') {
+              acceptWorkspaceSyncUploadTelemetry(this.db, {
+                job: requeued,
+                ownerAccountId: requireBindingByWorkspaceUuid(this.db, workspaceUuid)
+                  .owner_account_id,
+                nowMs,
+                retry: true,
+                parentOperationId: before.acceptedOperationId,
+              });
+            }
+          })()
+        );
+        publishWorkspaceSyncUploadTelemetry(this.db, retryJob.id);
+      } else {
+        return {
+          status: 'failed',
+          job: queued,
+          errorCode: queued.errorCode ?? 'UNKNOWN',
+        };
+      }
+    } else if (queued.status === 'retry_wait' && options.force) {
+      requeueWorkspaceSyncJob(this.db, {
+        id: queued.id,
+        nowMs: this.nowMs(),
+        resetAttemptCount: false,
+      });
+    }
+
+    const result = await this.runNext(queued.id);
+    if (result.status !== 'idle') return result;
+
+    const unclaimed = getWorkspaceSyncQueueJob(this.db, queued.id);
+    if (unclaimed?.status === 'succeeded') return result;
+    return {
+      status: 'failed',
+      job: unclaimed ?? queued,
+      errorCode: unclaimed?.errorCode ?? 'UPLOAD_NOT_PERFORMED',
+    };
   }
 
-  async runNext(jobId?: string): Promise<WorkspaceSyncUploadRunResult> {
-    const existingRun = jobId ? this.activeUploadRunsByJobId.get(jobId) : undefined;
-    if (existingRun) return existingRun;
+  runNext(jobId?: string): Promise<WorkspaceSyncUploadRunResult> {
+    const existing = this.activeJob(jobId);
+    if (existing) return existing.result;
+    if (this.stopping) return Promise.resolve({ status: 'idle' });
+    const upload: ActiveUpload = {
+      controller: new AbortController(),
+      result: Promise.resolve().then(async () => {
+        let result: WorkspaceSyncUploadRunResult | undefined;
+        try {
+          result = await this.runUpload(upload, jobId);
+          return result;
+        } finally {
+          this.activeUploads.delete(upload);
+          if (upload.job && result?.status === 'uploaded')
+            this.scheduleDeferredUpload(upload.job.workspaceUuid);
+        }
+      }),
+    };
+    this.activeUploads.add(upload);
+    return upload.result;
+  }
+
+  private activeJob(jobId: string | undefined) {
+    return jobId ? [...this.activeUploads].find(({ job }) => job?.id === jobId) : undefined;
+  }
+
+  private async runUpload(
+    upload: ActiveUpload,
+    jobId?: string
+  ): Promise<WorkspaceSyncUploadRunResult> {
     if (this.stopping) return { status: 'idle' };
     const nowMs = this.nowMs();
     const activeAccountId = await this.deps.getActiveAccountId();
-    const runClaimedWhileResolvingAccount = jobId
-      ? this.activeUploadRunsByJobId.get(jobId)
-      : undefined;
-    if (runClaimedWhileResolvingAccount) return runClaimedWhileResolvingAccount;
     if (this.stopping) return { status: 'idle' };
     let job: WorkspaceSyncQueueJob | null = null;
     let telemetryOperationId: string | null = null;
     let binding: WorkspaceBindingRow;
     const releaseClaimFence = await acquireWorkspaceSyncDatabaseFence(this.db);
     try {
+      const alreadyClaimed = this.activeJob(jobId)?.result;
+      if (alreadyClaimed) return alreadyClaimed;
+      if (this.stopping) return { status: 'idle' };
       job = claimNextWorkspaceSyncJob(this.db, {
         activeAccountId,
         deviceId: this.deps.deviceId,
@@ -575,281 +591,252 @@ export class WorkspaceSyncUploadWorker {
       if (job) publishWorkspaceSyncUploadTelemetry(this.db, job.id);
     }
 
-    const activeRun = (async (): Promise<WorkspaceSyncUploadRunResult> => {
-      this.activeUploadWorkspaces.add(binding.workspace_uuid);
-      this.activeUploadJobIds.add(job.id);
-      const requestController = new AbortController();
-      this.activeRequestControllers.add(requestController);
-      let uploadSucceeded = false;
-      try {
-        if (!binding.remote_workspace_id) {
-          throw Object.assign(new Error('Workspace is not bound to a remote sync workspace.'), {
-            code: 'MISSING_REMOTE_BINDING',
-            retryable: false,
-          });
-        }
+    upload.job = { id: job.id, workspaceUuid: binding.workspace_uuid };
+    try {
+      if (!binding.remote_workspace_id) {
+        throw Object.assign(new Error('Workspace is not bound to a remote sync workspace.'), {
+          code: 'MISSING_REMOTE_BINDING',
+          retryable: false,
+        });
+      }
 
-        const releaseMutation = await acquireWorkspaceSyncMutationLease(binding.workspace_path);
-        const uploadClient = this.client();
-        let prepared: Awaited<
-          ReturnType<WorkspaceSyncUploadWorker['loadOrCaptureDurableSnapshot']>
-        >;
+      const releaseMutation = await acquireWorkspaceSyncMutationLease(binding.workspace_path);
+      const uploadClient = this.client();
+      let prepared: Awaited<ReturnType<WorkspaceSyncUploadWorker['loadOrCaptureDurableSnapshot']>>;
+      try {
+        const releasePreparationFence = await acquireWorkspaceSyncDatabaseFence(this.db);
         try {
-          const releasePreparationFence = await acquireWorkspaceSyncDatabaseFence(this.db);
-          try {
-            await assertWorkspaceMigrationActionsSettled(binding.workspace_path);
-            await recoverNativeCatalogRecordPublications({
-              db: this.db,
-              workspacePath: binding.workspace_path,
-              runDatabase: (operation) => operation(),
-            });
-          } finally {
-            releasePreparationFence();
-          }
-          prepared = await this.loadOrCaptureDurableSnapshot(binding, job, releaseMutation);
-          await this.withDatabaseFence(() => {
-            this.assertCaptureBindingCurrent(binding);
-            this.assertScientificSnapshot(prepared.snapshot, binding.workspace_id);
-            assertWorkspaceSyncUploadSnapshotFitsWire(prepared.snapshot, job.baseRemoteVersionId, {
-              allowManifest: uploadClient.supportsManifest === true,
-            });
-            attachRunningWorkspaceSyncSnapshot(this.db, {
-              id: job.id,
-              localHeadSha: job.localHeadSha,
-              bundleContentSha256: prepared.snapshot.contentSha256,
-              nowMs: this.nowMs(),
-            });
+          await assertWorkspaceMigrationActionsSettled(binding.workspace_path);
+          await recoverNativeCatalogRecordPublications({
+            db: this.db,
+            workspacePath: binding.workspace_path,
+            runDatabase: (operation) => operation(),
           });
         } finally {
-          releaseMutation();
+          releasePreparationFence();
         }
-        const snapshot = prepared.snapshot;
+        prepared = await this.loadOrCaptureDurableSnapshot(binding, job, releaseMutation);
+        await this.withDatabaseFence(() => {
+          this.assertCaptureBindingCurrent(binding);
+          this.assertScientificSnapshot(prepared.snapshot, binding.workspace_id);
+          assertWorkspaceSyncUploadSnapshotFitsWire(prepared.snapshot, job.baseRemoteVersionId, {
+            allowManifest: uploadClient.supportsManifest === true,
+          });
+          attachRunningWorkspaceSyncSnapshot(this.db, {
+            id: job.id,
+            localHeadSha: job.localHeadSha,
+            bundleContentSha256: prepared.snapshot.contentSha256,
+            nowMs: this.nowMs(),
+          });
+        });
+      } finally {
+        releaseMutation();
+      }
+      const snapshot = prepared.snapshot;
 
-        const recoveryManifest = isManifestUploadSnapshot(snapshot)
-          ? snapshot.manifest
-          : snapshot.bundle.schemaVersion === 3
-            ? workspaceSyncManifestFromBundle(snapshot.bundle)
-            : null;
-        const recoveryRequest = recoveryManifest
-          ? {
-              remoteWorkspaceId: binding.remote_workspace_id,
-              ownerAccountId: binding.owner_account_id,
-              baseVersionId: job.baseRemoteVersionId,
-              manifest: recoveryManifest,
-              ...(isManifestUploadSnapshot(snapshot) && snapshot.scientificHistory
-                ? {
-                    scientificHistory: snapshot.scientificHistory,
-                    scientificBlobRefs: snapshot.scientificBlobRefs,
-                    fileManifestSha256: snapshot.fileManifestSha256,
-                  }
-                : {}),
-              reason:
-                isManifestUploadSnapshot(snapshot) && snapshot.recoveryOnly
-                  ? ('invalid-package' as const)
-                  : ('dirty' as const),
-              excludedSummary: snapshot.statusExcludedSummary,
-              missingPaths: isManifestUploadSnapshot(snapshot)
-                ? snapshot.recoveryOnly?.missingPaths
-                : undefined,
-            }
+      const recoveryManifest = isManifestUploadSnapshot(snapshot)
+        ? snapshot.manifest
+        : snapshot.bundle.schemaVersion === 3
+          ? workspaceSyncManifestFromBundle(snapshot.bundle)
           : null;
-        const recoveryIntent =
-          uploadClient.supportsManifest && recoveryRequest
-            ? await this.withDatabaseFence(() =>
-                this.db.transaction(() => {
-                  const before = readWorkspaceSyncRecoveryCandidateIntent(this.db, job.id);
-                  const nowMs = this.nowMs();
-                  const intent = ensureWorkspaceSyncRecoveryCandidateIntent(this.db, {
-                    jobId: job.id,
-                    ownerAccountId: binding.owner_account_id,
-                    remoteWorkspaceId: binding.remote_workspace_id!,
-                    localHeadSha: job.localHeadSha!,
-                    snapshotContentSha256: snapshot.contentSha256,
-                    requestSha256:
-                      workspaceSyncRecoveryCandidateRequest(recoveryRequest).requestSha256,
-                    uploadIdempotencyKey: prepared.idempotencyKey,
-                    nowMs,
-                  });
-                  acceptWorkspaceSyncRecoveryTelemetry(this.db, {
-                    job,
-                    intent,
-                    previousOperationId: before?.acceptedOperationId ?? null,
-                    nowMs,
-                  });
-                  return intent;
-                })()
-              )
-            : undefined;
-        if (recoveryIntent) publishWorkspaceSyncRecoveryTelemetry(this.db, job.id);
+      const recoveryRequest = recoveryManifest
+        ? {
+            remoteWorkspaceId: binding.remote_workspace_id,
+            ownerAccountId: binding.owner_account_id,
+            baseVersionId: job.baseRemoteVersionId,
+            manifest: recoveryManifest,
+            ...(isManifestUploadSnapshot(snapshot) && snapshot.scientificHistory
+              ? {
+                  scientificHistory: snapshot.scientificHistory,
+                  scientificBlobRefs: snapshot.scientificBlobRefs,
+                  fileManifestSha256: snapshot.fileManifestSha256,
+                }
+              : {}),
+            reason:
+              isManifestUploadSnapshot(snapshot) && snapshot.recoveryOnly
+                ? ('invalid-package' as const)
+                : ('dirty' as const),
+            excludedSummary: snapshot.statusExcludedSummary,
+            missingPaths: isManifestUploadSnapshot(snapshot)
+              ? snapshot.recoveryOnly?.missingPaths
+              : undefined,
+          }
+        : null;
+      const recoveryIntent =
+        uploadClient.supportsManifest && recoveryRequest
+          ? await this.withDatabaseFence(() =>
+              this.db.transaction(() => {
+                const before = readWorkspaceSyncRecoveryCandidateIntent(this.db, job.id);
+                const nowMs = this.nowMs();
+                const intent = ensureWorkspaceSyncRecoveryCandidateIntent(this.db, {
+                  jobId: job.id,
+                  ownerAccountId: binding.owner_account_id,
+                  remoteWorkspaceId: binding.remote_workspace_id!,
+                  localHeadSha: job.localHeadSha!,
+                  snapshotContentSha256: snapshot.contentSha256,
+                  requestSha256:
+                    workspaceSyncRecoveryCandidateRequest(recoveryRequest).requestSha256,
+                  uploadIdempotencyKey: prepared.idempotencyKey,
+                  nowMs,
+                });
+                acceptWorkspaceSyncRecoveryTelemetry(this.db, {
+                  job,
+                  intent,
+                  previousOperationId: before?.acceptedOperationId ?? null,
+                  nowMs,
+                });
+                return intent;
+              })()
+            )
+          : undefined;
+      if (recoveryIntent) publishWorkspaceSyncRecoveryTelemetry(this.db, job.id);
 
-        const request: WorkspaceSyncUploadRequest = {
-          fileSelectionVersion: snapshot.selection?.version ?? 0,
-          remoteWorkspaceId: binding.remote_workspace_id,
-          ownerAccountId: binding.owner_account_id,
-          idempotencyKey: prepared.idempotencyKey,
-          baseVersionId: job.baseRemoteVersionId,
-          ...(isManifestUploadSnapshot(snapshot)
-            ? { manifest: snapshot.manifest, excludedSummary: snapshot.statusExcludedSummary }
-            : { bundle: snapshot.bundle }),
-          fileSources: snapshot.fileSources,
-          ...(isManifestUploadSnapshot(snapshot) && snapshot.scientificHistory
-            ? {
-                scientificHistory: snapshot.scientificHistory,
-                scientificBlobRefs: snapshot.scientificBlobRefs,
-                scientificBlobSources: snapshot.scientificBlobSources,
-                fileManifestSha256: snapshot.fileManifestSha256,
-              }
-            : {}),
-          excludedSummary: snapshot.statusExcludedSummary,
-          ...(isManifestUploadSnapshot(snapshot) && snapshot.recoveryOnly
-            ? { recoveryOnly: snapshot.recoveryOnly }
-            : {}),
-          ...(recoveryIntent && recoveryRequest
-            ? {
-                recoveryCandidateIntent: recoveryIntent,
-                onRecoveryCandidateRetained: async (
-                  receipt: WorkspaceSyncRecoveryCandidateReceipt
-                ) => {
-                  validateWorkspaceSyncRecoveryCandidateReceipt(receipt, recoveryRequest);
-                  await this.withDatabaseFence(async () => {
-                    this.assertCaptureBindingCurrent(binding);
-                    if ((await this.deps.getActiveAccountId()) !== binding.owner_account_id) {
+      const request: WorkspaceSyncUploadRequest = {
+        fileSelectionVersion: snapshot.selection?.version ?? 0,
+        remoteWorkspaceId: binding.remote_workspace_id,
+        ownerAccountId: binding.owner_account_id,
+        idempotencyKey: prepared.idempotencyKey,
+        baseVersionId: job.baseRemoteVersionId,
+        ...(isManifestUploadSnapshot(snapshot)
+          ? { manifest: snapshot.manifest, excludedSummary: snapshot.statusExcludedSummary }
+          : { bundle: snapshot.bundle }),
+        fileSources: snapshot.fileSources,
+        ...(isManifestUploadSnapshot(snapshot) && snapshot.scientificHistory
+          ? {
+              scientificHistory: snapshot.scientificHistory,
+              scientificBlobRefs: snapshot.scientificBlobRefs,
+              scientificBlobSources: snapshot.scientificBlobSources,
+              fileManifestSha256: snapshot.fileManifestSha256,
+            }
+          : {}),
+        excludedSummary: snapshot.statusExcludedSummary,
+        ...(isManifestUploadSnapshot(snapshot) && snapshot.recoveryOnly
+          ? { recoveryOnly: snapshot.recoveryOnly }
+          : {}),
+        ...(recoveryIntent && recoveryRequest
+          ? {
+              recoveryCandidateIntent: recoveryIntent,
+              onRecoveryCandidateRetained: async (
+                receipt: WorkspaceSyncRecoveryCandidateReceipt
+              ) => {
+                validateWorkspaceSyncRecoveryCandidateReceipt(receipt, recoveryRequest);
+                await this.withDatabaseFence(async () => {
+                  this.assertCaptureBindingCurrent(binding);
+                  if ((await this.deps.getActiveAccountId()) !== binding.owner_account_id) {
+                    throw Object.assign(
+                      new Error('Account changed before the recovery receipt was recorded.'),
+                      { code: 'ACCOUNT_CHANGED', retryable: true }
+                    );
+                  }
+                  this.db.transaction(() => {
+                    const owned = getWorkspaceSyncQueueJob(this.db, job.id);
+                    if (
+                      owned?.status !== 'running' ||
+                      owned.localHeadSha !== recoveryIntent.localHeadSha
+                    ) {
                       throw Object.assign(
-                        new Error('Account changed before the recovery receipt was recorded.'),
+                        new Error('Recovery upload ownership changed before acknowledgement.'),
                         { code: 'ACCOUNT_CHANGED', retryable: true }
                       );
                     }
-                    this.db.transaction(() => {
-                      const owned = getWorkspaceSyncQueueJob(this.db, job.id);
-                      if (
-                        owned?.status !== 'running' ||
-                        owned.localHeadSha !== recoveryIntent.localHeadSha
-                      ) {
-                        throw Object.assign(
-                          new Error('Recovery upload ownership changed before acknowledgement.'),
-                          { code: 'ACCOUNT_CHANGED', retryable: true }
-                        );
-                      }
-                      recordWorkspaceSyncRecoveryCandidateReceipt(this.db, {
-                        jobId: job.id,
-                        intent: recoveryIntent,
-                        receipt,
-                        nowMs: this.nowMs(),
-                      });
-                      const retained = readWorkspaceSyncRecoveryCandidateIntent(this.db, job.id);
-                      if (retained)
-                        settleWorkspaceSyncRecoveryTelemetry(this.db, { job, intent: retained });
-                    })();
-                  });
-                  publishWorkspaceSyncRecoveryTelemetry(this.db, job.id);
-                },
-              }
-            : {}),
-          ...(isManifestUploadSnapshot(snapshot) && this.deps.uploadSnapshotRoot
-            ? {
-                resumeStatePath: join(
-                  workspaceSyncUploadSnapshotDirectory(this.deps.uploadSnapshotRoot, job.id),
-                  'tus-uploads.json'
-                ),
-              }
-            : {}),
-        };
+                    recordWorkspaceSyncRecoveryCandidateReceipt(this.db, {
+                      jobId: job.id,
+                      intent: recoveryIntent,
+                      receipt,
+                      nowMs: this.nowMs(),
+                    });
+                    const retained = readWorkspaceSyncRecoveryCandidateIntent(this.db, job.id);
+                    if (retained)
+                      settleWorkspaceSyncRecoveryTelemetry(this.db, { job, intent: retained });
+                  })();
+                });
+                publishWorkspaceSyncRecoveryTelemetry(this.db, job.id);
+              },
+            }
+          : {}),
+        ...(isManifestUploadSnapshot(snapshot) && this.deps.uploadSnapshotRoot
+          ? {
+              resumeStatePath: join(
+                workspaceSyncUploadSnapshotDirectory(this.deps.uploadSnapshotRoot, job.id),
+                'tus-uploads.json'
+              ),
+            }
+          : {}),
+      };
 
-        assertScientificCloudTransferSupported(
-          this.db,
-          binding.workspace_id,
-          this.scientificHistoryFormat(binding.workspace_id)
-        );
-        const response = await uploadClient.createVersion(request, requestController.signal);
-        assertUploadResponseMatchesRequest(response, request, snapshot, binding);
+      assertScientificCloudTransferSupported(
+        this.db,
+        binding.workspace_id,
+        this.scientificHistoryFormat(binding.workspace_id)
+      );
+      const response = await uploadClient.createVersion(request, upload.controller.signal);
+      assertUploadResponseMatchesRequest(response, request, snapshot, binding);
 
-        if (response.status === 'in_progress') {
-          throw Object.assign(new Error('Upload reservation is still in progress.'), {
-            code: 'IN_PROGRESS',
-            retryable: true,
-          });
-        }
+      if (response.status === 'in_progress') {
+        throw Object.assign(new Error('Upload reservation is still in progress.'), {
+          code: 'IN_PROGRESS',
+          retryable: true,
+        });
+      }
 
-        if (!response.version) {
-          throw Object.assign(new Error('Upload response did not include a ready version.'), {
-            code: 'BAD_RESPONSE',
-            retryable: true,
-          });
-        }
+      if (!response.version) {
+        throw Object.assign(new Error('Upload response did not include a ready version.'), {
+          code: 'BAD_RESPONSE',
+          retryable: true,
+        });
+      }
 
-        const releaseSuccessFence = await acquireWorkspaceSyncDatabaseFence(this.db);
-        let updatedJob: WorkspaceSyncQueueJob;
-        try {
-          updatedJob = recordUploadSuccess(this.db, {
-            job,
-            telemetryOperationId,
-            deviceId: this.deps.deviceId,
-            response,
-            snapshot,
-            binding,
-            uploadSnapshotRoot: this.deps.uploadSnapshotRoot,
-            nowMs: this.nowMs(),
-          });
-        } finally {
-          releaseSuccessFence();
-        }
-        await this.reconcileChangesAfterSuccessfulUpload(binding.workspace_uuid);
-        uploadSucceeded = true;
-        return this.completed({ status: 'uploaded', job: updatedJob, response });
-      } catch (error) {
-        const releaseFailureFence = await acquireWorkspaceSyncDatabaseFence(this.db);
-        let failed: WorkspaceSyncQueueJob;
-        try {
-          failed = this.recordUploadFailure(job, error, telemetryOperationId);
-
-          if (isAccessRemovedError(error) && (binding.access_source ?? 'owner') !== 'owner') {
-            markWorkspaceSyncAccessRemoved(this.db, {
-              workspaceId: binding.workspace_id,
-              nowMs: this.nowMs(),
-            });
-            failed = getWorkspaceSyncQueueJob(this.db, job.id) ?? failed;
-          }
-        } finally {
-          releaseFailureFence();
-        }
-        if (failed.status === 'canceled') return { status: 'idle' };
-        if (errorCode(error) === 'LOCAL_CAPTURE_OBSOLETE') {
-          try {
-            await this.enqueueUpload(binding.workspace_uuid);
-          } catch (followUpError) {
-            console.warn(
-              '[WorkspaceSyncUploadWorker] Could not enqueue the replacement snapshot:',
-              errorMessage(followUpError)
-            );
-          }
-        }
-        return this.completed({
-          status: failed.status === 'retry_wait' ? 'retry_wait' : 'failed',
-          job: failed,
-          errorCode: failed.errorCode ?? 'UNKNOWN',
+      const releaseSuccessFence = await acquireWorkspaceSyncDatabaseFence(this.db);
+      let updatedJob: WorkspaceSyncQueueJob;
+      try {
+        updatedJob = recordUploadSuccess(this.db, {
+          job,
+          telemetryOperationId,
+          deviceId: this.deps.deviceId,
+          response,
+          snapshot,
+          binding,
+          uploadSnapshotRoot: this.deps.uploadSnapshotRoot,
+          nowMs: this.nowMs(),
         });
       } finally {
-        this.activeRequestControllers.delete(requestController);
-        this.activeUploadWorkspaces.delete(binding.workspace_uuid);
-        this.activeUploadJobIds.delete(job.id);
-        if (
-          uploadSucceeded &&
-          (this.activeFlushCounts.get(binding.workspace_uuid) ?? 0) === 0 &&
-          this.deferredChangesDuringUpload.delete(binding.workspace_uuid) &&
-          isWorkspaceSyncBindingEnabled(this.db, binding.workspace_uuid)
-        ) {
-          this.scheduleWorkspaceChanged(binding.workspace_uuid);
+        releaseSuccessFence();
+      }
+      await this.reconcileChangesAfterSuccessfulUpload(binding.workspace_uuid);
+      return this.completed({ status: 'uploaded', job: updatedJob, response });
+    } catch (error) {
+      const releaseFailureFence = await acquireWorkspaceSyncDatabaseFence(this.db);
+      let failed: WorkspaceSyncQueueJob;
+      try {
+        failed = this.recordUploadFailure(job, error, telemetryOperationId);
+
+        if (isAccessRemovedError(error) && (binding.access_source ?? 'owner') !== 'owner') {
+          markWorkspaceSyncAccessRemoved(this.db, {
+            workspaceId: binding.workspace_id,
+            nowMs: this.nowMs(),
+          });
+          failed = getWorkspaceSyncQueueJob(this.db, job.id) ?? failed;
+        }
+      } finally {
+        releaseFailureFence();
+      }
+      if (failed.status === 'canceled') return { status: 'idle' };
+      if (errorCode(error) === 'LOCAL_CAPTURE_OBSOLETE') {
+        try {
+          await this.enqueueUpload(binding.workspace_uuid);
+        } catch (followUpError) {
+          console.warn(
+            '[WorkspaceSyncUploadWorker] Could not enqueue the replacement snapshot:',
+            errorMessage(followUpError)
+          );
         }
       }
-    })();
-    this.activeUploadRunsByJobId.set(job.id, activeRun);
-    const clearActiveRun = (): void => {
-      if (this.activeUploadRunsByJobId.get(job.id) === activeRun) {
-        this.activeUploadRunsByJobId.delete(job.id);
-      }
-    };
-    void activeRun.then(clearActiveRun, clearActiveRun);
-    return activeRun;
+      return this.completed({
+        status: failed.status === 'retry_wait' ? 'retry_wait' : 'failed',
+        job: failed,
+        errorCode: failed.errorCode ?? 'UNKNOWN',
+      });
+    }
   }
 
   private recordUploadFailure(

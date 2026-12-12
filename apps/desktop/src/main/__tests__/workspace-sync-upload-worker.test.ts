@@ -82,6 +82,7 @@ import { readWorkspaceSyncStatus } from '../workspace-sync-status';
 import { recordWorkspaceSyncReplicaFiles } from '../workspace-sync-replica-files';
 import {
   assertRendererDatabaseStatementAllowed,
+  acquireWorkspaceSyncDatabaseFence,
   notifyRendererDatabaseStatementSettled,
 } from '../workspace-sync-database-fence';
 import {
@@ -793,8 +794,7 @@ describe('workspace sync upload worker', () => {
             };
           }
         );
-        const worker = new WorkspaceSyncUploadWorker(db, {
-          ...baseDeps(),
+        const worker = makeWorker({
           client: { supportsManifest: true, createVersion },
           snapshotUploadWorkspace: vi.fn(async () => captured),
           verifyUploadCaptureMatchesCommit: vi.fn(async () => undefined),
@@ -1028,8 +1028,7 @@ describe('workspace sync upload worker', () => {
             };
           }
         );
-        const worker = new WorkspaceSyncUploadWorker(db, {
-          ...baseDeps(),
+        const worker = makeWorker({
           client: { supportsManifest: true, createVersion },
           snapshotUploadWorkspace: vi.fn(async () => captured),
           verifyUploadCaptureMatchesCommit: vi.fn(async () => undefined),
@@ -1343,8 +1342,7 @@ describe('workspace sync upload worker', () => {
       head = 'head-b';
       return captured;
     });
-    const worker = new WorkspaceSyncUploadWorker(db, {
-      ...baseDeps(),
+    const worker = makeWorker({
       getCurrentLocalHeadSha: () => head,
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -1674,8 +1672,7 @@ describe('workspace sync upload worker', () => {
           },
         };
       });
-      const worker = new WorkspaceSyncUploadWorker(db, {
-        ...baseDeps(),
+      const worker = makeWorker({
         client: { supportsManifest: true, createVersion },
         snapshotUploadWorkspace,
         verifyUploadCaptureMatchesCommit,
@@ -1713,8 +1710,7 @@ describe('workspace sync upload worker', () => {
     let localHeadSha = 'head-a';
     let workingTreeDirty = false;
     const pendingUpload = holdUpload();
-    const worker = new WorkspaceSyncUploadWorker(db, {
-      ...baseDeps(),
+    const worker = makeWorker({
       getCurrentLocalHeadSha: () => localHeadSha,
       commitWorkingTreeIfDirty: async () => {
         if (!workingTreeDirty) return localHeadSha;
@@ -1856,8 +1852,7 @@ describe('workspace sync upload worker', () => {
            error_message = 'Sync paused until the bound account is active.'
        WHERE id = ?`
     ).run(blocked.id);
-    const worker = new WorkspaceSyncUploadWorker(db, {
-      ...baseDeps(),
+    const worker = makeWorker({
       getActiveAccountId: () => 'account-b',
     });
 
@@ -1891,8 +1886,7 @@ describe('workspace sync upload worker', () => {
       .fn<WorkspaceSyncUploadWorkerDeps['getActiveAccountId']>()
       .mockResolvedValueOnce('account-a')
       .mockResolvedValueOnce('account-b');
-    const worker = new WorkspaceSyncUploadWorker(db, {
-      ...baseDeps(),
+    const worker = makeWorker({
       getActiveAccountId,
     });
 
@@ -2477,8 +2471,7 @@ describe('workspace sync upload worker', () => {
           throw new Error('An invalid local package must never reach accepted publication.');
         },
       };
-      const worker = new WorkspaceSyncUploadWorker(db, {
-        ...baseDeps(),
+      const worker = makeWorker({
         snapshotWorkspace: undefined,
         getCurrentLocalHeadSha: () => resolveHeadCommit(repo),
         commitWorkingTreeIfDirty: () => commitAllIfDirty(repo, 'Freeze recovery draft'),
@@ -2631,7 +2624,7 @@ describe('workspace sync upload worker', () => {
           terminal: !retryable,
         })
       );
-      const worker = new WorkspaceSyncUploadWorker(db, { ...baseDeps(), maxAttempts: undefined });
+      const worker = makeWorker({ maxAttempts: undefined });
       await worker.flushWorkspace('workspace-a');
       for (let attempt = 1; attempt < 5; attempt += 1) {
         nowMs += 60_000;
@@ -2881,8 +2874,7 @@ describe('workspace sync upload worker', () => {
   it('queues a follow-up upload when the local head changes while upload is in flight', async () => {
     let head = 'head-a';
     nextJobId = 'queue-a';
-    const worker = new WorkspaceSyncUploadWorker(db, {
-      ...baseDeps(),
+    const worker = makeWorker({
       getCurrentLocalHeadSha: () => head,
       createJobId: () => {
         const id = nextJobId;
@@ -2924,8 +2916,7 @@ describe('workspace sync upload worker', () => {
     const pendingUpload = holdUpload(() => readyVersion('remote-version-a', 1, CONTENT_A));
 
     nextJobId = 'queue-a';
-    const worker = new WorkspaceSyncUploadWorker(db, {
-      ...baseDeps(),
+    const worker = makeWorker({
       getCurrentLocalHeadSha: () => head,
       createJobId: () => {
         const id = nextJobId;
@@ -3009,8 +3000,7 @@ describe('workspace sync upload worker', () => {
         head = 'head-b';
         return 'head-b';
       });
-      const worker = new WorkspaceSyncUploadWorker(db, {
-        ...baseDeps(),
+      const worker = makeWorker({
         getCurrentLocalHeadSha: () => head,
         commitWorkingTreeIfDirty,
       });
@@ -3042,7 +3032,7 @@ describe('workspace sync upload worker', () => {
       mkdirSync(join(root, name));
       writeFileSync(join(root, name, 'bytes'), name);
     }
-    const worker = new WorkspaceSyncUploadWorker(db, { ...baseDeps(), uploadSnapshotRoot: root });
+    const worker = makeWorker({ uploadSnapshotRoot: root });
     try {
       expect(readdirSync(root).sort()).toEqual([active, 'job-retained', 'unrelated'].sort());
       expect(readFileSync(join(root, active, 'bytes'), 'utf8')).toBe(active);
@@ -3080,8 +3070,7 @@ describe('workspace sync upload worker', () => {
     });
     let started = false;
     let currentAccount = 'account-a';
-    const worker = new WorkspaceSyncUploadWorker(db, {
-      ...baseDeps(),
+    const worker = makeWorker({
       snapshotWorkspace: undefined,
       getActiveAccountId: () => currentAccount,
       getCurrentLocalHeadSha: () => resolveHeadCommit(repo),
@@ -3180,8 +3169,7 @@ describe('workspace sync upload worker', () => {
         };
       }
     );
-    const worker = new WorkspaceSyncUploadWorker(db, {
-      ...baseDeps(),
+    const worker = makeWorker({
       snapshotWorkspace: undefined,
       getCurrentLocalHeadSha: () => resolveHeadCommit(repo),
       commitWorkingTreeIfDirty: (path) => commitAllIfDirty(path, 'Sync preparation'),
@@ -3296,7 +3284,7 @@ describe('workspace sync upload worker', () => {
         })
     );
     const getCurrentLocalHeadSha = vi.fn(() => 'head-a');
-    const worker = new WorkspaceSyncUploadWorker(db, { ...baseDeps(), getCurrentLocalHeadSha });
+    const worker = makeWorker({ getCurrentLocalHeadSha });
     const flushing = worker.flushWorkspace('workspace-a');
     await vi.waitFor(() => expect(snapshotWorkspace).toHaveBeenCalledOnce());
 
@@ -3372,24 +3360,28 @@ describe('workspace sync upload worker', () => {
     });
   });
 
-  it('waits for a direct upload before stop completes and rejects later admission', async () => {
-    const pendingUpload = holdUpload();
-    const worker = makeWorker();
-    const flush = worker.flushWorkspace('workspace-a');
-    await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
-
-    let stopped = false;
-    const stopping = worker.stopAndWaitForIdle().then(() => {
-      stopped = true;
-    });
-    await Promise.resolve();
-
-    expect(stopped).toBe(false);
-    await expect(worker.flushWorkspace('workspace-a')).resolves.toEqual({ status: 'idle' });
-    pendingUpload.release();
-    await Promise.all([flush, stopping]);
-    expect(stopped).toBe(true);
-  });
+  it.each(['manual', 'debounced'] as const)(
+    'waits for a %s upload at shutdown and rejects later admission',
+    async (source) => {
+      const pendingUpload = holdUpload();
+      const worker = makeWorker();
+      if (source === 'debounced') worker.scheduleWorkspaceChanged('workspace-a');
+      const upload =
+        source === 'manual' ? worker.flushWorkspace('workspace-a') : timers.at(-1)!.callback();
+      await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
+      let stopped = false;
+      const stopping = worker.stopAndWaitForIdle().then(() => {
+        stopped = true;
+      });
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const stoppedDuringUpload = stopped;
+      await expect(worker.flushWorkspace('workspace-a')).resolves.toEqual({ status: 'idle' });
+      pendingUpload.release();
+      await Promise.all([upload, stopping]);
+      expect(stoppedDuringUpload).toBe(false);
+      expect(stopped).toBe(true);
+    }
+  );
 
   it('waits for an open renderer transaction before capturing or uploading', async () => {
     db.exec('BEGIN TRANSACTION');
@@ -3428,25 +3420,24 @@ describe('workspace sync upload worker', () => {
     expect(bindingState(db)).toMatchObject({ remote_latest_version_id: 'remote-version-a' });
   });
 
-  it('owns an upload started by a debounce callback until stop settles', async () => {
-    const pendingUpload = holdUpload();
+  it('waits for a pending claim and preserves the job when shutdown wins the database fence', async () => {
+    enqueueWorkspaceAUpload(db, { id: 'pending-job', nowMs });
     const worker = makeWorker();
-    worker.scheduleWorkspaceChanged('workspace-a');
-    const timer = timers.at(-1);
-    if (!timer) throw new Error('Expected a debounce timer.');
-
-    const debounced = timer.callback();
-    await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
+    const release = await acquireWorkspaceSyncDatabaseFence(db);
+    const run = worker.runNext();
+    await new Promise<void>((resolve) => setImmediate(resolve));
     let stopped = false;
     const stopping = worker.stopAndWaitForIdle().then(() => {
       stopped = true;
     });
-    await Promise.resolve();
-
-    expect(stopped).toBe(false);
-    pendingUpload.release();
-    await Promise.all([Promise.resolve(debounced), stopping]);
-    expect(stopped).toBe(true);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const stoppedBeforeRelease = stopped;
+    release();
+    const [result] = await Promise.all([run, stopping]);
+    expect(stoppedBeforeRelease).toBe(false);
+    expect(result).toEqual({ status: 'idle' });
+    expect(queueStatus(db, 'pending-job')).toBe('pending');
+    expect(createVersion).not.toHaveBeenCalled();
   });
 
   it('does not claim a later queued upload after shutdown begins', async () => {
@@ -3478,16 +3469,26 @@ describe('workspace sync upload worker', () => {
       workspaceId: workspaceUuid === 'workspace-b' ? 2 : 1,
     }));
     const pendingUpload = holdUpload(() => ({
-              ...readyVersion('remote-version-b', 2, CONTENT_B),
-              workspaceId: 'remote-workspace-b',
-            }));
+      ...readyVersion('remote-version-b', 2, CONTENT_B),
+      workspaceId: 'remote-workspace-b',
+    }));
     const worker = makeWorker();
     const first = worker.runNext();
     await vi.waitFor(() => expect(createVersion).toHaveBeenCalledOnce());
 
-    worker.beginStopping();
+    let otherWorkspaceIdle = false;
+    const idle = worker.waitForIdle('workspace-a').then(() => {
+      otherWorkspaceIdle = true;
+    });
+    let stopped = false;
+    const stopping = worker.stopAndWaitForIdle().then(() => {
+      stopped = true;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const duringRequest = { stopped, otherWorkspaceIdle };
     pendingUpload.release();
-    await first;
+    await Promise.all([first, stopping, idle]);
+    expect(duringRequest).toEqual({ stopped: false, otherWorkspaceIdle: true });
 
     expect(queueStatus(db, 'queue-b-first')).toBe('succeeded');
     expect(queueStatus(db, 'queue-a-later')).toBe('pending');
@@ -3701,8 +3702,10 @@ describe('workspace sync upload worker', () => {
     return holdNextUpload(createVersion, response);
   }
 
-  function makeWorker(): WorkspaceSyncUploadWorker {
-    return new WorkspaceSyncUploadWorker(db, baseDeps());
+  function makeWorker(
+    overrides: Partial<WorkspaceSyncUploadWorkerDeps> = {}
+  ): WorkspaceSyncUploadWorker {
+    return new WorkspaceSyncUploadWorker(db, { ...baseDeps(), ...overrides });
   }
 
   function baseDeps(): WorkspaceSyncUploadWorkerDeps {
