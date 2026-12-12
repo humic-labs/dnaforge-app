@@ -1,11 +1,5 @@
 {
   "version": 1,
   "meaning": "Specs the CI suite skips. Each entry names an owner, the reason and the date it was added. Fix the cause and delete the entry; do not delete the spec.",
-  "specs": {
-    "e2e/electron/structure-ask-agent-loop.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-11",
-      "reason": "\"local multi-chain PDB drop keeps the residue inventory usable @evidence\" has two failure modes on the macOS lane. (1) Fixed by fewer, longer zoom drags and a 180 s budget: in the full suite each Mol* zoom drag took about 3 s, and the test hit its 120 s timeout (https://github.com/humic-labs/dnaforge-app/actions/runs/48820843776). (2) Open: after the drop and legacy-notebook migration, the notebook editor stays at saving: true for 20 s at line 740, although its revision matches the persisted revision and the last notebook publication logged publication-complete (https://github.com/humic-labs/dnaforge-app/actions/runs/48860119586, macOS group 5; also https://github.com/humic-labs/dnaforge-app/actions/runs/48672781653)."
-    }
-  }
+  "specs": {}
 }
