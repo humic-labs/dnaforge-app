@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createFileTestDb, openReadonlyFileTestDb } from './test-db';
+import { createFileTestDb, openFileTestDb, openReadonlyFileTestDb } from './test-db';
 
 const trackEvent = vi.fn();
 const showErrorBox = vi.fn();
@@ -18,6 +18,7 @@ vi.mock('../release-stamp', () => ({
   RELEASE_BUILD_IDENTITY: releaseBuildIdentity,
 }));
 
+import { SchemaUpgradeBackupRequiredError } from '../native-module-error';
 import { CURRENT_SCHEMA_VERSION, ensureSchema } from '../schema';
 
 let ctx: ReturnType<typeof createFileTestDb>;
@@ -84,24 +85,40 @@ describe('schema migration PostHog events', () => {
     ctx = createFileTestDb('posthog-backup-fail');
     const { db, dbPath } = ctx;
 
-    const origPragma = db.pragma.bind(db);
-    (db as unknown as { pragma: unknown }).pragma = (arg: string, opts?: unknown) => {
-      if (typeof arg === 'string' && arg.includes('wal_checkpoint')) {
-        throw new Error('injected wal_checkpoint failure');
-      }
-      return origPragma(arg, opts as never);
-    };
-
-    try {
-      ensureSchema(db, dbPath);
-    } finally {
-      (db as unknown as { pragma: unknown }).pragma = origPragma;
-    }
+    ensureSchema(db, dbPath, {
+      flushBackupFile: () => {
+        throw new Error('backup unavailable');
+      },
+    });
+    expect(db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
 
     expect(trackEvent).toHaveBeenCalledWith('app_migration_backup', {
       from_version: 0,
       success: false,
     });
+  });
+
+  it.each([
+    ['a user table', 'CREATE TABLE sqliteXnotes (note TEXT)', false],
+    ['a saved view', 'CREATE VIEW notes AS SELECT 42 AS value', false],
+    ['a concurrent write', 'CREATE TABLE notes (note TEXT)', true],
+  ] as const)('requires a recovery copy for %s in an unversioned profile', (_, ddl, concurrent) => {
+    ctx = createFileTestDb('existing-profile');
+    const { db, dbPath } = ctx;
+    if (!concurrent) db.exec(ddl);
+    expect(() =>
+      ensureSchema(db, dbPath, {
+        flushBackupFile() {
+          if (concurrent) {
+            using writer = openFileTestDb(dbPath);
+            writer.exec(ddl);
+          }
+          throw new Error('backup unavailable');
+        },
+      })
+    ).toThrow(SchemaUpgradeBackupRequiredError);
+    expect(db.pragma('user_version', { simple: true })).toBe(0);
+    expect(db.prepare('SELECT sql FROM sqlite_schema').pluck().all()).toEqual([ddl]);
   });
 
   it('4.7 app_migration_result on successful migration', () => {

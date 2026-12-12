@@ -11,12 +11,6 @@ const retiredTables = [
   'benchling_import_effects',
 ] as const;
 
-export function hasRetiredBenchlingUndoStorage(db: Database.Database): boolean {
-  return retiredTables.some((name) =>
-    Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name))
-  );
-}
-
 export function assertRetiredBenchlingUndoSettled(db: Database.Database): void {
   if (
     !db
