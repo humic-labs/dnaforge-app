@@ -1,7 +1,7 @@
 import {
   createMockTextResponse,
   createMockToolResponse,
-  type MockLLM,
+  type MockResponse,
 } from '../helpers/ai-test-helpers';
 import {
   expectHiddenToolCard,
@@ -18,7 +18,7 @@ import type { Page } from '@playwright/test';
 interface ChatScenario {
   turns: Array<{
     userMessage: string;
-    mockResponses: Parameters<MockLLM['setNextResponses']>[0];
+    mockResponses: MockResponse[];
     approveMutation?: string;
     skipExpandAfterTurn?: boolean;
   }>;
