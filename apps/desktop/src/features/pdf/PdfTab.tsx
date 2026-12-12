@@ -93,9 +93,6 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
   );
   const error = loadError?.generationId === generationId ? loadError.message : null;
   const [watchUnavailable, setWatchUnavailable] = useState(false);
-  const [pageReports, setPageReports] = useState<ReadonlyMap<string, PdfPageReport>>(
-    () => new Map()
-  );
   const pageGenerations = useMemo(
     () => new Map<number, string>(),
     [generationId, scale, pageAttempt]
@@ -111,7 +108,6 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
   const pageGenerationId = generationForPage(pageNumber);
   const currentPages = useRef(pageGenerations);
   currentPages.current = pageGenerations;
-  useEffect(() => setPageReports(new Map()), [pageGenerations]);
   const currentPage = useRef(pageGenerationId);
   currentPage.current = pageGenerationId;
   const currentDocument = useRef(generationId);
@@ -121,20 +117,22 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
   // Digest of the bytes the current load read, or null if it read none; a change event that
   // leaves them identical doesn't reload.
   const loadingSource = useRef<Promise<string | null>>(Promise.resolve(null));
-  const changedSource = useRef<{ path: string; bytes: Promise<Uint8Array> } | null>(null);
+  const changedSource = useRef<{
+    path: string;
+    bytes: Promise<Uint8Array>;
+    snapshot?: Awaited<ReturnType<typeof snapshotPdfBytes>>;
+  } | null>(null);
   const [citation, setCitation] = useState<{
     id: string;
     documentGenerationId: string;
     anchor: NonNullable<typeof navigationAnchor>;
   } | null>(null);
-  const reportPage = useCallback((report: PdfPageReport) => {
+  const reportPage = (report: PdfPageReport) => {
     if (
-      !Array.from(currentPages.current.values()).includes(report.generationId) ||
+      currentPages.current !== pageGenerations ||
       failedDocument.current === currentDocument.current
     )
       return;
-    if (report.phase !== 'presented')
-      setPageReports((reports) => new Map(reports).set(report.generationId, report));
     if (report.phase === 'canvas_complete')
       operation.current?.emit('canvas_complete', report.generationId);
     if (report.phase === 'failed')
@@ -149,8 +147,7 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
       operation.current?.emit('page_presented', report.generationId);
       operation.current?.emit('first_page_presented', report.generationId);
     }
-  }, []);
-  const pageReady = pageReports.get(pageGenerationId)?.phase === 'ready';
+  };
   const navigateToPage = useCallback((number: number) => {
     setPageNumber(number);
     continuousRef.current?.goToPage(number);
@@ -161,19 +158,24 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
   }, []);
   useEffect(() => subscribePdfRead(tabId, () => setLoadAttempt((attempt) => attempt + 1)), [tabId]);
   const sourceChanged = useCallback(() => {
-    const shown = loadingSource.current;
-    const bytes = platform().fs.readFile(filePath);
-    void Promise.all([shown, bytes.then(snapshotPdfBytes)])
-      .then(
-        ([loadedSha, next]) =>
-          loadedSha !== null && loadingSource.current === shown && next.sha256 === loadedSha,
-        () => false
-      )
-      .then((unchanged) => {
-        if (unchanged) return;
-        changedSource.current = { path: filePath, bytes };
-        reload();
-      });
+    const change: NonNullable<typeof changedSource.current> = {
+      path: filePath,
+      bytes: platform().fs.readFile(filePath),
+    };
+    changedSource.current = change;
+    void Promise.all([loadingSource.current, change.bytes.then(snapshotPdfBytes)]).then(
+      ([shown, snapshot]) => {
+        if (changedSource.current !== change) return;
+        if (shown === snapshot.sha256) changedSource.current = null;
+        else {
+          change.snapshot = snapshot;
+          reload();
+        }
+      },
+      () => {
+        if (changedSource.current === change) reload();
+      }
+    );
   }, [filePath, reload]);
   useFileChange(filePath, sourceChanged, () => setWatchUnavailable(true));
   const protocols = usePaperProtocolReviewStore((state) => state.protocols);
@@ -189,13 +191,8 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
     loadingSource.current = new Promise((resolve) => (resolveSource = resolve));
     let cancelled = false;
     let failed = false;
-    let destroyed = false;
     let loadingTask: PdfLoadTask | null = null;
-    const destroy = () => {
-      if (destroyed || !loadingTask) return;
-      destroyed = true;
-      void loadingTask.destroy().catch(() => {});
-    };
+    const destroy = () => void loadingTask?.destroy().catch(() => {});
     const fail = () => {
       if (cancelled || failed || currentDocument.current !== generationId) return;
       failed = true;
@@ -214,15 +211,15 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
       setLoaded(null);
       setLoadError(null);
       try {
-        const changed = changedSource.current;
+        const changed = changedSource.current?.path === filePath ? changedSource.current : null;
         changedSource.current = null;
-        const bytes = await ((changed?.path === filePath ? changed.bytes : undefined) ??
+        const bytes = await (changed?.bytes ??
           readInitialSnapshot()?.bytes ??
           platform().fs.readFile(filePath));
         if (import.meta.env.MODE === 'test')
           await (await import('./pdf-test-controls')).waitPdfPhase('bytes');
         if (cancelled || failed) return;
-        const snapshot = await snapshotPdfBytes(bytes);
+        const snapshot = changed?.snapshot ?? (await snapshotPdfBytes(bytes));
         if (cancelled || failed) return;
         resolveSource(snapshot.sha256);
         loadingTask = beginPdfLoad(snapshot.bytes);
@@ -298,7 +295,6 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
     citation &&
     citation.documentGenerationId === generationId &&
     identityMatches &&
-    pageReady &&
     citation.anchor === navigationAnchor &&
     citation.anchor.page === pageNumber
       ? citation
@@ -495,11 +491,7 @@ function OwnedPdfTab({ filePath, tabId = filePath, isActive = true }: PdfTabProp
                   setPageAttempt((attempt) => attempt + 1);
                 }}
                 onReload={reload}
-                overlays={
-                  pageReports.get(id)?.phase === 'ready'
-                    ? overlays.filter((overlay) => overlay.page === number)
-                    : []
-                }
+                overlays={overlays.filter((overlay) => overlay.page === number)}
                 pageNumber={number}
                 scale={scale}
                 onHoverStep={(protocolPath, stepId, hovered) =>

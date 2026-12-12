@@ -307,14 +307,20 @@ describe('PdfTab rendering', () => {
 
     act(() => state.changed?.(path));
     await waitFor(() => expect(state.readPaths).toEqual([path, path]));
+    const older = Promise.withResolvers<Uint8Array>();
+    state.sourceBytes = older.promise;
+    act(() => state.changed?.(path));
+    await waitFor(() => expect(state.readPaths).toHaveLength(3));
     const changed = new Uint8Array([...PDF_INPUT, 0x0a]);
     state.sourceBytes = changed;
     act(() => state.changed?.(path));
     await waitFor(() => expect(state.getDocumentInputs).toHaveLength(2));
     await screen.findByTestId('pdf-tab');
 
+    older.resolve(new Uint8Array([...PDF_INPUT, 0x20]));
+    await settlePresentationFrames();
     expect(state.getDocumentInputs).toEqual([{ data: PDF_INPUT }, { data: changed }]);
-    expect(state.readPaths).toEqual([path, path, path]);
+    expect(state.readPaths).toEqual([path, path, path, path]);
   });
 
   it('refuses equal-page-count replacement evidence using the exact transferred PDF.js bytes', async () => {
