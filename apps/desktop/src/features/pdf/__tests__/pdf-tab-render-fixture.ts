@@ -7,7 +7,7 @@ function createState(numPages: number) {
   return {
     getDocumentInputs: [] as unknown[],
     detachedInputs: [] as Uint8Array[],
-    sourceBytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]),
+    sourceBytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]) as Uint8Array | Promise<Uint8Array>,
     transferInput: false,
     pathnameHashReads: [] as string[],
     destroyCount: 0,
@@ -48,7 +48,7 @@ vi.mock('../../../platform', () => ({
       readFile: async (path: string) => {
         state.readPaths.push(path);
         if (state.readFailure) throw new Error('Controlled source failure');
-        return new Uint8Array(state.sourceBytes);
+        return new Uint8Array(await state.sourceBytes);
       },
       sha256File: async (path: string) => {
         state.pathnameHashReads.push(path);
