@@ -58,3 +58,30 @@ test.describe('sequence canvas zoom — never above 120%', () => {
     );
   });
 });
+
+test('the zoom controls retain the first lower boundary reached for a short circular file', async ({
+  desktopPage,
+  applyScenario,
+}) => {
+  await openPuc19(desktopPage, applyScenario);
+  const slider = desktopPage.getByTestId('sequence-pane-zoom-slider');
+  const zoomOut = desktopPage.getByTestId('toolbar-zoom-out');
+  const zoomIn = desktopPage.getByTestId('toolbar-zoom-in');
+  for (let step = 0; step < 40 && (await zoomOut.isEnabled()); step++) {
+    const previous = await slider.inputValue();
+    await zoomOut.press('Space');
+    await expect
+      .poll(async () => (await zoomOut.isDisabled()) || (await slider.inputValue()) !== previous)
+      .toBe(true);
+  }
+  await expect(zoomOut).toBeDisabled();
+  const minimum = await slider.inputValue();
+  await expect(slider).toHaveAttribute('min', minimum);
+  expect(Number(minimum)).toBeGreaterThan(0.2);
+
+  await zoomIn.click();
+  await expect(zoomOut).toBeEnabled();
+  await slider.press('Home');
+  await expect(slider).toHaveValue(minimum);
+  await expect(zoomOut).toBeDisabled();
+});
