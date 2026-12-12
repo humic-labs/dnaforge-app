@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { HomePanel } from '../../components/HomePanel';
-import { refreshRecentlyEdited } from './recently-edited';
+import { loadRecentlyEdited } from './recently-edited';
 import type { ComponentProps } from 'react';
 
 type HomePanelProps = ComponentProps<typeof HomePanel>;
@@ -13,7 +13,7 @@ interface HomeWorkbenchProps extends HomePanelProps {
 export function HomeWorkbench({ mode, recentlyEditedReady, ...panelProps }: HomeWorkbenchProps) {
   useEffect(() => {
     if (!recentlyEditedReady) return;
-    void refreshRecentlyEdited(50).catch((error) => {
+    void loadRecentlyEdited().catch((error) => {
       console.error('[HomeWorkbench] Failed to load Recently Edited:', error);
     });
   }, [mode, recentlyEditedReady]);

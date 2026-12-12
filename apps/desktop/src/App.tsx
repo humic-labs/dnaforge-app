@@ -470,17 +470,6 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
   const activeViewGenerationRef = useRef(0);
   if (activeViewRef.current !== activeView) activeViewGenerationRef.current += 1;
   activeViewRef.current = activeView;
-  const handleActivityViewChange = useCallback(
-    (view: ActivityView) => {
-      if (view === 'home') {
-        void refreshRecentlyEdited(50).catch((error) => {
-          console.error('[App] Failed to refresh Recently Edited:', error);
-        });
-      }
-      handleViewChange(view);
-    },
-    [handleViewChange]
-  );
   const electronWorkspaceSession = useSyncExternalStore(
     electronWorkspaceSessionController.subscribe,
     electronWorkspaceSessionController.getState,
@@ -704,6 +693,17 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
     };
   }, [folders, recentlyEditedWorkspaceAccessKey]);
   const recentlyEditedReady = preparedRecentlyEditedAccessKey === recentlyEditedWorkspaceAccessKey;
+  const handleActivityViewChange = useCallback(
+    (view: ActivityView) => {
+      if (view === 'home' && activeView === 'home' && recentlyEditedReady) {
+        void refreshRecentlyEdited(50).catch((error) => {
+          console.error('[App] Failed to refresh Recently Edited:', error);
+        });
+      }
+      handleViewChange(view);
+    },
+    [activeView, handleViewChange, recentlyEditedReady]
+  );
 
   useEffect(() => {
     try {

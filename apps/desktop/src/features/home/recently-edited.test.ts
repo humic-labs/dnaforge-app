@@ -39,8 +39,9 @@ import {
   peekRecentlyEditedSnapshot,
   publishRecentlyEditedSnapshot,
   refreshRecentlyEdited,
+  loadRecentlyEdited,
   resetRecentlyEditedSnapshotForTests,
-  subscribeRecentlyEditedSnapshot,
+  useRecentlyEditedSnapshot,
 } from './recently-edited';
 
 describe('getRecentlyEditedPages', () => {
@@ -1011,15 +1012,12 @@ describe('recently edited snapshot ', () => {
       updatedAt: 1000,
       open: { kind: 'entity' as const, tabType: 'page' as const, entityId: 'page-1' },
     };
-    const stop = subscribeRecentlyEditedSnapshot(() => {});
+    const seen: number[] = [];
+    const stop = useRecentlyEditedSnapshot.subscribe((items) => seen.push(items.length));
     publishRecentlyEditedSnapshot([item]);
     stop();
+    expect(seen).toEqual([1]);
     expect(peekRecentlyEditedSnapshot()).toEqual([item]);
-
-    const seen: number[] = [];
-    const stop2 = subscribeRecentlyEditedSnapshot((items) => seen.push(items.length));
-    expect(seen[0]).toBe(1);
-    stop2();
   });
 
   it('does not clear the snapshot when a refresh is started', () => {
@@ -1037,7 +1035,10 @@ describe('recently edited snapshot ', () => {
     expect(peekRecentlyEditedSnapshot()).toEqual([item]);
   });
 
-  it('coalesces overlapping refreshes into one in-flight scan, then reruns once if more were requested', async () => {
+  it.each([
+    { request: loadRecentlyEdited, scans: 1 },
+    { request: refreshRecentlyEdited, scans: 2 },
+  ])('runs $scans scans when $request joins an active read', async ({ request, scans }) => {
     mockSelect.mockReset();
     mockGetRecentlyEditedCatalogEntities.mockReset();
     mockGitRecentlyChangedFiles.mockReset();
@@ -1050,8 +1051,8 @@ describe('recently edited snapshot ', () => {
           releaseFirst = resolve;
         })
     );
-    const first = refreshRecentlyEdited(8);
-    const second = refreshRecentlyEdited(8);
+    const first = loadRecentlyEdited();
+    const second = request();
     expect(second).toBe(first);
     expect(mockSelect).toHaveBeenCalledTimes(1);
 
@@ -1067,7 +1068,7 @@ describe('recently edited snapshot ', () => {
     mockFsExists.mockResolvedValue(true);
     releaseFirst([]);
     await expect(first).resolves.toEqual([]);
-    expect(mockGetRecentlyEditedCatalogEntities.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(mockGetRecentlyEditedCatalogEntities).toHaveBeenCalledTimes(scans);
   });
 
   it('keeps the snapshot and still runs a later refresh when getRecentlyEdited rejects', async () => {
