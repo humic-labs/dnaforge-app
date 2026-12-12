@@ -96,8 +96,8 @@ function reduceRecoveryCandidate(input: RecoveryInput): CaptureRecoveryResult {
   if (replay.outcome !== 'recovery-candidate') {
     throw new Error('Recovery receipt hydrated the wrong outcome.');
   }
-  const recoveryCandidates = data.recoveryCandidates.set(id, candidateRecord).index;
-  const operationReceipts = data.operationReceipts.set(input.operationId, receipt.record).index;
+  const recoveryCandidates = data.recoveryCandidates.set(id, candidateRecord);
+  const operationReceipts = data.operationReceipts.set(input.operationId, receipt.record);
   const graph = makeRevisionGraph({
     ...data,
     recoveryCandidates,

@@ -87,8 +87,8 @@ export function acceptVersion(
   });
   const refs = new Map(data.refs);
   refs.set(input.refName, version.view.id);
-  const workspaceVersions = data.workspaceVersions.set(version.view.id, version).index;
-  const operationReceipts = data.operationReceipts.set(input.operationId, receipt.record).index;
+  const workspaceVersions = data.workspaceVersions.set(version.view.id, version);
+  const operationReceipts = data.operationReceipts.set(input.operationId, receipt.record);
   const nextGraph = makeRevisionGraph({
     ...data,
     refs,
@@ -195,8 +195,8 @@ export function dataWithObjects(
   state: ResourceStateRecord,
   revision: ResourceRevisionRecord
 ): RevisionGraphData {
-  const resourceStates = data.resourceStates.set(state.hash, state).index;
-  const resourceRevisions = data.resourceRevisions.set(revision.view.id, revision).index;
+  const resourceStates = data.resourceStates.set(state.hash, state);
+  const resourceRevisions = data.resourceRevisions.set(revision.view.id, revision);
   return { ...data, resourceStates, resourceRevisions };
 }
 
@@ -205,10 +205,8 @@ export function dataWithRevisionAndOptionalState(
   revision: ResourceRevisionRecord,
   state: ResourceStateRecord | null
 ): RevisionGraphData {
-  const resourceStates = state
-    ? data.resourceStates.set(state.hash, state).index
-    : data.resourceStates;
-  const resourceRevisions = data.resourceRevisions.set(revision.view.id, revision).index;
+  const resourceStates = state ? data.resourceStates.set(state.hash, state) : data.resourceStates;
+  const resourceRevisions = data.resourceRevisions.set(revision.view.id, revision);
   return { ...data, resourceStates, resourceRevisions };
 }
 
