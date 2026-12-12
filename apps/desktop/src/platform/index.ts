@@ -71,7 +71,6 @@ export function initPlatform(): Promise<PlatformBridge> {
     }
 
     _bridge = bridge;
-    void warmNativeFileChannels(bridge);
 
     return bridge;
   })();
@@ -84,16 +83,4 @@ export function platform(): PlatformBridge {
     throw new Error('Platform not initialized. Call initPlatform() first.');
   }
   return _bridge;
-}
-
-async function warmNativeFileChannels(bridge: PlatformBridge): Promise<void> {
-  try {
-    const appData = await bridge.path.appDataDir();
-    const warmupPath = `${appData}/.ipc-warmup`;
-    await bridge.fs.writeTextFile(warmupPath, 'x');
-    await bridge.fs.readFile(warmupPath);
-    await bridge.fs.readTextFile(warmupPath);
-  } catch (error) {
-    console.warn('[Platform] IPC warmup failed (non-fatal)', error);
-  }
 }

@@ -1,5 +1,5 @@
 // @electron-lane linux
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { collectPageErrors, test as base, expect, fileTreeItemByName } from './electron-fixtures';
@@ -54,6 +54,9 @@ test('healthy native launch navigates Files and acknowledges only the current re
   await expect
     .poll(() => page.evaluate(() => window.electronAPI.startup.getState()))
     .toMatchObject({ pageLoaded: true, shellReady: true });
+  const profileMarker = join(userDataProfile.path, '.ipc-warmup');
+  expect(existsSync(profileMarker)).toBe(false);
+  writeFileSync(profileMarker, 'previous profile contents');
   const old = await page.evaluate(() => window.electronAPI.startup.getState());
   await page.reload();
   await expect
@@ -66,6 +69,7 @@ test('healthy native launch navigates Files and acknowledges only the current re
   );
   await openFiles(page);
   await expect(fileTreeItemByName(page, 'Startup fixture')).toBeVisible();
+  expect(readFileSync(profileMarker, 'utf8')).toBe('previous profile contents');
   const log = readFileSync(join(userDataProfile.path, 'logs', 'main-boot.log'), 'utf8');
   const reportedLoads = [...log.matchAll(/renderer_shell_ready load=(\S+)/g)].map(
     (match) => match[1]
@@ -138,7 +142,7 @@ test.describe('macOS activation racing the normal first-window path', () => {
   });
 });
 
-type FaultName = 'platform' | 'notebooks' | 'ai' | 'zoom' | 'warmup' | 'workspace';
+type FaultName = 'platform' | 'notebooks' | 'ai' | 'zoom' | 'workspace';
 type Faults = Partial<Record<FaultName, 'hold' | 'reject'>>;
 
 async function installFaults(app: ElectronApplication, faults: Faults): Promise<void> {
@@ -157,7 +161,6 @@ async function installFaults(app: ElectronApplication, faults: Faults): Promise<
     for (const channel of [
       'db:select',
       'config:getApiUrl',
-      'fs:writeTextFile',
       ...(requested.zoom ? ['administration:execute'] : []),
     ]) {
       const original = handlers.get(channel);
@@ -175,15 +178,13 @@ async function installFaults(app: ElectronApplication, faults: Faults): Promise<
                 'inspect-settings'
                 ? 'zoom'
                 : null
-              : channel === 'fs:writeTextFile' && String(query).endsWith('/.ipc-warmup')
-                ? 'warmup'
-                : query === 'SELECT * FROM pages ORDER BY updated_at DESC'
-                  ? 'notebooks'
-                  : keys.includes('ai_provider')
-                    ? 'ai'
-                    : keys.includes('current_workspace_path')
-                      ? 'workspace'
-                      : null;
+              : query === 'SELECT * FROM pages ORDER BY updated_at DESC'
+                ? 'notebooks'
+                : keys.includes('ai_provider')
+                  ? 'ai'
+                  : keys.includes('current_workspace_path')
+                    ? 'workspace'
+                    : null;
         const mode = name ? requested[name] : undefined;
         if (mode && name) {
           seen.push(name);
@@ -303,11 +304,11 @@ for (const mode of ['hold', 'reject'] as const) {
       return id;
     });
     await expect(page.getByText('Saved notebook startup content', { exact: true })).toBeVisible();
-    await installFaults(electronApp, { notebooks: mode, ai: mode, zoom: mode, warmup: mode });
+    await installFaults(electronApp, { notebooks: mode, ai: mode, zoom: mode });
     await page.reload();
     await expect
       .poll(() => faultControl(electronApp, 'seen'))
-      .toEqual(expect.arrayContaining(['notebooks', 'ai', 'zoom', 'warmup']));
+      .toEqual(expect.arrayContaining(['notebooks', 'ai', 'zoom']));
     await expect.poll(() => shellState(page)).toMatchObject({ shellReady: true });
     await waitForSettledTestBridge(page);
     await expect(page.getByTestId('notebook-startup-status')).toContainText(
