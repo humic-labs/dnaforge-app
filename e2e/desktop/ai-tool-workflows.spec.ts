@@ -16,7 +16,7 @@ import {
 } from './fixtures';
 import { test as baseTest, expect as baseExpect } from './base-fixtures';
 import { seedSequenceDocument } from './helpers/sequence-documents';
-import { assertScenario } from './ai-scenarios/assertions';
+import { expectToolCard, expectToolOutput } from './ai-scenarios/assertions';
 import {
   expandAIPanel,
   waitForAtLeastAssistantMessages,
@@ -59,11 +59,7 @@ test.describe('AI Tool Workflows - Cross-Tool Chains', () => {
     await expect(canvas.allTabs).toHaveCount(1, { timeout: 10000 });
     await expect(canvas.getTabByLabel('pUC19')).toBeVisible();
     await expandAIPanel(desktopPage);
-    await assertScenario(desktopPage, {
-      type: 'toolOutputMatches',
-      toolName: 'get_sequence',
-      output: { documentId, length: 2686, exists: true },
-    });
+    await expectToolOutput(desktopPage, 'get_sequence', { documentId, length: 2686, exists: true });
     const response = desktopPage.locator('[data-testid="assistant-message"]').last();
     await expect(response).toContainText(/pUC19/i);
   });
@@ -276,14 +272,11 @@ test.describe('AI Tool Workflows - Error Handling', () => {
     await expect(response).toContainText(/doesn't exist|not found|other files/i);
     await expect(desktopPage.getByTestId('agent-trace-group-toggle').first()).toBeVisible();
 
-    await assertScenario(desktopPage, {
-      type: 'toolCardVisible',
-      toolName: 'read_file',
-    });
+    await expectToolCard(desktopPage, 'read_file');
     await expect(
       desktopPage.locator('[data-testid="tool-result"][data-tool-name="read_file"]').first()
     ).toHaveAttribute('data-tool-status', 'failed');
-    await assertScenario(desktopPage, { type: 'toolCardVisible', toolName: 'list_files' });
+    await expectToolCard(desktopPage, 'list_files');
     await expect(
       desktopPage.locator('[data-testid="tool-result"][data-tool-name="list_files"]').first()
     ).toHaveAttribute('data-tool-status', 'completed');

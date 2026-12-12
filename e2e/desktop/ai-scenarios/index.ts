@@ -1,42 +1,35 @@
-import { createMockTextResponse, createMockToolResponse } from '../helpers/ai-test-helpers';
-import type { ScenarioAssertion } from './assertions';
+import {
+  createMockTextResponse,
+  createMockToolResponse,
+  type MockLLM,
+} from '../helpers/ai-test-helpers';
+import {
+  expectHiddenToolCard,
+  expectReplyText,
+  expectReplyWithoutText,
+  expectToolCard,
+  expectNonemptyToolResult,
+  expectToolSummary,
+  expectToolOutput,
+  expectOpenTab,
+} from './assertions';
+import type { Page } from '@playwright/test';
 
-export { assertScenario, assertAllScenario, type ScenarioAssertion } from './assertions';
-export {
-  waitForCompletion,
-  assertSubstantiveResponse,
-  assertNoGhostReferences,
-  assertToolResultContent,
-} from './heuristics';
-
-type MockResponse =
-  | {
-      type: 'tool';
-      toolCalls: Array<{ name: string; input: Record<string, unknown> }>;
-      text?: string;
-    }
-  | { type: 'text'; text: string };
-
-export interface ChatScenario {
+interface ChatScenario {
   name: string;
-  description: string;
   turns: Array<{
     userMessage: string;
-    mockResponses: MockResponse[];
+    mockResponses: Parameters<MockLLM['setNextResponses']>[0];
     approveMutation?: string;
     skipExpandAfterTurn?: boolean;
   }>;
-  expectedAssistantMessages: number;
-  assertions: ScenarioAssertion[];
+  verify?: (page: Page) => Promise<void>;
 }
 
 export function createChatScenarios(documentId: string): ChatScenario[] {
   return [
     {
       name: 'interleave-2-tools',
-      description:
-        'Tests text + tool + text + tool + text interleaving. ' +
-        'Verifies correct message ordering when the model alternates between text and tool calls.',
       turns: [
         {
           userMessage: 'List my files and then read the first one',
@@ -55,19 +48,14 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'textContains', substring: 'pUC19' },
-        { type: 'textContains', substring: '2686' },
-      ],
+      verify: async (page) => {
+        await expectReplyText(page, 'pUC19');
+        await expectReplyText(page, '2686');
+      },
     },
 
     {
       name: 'ref-chip-at-tool-position',
-      description:
-        'Tests that create_reference tool calls produce reference chips at the tool ' +
-        'position automatically. The AI never writes [[ref:...]] tokens — chips render inline.',
       turns: [
         {
           userMessage: 'What sequences do I have?',
@@ -88,20 +76,14 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'toolCardHidden', toolName: 'create_reference' },
-        { type: 'textNotContains', substring: '[[ref:' },
-      ],
+      verify: async (page) => {
+        await expectHiddenToolCard(page, 'create_reference');
+        await expectReplyWithoutText(page, '[[ref:');
+      },
     },
 
     {
       name: 'hallucinated-ref-tokens',
-      description:
-        'When the AI writes [[ref:ref_1]] without calling create_reference, ' +
-        'the token must still render as a chip (showing [unknown reference]), not raw text. ' +
-        'This catches the failure mode where the regex was too strict for non-UUID ref IDs.',
       turns: [
         {
           userMessage: 'List the files as references',
@@ -115,30 +97,23 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [{ type: 'noErrorState' }, { type: 'textNotContains', substring: '[[ref:' }],
+      verify: async (page) => {
+        await expectReplyWithoutText(page, '[[ref:');
+      },
     },
 
     {
       name: 'empty-response',
-      description:
-        'Tests graceful handling when the model returns an empty text response. ' +
-        'The UI should not crash or show error states.',
       turns: [
         {
           userMessage: 'Hello?',
           mockResponses: [createMockTextResponse('')],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [{ type: 'noErrorState' }],
     },
 
     {
       name: 'large-list-files',
-      description:
-        'Tests rendering of a tool call with many results. ' +
-        'Verifies the tool result card renders and contains meaningful content.',
       turns: [
         {
           userMessage: 'Show me all files in my workspace',
@@ -153,19 +128,14 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'textContains', substring: '25 files' },
-        { type: 'textNotContains', substring: 'error' },
-      ],
+      verify: async (page) => {
+        await expectReplyText(page, '25 files');
+        await expectReplyWithoutText(page, 'error');
+      },
     },
 
     {
       name: 'multi-turn-tool-chain',
-      description:
-        'Tests a two-turn conversation where the second turn builds on the first. ' +
-        'Verifies message count and content across turns.',
       turns: [
         {
           userMessage: 'List my workspace files',
@@ -190,15 +160,13 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 4,
-      assertions: [{ type: 'noErrorState' }, { type: 'textContains', substring: 'pUC19' }],
+      verify: async (page) => {
+        await expectReplyText(page, 'pUC19');
+      },
     },
 
     {
       name: 'tool-list-files',
-      description:
-        'Triggers list_files tool and verifies the tool card is visible with ' +
-        'data-tool-name="list_files" and the summary contains an item count.',
       turns: [
         {
           userMessage: 'What files are in my workspace?',
@@ -211,17 +179,14 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'toolCardVisible', toolName: 'list_files' },
-        { type: 'toolResultSummaryContains', toolName: 'list_files', substring: 'items' },
-      ],
+      verify: async (page) => {
+        await expectToolCard(page, 'list_files');
+        await expectToolSummary(page, 'list_files', 'items');
+      },
     },
 
     {
       name: 'tool-get-sequence',
-      description: 'Reads a registered sequence document and verifies the completed tool output.',
       turns: [
         {
           userMessage: 'Read the pUC19 plasmid file',
@@ -234,22 +199,14 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'toolCardVisible', toolName: 'get_sequence' },
-        {
-          type: 'toolOutputMatches',
-          toolName: 'get_sequence',
-          output: { documentId, length: 2686, exists: true },
-        },
-      ],
+      verify: async (page) => {
+        await expectToolCard(page, 'get_sequence');
+        await expectToolOutput(page, 'get_sequence', { documentId, length: 2686, exists: true });
+      },
     },
 
     {
       name: 'tool-find-features',
-      description:
-        'Triggers find_features tool and verifies the tool card shows ' + 'a feature match count.',
       turns: [
         {
           userMessage: 'What features does pUC19 have?',
@@ -264,20 +221,15 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'toolCardVisible', toolName: 'find_features' },
-        { type: 'toolResultSummaryContains', toolName: 'find_features', substring: 'Found' },
-        { type: 'toolResultSummaryContains', toolName: 'find_features', substring: 'features' },
-      ],
+      verify: async (page) => {
+        await expectToolCard(page, 'find_features');
+        await expectToolSummary(page, 'find_features', 'Found');
+        await expectToolSummary(page, 'find_features', 'features');
+      },
     },
 
     {
       name: 'tool-create-reference',
-      description:
-        'Triggers create_reference tool and verifies the tool card is HIDDEN ' +
-        '(create_reference is filtered from display) and a reference chip appears.',
       turns: [
         {
           userMessage: 'Show me a reference to pUC19',
@@ -298,16 +250,13 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'toolCardHidden', toolName: 'create_reference' },
-      ],
+      verify: async (page) => {
+        await expectHiddenToolCard(page, 'create_reference');
+      },
     },
 
     {
       name: 'tool-get-workspace',
-      description: 'Triggers get_workspace tool and verifies the tool card shows panel/tab info.',
       turns: [
         {
           userMessage: 'What tabs do I have open?',
@@ -320,20 +269,15 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'toolCardVisible', toolName: 'get_workspace' },
-        { type: 'toolResultSummaryContains', toolName: 'get_workspace', substring: 'Project' },
-        { type: 'toolResultSummaryContains', toolName: 'get_workspace', substring: 'tab' },
-      ],
+      verify: async (page) => {
+        await expectToolCard(page, 'get_workspace');
+        await expectToolSummary(page, 'get_workspace', 'Project');
+        await expectToolSummary(page, 'get_workspace', 'tab');
+      },
     },
 
     {
       name: 'tool-open-tab',
-      description:
-        'Triggers open_tab tool to open a sequence tab and verifies a new tab ' +
-        'appears in the tab bar.',
       turns: [
         {
           userMessage: 'Open pUC19 in a new tab',
@@ -355,20 +299,15 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'toolCardVisible', toolName: 'open_tab' },
-        { type: 'toolResultSummaryContains', toolName: 'open_tab', substring: 'Opened' },
-        { type: 'tabOpened', label: 'pUC19' },
-      ],
+      verify: async (page) => {
+        await expectToolCard(page, 'open_tab');
+        await expectToolSummary(page, 'open_tab', 'Opened');
+        await expectOpenTab(page, 'pUC19');
+      },
     },
 
     {
       name: 'tool-close-tab',
-      description:
-        'Two-turn scenario: first opens a tab via open_tab, then closes it via close_tab. ' +
-        'Verifies tab count decreases after close.',
       turns: [
         {
           userMessage: 'Open pUC19 in a tab',
@@ -398,20 +337,14 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 2,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'toolCardVisible', toolName: 'close_tab' },
-        { type: 'toolResultSummaryContains', toolName: 'close_tab', substring: 'Closed' },
-      ],
+      verify: async (page) => {
+        await expectToolCard(page, 'close_tab');
+        await expectToolSummary(page, 'close_tab', 'Closed');
+      },
     },
 
     {
       name: 'tool-get-file-changes',
-      description:
-        'Triggers get_file_changes tool and verifies the tool card renders. ' +
-        'In browser-only mode the shell mock returns empty output, so the tool ' +
-        'may report an error or zero changes — either way the card must be visible.',
       turns: [
         {
           userMessage: 'What files have changed recently?',
@@ -424,12 +357,10 @@ export function createChatScenarios(documentId: string): ChatScenario[] {
           ],
         },
       ],
-      expectedAssistantMessages: 1,
-      assertions: [
-        { type: 'noErrorState' },
-        { type: 'toolCardVisible', toolName: 'get_file_changes' },
-        { type: 'toolResultNonEmpty', toolName: 'get_file_changes' },
-      ],
+      verify: async (page) => {
+        await expectToolCard(page, 'get_file_changes');
+        await expectNonemptyToolResult(page, 'get_file_changes');
+      },
     },
   ];
 }

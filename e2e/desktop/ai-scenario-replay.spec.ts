@@ -5,7 +5,8 @@ import {
   expandAIPanel,
   approvePendingToolMutation,
 } from './fixtures';
-import { createChatScenarios, assertAllScenario } from './ai-scenarios';
+import { createChatScenarios } from './ai-scenarios';
+import { expectNoChatError } from './ai-scenarios/assertions';
 import { seedSequenceDocument } from './helpers/sequence-documents';
 
 test.describe('AI Scenario Replay', { tag: '@scenario' }, () => {
@@ -54,7 +55,8 @@ test.describe('AI Scenario Replay', { tag: '@scenario' }, () => {
 
       await expandAIPanel(desktopPage);
 
-      await assertAllScenario(desktopPage, scenario.assertions);
+      await expectNoChatError(desktopPage);
+      await scenario.verify?.(desktopPage);
 
       await desktopPage.screenshot({
         path: `test-results/scenario-${scenario.name}.png`,

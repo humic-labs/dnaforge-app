@@ -86,11 +86,6 @@
       "since": "2026-12-10",
       "reason": "8 of 8 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"list_files → get_sequence → open_tab workflow\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
     },
-    "e2e/desktop/ai-vercel-sdk.spec.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-10",
-      "reason": "3 of 3 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"sends message and receives text response\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
-    },
     "e2e/desktop/appbar-chat-ui.spec.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-10",
