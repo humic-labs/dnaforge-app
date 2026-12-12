@@ -2509,6 +2509,7 @@ export function createPrimerArtifactOwner(dependencies: PrimerArtifactDependenci
     mutationToken?: string
   ): Promise<'committed' | 'not-git' | 'failed'> {
     if (!(await isGitRepo(workspaceRoot, mutationToken))) return 'not-git';
+    let staging = '';
     try {
       const paths = [...relPaths];
       const status = await gitStatus(workspaceRoot, mutationToken);
@@ -2519,13 +2520,15 @@ export function createPrimerArtifactOwner(dependencies: PrimerArtifactDependenci
       }
       const dirtyPaths = [...new Set(paths)].filter((path) => status.has(path));
       if (dirtyPaths.length === 0) return 'committed';
+      staging = dirtyPaths.map((path) => `${status.get(path)} ${path}`).join(', ');
       await gitCommitPaths(workspaceRoot, message, dirtyPaths, mutationToken);
       return 'committed';
     } catch (error) {
       // A Git failure keeps Git's own message in stderr, which the error text leaves out.
+      // The status of each path shows whether a path vanished or was staged by another writer.
       const stderr =
         error && typeof error === 'object' && 'stderr' in error ? String(error.stderr).trim() : '';
-      console.warn('[PrimerArtifact] Batch primer history commit failed:', error, stderr);
+      console.warn('[PrimerArtifact] Batch primer history commit failed:', error, stderr, staging);
       return 'failed';
     }
   }
