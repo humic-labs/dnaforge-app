@@ -3,7 +3,6 @@ import { sharedTableSql } from '../shared/database-table-sql';
 import type Database from 'better-sqlite3';
 import {
   assertRetiredBenchlingUndoSettled,
-  hasRetiredBenchlingUndoStorage,
   retireBenchlingUndoStorage,
 } from './schema-retire-benchling-undo';
 import { app } from 'electron';
@@ -209,57 +208,8 @@ function restoreFromBackup(
   ).preRestorePath;
 }
 
-function migrationWouldBeDestructive(db: Database.Database): boolean {
-  if (
-    Number(db.pragma('user_version', { simple: true })) < 45 &&
-    tableExists(db, 'org_registry_local_records')
-  )
-    return true;
-  if (hasRetiredBenchlingUndoStorage(db)) return true;
-  const oldBindings = db
-    .prepare(`SELECT name FROM pragma_table_info('primer_bindings') WHERE name = 'computed_at'`)
-    .all() as { name: string }[];
-  if (oldBindings.length > 0) return true;
-
-  const oldPrimers = db
-    .prepare(`SELECT name FROM pragma_table_info('primers') WHERE name = 'target_sequence_id'`)
-    .all() as { name: string }[];
-  if (oldPrimers.length > 0) return true;
-
-  const directionCol = db
-    .prepare(`SELECT name FROM pragma_table_info('primers') WHERE name = 'direction'`)
-    .all() as { name: string }[];
-  if (directionCol.length > 0) return true;
-  const primerPairsTable = db
-    .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='primer_pairs'`)
-    .all() as { name: string }[];
-  if (primerPairsTable.length > 0) return true;
-  const primerBindingsDdl = db
-    .prepare(`SELECT sql FROM sqlite_master WHERE type='table' AND name='primer_bindings'`)
-    .get() as { sql?: string } | undefined;
-  if (primerBindingsDdl?.sql) {
-    const strandCol = db
-      .prepare(`SELECT [notnull] FROM pragma_table_info('primer_bindings') WHERE name = 'strand'`)
-      .all() as { notnull: number }[];
-    const strandIsNotNull = strandCol[0]?.notnull === 1;
-    const hasStrandCheck = /CHECK\s*\(\s*strand\s+IN\s*\(\s*1\s*,\s*-1\s*\)\s*\)/i.test(
-      primerBindingsDdl.sql
-    );
-    if (!strandIsNotNull || !hasStrandCheck) return true;
-  }
-
-  const featuresTable = db
-    .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='features'`)
-    .all() as { name: string }[];
-  if (featuresTable.length > 0) return true;
-  if (tableExists(db, 'genome_sessions')) return true;
-  if (tableExists(db, 'lims_audit') && !limsAuditHasCurrentEnvelopeConstraints(db)) {
-    return true;
-  }
-  if (tableExists(db, 'catalog_workspace_placements') && !catalogPlacementsSupportRecords(db)) {
-    return true;
-  }
-  return false;
+function hasEmptySchema(db: Database.Database): boolean {
+  return db.prepare('SELECT 1 FROM main.sqlite_schema LIMIT 1').get() === undefined;
 }
 
 export function ensureSchema(
@@ -268,18 +218,6 @@ export function ensureSchema(
   recoveryDependencies: DatabaseRecoveryDependencies = {}
 ): void {
   const version = db.pragma('user_version', { simple: true }) as number;
-  const isVirginDatabase =
-    version === 0 &&
-    (
-      db
-        .prepare(
-          `SELECT COUNT(*) AS count
-           FROM sqlite_master
-           WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`
-        )
-        .get() as { count: number }
-    ).count === 0;
-
   if (version > CURRENT_SCHEMA_VERSION) {
     trackEvent('app_schema_refused', {
       db_version: version,
@@ -302,6 +240,7 @@ export function ensureSchema(
     return;
   }
 
+  const startedEmpty = version === 0 && hasEmptySchema(db);
   const backupPath =
     dbPath === ':memory:' ? null : backupDatabase(db, dbPath, recoveryDependencies);
   if (dbPath !== ':memory:') {
@@ -311,12 +250,8 @@ export function ensureSchema(
     });
   }
 
-  const requiresUpgradeRecoveryBackup = !isVirginDatabase && version < CURRENT_SCHEMA_VERSION;
-  if (
-    backupPath === null &&
-    dbPath !== ':memory:' &&
-    (requiresUpgradeRecoveryBackup || migrationWouldBeDestructive(db))
-  ) {
+  const isVirginDatabase = startedEmpty && (dbPath === ':memory:' || hasEmptySchema(db));
+  if (backupPath === null && dbPath !== ':memory:' && !isVirginDatabase) {
     trackEvent('app_migration_result', {
       from_version: version,
       to_version: CURRENT_SCHEMA_VERSION,
@@ -336,8 +271,6 @@ export function ensureSchema(
     const migrations: [version: number, actions: Step | Step[], description?: string][] = [
       [1, (database) => migrateToV1(database, isVirginDatabase)],
       [2, (database) => migrateToV2(database, isVirginDatabase)],
-      [3, [createCatalogTables, createCatalogIndexes], 'workspace catalog'],
-      [4, [createCatalogTables, createCatalogIndexes], 'workspace catalog provenance events'],
       [5, migrateToV5],
       [6, [createAgentSessionTables, createAgentSessionIndexes], 'CLI agent session ledger'],
       [7, [createChatTurnTables, createChatTurnIndexes], 'chat turn attribution'],
@@ -348,20 +281,11 @@ export function ensureSchema(
       [12, migrateToV12],
       [13, migrateToV13],
       [14, ensureLimsAuditEventEnvelope, 'LIMS event envelope'],
-      [15, migrateToV15],
       [16, migrateToV16],
       [17, migrateToV17],
       [18, migrateToV18],
       [19, ensureEntityReferenceWorkspaceScope, 'workspace-scoped entity references'],
       [20, migrateToV20],
-      [
-        21,
-        createHostedContributionLocalDeclineTable,
-        'local Research Contribution Not-now receipt',
-      ],
-      [22, createAgentStateCapsuleTable, 'Hosted Codex AgentStateCapsule store'],
-      [23, createCatalogProviderBindingsTable, 'durable catalog provider bindings'],
-      [24, createWorkspaceSyncUploadSnapshotsTable, 'durable workspace sync upload snapshots'],
       [
         25,
         [ensureWorkspaceSyncRestoreIdentityColumns, createWorkspaceSyncRestoreIdentityIndex],
@@ -369,28 +293,14 @@ export function ensureSchema(
       ],
       [26, createLimsSafetyQuarantineSchema, 'legacy LIMS activation quarantine'],
       [27, ensureSequenceDocumentIdentity, 'logical sequence document identity'],
-      [28, migrateToV28],
       [29, migrateToV29],
       [32, retireBenchlingUndoStorage],
-      [
-        33,
-        [createMeaningfulActivityPendingTable, ensureAnalyticsEventOutboxTable],
-        'telemetry receipts and analytics outbox',
-      ],
-      [34, createWorkspaceSyncRendererDeliveries],
-      [35, createAgentProviderSessionControlTables, 'agent capability controls'],
       [36, migrateToV36],
       [37, migrateToV37],
-      [38, createOrgRegistrySyncTables, 'organization Registry sync cache'],
-      [39, createEntityProjectionSourcesTable],
-      [40, createMolecularCatalogTables],
-      [41, createGraphPersistenceTables],
       [44, createCatalogNameSearchIndex],
       [45, migrateToV45],
-      [46, createAdministrationTables],
       [47, ensureWorkspaceSyncOperationIdentityColumns],
       [48, migrateAgentSessionStopStates],
-      [49, createNotebookReferenceProjectionTables],
     ];
     for (const [targetVersion, actions, description] of migrations) {
       if (version >= targetVersion) continue;
@@ -860,9 +770,8 @@ function repairCurrentSchema(db: Database.Database): void {
     ensureWorkspaceSyncRestoreIdentityColumns(db);
     createWorkspaceSyncIndexes(db);
     createWorkspaceSyncRendererDeliveries(db);
-    createOrgRegistrySyncTables(db);
     createOrgRegistryScopedSyncTables(db);
-    createOrgRegistryRecordSyncTables(db, true);
+    createOrgRegistryRecordSyncTables(db);
 
     migrateLegacyWorkspaceSyncRendererRefresh(db);
     createWorkspaceSyncRestoreIdentityIndex(db);
@@ -983,11 +892,6 @@ function snapshotLegacyLimsScanCandidates(db: Database.Database): void {
     INSERT OR IGNORE INTO lims_safety_legacy_scan_candidates (workspace_id)
     SELECT id FROM workspaces
   `);
-}
-
-function migrateToV28(db: Database.Database): void {
-  createCatalogWorkspacePlacementsTable(db, false);
-  console.log('[Schema] migrateToV28 complete (normalized catalog workspace placements)');
 }
 
 function migrateToV29(db: Database.Database): void {
@@ -1550,10 +1454,7 @@ function createCatalogProviderBindingsTable(db: Database.Database): void {
   );
 }
 
-function createCatalogWorkspacePlacementsTable(
-  db: Database.Database,
-  includeCustomRecords = true
-): void {
+function createCatalogWorkspacePlacementsTable(db: Database.Database): void {
   if (!tableExists(db, 'catalog_entities') || !tableExists(db, 'workspaces')) return;
   db.exec(`
     CREATE TABLE IF NOT EXISTS catalog_workspace_placements (
@@ -1562,7 +1463,7 @@ function createCatalogWorkspacePlacementsTable(
       parent_relative_path TEXT NOT NULL,
       display_name TEXT NOT NULL CHECK(length(display_name) > 0),
       normalized_sibling_name TEXT NOT NULL CHECK(length(normalized_sibling_name) > 0),
-      presentation_kind TEXT NOT NULL CHECK(presentation_kind IN ('strain', 'sequence'${includeCustomRecords ? ", 'record'" : ''})),
+      presentation_kind TEXT NOT NULL CHECK(presentation_kind IN ('strain', 'sequence', 'record')),
       status TEXT NOT NULL CHECK(status IN ('active', 'hidden')),
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
@@ -2283,8 +2184,6 @@ function createOrgRegistryScopedSyncTables(db: Database.Database): void {
 }
 
 function migrateToV45(db: Database.Database): void {
-  createOrgRegistryScopedSyncTables(db);
-  createOrgRegistryRecordSyncTables(db);
   migrateToV42(db);
   migrateScientificHistoryIdentity(db);
   const tables = [
@@ -2293,11 +2192,14 @@ function migrateToV45(db: Database.Database): void {
     'org_registry_record_resolutions',
     'org_registry_record_publication_supersessions',
   ] as const;
+  if (!tables.some((table) => tableExists(db, table))) return;
+  createOrgRegistryScopedSyncTables(db);
+  createOrgRegistryRecordSyncTables(db);
   db.transaction(() => {
     for (const table of tables)
       db.exec(`CREATE TEMP TABLE ${table}_v43_copy AS SELECT * FROM ${table}`);
     for (const table of [...tables].reverse()) db.exec(`DROP TABLE ${table}`);
-    createOrgRegistryRecordSyncTables(db, true);
+    createOrgRegistryRecordSyncTables(db);
     for (const table of tables) {
       const prior = db.prepare(`PRAGMA temp.table_info(${table}_v43_copy)`).all() as Array<{
         name: string;
@@ -2331,13 +2233,8 @@ function migrateToV45(db: Database.Database): void {
   })();
 }
 
-function createOrgRegistryRecordSyncTables(
-  db: Database.Database,
-  specializedAuthorities = false
-): void {
-  const authorities = specializedAuthorities
-    ? "'entity_artifact','database','primer_artifact','sequence_package'"
-    : "'entity_artifact','database'";
+function createOrgRegistryRecordSyncTables(db: Database.Database): void {
+  const authorities = "'entity_artifact','database','primer_artifact','sequence_package'";
   db.exec(`
     CREATE TABLE IF NOT EXISTS org_registry_local_records (
       org_id TEXT NOT NULL, account_id TEXT NOT NULL, entity_id TEXT NOT NULL,
@@ -2372,7 +2269,7 @@ function createOrgRegistryRecordSyncTables(
       choice TEXT NOT NULL CHECK(choice IN ('use_remote','keep_saved')),
       publication_operation_id TEXT NOT NULL UNIQUE,
       review_json TEXT NOT NULL, desired_json TEXT NOT NULL,
-      ${specializedAuthorities ? 'publication_request_json TEXT,' : ''}
+      publication_request_json TEXT,
       status TEXT NOT NULL CHECK(status IN ('prepared','publication_pending','settled')),
       publication_authority TEXT CHECK(publication_authority IN (${authorities})),
       publication_sha256 TEXT CHECK(publication_sha256 IS NULL OR length(publication_sha256)=64),
@@ -2821,14 +2718,6 @@ function migrateToV12(db: Database.Database): void {
 function migrateToV13(db: Database.Database): void {
   safeAddColumn(db, 'workspaces', 'trashed_at', 'INTEGER');
   console.log('[Schema] migrateToV13 complete (workspace trash)');
-}
-
-function migrateToV15(db: Database.Database): void {
-  db.transaction(() => {
-    createWorkspaceSyncTables(db);
-    createWorkspaceSyncIndexes(db);
-  })();
-  console.log('[Schema] migrateToV15 complete (desktop auto-sync local substrate)');
 }
 
 function migrateToV16(db: Database.Database): void {
