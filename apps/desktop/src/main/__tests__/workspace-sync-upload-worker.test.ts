@@ -1701,14 +1701,7 @@ describe('workspace sync upload worker', () => {
     const root = temporaryDirectory.path;
     await initManagedRepo(root);
     writeFileSync(join(root, 'design.gb'), 'LOCUS       design\nORIGIN\n        1 atgc\n//\n');
-    db.prepare('UPDATE workspaces SET path = ? WHERE id = 1').run(root);
-    recordWorkspaceSyncReplicaFiles(db, {
-      workspaceUuid: 'workspace-a',
-      remoteWorkspaceId: 'remote-workspace-a',
-      remoteVersionId: 'remote-base-a',
-      paths: ['design.gb'],
-      nowMs,
-    });
+    bindProjectFiles(root, ['design.gb']);
     enqueueWorkspaceAUpload(db, { id: 'queue-a', baseRemoteVersionId: 'remote-base-a', nowMs });
     let localHeadSha = 'head-a';
     let workingTreeDirty = false;
@@ -2990,14 +2983,7 @@ describe('workspace sync upload worker', () => {
     const root = mkdtempSync(join(tmpdir(), 'sync-working-tree-drift-'));
     await initManagedRepo(root);
     writeFileSync(join(root, 'design.gb'), 'LOCUS       design\nORIGIN\n        1 atgc\n//\n');
-    db.prepare('UPDATE workspaces SET path = ? WHERE id = 1').run(root);
-    recordWorkspaceSyncReplicaFiles(db, {
-      workspaceUuid: 'workspace-a',
-      remoteWorkspaceId: 'remote-workspace-a',
-      remoteVersionId: 'remote-base-a',
-      paths: ['design.gb'],
-      nowMs,
-    });
+    bindProjectFiles(root, ['design.gb']);
     try {
       db.prepare(
         `UPDATE workspace_sync_bindings
@@ -3066,14 +3052,7 @@ describe('workspace sync upload worker', () => {
     writeFileSync(join(repo, 'notes.txt'), 'shared notes\n');
     await initManagedRepo(repo);
     await commitAllIfDirty(repo, 'Shared notes');
-    db.prepare('UPDATE workspaces SET path = ? WHERE id = 1').run(repo);
-    recordWorkspaceSyncReplicaFiles(db, {
-      workspaceUuid: 'workspace-a',
-      remoteWorkspaceId: 'remote-workspace-a',
-      remoteVersionId: 'remote-base-a',
-      paths: ['notes.txt'],
-      nowMs,
-    });
+    bindProjectFiles(repo, ['notes.txt']);
     let finishVerification: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => {
       finishVerification = resolve;
@@ -3127,6 +3106,52 @@ describe('workspace sync upload worker', () => {
     }
   });
 
+  it('rechecks the project revision when rebuilding a queued upload without saved bytes', async () => {
+    using temporaryDirectory = createTemporaryDirectory('sync-rebuild-revision-');
+    const root = join(temporaryDirectory.path, 'repo');
+    mkdirSync(root);
+    const file = join(root, 'notes.txt');
+    await initManagedRepo(root);
+    writeFileSync(file, 'queued notes');
+    const head = (await commitAllIfDirty(root, 'Queued revision'))!;
+    bindProjectFiles(root, ['notes.txt']);
+    enqueueWorkspaceAUpload(db, {
+      id: 'old-upload',
+      localHeadSha: head,
+      baseRemoteVersionId: 'remote-base-a',
+      nowMs,
+    });
+    const worker = new WorkspaceSyncUploadWorker(db, {
+      ...baseDeps(),
+      getCurrentLocalHeadSha: () => resolveHeadCommit(root),
+      snapshotWorkspace: undefined,
+      uploadSnapshotRoot: join(temporaryDirectory.path, 'uploads'),
+      client: {
+        supportsManifest: true,
+        createVersion,
+        readStoragePolicy: async () => testUploadStoragePolicy,
+      },
+      verifyUploadCaptureMatchesCommit: async (capture, capturedHead) => {
+        await assertWorkspaceSyncUploadCaptureMatchesCommit(capture, capturedHead);
+        if (capturedHead === head) {
+          writeFileSync(file, 'edited notes');
+          await commitAllIfDirty(root, 'Concurrent revision');
+          expect(readFileSync(capture.fileSources.get('notes.txt')!, 'utf8')).toBe('queued notes');
+        }
+      },
+    });
+    const result = await worker.runNext();
+    expect(createVersion).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ errorCode: 'LOCAL_CAPTURE_OBSOLETE' });
+    expect(uploadSnapshotCount(db, 'old-upload')).toBe(0);
+    expect(readFileSync(file, 'utf8')).toBe('edited notes');
+    expect(
+      readdirSync(join(temporaryDirectory.path, 'uploads')).some((name) =>
+        name.startsWith('.capture-')
+      )
+    ).toBe(false);
+  });
+
   it('lets a foreground save finish during immutable verification and recaptures the new commit', async () => {
     const root = mkdtempSync(join(tmpdir(), 'sync-foreground-save-'));
     const repo = join(root, 'repo');
@@ -3141,14 +3166,7 @@ describe('workspace sync upload worker', () => {
     await initManagedRepo(repo);
     const originalHead = await commitAllIfDirty(repo, 'Original shared project');
     expect(originalHead).toBeTruthy();
-    db.prepare('UPDATE workspaces SET path = ? WHERE id = 1').run(repo);
-    recordWorkspaceSyncReplicaFiles(db, {
-      workspaceUuid: 'workspace-a',
-      remoteWorkspaceId: 'remote-workspace-a',
-      remoteVersionId: 'remote-base-a',
-      paths: ['large.fasta', 'notes.txt'],
-      nowMs,
-    });
+    bindProjectFiles(repo, ['large.fasta', 'notes.txt']);
     const originalStat = statSync(source);
     let finishVerification: (() => void) | undefined;
     const verificationGate = new Promise<void>((resolve) => {
@@ -3699,6 +3717,17 @@ describe('workspace sync upload worker', () => {
 
   function holdUpload(response = () => readyVersion('remote-version-a', 2, CONTENT_A)) {
     return holdNextUpload(createVersion, response);
+  }
+
+  function bindProjectFiles(root: string, paths: string[]) {
+    db.prepare('UPDATE workspaces SET path = ? WHERE id = 1').run(root);
+    recordWorkspaceSyncReplicaFiles(db, {
+      workspaceUuid: 'workspace-a',
+      remoteWorkspaceId: 'remote-workspace-a',
+      remoteVersionId: 'remote-base-a',
+      paths,
+      nowMs,
+    });
   }
 
   function makeWorker(): WorkspaceSyncUploadWorker {

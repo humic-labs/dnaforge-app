@@ -66,7 +66,6 @@ import {
 } from './workspace-sync-renderer-refresh-pending';
 import { acquireWorkspaceSyncMutationLease } from './workspace-sync-mutation-lease';
 import { readOrCreateWorkspaceSyncDeviceId } from './workspace-sync-device';
-import { assertWorkspaceSyncUploadCaptureMatchesCommit } from './workspace-sync-snapshotter';
 
 export { readOrCreateWorkspaceSyncDeviceId } from './workspace-sync-device';
 
@@ -248,8 +247,7 @@ export class WorkspaceSyncRuntime {
         }),
       snapshotWorkspace: deps.snapshotWorkspace,
       snapshotUploadWorkspace: deps.snapshotUploadWorkspace,
-      verifyUploadCaptureMatchesCommit:
-        deps.verifyUploadCaptureMatchesCommit ?? assertWorkspaceSyncUploadCaptureMatchesCommit,
+      verifyUploadCaptureMatchesCommit: deps.verifyUploadCaptureMatchesCommit,
       client: deps.client,
       uploadSnapshotRoot: deps.uploadSnapshotRoot,
       nowMs: () => this.nowMs(),

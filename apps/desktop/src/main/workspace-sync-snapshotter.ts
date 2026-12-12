@@ -250,28 +250,43 @@ export async function buildWorkspaceSyncUploadCapture(
       return capture;
     });
   }
-  await mkdir(input.captureSourceRoot, { recursive: true, mode: 0o700 });
-  const captureRoot = await realpath(input.captureSourceRoot);
-  const relativeRoot = relative(await realpath(workspace.path), captureRoot);
+  return withUploadCaptureDirectory(
+    workspace.path,
+    input.captureSourceRoot,
+    new WorkspaceSyncSnapshotError(
+      'INVALID_BUNDLE',
+      'Upload capture staging must be outside the workspace.'
+    ),
+    async (directory) => {
+      const prepared = await withManagedWorkspaceMutationLock(workspace.path, () =>
+        prepareWorkspaceSyncUploadCaptureFiles(db, input, workspace, directory)
+      );
+      await input.onSourcesFrozen?.();
+      const capture = await hashWorkspaceSyncUploadCaptureFiles(input, workspace, prepared);
+      assertScientificCloudTransferSupported(db, workspace.id, input.scientificHistoryFormat);
+      return capture;
+    }
+  );
+}
+
+async function withUploadCaptureDirectory(
+  workspacePath: string,
+  root: string,
+  invalidLocation: Error,
+  build: (directory: string) => Promise<WorkspaceSyncUploadCapture>
+): Promise<WorkspaceSyncUploadCapture> {
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const captureRoot = await realpath(root);
+  const relativeRoot = relative(await realpath(workspacePath), captureRoot);
   if (
     relativeRoot === '' ||
     (!isAbsolute(relativeRoot) && !relativeRoot.startsWith(`..${sep}`) && relativeRoot !== '..')
-  ) {
-    throw new WorkspaceSyncSnapshotError(
-      'INVALID_BUNDLE',
-      'Upload capture staging must be outside the workspace.'
-    );
-  }
+  )
+    throw invalidLocation;
   const directory = await mkdtemp(join(captureRoot, `.capture-${process.pid}-`));
   const dispose = () => rm(directory, { recursive: true, force: true });
   try {
-    const prepared = await withManagedWorkspaceMutationLock(workspace.path, () =>
-      prepareWorkspaceSyncUploadCaptureFiles(db, input, workspace, directory)
-    );
-    await input.onSourcesFrozen?.();
-    const capture = await hashWorkspaceSyncUploadCaptureFiles(input, workspace, prepared);
-    assertScientificCloudTransferSupported(db, workspace.id, input.scientificHistoryFormat);
-    return { ...capture, dispose };
+    return { ...(await build(directory)), dispose };
   } catch (error) {
     await dispose();
     throw error;
@@ -286,32 +301,28 @@ export async function buildWorkspaceSyncRecoveryCapture(
   assertScientificCloudTransferSupported(db, workspace.id, input.scientificHistoryFormat);
   if (!input.captureSourceRoot)
     throw new Error('Recovery capture requires private durable staging.');
-  await mkdir(input.captureSourceRoot, { recursive: true, mode: 0o700 });
-  const captureRoot = await realpath(input.captureSourceRoot);
-  const relativeRoot = relative(await realpath(workspace.path), captureRoot);
-  if (
-    relativeRoot === '' ||
-    (!isAbsolute(relativeRoot) && !relativeRoot.startsWith(`..${sep}`) && relativeRoot !== '..')
-  ) {
-    throw new Error('Recovery staging must be outside the live workspace.');
-  }
-  const directory = await mkdtemp(join(captureRoot, `.capture-${process.pid}-`));
-  const dispose = () => rm(directory, { recursive: true, force: true });
-  const limits = input.storagePolicy
-    ? workspaceSyncStoragePolicyLimits(input.storagePolicy)
-    : WORKSPACE_SYNC_MANIFEST_READ_LIMITS;
-  const excludedSummary = emptyExcludedSummary();
-  const membership = await readWorkspaceSyncMembership(db, {
-    workspaceUuid: input.workspaceUuid,
-    repoPath: workspace.path,
-  });
-  const excludedFiles: WorkspaceSyncExcludedFile[] = [];
-  const requiredPaths = new Set<string>();
-  const declaredMembers = new Set<string>();
-  const candidates: { path: string; source: string; sizeBytes: number }[] = [];
-  let includedBytes = 0;
-  let scientific: Awaited<ReturnType<typeof captureScientificWorkspaceCloudHistory>> | undefined;
-  try {
+  return withUploadCaptureDirectory(
+    workspace.path,
+    input.captureSourceRoot,
+    new Error('Recovery staging must be outside the live workspace.'),
+    capture
+  );
+
+  async function capture(directory: string): Promise<WorkspaceSyncUploadCapture> {
+    const limits = input.storagePolicy
+      ? workspaceSyncStoragePolicyLimits(input.storagePolicy)
+      : WORKSPACE_SYNC_MANIFEST_READ_LIMITS;
+    const excludedSummary = emptyExcludedSummary();
+    const membership = await readWorkspaceSyncMembership(db, {
+      workspaceUuid: input.workspaceUuid,
+      repoPath: workspace.path,
+    });
+    const excludedFiles: WorkspaceSyncExcludedFile[] = [];
+    const requiredPaths = new Set<string>();
+    const declaredMembers = new Set<string>();
+    const candidates: { path: string; source: string; sizeBytes: number }[] = [];
+    let includedBytes = 0;
+    let scientific: Awaited<ReturnType<typeof captureScientificWorkspaceCloudHistory>> | undefined;
     await withManagedWorkspaceMutationLock(workspace.path, async () => {
       assertScientificCloudTransferSupported(db, workspace.id, input.scientificHistoryFormat);
       if (input.scientificHistoryFormat === 1 && hasRetainedScientificAuthority(db, workspace.id)) {
@@ -544,7 +555,6 @@ export async function buildWorkspaceSyncRecoveryCapture(
       excludedFiles,
       selection,
       recoveryOnly: { reason: 'invalid-package', missingPaths: missing.slice(0, 2000) },
-      dispose,
       ...(scientific
         ? {
             scientificHistory: scientific.descriptor,
@@ -554,9 +564,6 @@ export async function buildWorkspaceSyncRecoveryCapture(
           }
         : {}),
     };
-  } catch (error) {
-    await dispose();
-    throw error;
   }
 }
 

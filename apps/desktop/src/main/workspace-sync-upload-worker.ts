@@ -442,7 +442,7 @@ export class WorkspaceSyncUploadWorker {
 
       if (queued.status === 'blocked') {
         const activeAccountId = await this.deps.getActiveAccountId();
-        const binding = requireBindingByWorkspaceUuid(this.db, workspaceUuid);
+        const binding = requireUploadBinding(this.db, workspaceUuid);
         if (
           queued.errorCode === 'ACCOUNT_PAUSED' &&
           activeAccountId !== null &&
@@ -478,8 +478,7 @@ export class WorkspaceSyncUploadWorker {
               if (before?.status === 'failed' && requeued.status === 'pending') {
                 acceptWorkspaceSyncUploadTelemetry(this.db, {
                   job: requeued,
-                  ownerAccountId: requireBindingByWorkspaceUuid(this.db, workspaceUuid)
-                    .owner_account_id,
+                  ownerAccountId: requireUploadBinding(this.db, workspaceUuid).owner_account_id,
                   nowMs,
                   retry: true,
                   parentOperationId: before.acceptedOperationId,
@@ -555,7 +554,7 @@ export class WorkspaceSyncUploadWorker {
       });
       if (!job) return { status: 'idle' };
       telemetryOperationId = readWorkspaceSyncUploadTelemetryOperation(this.db, job);
-      binding = requireBindingByWorkspaceId(this.db, job.workspaceId);
+      binding = requireUploadBinding(this.db, job.workspaceId);
       assertScientificCloudTransferSupported(
         this.db,
         job.workspaceId,
@@ -595,17 +594,7 @@ export class WorkspaceSyncUploadWorker {
           ReturnType<WorkspaceSyncUploadWorker['loadOrCaptureDurableSnapshot']>
         >;
         try {
-          const releasePreparationFence = await acquireWorkspaceSyncDatabaseFence(this.db);
-          try {
-            await assertWorkspaceMigrationActionsSettled(binding.workspace_path);
-            await recoverNativeCatalogRecordPublications({
-              db: this.db,
-              workspacePath: binding.workspace_path,
-              runDatabase: (operation) => operation(),
-            });
-          } finally {
-            releasePreparationFence();
-          }
+          await this.withDatabaseFence(() => this.recoverProjectForCapture(binding));
           prepared = await this.loadOrCaptureDurableSnapshot(binding, job, releaseMutation);
           await this.withDatabaseFence(() => {
             this.assertCaptureBindingCurrent(binding);
@@ -939,7 +928,7 @@ export class WorkspaceSyncUploadWorker {
     workspaceUuid: string,
     options: { force?: boolean } = {}
   ): Promise<WorkspaceSyncQueueJob | null> {
-    const preliminaryBinding = requireBindingByWorkspaceUuid(this.db, workspaceUuid);
+    const preliminaryBinding = requireUploadBinding(this.db, workspaceUuid);
     let releaseMutation: (() => void) | null = await acquireWorkspaceSyncMutationLease(
       preliminaryBinding.workspace_path
     );
@@ -948,7 +937,7 @@ export class WorkspaceSyncUploadWorker {
       const releaseDatabaseFence = await acquireWorkspaceSyncDatabaseFence(this.db);
       let binding: WorkspaceBindingRow;
       try {
-        binding = requireBindingByWorkspaceUuid(this.db, workspaceUuid);
+        binding = requireUploadBinding(this.db, workspaceUuid);
         if (binding.workspace_path !== preliminaryBinding.workspace_path) {
           throw localCaptureObsoleteError();
         }
@@ -960,13 +949,7 @@ export class WorkspaceSyncUploadWorker {
         const active = selectActiveWorkspaceSyncUpload(this.db, binding.workspace_id);
         if (active) return active;
 
-        await assertWorkspaceMigrationActionsSettled(binding.workspace_path);
-        await recoverNativeCatalogRecordPublications({
-          db: this.db,
-          workspacePath: binding.workspace_path,
-          runDatabase: (operation) => operation(),
-        });
-
+        await this.recoverProjectForCapture(binding);
         assertScientificCloudTransferSupported(
           this.db,
           binding.workspace_id,
@@ -1074,27 +1057,11 @@ export class WorkspaceSyncUploadWorker {
         localHeadSha === binding.last_acked_local_head_sha
       )
         return null;
-      if (isManifestUploadSnapshot(snapshot) && this.deps.verifyUploadCaptureMatchesCommit) {
-        await this.deps.verifyUploadCaptureMatchesCommit(snapshot, localHeadSha);
-      } else if (!isManifestUploadSnapshot(snapshot) && this.deps.verifySnapshotMatchesCommit) {
-        await this.deps.verifySnapshotMatchesCommit(snapshot, localHeadSha);
-      } else if (isManifestUploadSnapshot(snapshot)) {
-        await assertWorkspaceSyncUploadCaptureMatchesCommit(snapshot, localHeadSha);
-      } else if (!this.deps.snapshotWorkspace) {
-        await assertWorkspaceSyncSnapshotMatchesCommit(snapshot, localHeadSha);
-      }
+      await this.verifyCaptureFiles(snapshot, localHeadSha);
       if (!releaseMutation) {
         releaseMutation = await acquireWorkspaceSyncMutationLease(binding.workspace_path);
       }
-      const confirmedHeadSha = await this.deps.getCurrentLocalHeadSha(context);
-      if (confirmedHeadSha !== localHeadSha) throw localCaptureObsoleteError();
-      const workingTreeChanged = this.deps.hasWorkingTreeChanges
-        ? await this.deps.hasWorkingTreeChanges(binding.workspace_path)
-        : !this.deps.snapshotWorkspace &&
-          (await hasWorkspaceSyncWorkingChanges(binding.workspace_path));
-      if (workingTreeChanged) {
-        throw localCaptureObsoleteError();
-      }
+      await this.assertCaptureRevisionCurrent(binding, localHeadSha);
       this.assertScientificSnapshot(snapshot, binding.workspace_id);
       assertWorkspaceSyncUploadSnapshotFitsWire(snapshot, binding.remote_latest_version_id, {
         allowManifest: this.client().supportsManifest === true,
@@ -1189,13 +1156,22 @@ export class WorkspaceSyncUploadWorker {
     }
   }
 
+  private async recoverProjectForCapture(binding: WorkspaceBindingRow) {
+    await assertWorkspaceMigrationActionsSettled(binding.workspace_path);
+    await recoverNativeCatalogRecordPublications({
+      db: this.db,
+      workspacePath: binding.workspace_path,
+      runDatabase: (operation) => operation(),
+    });
+  }
+
   private assertCaptureBindingCurrent(binding: WorkspaceBindingRow): void {
     assertScientificCloudTransferSupported(
       this.db,
       binding.workspace_id,
       this.scientificHistoryFormat(binding.workspace_id)
     );
-    const current = requireBindingByWorkspaceUuid(this.db, binding.workspace_uuid);
+    const current = requireUploadBinding(this.db, binding.workspace_uuid);
     const accessUnchanged =
       current.access_role === binding.access_role &&
       current.access_source === binding.access_source;
@@ -1254,47 +1230,62 @@ export class WorkspaceSyncUploadWorker {
       projectionPrepared: true,
       mutationLease,
     });
-    if (isManifestUploadSnapshot(snapshot) && this.deps.verifyUploadCaptureMatchesCommit) {
-      await this.deps.verifyUploadCaptureMatchesCommit(snapshot, job.localHeadSha);
-    } else if (!isManifestUploadSnapshot(snapshot) && this.deps.verifySnapshotMatchesCommit) {
-      await this.deps.verifySnapshotMatchesCommit(snapshot, job.localHeadSha);
-    } else if (isManifestUploadSnapshot(snapshot)) {
-      await assertWorkspaceSyncUploadCaptureMatchesCommit(snapshot, job.localHeadSha);
-    } else if (!this.deps.snapshotWorkspace) {
-      await assertWorkspaceSyncSnapshotMatchesCommit(snapshot, job.localHeadSha);
+    try {
+      await this.verifyCaptureFiles(snapshot, job.localHeadSha);
+      await this.assertCaptureRevisionCurrent(binding, job.localHeadSha);
+      assertWorkspaceSyncUploadSnapshotFitsWire(snapshot, job.baseRemoteVersionId, {
+        allowManifest: this.client().supportsManifest === true,
+      });
+      const idempotencyKey = uploadIdempotencyKey({
+        workspaceUuid: binding.workspace_uuid,
+        baseRemoteVersionId: job.baseRemoteVersionId,
+        localHeadSha: job.localHeadSha,
+        contentSha256: snapshot.contentSha256,
+        fileSelectionVersion: snapshot.selection?.version,
+      });
+      const persisted = await this.withDatabaseFence(() =>
+        this.db.transaction(() => {
+          this.assertCaptureBindingCurrent(binding);
+          const nowMs = this.nowMs();
+          recordWorkspaceSyncUploadCaptureIdentity(this.db, {
+            jobId: job.id,
+            idempotencyKey,
+            contentSha256: snapshot.contentSha256,
+            nowMs,
+          });
+          return this.recordDurableUploadSnapshot(job.id, snapshot, nowMs);
+        })()
+      );
+      return { snapshot: persisted, idempotencyKey };
+    } finally {
+      if (isManifestUploadSnapshot(snapshot)) await snapshot.dispose?.();
     }
-    const workingTreeChanged = this.deps.hasWorkingTreeChanges
+  }
+
+  private async verifyCaptureFiles(snapshot: WorkspaceSyncUploadSnapshot, head: string) {
+    if (isManifestUploadSnapshot(snapshot)) {
+      await (
+        this.deps.verifyUploadCaptureMatchesCommit ?? assertWorkspaceSyncUploadCaptureMatchesCommit
+      )(snapshot, head);
+    } else if (this.deps.verifySnapshotMatchesCommit || !this.deps.snapshotWorkspace) {
+      await (this.deps.verifySnapshotMatchesCommit ?? assertWorkspaceSyncSnapshotMatchesCommit)(
+        snapshot,
+        head
+      );
+    }
+  }
+
+  private async assertCaptureRevisionCurrent(binding: WorkspaceBindingRow, head: string) {
+    if ((await this.deps.getCurrentLocalHeadSha(workspaceContext(binding))) !== head)
+      throw localCaptureObsoleteError();
+    const dirty = this.deps.hasWorkingTreeChanges
       ? await this.deps.hasWorkingTreeChanges(binding.workspace_path)
       : !this.deps.snapshotWorkspace &&
         (await hasWorkspaceSyncWorkingChanges(binding.workspace_path));
-    if (workingTreeChanged) throw localCaptureObsoleteError();
-    assertWorkspaceSyncUploadSnapshotFitsWire(snapshot, job.baseRemoteVersionId, {
-      allowManifest: this.client().supportsManifest === true,
-    });
-    const idempotencyKey = uploadIdempotencyKey({
-      workspaceUuid: binding.workspace_uuid,
-      baseRemoteVersionId: job.baseRemoteVersionId,
-      localHeadSha: job.localHeadSha,
-      contentSha256: snapshot.contentSha256,
-      fileSelectionVersion: snapshot.selection?.version,
-    });
-    let persistedSnapshot: WorkspaceSyncUploadSnapshot | null = null;
-    await this.withDatabaseFence(() =>
-      this.db.transaction(() => {
-        this.assertCaptureBindingCurrent(binding);
-        recordWorkspaceSyncUploadCaptureIdentity(this.db, {
-          jobId: job.id,
-          idempotencyKey,
-          contentSha256: snapshot.contentSha256,
-          nowMs: this.nowMs(),
-        });
-        persistedSnapshot = this.recordDurableUploadSnapshot(job.id, snapshot, this.nowMs());
-      })()
-    );
-    return { snapshot: persistedSnapshot ?? snapshot, idempotencyKey };
+    if (dirty) throw localCaptureObsoleteError();
   }
 
-  private async snapshotWorkspace(
+  private async snapshotForUpload(
     workspaceUuid: string,
     options: {
       projectionPrepared?: boolean;
@@ -1303,9 +1294,12 @@ export class WorkspaceSyncUploadWorker {
       storagePolicy?: WorkspaceSyncStoragePolicy;
     } = {}
   ): Promise<WorkspaceSyncUploadSnapshot> {
-    if (this.deps.snapshotWorkspace) return this.deps.snapshotWorkspace(workspaceUuid);
-    const binding = requireBindingByWorkspaceUuid(this.db, workspaceUuid);
     const client = this.client();
+    if (client.supportsManifest === true && this.deps.snapshotUploadWorkspace) {
+      return this.deps.snapshotUploadWorkspace(workspaceUuid);
+    }
+    if (this.deps.snapshotWorkspace) return this.deps.snapshotWorkspace(workspaceUuid);
+    const binding = requireUploadBinding(this.db, workspaceUuid);
     const storagePolicy = options.storagePolicy ?? (await this.readCapturePolicy(binding));
     const capture = () =>
       (client.supportsManifest === true
@@ -1321,14 +1315,8 @@ export class WorkspaceSyncUploadWorker {
           ? this.scientificHistoryFormat(binding.workspace_id)
           : undefined,
         mutationLease: options.mutationLease,
-        ...(client.supportsManifest === true &&
-        options.onSourcesFrozen &&
-        this.deps.uploadSnapshotRoot
-          ? {
-              captureSourceRoot: this.deps.uploadSnapshotRoot,
-              onSourcesFrozen: options.onSourcesFrozen,
-            }
-          : {}),
+        captureSourceRoot: client.supportsManifest ? this.deps.uploadSnapshotRoot : undefined,
+        onSourcesFrozen: options.onSourcesFrozen,
       });
     try {
       return await capture();
@@ -1347,7 +1335,7 @@ export class WorkspaceSyncUploadWorker {
         binding.owner_account_id
       );
       await this.withDatabaseFence(async () => {
-        const current = requireBindingByWorkspaceUuid(this.db, workspaceUuid);
+        const current = requireUploadBinding(this.db, workspaceUuid);
         if (
           current.remote_workspace_id !== binding.remote_workspace_id ||
           current.remote_latest_version_id !== binding.remote_latest_version_id ||
@@ -1372,21 +1360,6 @@ export class WorkspaceSyncUploadWorker {
       });
       return capture();
     }
-  }
-
-  private snapshotForUpload(
-    workspaceUuid: string,
-    options: {
-      projectionPrepared?: boolean;
-      onSourcesFrozen?: () => void;
-      mutationLease?: () => void;
-      storagePolicy?: WorkspaceSyncStoragePolicy;
-    } = {}
-  ): Promise<WorkspaceSyncUploadSnapshot> {
-    if (this.client().supportsManifest === true && this.deps.snapshotUploadWorkspace) {
-      return this.deps.snapshotUploadWorkspace(workspaceUuid);
-    }
-    return this.snapshotWorkspace(workspaceUuid, options);
   }
 
   private readCapturePolicy(binding: WorkspaceBindingRow): Promise<WorkspaceSyncStoragePolicy> {
@@ -1894,10 +1867,11 @@ function isWorkspaceSyncBindingEnabled(db: Database.Database, workspaceUuid: str
   return row?.enabled === 1;
 }
 
-function requireBindingByWorkspaceUuid(
+function requireUploadBinding(
   db: Database.Database,
-  workspaceUuid: string
+  workspace: string | number
 ): WorkspaceBindingRow {
+  const column = typeof workspace === 'number' ? 'workspace_id' : 'workspace_uuid';
   const row = db
     .prepare(
       `SELECT b.workspace_id, b.workspace_uuid, w.path AS workspace_path,
@@ -1907,39 +1881,19 @@ function requireBindingByWorkspaceUuid(
               b.access_role, b.access_source
        FROM workspace_sync_bindings b
        JOIN workspaces w ON w.id = b.workspace_id
-       WHERE b.workspace_uuid = ? AND b.enabled = 1
+       WHERE b.${column} = ? AND b.enabled = 1
          AND NOT ${workspaceSyncUploadBlockedSql('b.workspace_id')}
        LIMIT 1`
     )
-    .get(workspaceUuid) as WorkspaceBindingRow | undefined;
+    .get(workspace) as WorkspaceBindingRow | undefined;
   if (!row) {
-    throwIfWorkspaceSyncUploadBlocked(db, { workspaceUuid });
-    throw new Error(`Workspace sync binding not found for ${workspaceUuid}`);
-  }
-  return row;
-}
-
-function requireBindingByWorkspaceId(
-  db: Database.Database,
-  workspaceId: number
-): WorkspaceBindingRow {
-  const row = db
-    .prepare(
-      `SELECT b.workspace_id, b.workspace_uuid, w.path AS workspace_path,
-              b.remote_workspace_id, b.remote_latest_version_id,
-              b.remote_latest_version_number, b.remote_latest_content_sha256,
-              b.last_acked_local_head_sha, b.owner_account_id,
-              b.access_role, b.access_source
-       FROM workspace_sync_bindings b
-       JOIN workspaces w ON w.id = b.workspace_id
-       WHERE b.workspace_id = ? AND b.enabled = 1
-         AND NOT ${workspaceSyncUploadBlockedSql('b.workspace_id')}
-       LIMIT 1`
-    )
-    .get(workspaceId) as WorkspaceBindingRow | undefined;
-  if (!row) {
-    throwIfWorkspaceSyncUploadBlocked(db, { workspaceId });
-    throw new Error(`Workspace sync binding not found for workspace id ${workspaceId}`);
+    throwIfWorkspaceSyncUploadBlocked(
+      db,
+      typeof workspace === 'number' ? { workspaceId: workspace } : { workspaceUuid: workspace }
+    );
+    throw new Error(
+      `Workspace sync binding not found for ${typeof workspace === 'number' ? 'workspace id ' : ''}${workspace}`
+    );
   }
   return row;
 }
