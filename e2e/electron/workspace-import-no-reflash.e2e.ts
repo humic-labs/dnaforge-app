@@ -70,10 +70,24 @@ test('importing a folder does not re-read the already-mounted folders (no flash)
     w.__loadCount = 0;
     const container =
       document.querySelector('[data-testid="file-browser-scroll-container"]') ?? document.body;
+    // Counts each "Loading..." indicator once, including one that is already inside a newly added
+    // folder by the time the observer runs.
+    const seen = new WeakSet<Element>();
+    const indicators = (node: Node): Element[] => {
+      if (node instanceof Text)
+        return node.data.includes('Loading...') && node.parentElement ? [node.parentElement] : [];
+      if (!(node instanceof Element)) return [];
+      return [node, ...node.querySelectorAll('*')].filter(
+        (element) =>
+          element.childElementCount === 0 && (element.textContent ?? '').includes('Loading...')
+      );
+    };
     w.__obs = new MutationObserver((mutations) => {
       for (const m of mutations) {
         m.addedNodes.forEach((node) => {
-          if ((node.textContent ?? '').includes('Loading...')) {
+          for (const indicator of indicators(node)) {
+            if (seen.has(indicator)) continue;
+            seen.add(indicator);
             w.__loadCount = (w.__loadCount ?? 0) + 1;
           }
         });
