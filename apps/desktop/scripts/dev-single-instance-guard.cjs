@@ -16,7 +16,6 @@ const {
 } = require('./dev-launch-profile.cjs');
 const { configureBackgroundElectronLaunch } = require('./background-electron-launch.cjs');
 const { prepareDevelopmentApplication } = require('./dev-app-runtime.cjs');
-const { requestRenderer } = require('./lib/renderer-debugger.cjs');
 const { inspectNativeBuild } = require('./dev-native-build-cache.cjs');
 
 const APP_DIR = path.resolve(__dirname, '..');
@@ -776,6 +775,57 @@ function rendererDebuggerUrl(targetPage, debugPort) {
   return url;
 }
 
+function requestRenderer(url, method, params, timeoutMs, closeResponse = 'wait') {
+  return new Promise((resolve, reject) => {
+    let socket;
+    let settled = false;
+    let timer;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        socket?.close();
+      } catch {}
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const startDeadline = () =>
+      setTimeout(() => finish(new Error('Renderer debugger deadline exceeded')), timeoutMs);
+    timer =
+      closeResponse === 'reject'
+        ? setTimeout(() => finish(new Error('Timed out connecting to CDP')), 10000)
+        : startDeadline();
+    try {
+      const DebuggerSocket = globalThis.WebSocket ?? require('ws');
+      socket = new DebuggerSocket(url.href);
+      if (closeResponse === 'empty') socket.addEventListener('close', () => finish(null, null));
+      else if (closeResponse === 'reject')
+        socket.addEventListener('close', () =>
+          finish(new Error('CDP socket closed before the probe completed.'))
+        );
+      socket.addEventListener('error', () => finish(new Error('Renderer debugger disconnected')));
+      socket.addEventListener('open', () => {
+        if (closeResponse === 'reject') {
+          clearTimeout(timer);
+          timer = startDeadline();
+        }
+        socket.send(JSON.stringify({ id: 1, method, params }));
+      });
+      socket.addEventListener('message', (event) => {
+        try {
+          const message = JSON.parse(String(event.data));
+          if (message.id === 1) finish(null, message);
+        } catch (error) {
+          finish(error);
+        }
+      });
+    } catch (error) {
+      finish(error);
+    }
+  });
+}
+
 async function readStartupAcknowledgement(
   targetPage,
   debugPort,
@@ -962,15 +1012,16 @@ async function recoverOwnedRenderer(state, launchTarget) {
           lastRendererError = { reason: error.message, elapsedMs: Date.now() - startedAt };
           return null;
         });
-        if (observed) lastRenderer = {
-          loadId: observed.startup?.loadId,
-          pageLoaded: observed.startup?.pageLoaded,
-          shellReady: observed.startup?.shellReady,
-          nativePid: observed.runtime?.pid,
-          sidecarPid: observed.runtime?.sidecarPid,
-          sourceCommit: observed.build?.sourceCommit,
-          sourceFingerprint: observed.build?.sourceFingerprint,
-        };
+        if (observed)
+          lastRenderer = {
+            loadId: observed.startup?.loadId,
+            pageLoaded: observed.startup?.pageLoaded,
+            shellReady: observed.startup?.shellReady,
+            nativePid: observed.runtime?.pid,
+            sidecarPid: observed.runtime?.sidecarPid,
+            sourceCommit: observed.build?.sourceCommit,
+            sourceFingerprint: observed.build?.sourceFingerprint,
+          };
         if (
           observed?.startup?.pageLoaded === true &&
           observed.startup.shellReady === true &&
@@ -1299,7 +1350,9 @@ async function stopWorktreeStack(state) {
       verified.add(pid);
     }
   };
-  await assertOwned([...new Set([...state.debugPids, ...sweep.flatMap(([, port]) => pidsAt(port))])]);
+  await assertOwned([
+    ...new Set([...state.debugPids, ...sweep.flatMap(([, port]) => pidsAt(port))]),
+  ]);
   console.log('ELECTRON_DEV_STOPPING');
   printState(state);
   if (!(await terminatePids(state.debugPids, true, graceMs))) return false;
@@ -1594,6 +1647,7 @@ module.exports = {
   rendererProbeUrls,
   runHostedStagingReadinessPreflight,
   runStartPreflight,
+  requestRenderer,
   readStartupAcknowledgement,
   waitForDevReady,
   stopWorktreeStack,

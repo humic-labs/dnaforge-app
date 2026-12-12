@@ -1,5 +1,5 @@
 import { exit } from 'node:process';
-import { requestRenderer } from './renderer-debugger.cjs';
+import { requestRenderer } from '../dev-single-instance-guard.cjs';
 
 async function fetchJson(url) {
   const response = await fetch(url);
