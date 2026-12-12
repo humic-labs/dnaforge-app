@@ -2834,7 +2834,8 @@ export const useVerificationStore = create<VerificationStore>()(
             const completion = await completeSavedSequenceDocument(
               { documentId, sourcePath },
               'Apply reviewed sequencing mutations',
-              (savedDocumentId) => get().checkStaleness(savedDocumentId)
+              (savedDocumentId) => get().checkStaleness(savedDocumentId),
+              nativeSave.writeReceipt
             );
             if (completion.status === 'commit-failed') {
               throw new Error('Sequence changes were saved, but the Git history commit failed.');

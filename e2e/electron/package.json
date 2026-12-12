@@ -1,0 +1,3 @@
+{
+  "//": "Intentionally has no \"type\" field. The root package.json declares CommonJS; this file keeps Node's module-syntax detection on so playwright.config.ts can use import syntax while specs keep __dirname. Adding \"module\" makes every spec fail on __dirname, and \"commonjs\" makes the config fail to load."
+}

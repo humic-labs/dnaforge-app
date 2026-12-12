@@ -1,0 +1,23 @@
+/* Deterministic-synthetic CSS fixture. */
+:root {
+  --codon-fg: hsl(152 55% 42%);
+  --codon-gap: 0.5rem;
+}
+
+.codon-chart {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--codon-gap);
+  font-family: 'SF Mono', monospace;
+}
+
+.codon-chart li::after {
+  content: ' →';
+  color: var(--codon-fg);
+}
+
+@media (prefers-color-scheme: dark) {
+  .codon-chart {
+    background: #18181b;
+  }
+}

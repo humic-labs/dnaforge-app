@@ -1,0 +1,25 @@
+{
+  "annotation": {
+    "blastn": { "version": "2.13.0", "path": "/usr/local/bin/blastn", "sizeMb": 45 },
+    "diamond": { "version": "2.1.8", "path": "/usr/local/bin/diamond", "sizeMb": 32 },
+    "cmscan": { "version": "1.1.5", "path": "/usr/local/bin/cmscan", "sizeMb": 28 },
+    "databases": { "version": "2024.1", "path": "/data/annotation-db", "sizeMb": 1200 }
+  },
+  "builtins": [
+    {
+      "id": "alignment",
+      "label": "Sequence Alignment",
+      "component": { "id": "mafft", "label": "MAFFT", "system": true }
+    },
+    {
+      "id": "primer_design",
+      "label": "Primer Design",
+      "component": { "id": "primer3", "label": "Primer3" }
+    },
+    {
+      "id": "restriction_analysis",
+      "label": "Restriction Analysis",
+      "component": { "id": "restriction-sites", "label": "Built-in restriction engine" }
+    }
+  ]
+}

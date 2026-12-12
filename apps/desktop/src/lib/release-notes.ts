@@ -10,6 +10,14 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '0.10.3': {
+    date: '2026-12-09',
+    highlights: ['Removed the My work task list and its reminders from Home.'],
+    fixed: [
+      'Saved Track Views open faster when the reference library is closed.',
+      'On Mac, using a mouse wheel to zoom the sequence map now animates each notch even when mouse input details arrive late.',
+    ],
+  },
   '0.10.2': {
     date: '2026-12-09',
     highlights: [

@@ -323,6 +323,10 @@ describe('ReferenceGenomePicker — assemblies section', () => {
       await Promise.resolve();
     });
     expect(pendingGenomeViewFileOpen()?.id).toBe(requestId);
+    expect(mockListLocalReferences).not.toHaveBeenCalled();
+    expect(mockListHostedReferences).not.toHaveBeenCalled();
+    expect(mockOnReferencePreparationProgress).not.toHaveBeenCalled();
+    expect(mockOnHostedInstallProgress).not.toHaveBeenCalled();
 
     view.unmount();
     await act(async () => {
@@ -366,6 +370,10 @@ describe('ReferenceGenomePicker — assemblies section', () => {
     await expect(
       screen.findByTestId('reference-picker-open-saved-view-error')
     ).resolves.toHaveTextContent(userMessage('tracks.loadFailed'));
+    expect(mockListLocalReferences).toHaveBeenCalledOnce();
+    expect(mockListHostedReferences).toHaveBeenCalledOnce();
+    expect(mockOnReferencePreparationProgress).toHaveBeenCalledOnce();
+    expect(mockOnHostedInstallProgress).toHaveBeenCalledOnce();
     expect(pendingGenomeViewFileOpen()?.id).toBe(requestId);
     expect(onClose).not.toHaveBeenCalled();
 

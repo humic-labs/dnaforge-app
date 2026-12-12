@@ -8,6 +8,7 @@ row assignment and every visual decision remain renderer-owned.
 from __future__ import annotations
 
 import math
+import re
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Callable, Literal, NotRequired, Optional, TypedDict
@@ -30,6 +31,7 @@ ALT_GUIDE_MIN_WEIGHTED_FRACTION = 0.20
 ALT_GUIDE_MIN_SUPPORTING_READS = 3
 _DETAIL_TAGS = ("NM", "AS", "MD", "RG")
 _UNKNOWN_MAPPING_QUALITY = 255
+_MD_SUBSTITUTION_BASE = re.compile(r"[a-z]")
 
 
 class AlignmentMismatch(TypedDict):
@@ -214,7 +216,16 @@ def _events_from_md(read: pysam.AlignedSegment) -> list[AlignmentMismatch]:
         return []
 
     query = (read.query_sequence or "").upper()
-    events = _insertion_events(read)
+    if query and read.cigartuples == [(0, len(query))]:
+        reference_start = read.reference_start
+        pairs = (
+            (match.start(), reference_start + match.start(), match.group())
+            for match in _MD_SUBSTITUTION_BASE.finditer(read.get_reference_sequence())
+        )
+        events: list[AlignmentMismatch] = []
+    else:
+        pairs = read.get_aligned_pairs(matches_only=False, with_seq=True)
+        events = _insertion_events(read)
     deletion_start: int | None = None
     deletion_bases: list[str] = []
     previous_deletion_pos: int | None = None
@@ -234,9 +245,7 @@ def _events_from_md(read: pysam.AlignedSegment) -> list[AlignmentMismatch]:
         deletion_bases = []
         previous_deletion_pos = None
 
-    for query_pos, ref_pos, ref_base in read.get_aligned_pairs(
-        matches_only=False, with_seq=True
-    ):
+    for query_pos, ref_pos, ref_base in pairs:
         if query_pos is None and ref_pos is not None and ref_base is not None:
             if (
                 deletion_start is None

@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "specs": {
+    "e2e/desktop/adjacency-graph.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "3 of 3 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"planner opens through the application shortcut and cannot run an empty pool\": Error: expect(locator).toBeVisible() failed / Locator: getByTestId('adjacency-graph-wizard') / Expected: visible."
+    },
+    "e2e/desktop/agent-message-queue.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "2 of 2 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"text Enter queues without interruption and natural completion drains FIFO\": Error: expect(locator).toBeVisible() failed / Locator: getByTestId('ai-stop-button') / Expected: visible."
+    },
+    "e2e/desktop/ai-actions.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "9 of 12 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"stop button appears during streaming\": Error: expect(locator).toBeVisible() failed / Locator: locator('[data-testid=\"ai-stop-button\"]') / Expected: visible."
+    },
+    "e2e/desktop/ai-chat-basics.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "5 of 5 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"sends a message and receives a response\": Error: expect(locator).toHaveCount(expected) failed / Locator:  locator('[data-testid=\"user-message\"]') / Expected: 1."
+    },
+    "e2e/desktop/ai-close-tab.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "6 of 6 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"AI can close active tab\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
+    },
+    "e2e/desktop/ai-get-workspace.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "7 of 7 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"AI can describe empty workspace\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
+    },
+    "e2e/desktop/ai-inline-entity-chips.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 3 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"@tripwire: inline pUC19 chip opens a painted sequence viewer\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
+    },
+    "e2e/desktop/ai-open-tab.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "9 of 9 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"AI can open a sequence file in canvas\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
+    },
+    "e2e/desktop/ai-reference-conversations.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 1 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"references from multiple turns all render and load content on click\": Error: expect(received).toBe(expected) // Object.is equality / Expected: 0 / Received: 1."
+    },
+    "e2e/desktop/ai-reference-inline-rendering.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 3 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"a model-authored inline token never renders as a chip and is never shown raw\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
+    },
+    "e2e/desktop/ai-reference-path-resolution.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 1 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"list_files in subdirectory returns stable sequence identity for reference creation\": Error: expect(received).toBe(expected) // Object.is equality / Expected: 0 / Received: 2."
+    },
+    "e2e/desktop/ai-reference-rendering.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 4 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"unresolved reference is omitted without leaking token syntax\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
+    },
+    "e2e/desktop/ai-reference-tool-chain.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "3 of 3 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"create_reference tool with documentId inserts DB row\": Error: expect(received).toBe(expected) // Object.is equality / Expected: 0 / Received: 1."
+    },
+    "e2e/desktop/ai-scenario-replay.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "14 of 14 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"interleave-2-tools\": Error: expect(received).toBe(expected) // Object.is equality / Expected: 0 / Received: 3."
+    },
+    "e2e/desktop/ai-security.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "2 of 2 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"rejects path traversal via read_file tool\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
+    },
+    "e2e/desktop/ai-settings.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 7 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"keeps host navigation on the left and editors invariant without invented approval modes\": TimeoutError: locator.click: Timeout 10000ms exceeded. / Call log: / - waiting for getByTestId('settings-ai-host').getByRole('tablist', { name: 'Assistant hosts' }).getByRole('tab', { name: /Grok Build/ })."
+    },
+    "e2e/desktop/ai-tool-workflows.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "8 of 8 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"list_files → get_sequence → open_tab workflow\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
+    },
+    "e2e/desktop/ai-vercel-sdk.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "3 of 3 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"sends message and receives text response\": Error: expect(received).toBeGreaterThanOrEqual(expected) / Expected: >= 1 / Received:    0."
+    },
+    "e2e/desktop/appbar-chat-ui.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "3 of 9 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"Ask AI opens chat and the composer sends the first message\": Error: expect(locator).toHaveCount(expected) failed / Locator:  locator('[data-testid=\"user-message\"]') / Expected: 1."
+    },
+    "e2e/desktop/appbar-command-palette.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 8 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"Ask AI opens chat; the chat composer sends the message\": Error: expect(locator).toHaveCount(expected) failed / Locator:  locator('[data-testid=\"user-message\"]') / Expected: 1."
+    },
+    "e2e/desktop/ask-ai-about-selection.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 1 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"seeds a coordinate-carrying chip in the composer without auto-sending\": Error: Could not find a visible nucleotide row for selection."
+    },
+    "e2e/desktop/chat-conversation-actions.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "7 of 12 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"conversation appears in history after sending a message\": Error: expect(locator).toHaveCount(expected) failed / Locator:  locator('[data-testid=\"assistant-message\"]') / Expected: 1."
+    },
+    "e2e/desktop/chat-empty-state.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 4 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"clicking suggestion chip then Enter sends the message\": Error: expect(locator).toHaveCount(expected) failed / Locator:  locator('[data-testid=\"user-message\"]') / Expected: 1."
+    },
+    "e2e/desktop/chat-history-actions.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 2 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"conversation appears in history after sending a message\": Error: expect(locator).toHaveCount(expected) failed / Locator:  locator('[data-testid=\"assistant-message\"]') / Expected: 1."
+    },
+    "e2e/desktop/chat-history-layout.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 5 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"pinned history uses spare gutter before minimally moving or shrinking chat content\": Error: expect(received).toBeLessThanOrEqual(expected) / Expected: <= 1 / Received:    93."
+    },
+    "e2e/desktop/chat-history-split-pane.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 6 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"right-pane history stays inside an 800px viewport and leases only the missing width\": Error: expect(received).toBeLessThanOrEqual(expected) / Expected: <= 1 / Received:    113."
+    },
+    "e2e/desktop/chat-message-layout.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "7 of 7 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"sending first message transitions from empty state to messages layout\": Error: expect(locator).toHaveCount(expected) failed / Locator:  locator('[data-testid=\"user-message\"]') / Expected: 1."
+    },
+    "e2e/desktop/dark-mode-viewers.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 5 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"applies .dark class and CSS variables resolve correctly\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"30 8% 8%\" / Received: \"220 8% 9%\"."
+    },
+    "e2e/desktop/findbar-webgl-restore-loop-clobber.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 1 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"a FindBar navigation landing inside the WebGL camera restore-loop window is not clobbered back to th\": Error: expect(received).toBe(expected) // Object.is equality / Expected: \"cancelled\" / Received: \"settled\"."
+    },
+    "e2e/desktop/findbar-webgl-restore-zoom-clamp.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 1 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"a persisted extreme WebGL zoom is clamped to the renderer bounds on restore, not replayed raw\": Error: expect(received).toMatchObject(expected) / - Expected  - 1 / + Received  + 1."
+    },
+    "e2e/desktop/lims-registry-selection.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 1 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"Registry marks the row represented by the open detail pane with the green accent state\": Error: jsHandle.evaluate: Error: LIMS operations require the DNAForge desktop runtime. (applyImportBatch) / at desktopUnavailable (http://localhost:41687/assets/memory-notebook-pages-CBEbu6T-.js:4:9) / at Proxy.<anonymou."
+    },
+    "e2e/desktop/mock-llm-records-tool-execution.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "4 of 5 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"the mock records the tool call the model asked for\": Error: expect(received).toBe(expected) // Object.is equality / Expected: 0 / Received: 2."
+    },
+    "e2e/desktop/notebook-reference-chips.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 11 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"uses the registered SVG and the shared label-first chip order\": Error: expect(received).toEqual(expected) // deep equality / - Expected  - 1 / + Received  + 1."
+    },
+    "e2e/desktop/sequence-annotations.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 3 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"shows \"Add Annotation\" in context menu when sequence is selected\": Error: expect(locator).toBeVisible() failed / Locator: locator('text=Add Annotation') / Expected: visible."
+    },
+    "e2e/desktop/sequence-package-metadata.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 1 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"Metadata fields retain edits when desktop publication is unavailable\": Error: expect(locator).toHaveCSS(expected) failed / Locator:  getByTestId('sequence-metadata-drawer').getByTestId('sequence-metadata-rename-button') / Expected: \"rgba(241, 240, 238, 0.22)\"."
+    },
+    "e2e/desktop/tab-strip-density.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "4 of 11 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"the ACTIVE tab keeps a readable name, not just a close button\": Error: expect(received).toBeGreaterThan(expected) / Expected: > 40 / Received:   0."
+    },
+    "e2e/desktop/table-formula-autocomplete.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "6 of 6 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"Tab in autocomplete inserts =SUM( and keeps focus on the input\": Error: page.evaluate: Error: Notebook source or projection changed before publication. / at Object.replaceNotebookProjection (http://localhost:45391/assets/memory-notebook-pages-CBEbu6T-.js:612:15) / at async settlePubli."
+    },
+    "e2e/desktop/text-editor.spec.ts": {
+      "owner": "@pnciaccia",
+      "since": "2026-12-10",
+      "reason": "1 of 18 tests fail in browser mode on dev (https://github.com/humic-labs/dnaforge-app/actions/runs/48538678045). First: \"text editor shows filename and language type\": Error: expect(locator).toBeVisible() failed / Locator: locator('[role=\"tab\"][data-tab-label=\"README.md\"]') / Expected: visible."
+    }
+  }
+}

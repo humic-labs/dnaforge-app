@@ -8,6 +8,10 @@ description:
 
 # Verify DNAForge desktop workflows
 
+To check Home, open Files and select Home from the sidebar. Confirm the
+assistant composer is visible and recently edited files appear when available.
+Check that the personal task list, Add task, and task reminders are absent.
+
 For window and divider resizing with a wrapped sequence above its plasmid map,
 follow the [split sequence viewer checks](features/split-sequence-map.md).
 
