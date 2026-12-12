@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 type ElementPaint = {
   key: string;
@@ -93,4 +93,22 @@ export async function sweepSpreadsheetHover(
       .filter((cell) => cell.activeAnimationCount > 0)
       .map((cell) => cell.key),
   };
+}
+
+export async function expectSingleSpreadsheetHover(page: Page) {
+  const grid = page.getByTestId('table-grid');
+  await expect(grid).toBeVisible({ timeout: 15_000 });
+
+  const snapshot = await sweepSpreadsheetHover(page, grid);
+
+  expect(snapshot.changedCells).toEqual([snapshot.finalPosition]);
+  expect(snapshot.changedRows).toEqual([]);
+  expect(snapshot.hoveredCells).toEqual([snapshot.finalPosition]);
+  expect(snapshot.finalTransitionProperty).toBe('none');
+  expect(snapshot.transitionedCells).toEqual([]);
+  expect(snapshot.animatedCells).toEqual([]);
+
+  const finalCell = grid.locator(`[data-cell-position="${snapshot.finalPosition}"]`);
+  await finalCell.click();
+  await expect(finalCell).toHaveAttribute('data-table-selected', 'true');
 }
