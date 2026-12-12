@@ -1,16 +1,8 @@
 import { expect } from 'vitest';
 import type { Assembly } from '../assembly';
-import type { Viewport, VisibleTile } from './lod';
+import type { Viewport } from './lod';
 
-export interface LodImpl {
-  bpPerPx(view: Viewport): number;
-  baseLevelForBpPerPx(bpp: number, maxLevel: number): number;
-  pickLevel(view: Viewport, maxLevel: number, lastLevel: number | null): number;
-  shouldPrefetchCoarser(view: Viewport, currentLevel: number): boolean;
-  shouldPrefetchFiner(view: Viewport, currentLevel: number): boolean;
-  visibleTiles(view: Viewport, level: number, assembly: Assembly): VisibleTile[];
-  PREFETCH_MARGIN_TILES: number;
-}
+type LodImpl = typeof import('./lod');
 
 function view(globalStart: number, globalEnd: number, viewportPx: number): Viewport {
   return { globalStart, globalEnd, viewportPx };

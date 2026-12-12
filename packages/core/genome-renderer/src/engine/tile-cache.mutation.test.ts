@@ -7,7 +7,6 @@ import {
   assertEvictAbortsPending,
   assertEvictDisposesGpu,
 } from './tile-cache-assertions';
-import { assertCorrectImplPasses } from './testing/mutation-harness';
 
 type Mutation =
   | 'byte-bound-dropped'
@@ -91,11 +90,11 @@ describe('engine/tile-cache — MUTATION kills', () => {
   it('CONTROL: shared blocks PASS on the real TileCache (not vacuous)', () => {
     const make = (me: number, mb: number, d: unknown[] = []) =>
       new TileCache({ maxEntries: me, maxBytes: mb, disposeTile: (e) => d.push(e.gpu) });
-    assertCorrectImplPasses('byte', () => assertByteBound(make(100, 100)));
-    assertCorrectImplPasses('lru', () => assertLruTouch(make(3, 1e9)));
-    assertCorrectImplPasses('pin', () => assertPinProtection(make(3, 1e9)));
-    assertCorrectImplPasses('abort', () => assertEvictAbortsPending(make(100, 1e9)));
+    assertByteBound(make(100, 100));
+    assertLruTouch(make(3, 1e9));
+    assertPinProtection(make(3, 1e9));
+    assertEvictAbortsPending(make(100, 1e9));
     const d: unknown[] = [];
-    assertCorrectImplPasses('dispose', () => assertEvictDisposesGpu(make(100, 1e9, d), d));
+    assertEvictDisposesGpu(make(100, 1e9, d), d);
   });
 });

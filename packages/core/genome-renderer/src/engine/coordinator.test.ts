@@ -14,7 +14,7 @@ import {
   assertCurrentArrivalEmitted,
   assertAbortOnLeave,
   assertPendingNotRefetched,
-  type Harness,
+  makeHarness,
 } from './coordinator-assertions';
 
 function chrom(id: string, length: number): Chromosome {
@@ -22,40 +22,25 @@ function chrom(id: string, length: number): Chromosome {
 }
 const asm = buildAssembly('test', 'test', [chrom('chr1', 200_000), chrom('chr2', 200_000)]);
 
-function makeHarness(assembly = asm, source?: FakeInMemoryTileSource): Harness {
-  const src = source ?? new FakeInMemoryTileSource({ id: 's', levelRange: [0, 30], manual: true });
-  const cache = new TileCache({ maxEntries: 256, maxBytes: 1e9 });
-  const ready: TileKey[] = [];
-  const errors: Array<{ key: TileKey; reason: string }> = [];
-  const coord = new TileCoordinator({
-    assembly,
-    sources: [src],
-    cache,
-    onTileReady: (k) => ready.push(k),
-    onTileError: (key, reason) => errors.push({ key, reason }),
-  });
-  return { coord, source: src, cache, ready, errors };
-}
-
 describe('engine/coordinator — abort + epoch dataflow', () => {
   it('unconditional epoch bump (same-level commit still advances epoch)', () =>
-    assertUnconditionalEpochBump(asm, (a, s) => makeHarness(a, s)));
+    assertUnconditionalEpochBump(asm, makeHarness));
   it('stale prior-commit arrival is dropped (no stale paint)', () =>
-    assertStaleArrivalDropped(asm, (a, s) => makeHarness(a, s)));
+    assertStaleArrivalDropped(asm, makeHarness));
   it('stale prior-commit rejection is dropped (no stale error)', () =>
-    assertStaleRejectionDropped(asm, (a, s) => makeHarness(a, s)));
+    assertStaleRejectionDropped(asm, makeHarness));
   it('stale prior-commit resolution does not clear a newer same-key fetch', () =>
-    assertStaleResolutionDoesNotClearCurrentFetch(asm, (a, s) => makeHarness(a, s)));
+    assertStaleResolutionDoesNotClearCurrentFetch(asm, makeHarness));
   it('stale prior-commit rejection does not clear a newer same-key fetch', () =>
-    assertStaleRejectionDoesNotClearCurrentFetch(asm, (a, s) => makeHarness(a, s)));
+    assertStaleRejectionDoesNotClearCurrentFetch(asm, makeHarness));
   it('a still-visible slow tile is NOT dropped on a same-viewport re-commit', () =>
-    assertVisibleSlowTileNotDroppedOnRecommit(asm, (a, s) => makeHarness(a, s)));
+    assertVisibleSlowTileNotDroppedOnRecommit(asm, makeHarness));
   it('current-epoch arrival IS emitted (drop is selective)', () =>
-    assertCurrentArrivalEmitted(asm, (a, s) => makeHarness(a, s)));
+    assertCurrentArrivalEmitted(asm, makeHarness));
   it('abort-on-leave aborts the departed locus fetches (no leak)', () =>
-    assertAbortOnLeave(asm, (a, s) => makeHarness(a, s)));
+    assertAbortOnLeave(asm, makeHarness));
   it('pending tile is not refetched on re-commit (one controller per key)', () =>
-    assertPendingNotRefetched(asm, (a, s) => makeHarness(a, s)));
+    assertPendingNotRefetched(asm, makeHarness));
 
   it('keeps a bounded-network current read collar when the same pan-lead plan overlaps it', () => {
     const source = new FakeInMemoryTileSource({
@@ -1197,7 +1182,7 @@ describe('engine/coordinator — abort + epoch dataflow', () => {
   });
 
   it('inFlight drops back to 0 once all current fetches resolve', async () => {
-    const h = makeHarness();
+    const h = makeHarness(asm);
     h.coord.setViewport({ globalStart: 1000, globalEnd: 3000, viewportPx: 1000 });
     expect(h.coord.inFlight).toBeGreaterThan(0);
     h.source.resolveAll();
