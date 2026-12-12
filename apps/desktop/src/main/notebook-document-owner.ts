@@ -1052,6 +1052,12 @@ export class NativeNotebookWorkingCopyOwner {
               copy.tableAliasBaseline = draft.tableAliasBaseline;
               copy.tableAliasConflict = draft.tableAliasConflict;
               copy.persistedRevision = draft.persistedRevision;
+              console.info('[Notebook command]', {
+                documentId: scope.documentId,
+                kind: operation.kind,
+                draftVersion: draft.version,
+                ...this.saveState(copy),
+              });
               const snapshot = {
                 ...this.snapshot(copy),
                 ...(result !== undefined ? { result } : {}),
@@ -1310,6 +1316,15 @@ export class NativeNotebookWorkingCopyOwner {
       throw error;
     }
   }
+  // Save state for the save trace: copy version, acknowledged version and pending save keys.
+  private saveState(copy: NotebookCopy) {
+    return {
+      owner: this.generation.slice(0, 8),
+      copyVersion: copy.version,
+      persisted: copy.persistedRevision.split(':')[1],
+      pending: [...copy.saves.keys()],
+    };
+  }
   private revision(copy: NotebookCopy): string {
     return `${this.generation}:${copy.version}:${copy.scope.documentId}`;
   }
@@ -1471,7 +1486,12 @@ export class NativeNotebookWorkingCopyOwner {
     // Logs each step, so a save that never settles shows where it stopped.
     const trace = (phase: string) => {
       try {
-        console.info('[Notebook save]', { documentId: scope.documentId, version, phase });
+        console.info('[Notebook save]', {
+          documentId: scope.documentId,
+          version,
+          phase,
+          ...this.saveState(copy),
+        });
       } catch {}
     };
     const run = (async () => {
@@ -1539,9 +1559,11 @@ export class NativeNotebookWorkingCopyOwner {
       })
       .finally(() => {
         if (copy.saves.get(version) === run) copy.saves.delete(version);
+        trace('settled');
         this.publish(this.snapshot(copy));
       });
     copy.saves.set(version, run);
+    trace('registered');
     this.publish(this.snapshot(copy));
     return run;
   }
