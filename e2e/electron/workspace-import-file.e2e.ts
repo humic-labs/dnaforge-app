@@ -1,24 +1,13 @@
 // @electron-lane linux
 import { fileTreeItemByPath } from './helpers/project-files';
-import { standaloneElectronLaunchOptions, waitForFilesWindow } from './helpers/standalone-electron';
+import { waitForFilesWindow } from './helpers/standalone-electron';
 import { expect, type ElectronApplication } from '@playwright/test';
-import { workspaceImportTest } from './fixtures/workspace-import-session';
+import { test } from './fixtures/workspace-import-files';
 import { join } from 'path';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'fs';
 import { MOLECULAR_DOCUMENT_SCHEMA } from '../../apps/desktop/src/shared/molecular-document';
 import { assertCanvasHasContentEventually } from '../helpers/canvas-pixel-assertions';
-import { closeAndVerifyExited, launchFixtureElectron } from './electron-fixtures';
 
-const TEST_API_PORT = '8099';
-
-const test = workspaceImportTest(
-  (profile) =>
-    launchFixtureElectron(profile, {
-      ...standaloneElectronLaunchOptions(profile, { sidecarPort: TEST_API_PORT }),
-      cwd: process.cwd(),
-    }),
-  closeAndVerifyExited
-);
 const PUC19 = readFileSync(
   join(__dirname, '../../test-fixtures/sequences/circular/pUC19.gb'),
   'utf8'
@@ -91,15 +80,13 @@ async function openManagedImportWorkspace(
 }
 
 test('single-file import copies a loose file into the managed repo, commits it, and opens it', async ({
-  importSession,
+  electronApp: app,
+  importFiles: { userDataDir, sourceDir, looseDir },
 }) => {
-  const { userDataDir, sourceDir, looseDir } = importSession;
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
 
   const loosePath = join(looseDir, 'two-exon.gb');
   writeFileSync(loosePath, IMPORTED_GB);
-
-  const app = await importSession.launch();
   const { page, repoPath } = await openManagedImportWorkspace(app, sourceDir, userDataDir);
 
   const result = await page.evaluate(
@@ -162,8 +149,10 @@ test('single-file import copies a loose file into the managed repo, commits it, 
   );
 });
 
-test('single-file import turns a .pdb into a molecular view package', async ({ importSession }) => {
-  const { userDataDir, sourceDir, looseDir } = importSession;
+test('single-file import turns a .pdb into a molecular view package', async ({
+  electronApp: app,
+  importFiles: { userDataDir, sourceDir, looseDir },
+}) => {
   const viewFile = '1FS0.dnaforge-molecular.json';
   const relativeViewPath = join('1FS0', viewFile);
 
@@ -175,8 +164,6 @@ test('single-file import turns a .pdb into a molecular view package', async ({ i
     'utf8'
   );
   writeFileSync(loosePath, coordinates);
-
-  const app = await importSession.launch();
   const { page, repoPath } = await openManagedImportWorkspace(app, sourceDir, userDataDir);
 
   const result = await page.evaluate(
@@ -197,9 +184,9 @@ test('single-file import turns a .pdb into a molecular view package', async ({ i
 });
 
 test('cloud backup preview keeps a .gbff plasmid product with its hidden build record', async ({
-  importSession,
+  electronApp: app,
+  importFiles: { userDataDir, sourceDir },
 }) => {
-  const { userDataDir, sourceDir } = importSession;
   test.skip(
     true,
     'known issue: previewUpload requires a signed-in session and this test never signs in.'
@@ -223,8 +210,6 @@ test('cloud backup preview keeps a .gbff plasmid product with its hidden build r
       2
     )}\n`
   );
-
-  const app = await importSession.launch();
   const { page, repoPath } = await openManagedImportWorkspace(app, sourceDir, userDataDir);
   const marker = JSON.parse(readFileSync(join(repoPath, '.dnaforge-workspace.json'), 'utf8')) as {
     workspaceUuid: string;
@@ -267,15 +252,13 @@ test('cloud backup preview keeps a .gbff plasmid product with its hidden build r
 });
 
 test('the full renderer import flow (root resolution → gate → reconcile → open) imports + opens a file', async ({
-  importSession,
+  electronApp: app,
+  importFiles: { userDataDir, sourceDir, looseDir },
 }) => {
-  const { userDataDir, sourceDir, looseDir } = importSession;
   writeFileSync(join(sourceDir, 'pUC19.gb'), PUC19);
 
   const loosePath = join(looseDir, 'two-exon.gb');
   writeFileSync(loosePath, IMPORTED_GB);
-
-  const app = await importSession.launch();
   const { page, repoPath } = await openManagedImportWorkspace(app, sourceDir, userDataDir);
 
   await page.waitForFunction(
@@ -308,9 +291,9 @@ test('the full renderer import flow (root resolution → gate → reconcile → 
 });
 
 test('folder import keeps BOM-prefixed FASTA descriptions attached to the correct products', async ({
-  importSession,
+  electronApp: app,
+  importFiles: { userDataDir, sourceDir },
 }) => {
-  const { userDataDir, sourceDir } = importSession;
   test.skip(
     true,
     'known issue: product — E2E-3701. Folder import leaves many.fasta unconverted on dev since before W2.3.'
@@ -320,8 +303,6 @@ test('folder import keeps BOM-prefixed FASTA descriptions attached to the correc
     '\uFEFF>first plasmid DNA alpha\nACGTACGTACGTACGTACGT\n' +
     '>second plasmid DNA beta\nTTTTCCCCAAAAGGGGTTTT\n';
   writeFileSync(join(sourceDir, 'many.fasta'), fasta);
-
-  const app = await importSession.launch();
   const { page, repoPath } = await openManagedImportWorkspace(app, sourceDir, userDataDir);
 
   expect(existsSync(join(repoPath, 'many.fasta'))).toBe(false);
