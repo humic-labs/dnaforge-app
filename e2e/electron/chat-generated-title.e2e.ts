@@ -1,7 +1,12 @@
 // @electron-lane linux
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test, expect } from './electron-fixtures';
-import { applyProviderConfig, createTextSSE, sendWhenReady } from './helpers/ai-tool-call-mock';
+import {
+  applyProviderConfig,
+  createTextSSE,
+  delayChatResponse,
+  sendWhenReady,
+} from './helpers/ai-tool-call-mock';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 test('a new chat gets a descriptive history title while its first answer is still running', async ({
@@ -9,60 +14,13 @@ test('a new chat gets a descriptive history title while its first answer is stil
 }) => {
   await page.getByTestId('ai-tools-button').click();
   await applyProviderConfig(page);
-  await page.evaluate(
-    ({ answerSse, titleSse }) => {
-      /* eslint-disable @typescript-eslint/no-explicit-any */
-      const testWindow = window as unknown as DesktopTestWindow;
-      const originalFetch = window.fetch;
-      let releaseAnswer: (() => void) | null = null;
-      testWindow.__releaseTitleTestAnswer = () => releaseAnswer?.();
-      testWindow.__titleTestRequests = [];
-      window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url =
-          typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-        if (url.includes('api.anthropic.com/v1/models')) {
-          return new Response(
-            JSON.stringify({
-              data: [{ id: 'claude-sonnet-4-20250514', display_name: 'Claude Sonnet' }],
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } }
-          );
-        }
-        if (url.includes('api.anthropic.com/v1/messages')) {
-          const body =
-            typeof init?.body === 'string'
-              ? init.body
-              : input instanceof Request
-                ? await input.clone().text()
-                : '';
-          if (body.includes('Name this conversation for a chat history list.')) {
-            testWindow.__titleTestRequests.push('title');
-            return new Response(titleSse, {
-              status: 200,
-              headers: { 'Content-Type': 'text/event-stream' },
-            });
-          }
-          testWindow.__titleTestRequests.push('answer');
-          return new Response(
-            new ReadableStream<Uint8Array>({
-              start(controller) {
-                releaseAnswer = () => {
-                  controller.enqueue(new TextEncoder().encode(answerSse));
-                  controller.close();
-                };
-              },
-            }),
-            { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
-          );
-        }
-        return originalFetch(input, init);
-      };
-      /* eslint-enable @typescript-eslint/no-explicit-any */
-    },
+  const transport = await delayChatResponse(
+    page,
     {
-      answerSse: createTextSSE('The difference is how the two approaches measure gene expression.'),
-      titleSse: createTextSSE('RNA Sequencing vs qPCR'),
-    }
+      answer: createTextSSE('The difference is how the two approaches measure gene expression.'),
+      title: createTextSSE('RNA Sequencing vs qPCR'),
+    },
+    'answer'
   );
 
   const prompt =
@@ -94,15 +52,8 @@ test('a new chat gets a descriptive history title while its first answer is stil
     );
   });
   expect(pending).toEqual([{ title: 'RNA Sequencing vs qPCR', status: 'running' }]);
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { __titleTestRequests: string[] }).__titleTestRequests
-    )
-  ).toEqual(expect.arrayContaining(['title', 'answer']));
-
-  await page.evaluate(() =>
-    (window as unknown as { __releaseTitleTestAnswer: () => void }).__releaseTitleTestAnswer()
-  );
+  expect(transport.requests).toEqual(expect.arrayContaining(['title', 'answer']));
+  transport.release();
   await expect(
     page.getByText('The difference is how the two approaches measure gene expression.')
   ).toBeVisible();

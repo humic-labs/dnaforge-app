@@ -1,10 +1,14 @@
 // @electron-lane linux
 
 import type { ElectronApplication, Page } from '@playwright/test';
-import type { useCanvasStore } from '../../apps/desktop/src/features/canvas/store';
 import { expect, test } from './electron-fixtures';
 import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
-import { applyProviderConfig, createTextSSE, sendWhenReady } from './helpers/ai-tool-call-mock';
+import {
+  applyProviderConfig,
+  createTextSSE,
+  delayChatResponse,
+  sendWhenReady,
+} from './helpers/ai-tool-call-mock';
 import { jsonAttachment } from '../helpers/test-attachments';
 
 type HistoryRow = { id: string; title: string; pinned: number; title_locked: number };
@@ -26,7 +30,6 @@ type HistoryWindow = {
   __chatStore: { getState: () => ActionState };
   __test: Pick<RendererTestApi, 'getCanvasStore'>;
   __historyActionsPending?: Promise<PromiseSettledResult<void>[]>;
-  __h2TitleTransport?: { requests: string[]; release: () => void; restore: () => void };
 };
 type FaultKind = 'rename' | 'pin';
 type FaultCounts = { rename: number; pin: number; pending: number };
@@ -578,100 +581,21 @@ test.describe('History action recovery and ownership (H2)', () => {
     page,
     electronApp,
   }) => {
-    await page.evaluate(
-      ({ answer, title }) => {
-        const app = window as unknown as HistoryWindow;
-        const originalFetch = window.fetch;
-        const requests: string[] = [];
-        let release: () => void = () => undefined;
-        app.__h2TitleTransport = {
-          requests,
-          release: () => release(),
-          restore: () => {
-            window.fetch = originalFetch;
-            delete app.__h2TitleTransport;
-          },
-        };
-        window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-          const url =
-            typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-          if (url.includes('api.anthropic.com/v1/models')) {
-            return new Response(
-              JSON.stringify({
-                data: [{ id: 'claude-sonnet-4-20250514', display_name: 'Claude Sonnet' }],
-              }),
-              {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' },
-              }
-            );
-          }
-          if (url.includes('api.anthropic.com/v1/messages')) {
-            const body =
-              typeof init?.body === 'string'
-                ? init.body
-                : input instanceof Request
-                  ? await input.clone().text()
-                  : '';
-            const naming = body.includes('Name this conversation for a chat history list.');
-            requests.push(naming ? 'title' : 'answer');
-            if (naming) {
-              if (requests.filter((kind) => kind === 'title').length !== 1)
-                throw new Error('Unexpected extra H2 title request');
-              return new Response(
-                new ReadableStream<Uint8Array>({
-                  start(controller) {
-                    release = () => {
-                      controller.enqueue(new TextEncoder().encode(title));
-                      controller.close();
-                      release = () => undefined;
-                    };
-                  },
-                }),
-                { status: 200, headers: { 'Content-Type': 'text/event-stream' } }
-              );
-            }
-            if (requests.filter((kind) => kind === 'answer').length !== 1)
-              throw new Error('Unexpected extra H2 model request');
-            return new Response(answer, {
-              status: 200,
-              headers: { 'Content-Type': 'text/event-stream' },
-            });
-          }
-          if (
-            [
-              'api.anthropic.com',
-              'api.openai.com',
-              'api.x.ai',
-              'api.deepseek.com',
-              'generativelanguage.googleapis.com',
-            ].includes(new URL(url, window.location.href).hostname)
-          ) {
-            throw new Error('Unexpected external H2 provider request');
-          }
-          return originalFetch(input, init);
-        };
-      },
+    const transport = await delayChatResponse(
+      page,
       {
         answer: createTextSSE('H2 local scripted answer.'),
         title: createTextSSE('H2 automatic replacement title'),
-      }
+      },
+      'title',
+      true
     );
     let observing = false;
     try {
       await page.getByTestId('ai-tools-button').click();
       await applyProviderConfig(page);
       await sendWhenReady(page, 'H2 synthetic naming request');
-      await expect
-        .poll(() =>
-          page.evaluate(
-            () =>
-              (window as unknown as HistoryWindow).__h2TitleTransport?.requests.filter(
-                (kind) => kind === 'title'
-              ).length
-          )
-        )
-        .toBe(1);
+      await expect.poll(() => transport.requests.filter((kind) => kind === 'title').length).toBe(1);
       await expect(page.getByText('H2 local scripted answer.', { exact: true })).toBeVisible();
       const id = await page.evaluate(
         () => (window as unknown as HistoryWindow).__chatStore.getState().currentConversationId
@@ -736,7 +660,7 @@ test.describe('History action recovery and ownership (H2)', () => {
         };
       }, id);
       observing = true;
-      await page.evaluate(() => (window as unknown as HistoryWindow).__h2TitleTransport?.release());
+      transport.release();
       await expect
         .poll(() =>
           electronApp.evaluate(() =>
@@ -750,9 +674,7 @@ test.describe('History action recovery and ownership (H2)', () => {
         title: 'New conversation',
         title_locked: 1,
       });
-      expect(
-        await page.evaluate(() => (window as unknown as HistoryWindow).__h2TitleTransport?.requests)
-      ).toEqual(expect.arrayContaining(['title', 'answer']));
+      expect(transport.requests).toEqual(expect.arrayContaining(['title', 'answer']));
       await reloadHistory(page, id);
       expect((await expectDurableAndLocal(page, [id]))[0]).toMatchObject({
         title: 'New conversation',
@@ -760,7 +682,7 @@ test.describe('History action recovery and ownership (H2)', () => {
       });
       await expect(row(page, id)).toContainText('New conversation');
     } finally {
-      await page.evaluate(() => (window as unknown as HistoryWindow).__h2TitleTransport?.release());
+      transport.release();
       if (observing) {
         await expect
           .poll(() =>
@@ -778,7 +700,7 @@ test.describe('History action recovery and ownership (H2)', () => {
           ).__h2TitleObservation?.restore()
         );
       }
-      await page.evaluate(() => (window as unknown as HistoryWindow).__h2TitleTransport?.restore());
+      await transport.restore();
     }
   });
 });
