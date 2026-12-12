@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { launchStandaloneElectron, waitForFilesWindow } from './helpers/standalone-electron';
 import { ELECTRON_MAIN } from './helpers/electron-application-paths';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
@@ -216,9 +217,7 @@ async function openGrandchildObject(page: Page, workspacePath: string): Promise<
   await row.dblclick();
   await expect(row).toHaveAttribute('aria-selected', 'true');
   const selectedPath = await page.evaluate(() => {
-    const testWindow = window as unknown as {
-      __workspaceStore?: { getState(): { selectedPath: string | null } };
-    };
+    const testWindow = window as unknown as Partial<InstalledRendererControls>;
     return testWindow.__workspaceStore?.getState().selectedPath ?? null;
   });
   expect(selectedPath).toBe(absolutePath);
@@ -255,18 +254,7 @@ async function waitForImportToComplete(page: Page): Promise<void> {
       .poll(
         async () => {
           const snapshot = await page.evaluate(async () => {
-            const api = (
-              window as unknown as {
-                electronAPI: {
-                  benchlingMigration: {
-                    getActiveRun(): Promise<{
-                      state: string;
-                      lastError?: { message?: string } | null;
-                    } | null>;
-                  };
-                };
-              }
-            ).electronAPI.benchlingMigration;
+            const api = (window as unknown as InstalledRendererControls).electronAPI.benchlingMigration;
             const run = await api.getActiveRun();
             const wizard = document.querySelector<HTMLElement>(
               '[data-testid="benchling-migration-wizard"]'

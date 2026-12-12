@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { expect, test } from './electron-fixtures';
 import { ensureOriginalProjectForRegistryFixture, registryDeclaredFieldCell } from './lims-shared';
 import { waitForPaintFlush } from '../helpers/wait-for-settled';
@@ -36,20 +37,14 @@ test.describe('LIMS registry layout + infinite-scroll invariants', () => {
   }) => {
     await page.waitForFunction(
       () => {
-        const w = window as unknown as {
-          electronAPI?: { lims?: { registerEntity?: unknown; queryEntities?: unknown } };
-        };
+        const w = window as unknown as Partial<InstalledRendererControls>;
         return Boolean(w.electronAPI?.lims?.registerEntity && w.electronAPI?.lims?.queryEntities);
       },
       undefined,
       { timeout: 30000 }
     );
     await page.evaluate(async (count) => {
-      const api = (
-        window as unknown as {
-          electronAPI: { lims: { registerEntity: (i: unknown) => Promise<unknown> } };
-        }
-      ).electronAPI.lims;
+      const api = (window as unknown as InstalledRendererControls).electronAPI.lims;
       for (let i = 0; i < count; i++) {
         await api.registerEntity({
           kind: 'plasmid',
@@ -164,11 +159,7 @@ test.describe('LIMS registry layout + infinite-scroll invariants', () => {
       { timeout: 30000 }
     );
     await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: { lims: { registerEntity: (i: unknown) => Promise<unknown> } };
-        }
-      ).electronAPI.lims;
+      const api = (window as unknown as InstalledRendererControls).electronAPI.lims;
       for (let i = 0; i < 60; i++) {
         await api.registerEntity({
           kind: 'plasmid',
@@ -270,11 +261,7 @@ test.describe('LIMS registry layout + infinite-scroll invariants', () => {
       { timeout: 30000 }
     );
     await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: { lims: { registerEntity: (i: unknown) => Promise<unknown> } };
-        }
-      ).electronAPI.lims;
+      const api = (window as unknown as InstalledRendererControls).electronAPI.lims;
       for (let i = 0; i < 24; i++) {
         await api.registerEntity({
           kind: 'plasmid',
@@ -398,11 +385,7 @@ test.describe('LIMS registry layout + infinite-scroll invariants', () => {
       { timeout: 30000 }
     );
     await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: { lims: { registerEntity: (i: unknown) => Promise<unknown> } };
-        }
-      ).electronAPI.lims;
+      const api = (window as unknown as InstalledRendererControls).electronAPI.lims;
       for (let i = 0; i < 8; i++) {
         await api.registerEntity({
           kind: 'plasmid',
@@ -556,11 +539,7 @@ test.describe('LIMS registry layout + infinite-scroll invariants', () => {
       { timeout: 30000 }
     );
     await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: { lims: { registerEntity: (i: unknown) => Promise<unknown> } };
-        }
-      ).electronAPI.lims;
+      const api = (window as unknown as InstalledRendererControls).electronAPI.lims;
       for (let i = 0; i < 6; i++) {
         await api.registerEntity({
           kind: 'plasmid',
@@ -635,11 +614,7 @@ test.describe('LIMS registry layout + infinite-scroll invariants', () => {
       { timeout: 30000 }
     );
     await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: { lims: { registerEntity: (i: unknown) => Promise<unknown> } };
-        }
-      ).electronAPI.lims;
+      const api = (window as unknown as InstalledRendererControls).electronAPI.lims;
       const strain = (id: string, name: string, species: string, taxid: string) =>
         api.registerEntity({
           id,
@@ -709,11 +684,7 @@ test.describe('LIMS registry layout + infinite-scroll invariants', () => {
       { timeout: 30000 }
     );
     await page.evaluate(async () => {
-      const api = (
-        window as unknown as {
-          electronAPI: { lims: { registerEntity: (i: unknown) => Promise<unknown> } };
-        }
-      ).electronAPI.lims;
+      const api = (window as unknown as InstalledRendererControls).electronAPI.lims;
       for (let i = 0; i < 3; i++) {
         await api.registerEntity({
           kind: 'plasmid',

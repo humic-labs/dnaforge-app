@@ -1,4 +1,5 @@
 // @electron-lane manual: needs the wp-assets MG1655 genome, which CI does not hydrate
+import type { InstalledRendererControls } from '../../helpers/desktop-test-window';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { homedir } from 'node:os';
@@ -27,22 +28,14 @@ async function runPerfWindow(
   }, enzymes);
 
   const opened = await page.evaluate(async (filePath) => {
-    const t = (
-      window as unknown as {
-        __test: Pick<RendererTestApi, 'openFileAndGetDocument'>;
-      }
-    ).__test;
+    const t = (window as unknown as InstalledRendererControls).__test;
     return t.openFileAndGetDocument(filePath);
   }, MG1655_PATH);
   expect(opened, 'opening the sequence source must succeed').not.toBeNull();
 
   await page.waitForFunction(
     (documentId) => {
-      const t = (
-        window as unknown as {
-          __test?: Partial<Pick<RendererTestApi, 'getLoadedSequences'>>;
-        }
-      ).__test;
+      const t = (window as unknown as Partial<InstalledRendererControls>).__test;
       return (
         t
           ?.getLoadedSequences?.()
@@ -72,11 +65,7 @@ async function runPerfWindow(
   if (enzymes.length > 0) {
     const handle = await page.waitForFunction(
       async (args: { documentId: string; names: string[] }) => {
-        const t = (
-          window as unknown as {
-            __test: Pick<RendererTestApi, 'getCutSitesForSequence'>;
-          }
-        ).__test;
+        const t = (window as unknown as InstalledRendererControls).__test;
         const result = (await t.getCutSitesForSequence(
           args.documentId,
           args.names

@@ -21,7 +21,7 @@ import {
 } from './helpers/ai-chat-live-model-qualification';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { openQualificationMutationTarget } from './helpers/hosted-qualification-target';
-import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import type { DesktopTestWindow, InstalledRendererControls } from '../helpers/desktop-test-window';
 import { sequenceFixtureCatalogPath } from './helpers/workspace-file-tree-readiness';
 import { listAllTools } from './helpers/mcp-tool-list';
 
@@ -60,16 +60,7 @@ async function openFreshConversation(
   workspacePath: string
 ): Promise<string> {
   const conversationId = await page.evaluate(async (path) => {
-    const app = window as unknown as {
-      __chatStore: {
-        getState: () => {
-          newConversation: (workspacePath: string | null) => Promise<string>;
-        };
-      };
-      __test: {
-        getCanvasStore: () => { openChatTab: (id: string) => unknown };
-      };
-    };
+    const app = window as unknown as InstalledRendererControls;
     const id = await app.__chatStore.getState().newConversation(path);
     app.__test.getCanvasStore().openChatTab(id);
     return id;
@@ -367,38 +358,7 @@ test.describe('AI chat live-model qualification collector', () => {
           upsertDesignFromArtifact: (design: Design) => void;
         };
         type EntityReference = { id: string; [key: string]: unknown };
-        const app = window as unknown as {
-          __chatStore: {
-            getState: () => {
-              setPendingDraft: (draft: {
-                text: string;
-                references: EntityReference[];
-                conversationId: string;
-              }) => void;
-            };
-          };
-          __test: {
-            getDesignStore: () => DesignStore;
-            createDesignArtifactForTest: (input: {
-              workspaceRoot: string;
-              design: Design;
-            }) => Promise<{ artifact: unknown; binding: unknown }>;
-            registerStructureDataForTest: (
-              structureId: string,
-              data: string,
-              label: string
-            ) => Promise<string>;
-            createEntityReferenceForTest: (input: {
-              entityType: string;
-              displayLabel: string;
-              locator: string;
-              deepLinkParams: Record<string, unknown> | null;
-              data: Record<string, unknown> | null;
-              source: string;
-              workspaceRootPath?: string | null;
-            }) => Promise<EntityReference>;
-          };
-        };
+        const app = window as unknown as InstalledRendererControls;
 
         const temporaryId = app.__test.getDesignStore().createDesign('qualification-assembly-1');
         const createdDesign = app.__test.getDesignStore().designs[temporaryId];

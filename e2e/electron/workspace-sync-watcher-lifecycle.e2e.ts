@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -62,10 +63,7 @@ test('P16 native macOS lifecycle preserves ownership and the default startup upl
     })
   );
   await page.waitForFunction(() => {
-    const windowWithScenario = window as unknown as {
-      __scenarios?: { applyScenarioDev?: unknown };
-      __test?: { getWorkspaceRootPaths?: unknown };
-    };
+    const windowWithScenario = window as unknown as Partial<InstalledRendererControls>;
     return (
       typeof windowWithScenario.__scenarios?.applyScenarioDev === 'function' &&
       typeof windowWithScenario.__test?.getWorkspaceRootPaths === 'function'
@@ -102,11 +100,7 @@ test('P16 native macOS lifecycle preserves ownership and the default startup upl
     },
   };
   const roots = await page.evaluate(async (scenario) => {
-    const bridge = window as unknown as {
-      __scenarios: { applyScenarioDev: (input: AppScenario) => Promise<void> };
-      __workspaceStore: { getState: () => { folders: Array<{ name: string; path: string }> } };
-      __test: { getWorkspaceRootPaths: () => string[] };
-    };
+    const bridge = window as unknown as InstalledRendererControls;
     await bridge.__scenarios.applyScenarioDev(scenario);
     return ['P16 native A', 'P16 native B'].map((name) => {
       const folders = bridge.__workspaceStore

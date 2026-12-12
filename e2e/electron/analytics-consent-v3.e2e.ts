@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { loadPostHogTestCollector, type PostHogTestCollector, type CapturedPostHogEvent } from './helpers/load-posthog-test-collector';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
@@ -811,16 +812,7 @@ test.describe('consent regime boundaries', () => {
           });
 
         const bridgeState = await page.evaluate(async () => {
-          const analytics = (
-            window as unknown as {
-              electronAPI: {
-                analytics: {
-                  getRuntimeConfig(): Promise<Record<string, unknown> | null>;
-                  getOptIn(): Promise<boolean>;
-                };
-              };
-            }
-          ).electronAPI.analytics;
+          const analytics = (window as unknown as InstalledRendererControls).electronAPI.analytics;
           return {
             config: await analytics.getRuntimeConfig(),
             optedIn: await analytics.getOptIn(),
@@ -904,14 +896,7 @@ test.describe('consent regime boundaries', () => {
           .toBe(true);
         await expect(page.getByTestId('pending-import-row')).toHaveCount(0, { timeout: 40_000 });
         await page.evaluate(async (root) => {
-          const bridge = (
-            window as unknown as {
-              __test: {
-                getWorkspaceRootPaths(): string[];
-                waitForWorkspaceReconcileIdle(root: string): Promise<void>;
-              };
-            }
-          ).__test;
+          const bridge = (window as unknown as InstalledRendererControls).__test;
           if (!bridge.getWorkspaceRootPaths().includes(root))
             throw new Error('Owned privacy workspace is not mounted');
           await bridge.waitForWorkspaceReconcileIdle(root);
@@ -2765,19 +2750,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
     await blockManagementRequests();
     await page.waitForSelector('[data-testid="files-button"]', { timeout: 30_000 });
     const diagnosticCapability = await page.evaluate(() => {
-      const owner = window as unknown as {
-        electronAPI: {
-          runtime: {
-            getProfile(): {
-              kind: string;
-              isElectron: boolean;
-              isE2e: boolean;
-              scenarioMutationAllowed: boolean;
-            };
-          };
-        };
-        __test: Pick<RendererTestApi, 'analyticsPreidentity' | 'getAuthState'>;
-      };
+      const owner = window as unknown as InstalledRendererControls;
       const profile = owner.electronAPI.runtime.getProfile();
       return {
         kind: profile.kind,
@@ -3018,10 +2991,7 @@ it('F27 actual credential component excludes nonfunctional reveal from authored 
     );
     expect(sampleMounted.properties?.operation_id).toMatch(/^[0-9a-f-]{36}$/);
     await page.evaluate(async () => {
-      const owner = window as unknown as {
-        __workspaceStore: { getState(): { folders: { path: string; name: string }[] } };
-        __test: { waitForWorkspaceReconcileIdle(root: string): Promise<void> };
-      };
+      const owner = window as unknown as InstalledRendererControls;
       const samples = owner.__workspaceStore
         .getState()
         .folders.filter((folder) => folder.name === 'DNAForge Samples');
@@ -4913,9 +4883,7 @@ test.describe('native ORF display observation', () => {
           localStorage.setItem('waypoint-orf-min-length', '100');
         });
         await page.evaluate(async (root) => {
-          const bridge = window as unknown as {
-            __test: { mountFolderInPlace(root: string): Promise<void> };
-          };
+          const bridge = window as unknown as InstalledRendererControls;
           await bridge.__test.mountFolderInPlace(root);
         }, workspace.dir);
         await acceptUsageAnalyticsInSettings(page);
@@ -5304,9 +5272,7 @@ test.describe('native ORF display observation', () => {
         { oldSequence: old.sequence, currentSequence: current.sequence }
       );
       await page.evaluate(async (root) => {
-        const bridge = window as unknown as {
-          __test: { mountFolderInPlace(root: string): Promise<void> };
-        };
+        const bridge = window as unknown as InstalledRendererControls;
         await bridge.__test.mountFolderInPlace(root);
       }, workspace.dir);
       await acceptUsageAnalyticsInSettings(page);

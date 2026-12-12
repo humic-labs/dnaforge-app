@@ -6,7 +6,6 @@ import { expect, test, fileTreeItemByName, resolveSequenceDocumentId } from './e
 import type { Page } from '@playwright/test';
 import { findORFs } from '@waypoint/sequence-utils';
 import { sampleCanvasBand } from '../helpers/canvas-pixel-assertions';
-import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { waitForPaintFlush } from '../helpers/wait-for-settled';
 import {
   anyRequestContains,
@@ -18,7 +17,7 @@ import {
 } from './helpers/ai-tool-call-mock';
 import { rightClickInsideSelection } from './helpers/ask-ai-gesture';
 import { readToolFailureRecords } from '../helpers/tool-failure-records';
-import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import type { DesktopTestWindow, InstalledRendererControls } from '../helpers/desktop-test-window';
 
 const ASK_AI_LABEL = 'Ask Agent';
 
@@ -51,11 +50,7 @@ async function currentSelection(page: Page, entityId: string): Promise<unknown> 
 
 async function openChatTab(page: Page): Promise<void> {
   await page.evaluate(async () => {
-    const w = window as unknown as {
-      __chatStore: { getState: () => { newConversation: (p: string | null) => Promise<string> } };
-      __workspaceStore: { getState: () => { folders: Array<{ path: string; pinned?: boolean }> } };
-      __test: Pick<RendererTestApi, 'getCanvasStore'>;
-    };
+    const w = window as unknown as InstalledRendererControls;
     const bucket = w.__workspaceStore.getState().folders.find((f) => !f.pinned)?.path ?? null;
     const convId = await w.__chatStore.getState().newConversation(bucket);
     w.__test.getCanvasStore().openChatTab(convId);
@@ -434,11 +429,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
     const entityId = await sequenceTabEntityId(page);
     const staged = await page.evaluate(
       async ({ sequenceEntityId }) => {
-        const w = window as unknown as {
-          __workspaceStore: AppDevStores['__workspaceStore'];
-          __chatStore: AppDevStores['__chatStore'];
-          __test: Pick<RendererTestApi, 'getCanvasStore'>;
-        };
+        const w = window as unknown as InstalledRendererControls;
         const store = w.__test.getCanvasStore();
         const sourcePanelId = Object.values(store.panels).find((panel) =>
           panel.tabs.some((tab) => tab.type === 'sequence' && tab.entityId === sequenceEntityId)
@@ -495,11 +486,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
     page,
   }) => {
     const seeded = await page.evaluate(async () => {
-      const w = window as unknown as {
-        __workspaceStore: AppDevStores['__workspaceStore'];
-        __chatStore: { getState: () => { newConversation: (p: string | null) => Promise<string> } };
-        __test: Pick<RendererTestApi, 'getCanvasStore'>;
-      };
+      const w = window as unknown as InstalledRendererControls;
       const bucket = w.__workspaceStore.getState().folders.find((f) => !f.pinned)?.path ?? null;
       const withHistory = await w.__chatStore.getState().newConversation(bucket);
       w.__test.getCanvasStore().openChatTab(withHistory);
@@ -520,10 +507,7 @@ test.describe('closed-loop Ask AI (Electron)', () => {
       .toBe(false);
 
     const otherId = await page.evaluate(async (bucket) => {
-      const w = window as unknown as {
-        __chatStore: AppDevStores['__chatStore'];
-        __test: Pick<RendererTestApi, 'getCanvasStore'>;
-      };
+      const w = window as unknown as InstalledRendererControls;
       const other = await w.__chatStore.getState().newConversation(bucket);
       w.__test.getCanvasStore().retargetChatTab(other);
       await w.__chatStore.getState().switchConversation(other);

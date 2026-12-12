@@ -1,5 +1,4 @@
 // @electron-lane linux
-import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import type { Page } from '@playwright/test';
 import { expect, resolveSequenceDocumentId, test } from './electron-fixtures';
 import {
@@ -8,17 +7,13 @@ import {
   sendWhenReady,
   setupCapturingToolLLM,
 } from './helpers/ai-tool-call-mock';
-import type { DesktopTestWindow } from '../helpers/desktop-test-window';
+import type { DesktopTestWindow, InstalledRendererControls } from '../helpers/desktop-test-window';
 
 type ToolRow = { tool_call_id: string; count: number };
 
 async function openPersistedChat(page: Page): Promise<void> {
   await page.evaluate(async () => {
-    const w = window as unknown as {
-      __chatStore: { getState: () => { newConversation: (p: string | null) => Promise<string> } };
-      __workspaceStore: { getState: () => { folders: Array<{ path: string; pinned?: boolean }> } };
-      __test: { getCanvasStore: () => { openChatTab: (id?: string) => unknown } };
-    };
+    const w = window as unknown as InstalledRendererControls;
     const workspace = w.__workspaceStore.getState().folders.find((folder) => !folder.pinned);
     const conversationId = await w.__chatStore.getState().newConversation(workspace?.path ?? null);
     w.__test.getCanvasStore().openChatTab(conversationId);
@@ -165,12 +160,7 @@ test.describe('chat history view reactivation', () => {
     });
     const target = await page.evaluate(
       async ({ requestContent, completionContent }) => {
-        const app = window as unknown as {
-          electronAPI: Window['electronAPI'];
-          __chatStore: AppDevStores['__chatStore'];
-          __workspaceStore: AppDevStores['__workspaceStore'];
-          __test: { getCanvasStore: () => { openChatTab: (id: string) => unknown } };
-        };
+        const app = window as unknown as InstalledRendererControls;
         const workspacePath =
           app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
         const historyId = await app.__chatStore.getState().newConversation(workspacePath, {

@@ -1,3 +1,4 @@
+import type { InstalledRendererControls } from '../../helpers/desktop-test-window';
 import { expect, type Page } from '@playwright/test';
 
 export interface ImportedBamLane {
@@ -34,25 +35,7 @@ export async function readImportedBamLane(
   expectedBamPath: string
 ): Promise<ImportedBamLane | null> {
   return page.evaluate((bamPath) => {
-    const store = (
-      window as unknown as {
-        __laneContractStore?: {
-          getState: () => {
-            lanesByOwnerId: Record<
-              string,
-              Array<{
-                assemblyId: string;
-                visible: boolean;
-                dataset: {
-                  trackId: string;
-                  source?: { bamPath?: string; indexPath?: string; generation?: unknown };
-                };
-              }>
-            >;
-          };
-        };
-      }
-    ).__laneContractStore;
+    const store = (window as unknown as Partial<InstalledRendererControls>).__laneContractStore;
     if (!store) return null;
     for (const lanes of Object.values(store.getState().lanesByOwnerId)) {
       const lane = lanes.find(

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import { waitForAgentCallerReady } from './helpers/agent-caller-ready';
@@ -25,7 +26,6 @@ import {
   sendWhenReady,
   setupCapturingToolLLM,
 } from './helpers/ai-tool-call-mock';
-import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
 import { type TestWorkspace } from './fixtures/git-workspace';
 import { resolveMigratedFixtureSequence } from './helpers/workspace-file-tree-readiness';
@@ -55,13 +55,7 @@ interface WorkspaceStateForTest {
 async function openPersistedChat(page: ElectronPage): Promise<string> {
   await waitForAgentCallerReady(page);
   return page.evaluate(async () => {
-    const app = window as unknown as {
-      __chatStore: {
-        getState: () => { newConversation: (workspacePath: string | null) => Promise<string> };
-      };
-      __workspaceStore: { getState: () => WorkspaceStateForTest };
-      __test: Pick<RendererTestApi, 'getCanvasStore'>;
-    };
+    const app = window as unknown as InstalledRendererControls;
     const workspacePath =
       app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
     const conversationId = await app.__chatStore.getState().newConversation(workspacePath);
@@ -114,13 +108,7 @@ async function replaceMountedWorkspace(
   expect(mountedOriginalPath).toBe(true);
   await page.evaluate(
     async ({ oldPath: previousPath, newPath: replacementPath, rootName }) => {
-      await (
-        window as unknown as {
-          __test: {
-            setCompatibilityWorkspacePathForTest: (path: string) => Promise<void>;
-          };
-        }
-      ).__test.setCompatibilityWorkspacePathForTest(replacementPath);
+      await (window as unknown as InstalledRendererControls).__test.setCompatibilityWorkspacePathForTest(replacementPath);
 
       await new Promise<void>((resolve) =>
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()))
@@ -454,12 +442,7 @@ test.describe('inline entity chips (Electron)', () => {
           };
           setState: (patch: { _convStates: Map<string, ConversationSlice> }) => void;
         };
-        const app = window as unknown as {
-          __chatStore: ChatTestStore;
-          __workspaceStore: { getState: () => WorkspaceStateForTest };
-          __scenarios: { applyDevScenarioPreset: (presetId: string) => Promise<void> };
-          electronAPI: Window['electronAPI'];
-        };
+        const app = window as unknown as InstalledRendererControls;
         await app.__scenarios.applyDevScenarioPreset('inline-entity-chips');
         const id = app.__chatStore.getState().currentConversationId;
         if (!id) throw new Error('DevPanel scenario did not activate its conversation.');
@@ -626,11 +609,7 @@ test.describe('inline entity chips (Electron)', () => {
       expect(before.isError).not.toBe(true);
 
       await page.evaluate(async () => {
-        const scenarios = (
-          window as unknown as {
-            __scenarios?: { applyDevScenarioPreset?: (id: string) => Promise<void> };
-          }
-        ).__scenarios;
+        const scenarios = (window as unknown as Partial<InstalledRendererControls>).__scenarios;
         if (!scenarios?.applyDevScenarioPreset) {
           throw new Error('DevPanel scenario bridge is unavailable.');
         }
@@ -721,27 +700,7 @@ test.describe('inline entity chips (Electron)', () => {
 
     const persisted = await page.evaluate(
       async ({ conversationId, refId }) => {
-        const db = (
-          window as unknown as {
-            electronAPI: {
-              db: {
-                select: (
-                  sql: string,
-                  params: unknown[]
-                ) => Promise<
-                  Array<{
-                    referenceId: string;
-                    locator: string;
-                    source: string;
-                    content: string;
-                    toolName: string | null;
-                    position: number;
-                  }>
-                >;
-              };
-            };
-          }
-        ).electronAPI.db;
+        const db = (window as unknown as InstalledRendererControls).electronAPI.db;
         return db.select(
           `SELECT er.id AS referenceId,
                   er.locator,
@@ -1377,30 +1336,18 @@ test.describe('inline entity chips (Electron)', () => {
       (window as unknown as AppDevStores).__workspaceStore.getState().setSelectedPath(path);
     }, explorerSentinel);
     const paneFixture = await page.evaluate((id) => {
-      const canvas = (
-        window as unknown as {
-          __test: Pick<RendererTestApi, 'getCanvasStore'>;
-        }
-      ).__test.getCanvasStore();
+      const canvas = (window as unknown as InstalledRendererControls).__test.getCanvasStore();
       const chat = canvas.findTab('chat', id);
       if (!chat) throw new Error('The package fixture chat tab is not mounted.');
       const existingOther = Object.keys(canvas.panels).find((panelId) => panelId !== chat.panelId);
       const adjacentPanelId = existingOther ?? canvas.splitPanel(chat.panelId, 'vertical');
-      const updatedCanvas = (
-        window as unknown as {
-          __test: Pick<RendererTestApi, 'getCanvasStore'>;
-        }
-      ).__test.getCanvasStore();
+      const updatedCanvas = (window as unknown as InstalledRendererControls).__test.getCanvasStore();
       updatedCanvas.openTab(adjacentPanelId, {
         type: 'page',
         entityId: 'pane-policy-sentinel',
         label: 'Pane policy sentinel',
       });
-      const finalCanvas = (
-        window as unknown as {
-          __test: Pick<RendererTestApi, 'getCanvasStore'>;
-        }
-      ).__test.getCanvasStore();
+      const finalCanvas = (window as unknown as InstalledRendererControls).__test.getCanvasStore();
       return {
         chatPanelId: chat.panelId,
         adjacentPanelId,
@@ -1564,11 +1511,7 @@ structureWorkspaceTest(
     const panel = page.getByTestId('structure-3d-panel');
     await expect(panel.locator('.molstar-viewer-container')).toBeVisible({ timeout: 60_000 });
     const canvasOutcome = await page.evaluate((id) => {
-      const canvas = (
-        window as unknown as {
-          __test: Pick<RendererTestApi, 'getCanvasStore'>;
-        }
-      ).__test.getCanvasStore();
+      const canvas = (window as unknown as InstalledRendererControls).__test.getCanvasStore();
       const chat = canvas.findTab('chat', id);
       return {
         panelCount: Object.keys(canvas.panels).length,

@@ -1,3 +1,4 @@
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import type { RendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { test, expect, ensureWorkspaceSelected } from './base-fixtures';
 import { waitForPaintFlush } from '../helpers/wait-for-settled';
@@ -52,16 +53,7 @@ async function openGenBankFile(page: import('@playwright/test').Page): Promise<v
     () => {
       const testBridge = (window as unknown as RendererTestWindow).__test;
       const documentId = testBridge?.getLoadedSequences?.().activeDocumentId;
-      const harness = (
-        window as unknown as {
-          __testHarness?: {
-            getSequence: (documentId: string) => {
-              length: number;
-              annotations: Array<{ name: string; type: string }>;
-            } | null;
-          };
-        }
-      ).__testHarness;
+      const harness = (window as unknown as Partial<InstalledRendererControls>).__testHarness;
       const seq = documentId ? harness?.getSequence(documentId) : null;
       return (
         seq?.length === 120 &&

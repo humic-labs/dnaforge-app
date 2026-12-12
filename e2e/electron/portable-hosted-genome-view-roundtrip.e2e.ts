@@ -1,4 +1,5 @@
 // @electron-lane manual: needs the hosted reference service and WAYPOINT_HOSTED_REFERENCE_E2E=1
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1151,17 +1152,7 @@ async function readPortableMutationSnapshot(page: Page) {
   return page.evaluate(() => {
     const canvas = window.__test?.getCanvasStore?.();
     if (!canvas) throw new Error('canvas-store test bridge is unavailable');
-    const laneStore = (
-      window as unknown as {
-        __laneContractStore?: {
-          getState: () => {
-            lanesByOwnerId: Record<string, ReadonlyArray<unknown>>;
-            activeDatasets: ReadonlyArray<unknown>;
-            activeDataset: unknown;
-          };
-        };
-      }
-    ).__laneContractStore?.getState();
+    const laneStore = (window as unknown as Partial<InstalledRendererControls>).__laneContractStore?.getState();
     if (!laneStore) throw new Error('lane-contract test bridge is unavailable');
 
     const normalize = (value: unknown): unknown => {

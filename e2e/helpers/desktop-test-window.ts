@@ -1,5 +1,11 @@
+import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
+import type { WebGLTestHooksWindow } from '../../packages/core/genome-renderer/src/react/webgl-test-hooks';
+import type { snapshotWebGLState } from '../../packages/core/genome-renderer/src/webgl-registry';
+import type { useLaneContractStore } from '../../apps/desktop/src/features/sequence/lane-contract-store';
+import type * as scenarios from '../../apps/desktop/src/test/scenarios/apply-dev';
+import type { ElectronAPI } from '../../apps/desktop/src/shared/electron-api';
 import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
-import type { createShellTestUtilities } from '../../apps/desktop/src/hooks/app-test-methods';
+import type { createShellTestUtilities, createWorkspaceTestMethods } from '../../apps/desktop/src/hooks/app-test-methods';
 import type { BrowserTestMocks } from '../../apps/desktop/src/test/mock-setup';
 
 export interface DesktopWorkspaceViewerBridge {
@@ -167,3 +173,28 @@ export function isScenarioPresetAndTestBridgeReady(): boolean {
 export async function applyScenarioPreset(presetId: string): Promise<void> {
   await (window as unknown as DesktopTestWindow).__scenarios.applyDevScenarioPreset(presetId);
 }
+
+export type InstalledRendererControls = AppDevStores &
+  Pick<BrowserTestMocks, '__testHarness'> &
+  Required<
+    Pick<
+      WebGLTestHooksWindow,
+      '__webglRenderer' | '__webglState' | '__webglSetZoom' | '__webglExposeForTests' | '__webglGenome'
+    >
+  > & {
+    __test: RendererTestApi & ReturnType<typeof createWorkspaceTestMethods>;
+    __webglStateSnapshot: typeof snapshotWebGLState;
+    __laneContractStore: typeof useLaneContractStore;
+    __scenarios: Pick<
+      typeof scenarios,
+      | 'getDevScenarioPresetById'
+      | 'applyScenarioDev'
+      | 'applyDevScenarioPreset'
+      | 'replayLastAppliedDevScenario'
+      | 'getActiveDevScenarioPresetId'
+      | 'getLastAppliedDevScenarioPresetId'
+      | 'cancelSequenceDrawerToolbarRetry'
+      | 'resetToLiveState'
+    >;
+    electronAPI: ElectronAPI;
+};

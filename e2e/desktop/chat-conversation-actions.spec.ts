@@ -1,3 +1,4 @@
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
 import {
   test,
@@ -12,7 +13,6 @@ import {
   NORMAL_TIMEOUT,
   API_TIMEOUT,
 } from './fixtures';
-import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 
 test.describe('History Sidebar', () => {
   test('conversation appears in history after sending a message', async ({
@@ -98,10 +98,7 @@ test.describe('History Sidebar', () => {
       .toBe(true);
 
     const conversationId = await desktopPage.evaluate(() => {
-      const app = window as unknown as {
-        __chatStore: AppDevStores['__chatStore'];
-        __test: Pick<RendererTestApi, 'getCanvasStore'>;
-      };
+      const app = window as unknown as InstalledRendererControls;
       const chat = app.__chatStore.getState();
       if (!chat.currentConversationId) throw new Error('Expected a persisted conversation id.');
       app.__test.getCanvasStore().retargetChatTab(chat.currentConversationId);
@@ -211,18 +208,8 @@ test.describe('History Sidebar', () => {
     });
 
     const identity = await desktopPage.evaluate(({ conversationA, conversationB }) => {
-      const state = (
-        window as unknown as {
-          __chatStore: AppDevStores['__chatStore'];
-          __workspaceStore: AppDevStores['__workspaceStore'];
-          __test: Pick<RendererTestApi, 'getCanvasStore'>;
-        }
-      ).__chatStore.getState();
-      const panels = (
-        window as unknown as {
-          __test: Pick<RendererTestApi, 'getCanvasStore'>;
-        }
-      ).__test.getCanvasStore().panels;
+      const state = (window as unknown as InstalledRendererControls).__chatStore.getState();
+      const panels = (window as unknown as InstalledRendererControls).__test.getCanvasStore().panels;
       const visibleChatIds = Object.values(panels).flatMap((panel) => {
         const active = panel.tabs.find((tab) => tab.id === panel.activeTabId);
         return active?.type === 'chat' ? [active.entityId] : [];

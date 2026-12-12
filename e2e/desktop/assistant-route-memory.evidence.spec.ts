@@ -1,3 +1,4 @@
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { expect, test } from './scenario-fixtures';
 import { expandAIPanel } from './fixtures';
 
@@ -7,13 +8,7 @@ test('@evidence an explicit picker choice outranks a recomputed registry default
   await expandAIPanel(desktopPage);
 
   await desktopPage.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __aiSettingsStore?: {
-          setState: (partial: Record<string, unknown>) => void;
-        };
-      }
-    ).__aiSettingsStore;
+    const store = (window as unknown as Partial<InstalledRendererControls>).__aiSettingsStore;
     if (!store) throw new Error('window.__aiSettingsStore not exposed (dev/test build only)');
 
     store.setState({
@@ -49,11 +44,7 @@ test('@evidence an explicit picker choice outranks a recomputed registry default
   await expect(picker).toHaveAttribute('aria-label', 'Run with: Direct API');
 
   const explicitRoute = await desktopPage.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __aiSettingsStore?: { getState: () => { assistantRoute: unknown } };
-      }
-    ).__aiSettingsStore;
+    const store = (window as unknown as Partial<InstalledRendererControls>).__aiSettingsStore;
     if (!store) throw new Error('window.__aiSettingsStore not exposed (dev/test build only)');
     return store.getState().assistantRoute;
   });
@@ -102,13 +93,7 @@ test('@evidence an unresolved first-run route cannot send', async ({ desktopPage
   await expandAIPanel(desktopPage);
 
   await desktopPage.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __aiSettingsStore?: {
-          setState: (partial: Record<string, unknown>) => void;
-        };
-      }
-    ).__aiSettingsStore;
+    const store = (window as unknown as Partial<InstalledRendererControls>).__aiSettingsStore;
     if (!store) throw new Error('window.__aiSettingsStore not exposed (dev/test build only)');
     store.setState({
       assistantRoute: null,

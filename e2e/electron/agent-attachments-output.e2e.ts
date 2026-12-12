@@ -1,4 +1,5 @@
 // @electron-lane macos-gpu
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -277,11 +278,7 @@ test.describe('agent attachments and structured output', () => {
 
     const parentConversationId = await page.evaluate(
       () =>
-        (
-          window as unknown as {
-            __chatStore: { getState(): { currentConversationId: string } };
-          }
-        ).__chatStore.getState().currentConversationId
+        (window as unknown as InstalledRendererControls).__chatStore.getState().currentConversationId
     );
     await page.getByTestId('ai-history-button').click();
     const parentRow = page.locator(
@@ -293,22 +290,14 @@ test.describe('agent attachments and structured output', () => {
         () =>
           page.evaluate(
             () =>
-              (
-                window as unknown as {
-                  __chatStore: { getState(): { currentConversationId: string } };
-                }
-              ).__chatStore.getState().currentConversationId
+              (window as unknown as InstalledRendererControls).__chatStore.getState().currentConversationId
           ),
         { timeout: 20_000 }
       )
       .not.toBe(parentConversationId);
     const forkConversationId = await page.evaluate(
       () =>
-        (
-          window as unknown as {
-            __chatStore: { getState(): { currentConversationId: string } };
-          }
-        ).__chatStore.getState().currentConversationId
+        (window as unknown as InstalledRendererControls).__chatStore.getState().currentConversationId
     );
     expect(forkConversationId).not.toBe(parentConversationId);
     await expect(page.getByTestId('message-attachments')).toContainText('long-context.txt');

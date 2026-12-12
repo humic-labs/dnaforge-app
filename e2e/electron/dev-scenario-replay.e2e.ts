@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { test, expect } from './electron-fixtures';
 import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { applyScenarioPreset } from '../helpers/desktop-test-window';
@@ -50,12 +51,7 @@ async function readScenarioSnapshot(
       panels?: Record<string, { tabs?: Array<{ type: string; entityId: string; label: string }> }>;
     };
 
-    const w = window as unknown as {
-      __scenarios: { getLastAppliedDevScenarioPresetId: () => string | null };
-      __chatStore: Store<ChatState>;
-      __workspaceStore: Store<WorkspaceState>;
-      __canvasStore: Store<CanvasState>;
-    };
+    const w = window as unknown as InstalledRendererControls;
     const chat = w.__chatStore.getState();
     const workspace = w.__workspaceStore.getState();
     const canvas = w.__canvasStore.getState();
@@ -83,10 +79,7 @@ async function readChatTabSnapshot(
     type CanvasState = {
       panels?: Record<string, { tabs?: Array<{ type: string; entityId: string }> }>;
     };
-    const w = window as unknown as {
-      __scenarios: { getLastAppliedDevScenarioPresetId: () => string | null };
-      __canvasStore: Store<CanvasState>;
-    };
+    const w = window as unknown as InstalledRendererControls;
     const canvas = w.__canvasStore.getState();
     return {
       presetId: w.__scenarios.getLastAppliedDevScenarioPresetId(),

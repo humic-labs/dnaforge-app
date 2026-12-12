@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import type { CommandSystemDebugState } from '../../apps/desktop/src/commands/types';
@@ -76,17 +77,7 @@ test('original public Gibson material survives explicit Save and a normal distin
     observed.workspaceRoot = project.rootPath;
     evidence.project = project;
     await page.evaluate(async (root) => {
-      const bridge = (
-        window as unknown as {
-          __test: {
-            openProjectSourceForTest(
-              source: { kind: 'local-folder'; path: string },
-              options: { inPlace: boolean; replaceCurrent: boolean; telemetrySource: string }
-            ): Promise<unknown>;
-            getWorkspaceRootPaths(): string[];
-          };
-        }
-      ).__test;
+      const bridge = (window as unknown as InstalledRendererControls).__test;
       await bridge.openProjectSourceForTest(
         { kind: 'local-folder', path: root },
         { inPlace: true, replaceCurrent: true, telemetrySource: 'e2e' }

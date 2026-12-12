@@ -1,5 +1,5 @@
 // @electron-lane linux
-import type { AppDevStores } from '../../apps/desktop/src/test/app-dev-bridge';
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { expect, test } from './electron-fixtures';
 import { setupAIChat } from './helpers/ai-chat-mock';
 import { jsonAttachment } from '../helpers/test-attachments';
@@ -16,11 +16,7 @@ test('conversation history searches, renames, pins, switches, and deletes one sa
 
   await page.evaluate(
     async ({ id, title, answer }) => {
-      const app = window as unknown as {
-        __chatStore: { getState: () => { loadConversations: () => Promise<void> } };
-        __workspaceStore: AppDevStores['__workspaceStore'];
-        electronAPI: Window['electronAPI'];
-      };
+      const app = window as unknown as InstalledRendererControls;
       const workspacePath =
         app.__workspaceStore.getState().folders.find((folder) => !folder.pinned)?.path ?? null;
       if (!workspacePath) throw new Error('Expected a disposable Electron workspace');
@@ -85,11 +81,7 @@ test('conversation history searches, renames, pins, switches, and deletes one sa
   } catch (error) {
     const state = await page
       .evaluate(async (conversationId) => {
-        const app = window as unknown as {
-          __chatStore: AppDevStores['__chatStore'];
-          __test: { getCanvasStore: () => { panels: Record<string, { tabs: unknown[] }> } };
-          electronAPI: Window['electronAPI'];
-        };
+        const app = window as unknown as InstalledRendererControls;
         const chat = app.__chatStore.getState();
         return {
           selectedConversationId: chat.currentConversationId,

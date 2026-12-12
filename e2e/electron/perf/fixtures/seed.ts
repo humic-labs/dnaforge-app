@@ -1,3 +1,4 @@
+import type { InstalledRendererControls } from '../../../helpers/desktop-test-window';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import type { Page } from '@playwright/test';
@@ -41,15 +42,7 @@ export async function openPageTab(
 ): Promise<void> {
   await page.evaluate(
     async ({ pageId, label }) => {
-      const canvas = (
-        window as unknown as {
-          __test: {
-            getCanvasStore: () => {
-              openWithSmartPlacement: (type: string, entityId: string, label: string) => string;
-            };
-          };
-        }
-      ).__test.getCanvasStore();
+      const canvas = (window as unknown as InstalledRendererControls).__test.getCanvasStore();
       canvas.openWithSmartPlacement('page', pageId, label);
     },
     { pageId, label }

@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import type { InstalledRendererTestWindow } from '../../apps/desktop/src/test/renderer-test-bridge';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -50,24 +51,13 @@ async function launchJourneyApp(
           (window as unknown as { __webglExposeForTests?: boolean }).__webglExposeForTests = true;
         });
         await page.evaluate(async (workspaceRoot) => {
-          const bridge = (
-            window as unknown as {
-              __test: {
-                mountFolderInPlace: (path: string) => Promise<void>;
-                waitForWorkspaceReconcileIdle: (path: string) => Promise<void>;
-              };
-            }
-          ).__test;
+          const bridge = (window as unknown as InstalledRendererControls).__test;
           await bridge.mountFolderInPlace(workspaceRoot);
           await bridge.waitForWorkspaceReconcileIdle(workspaceRoot);
         }, workspace.dir);
         await page.evaluate(
           (sequencePath) =>
-            (
-              window as unknown as {
-                __test: { openSequenceTab: (path: string) => Promise<void> };
-              }
-            ).__test.openSequenceTab(sequencePath),
+            (window as unknown as InstalledRendererControls).__test.openSequenceTab(sequencePath),
           resolveMigratedFixtureSequence(workspace.dir, workspace.gbFile)
         );
         await expect(page.getByTestId('sequence-viewer-container')).toBeVisible({

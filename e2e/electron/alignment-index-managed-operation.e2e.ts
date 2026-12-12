@@ -1,4 +1,5 @@
 // @electron-lane linux
+import type { InstalledRendererControls } from '../helpers/desktop-test-window';
 import { showProjectFiles } from './helpers/project-files';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
@@ -273,37 +274,7 @@ async function readRemotePileupLane(
   alignmentPath: string
 ): Promise<RemotePileupLane | null> {
   return page.evaluate((expectedAlignmentPath) => {
-    const store = (
-      window as unknown as {
-        __laneContractStore?: {
-          getState: () => {
-            lanesByOwnerId: Record<
-              string,
-              Array<{
-                visible: boolean;
-                dataset: {
-                  trackId: string;
-                  source?: {
-                    bamPath?: string;
-                    indexPath?: string;
-                    remote?: {
-                      sessionId?: string;
-                      locator?: {
-                        contract: string;
-                        endpointId: string;
-                        target: string;
-                        alignmentPath: string;
-                        indexPath: string;
-                      };
-                    };
-                  };
-                };
-              }>
-            >;
-          };
-        };
-      }
-    ).__laneContractStore;
+    const store = (window as unknown as Partial<InstalledRendererControls>).__laneContractStore;
     if (!store) return null;
     for (const lanes of Object.values(store.getState().lanesByOwnerId)) {
       const lane = lanes.find(
@@ -329,18 +300,7 @@ async function readRemotePileupLane(
 
 async function countRemotePileupLanes(page: Page): Promise<number> {
   return page.evaluate(() => {
-    const store = (
-      window as unknown as {
-        __laneContractStore?: {
-          getState: () => {
-            lanesByOwnerId: Record<
-              string,
-              Array<{ visible: boolean; dataset: { source?: { remote?: unknown } } }>
-            >;
-          };
-        };
-      }
-    ).__laneContractStore;
+    const store = (window as unknown as Partial<InstalledRendererControls>).__laneContractStore;
     if (!store) return 0;
     return Object.values(store.getState().lanesByOwnerId)
       .flat()
