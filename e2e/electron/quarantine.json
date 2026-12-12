@@ -11,11 +11,6 @@
       "owner": "@pnciaccia",
       "since": "2026-12-11",
       "reason": "Intermittent: \"reopens an indexed source after native admission refuses the missing file\" failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48784763883, https://github.com/humic-labs/dnaforge-app/actions/runs/48817751587, https://github.com/humic-labs/dnaforge-app/actions/runs/48819799682 and https://github.com/humic-labs/dnaforge-app/actions/runs/48839199075 (Linux). After the test renames parked-indexed-source back to owned-source.gff3, the file tree still lists parked-indexed-source 30 s later, so the double-click on owned-source.gff3 times out. The tree missed or dropped the outside rename."
-    },
-    "e2e/electron/structure-ask-agent-loop.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-11",
-      "reason": "\"local multi-chain PDB drop keeps the residue inventory usable @evidence\" has two failure modes on the macOS lane. (1) Fixed by fewer, longer zoom drags and a 180 s budget: in the full suite each Mol* zoom drag took about 3 s, and the test hit its 120 s timeout (https://github.com/humic-labs/dnaforge-app/actions/runs/48820843776). (2) Open: after the drop and legacy-notebook migration, the notebook editor stays at saving: true for 20 s at line 740, although its revision matches the persisted revision and the last notebook publication logged publication-complete (https://github.com/humic-labs/dnaforge-app/actions/runs/48860119586, macOS group 5; also https://github.com/humic-labs/dnaforge-app/actions/runs/48672781653)."
     }
   }
 }
