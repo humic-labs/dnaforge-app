@@ -1,27 +1,17 @@
 // @electron-lane linux
-import {
-  openTableFind,
-  expectLabelHeadersSelectableWithoutLetters,
-  expectAllDataRowsBodyDragDoesNotSelectColumnLetters,
-  expectCompactTableHeaderRows,
-  expectToolbarActionsAlignedToTitleRow,
-} from '../helpers/tabular-grid';
+import { editableCsv, editAndSaveCsv } from '../helpers/tabular-grid';
 import { copyFileSync, readFileSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 import type { Page } from '@playwright/test';
 
 import { expect, testWithWorkspace } from './electron-fixtures';
-import { sweepSpreadsheetHover } from '../helpers/spreadsheet-hover';
+import { expectSingleSpreadsheetHover } from '../helpers/spreadsheet-hover';
 
 const REPO_TABULAR_FIXTURES_DIR = resolve(__dirname, '../../test-fixtures/tabular');
 const REPO_NCBI_GENE_FIXTURES_DIR = join(REPO_TABULAR_FIXTURES_DIR, 'ncbi-gene');
 
 const test = testWithWorkspace({ name: 'tabular-file-viewer' }, (ws) => {
-  writeFileSync(
-    join(ws.dir, 'quoted-samples.csv'),
-    'sample,condition,notes\nA1,control,"alpha, beta"\nA2,treated,"line two"\n',
-    'utf-8'
-  );
+  writeFileSync(join(ws.dir, 'quoted-samples.csv'), editableCsv, 'utf-8');
   writeFileSync(
     join(ws.dir, 'reads.tsv'),
     'read\tsequence\tnote\nr1\tACGT\tcomma, inside\nr2\tTGCA\tok\n',
@@ -37,7 +27,13 @@ const test = testWithWorkspace({ name: 'tabular-file-viewer' }, (ws) => {
     join(ws.dir, 'homo_sapiens.gene_info.tsv')
   );
   writeFileSync(join(ws.dir, 'bad.csv'), 'sample,notes\nA1,"unterminated\nA2,ok\n', 'utf-8');
-  ws.commit('Add tabular fixtures', 'quoted-samples.csv', 'reads.tsv', 'sample-metadata.csv', 'bad.csv');
+  ws.commit(
+    'Add tabular fixtures',
+    'quoted-samples.csv',
+    'reads.tsv',
+    'sample-metadata.csv',
+    'bad.csv'
+  );
 });
 
 async function openFromTree(page: Page, filename: string) {
@@ -59,22 +55,8 @@ test('rapid spreadsheet hover has one immediate paint owner', async ({ page }) =
   });
 
   await openFromTree(page, 'quoted-samples.csv');
-  const grid = page.getByTestId('table-grid');
-  await expect(grid).toBeVisible({ timeout: 15_000 });
-
-  const snapshot = await sweepSpreadsheetHover(page, grid);
-
-  expect(snapshot.changedCells).toEqual([snapshot.finalPosition]);
-  expect(snapshot.changedRows).toEqual([]);
-  expect(snapshot.hoveredCells).toEqual([snapshot.finalPosition]);
-  expect(snapshot.finalTransitionProperty).toBe('none');
-  expect(snapshot.transitionedCells).toEqual([]);
-  expect(snapshot.animatedCells).toEqual([]);
+  await expectSingleSpreadsheetHover(page);
   expect(runtimeErrors).toEqual([]);
-
-  const finalCell = grid.locator(`[data-cell-position="${snapshot.finalPosition}"]`);
-  await finalCell.click();
-  await expect(finalCell).toHaveAttribute('data-table-selected', 'true');
 });
 
 test('CSV opens in a file-backed editable table tab and saves values', async ({
@@ -91,90 +73,11 @@ test('CSV opens in a file-backed editable table tab and saves values', async ({
 
   await openFromTree(page, 'quoted-samples.csv');
 
-  await expect(page.locator('[role="tab"][data-tab-type="table"]')).toBeVisible({
-    timeout: 15000,
-  });
-  await expect(page.getByTestId('tabular-file-viewer')).toBeVisible({ timeout: 15000 });
-  await expect(page.getByTestId('tabular-file-toolbar')).toHaveClass(/(^| )bg-bg( |$)/);
-  await expect(page.getByTestId('tabular-file-toolbar')).not.toHaveClass(/(^| )bg-bg-subtle( |$)/);
-  await expectToolbarActionsAlignedToTitleRow(page);
-  const grid = page.getByTestId('table-grid');
-  await expect(grid).toBeVisible();
-  const lettersRow = grid.getByTestId('table-column-letters-row');
-  const labelsRow = grid.getByTestId('table-column-labels-row');
-  const body = grid.locator('tbody');
-  const firstRowHeadersToggle = page.getByRole('switch', { name: /first row/i });
-  await expect(firstRowHeadersToggle).toHaveAttribute('aria-checked', 'true');
-  await expect(lettersRow.getByText(/^A$/)).toBeVisible();
-  await expect(lettersRow.getByText(/^B$/)).toBeVisible();
-  await expect(labelsRow.getByText('sample')).toBeVisible();
-  await expect(labelsRow.getByText('condition')).toBeVisible();
-  await expectCompactTableHeaderRows(page);
-  await expect(lettersRow.getByText('sample')).toHaveCount(0);
-  await expect(body.getByText('sample')).toHaveCount(0);
-  await expectLabelHeadersSelectableWithoutLetters(page);
-  await expectAllDataRowsBodyDragDoesNotSelectColumnLetters(page);
-  await grid.getByTestId('table-column-label-0').dblclick();
-  const labelEditor = grid.getByTestId('table-column-label-input-0');
-  await expect(labelEditor).toBeVisible();
-  await labelEditor.fill('sample_id');
-  await labelEditor.press('Enter');
-  await expect(grid.getByTestId('table-column-labels-row').getByText('sample_id')).toBeVisible();
-  await expect(page.getByText('unsaved')).toBeVisible();
-  await expect(page.locator('[data-tab-dirty="true"]')).toBeVisible();
-  await page.getByRole('button', { name: /^Save$/ }).click();
-  await expect(page.getByText('saved')).toBeVisible();
-  await expect(page.locator('[data-tab-dirty="true"]')).toHaveCount(0);
-  expect(readFileSync(join(workspace.dir, 'quoted-samples.csv'), 'utf-8')).toContain(
-    'sample_id,condition,notes'
+  await editAndSaveCsv(
+    page,
+    () => readFileSync(join(workspace.dir, 'quoted-samples.csv'), 'utf-8'),
+    'keyboard'
   );
-  await expect(grid.getByText('alpha, beta')).toBeVisible();
-  await expect(page.getByText('editable values')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Save$/ })).toBeDisabled();
-
-  const searchInput = await openTableFind(page);
-  await searchInput.fill('treated');
-  await expect(grid.getByText('treated')).toBeVisible();
-  await expect(grid.getByText('control')).toHaveCount(0);
-  await expect(page.getByTestId('table-search-count')).toContainText('1/2');
-  await searchInput.fill('');
-  await page.getByRole('button', { name: 'Close find' }).click();
-  await expect(page.getByTestId('table-search-popover')).toHaveCount(0);
-
-  await firstRowHeadersToggle.click();
-  await expect(firstRowHeadersToggle).toHaveAttribute('aria-checked', 'false');
-  await expect(lettersRow.getByText(/^A$/)).toBeVisible();
-  await expect(grid.getByTestId('table-column-labels-row')).toHaveCount(0);
-  await expect(body.getByText('sample_id')).toBeVisible();
-  await expect(page.getByText(/3 rows/)).toBeVisible();
-  await expect(page.getByText('unsaved')).toHaveCount(0);
-
-  await firstRowHeadersToggle.click();
-  await expect(firstRowHeadersToggle).toHaveAttribute('aria-checked', 'true');
-  await expect(lettersRow.getByText(/^A$/)).toBeVisible();
-  await expect(grid.getByTestId('table-column-labels-row').getByText('sample_id')).toBeVisible();
-  await expect(body.getByText('sample_id')).toHaveCount(0);
-  await expect(page.getByText(/2 data rows/)).toBeVisible();
-
-  const conditionCell = grid.locator('[data-cell-position="0,1"]');
-  await expect(conditionCell).toContainText('control');
-  await conditionCell.click();
-  await expect(page.locator('.table-focus-sink')).toBeFocused();
-  await page.keyboard.press('Enter');
-  const editor = page.locator(
-    '[data-testid="tabular-file-grid"] input[type="text"]:not(.table-focus-sink)'
-  );
-  await expect(editor).toBeVisible();
-  await editor.fill('edited');
-  await editor.press('Enter');
-  await expect(page.getByText('unsaved')).toBeVisible();
-  await expect(page.locator('[data-tab-dirty="true"]')).toBeVisible();
-  await page.getByRole('button', { name: /^Save$/ }).click();
-  await expect(page.getByText('saved')).toBeVisible();
-  await expect(page.locator('[data-tab-dirty="true"]')).toHaveCount(0);
-  const savedCsv = readFileSync(join(workspace.dir, 'quoted-samples.csv'), 'utf-8');
-  expect(savedCsv).toContain('sample_id,condition,notes');
-  expect(savedCsv).toContain('A1,edited,"alpha, beta"');
   expect(failures).toEqual([]);
 });
 
