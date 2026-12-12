@@ -5,7 +5,8 @@ import {
   expandAIPanel,
   approvePendingToolMutation,
 } from './fixtures';
-import { createChatScenarios, assertAllScenario } from './ai-scenarios';
+import { chatScenarios } from './ai-scenarios';
+import { expectNoChatError } from './ai-scenarios/assertions';
 import { seedSequenceDocument } from './helpers/sequence-documents';
 
 test.describe('AI Scenario Replay', { tag: '@scenario' }, () => {
@@ -13,15 +14,13 @@ test.describe('AI Scenario Replay', { tag: '@scenario' }, () => {
     await canvas.assertCleanState();
   });
 
-  for (const definition of createChatScenarios('discovery-only')) {
-    test(definition.name, async ({ desktopPage, mockLLM }) => {
+  for (const [name, buildScenario] of Object.entries(chatScenarios)) {
+    test(name, async ({ desktopPage, mockLLM }) => {
       const documentId = await seedSequenceDocument(
         desktopPage,
         '/mock/test/workspace/plasmids/pUC19.gb'
       );
-      const scenario = createChatScenarios(documentId).find(
-        (item) => item.name === definition.name
-      )!;
+      const scenario = buildScenario(documentId);
       if (scenario.turns.length > 1) {
         test.setTimeout(60_000);
       }
@@ -54,10 +53,11 @@ test.describe('AI Scenario Replay', { tag: '@scenario' }, () => {
 
       await expandAIPanel(desktopPage);
 
-      await assertAllScenario(desktopPage, scenario.assertions);
+      await expectNoChatError(desktopPage);
+      await scenario.verify?.(desktopPage);
 
       await desktopPage.screenshot({
-        path: `test-results/scenario-${scenario.name}.png`,
+        path: `test-results/scenario-${name}.png`,
         fullPage: true,
       });
     });

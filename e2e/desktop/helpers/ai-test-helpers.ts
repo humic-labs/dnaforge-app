@@ -301,7 +301,7 @@ export function createMockChunkedTextResponse(chunks: readonly string[]): {
   return { type: 'text', text: chunks.join(''), chunks: [...chunks] };
 }
 
-type MockResponse =
+export type MockResponse =
   | {
       type: 'tool';
       toolCalls: Array<{ name: string; input: Record<string, unknown> }>;

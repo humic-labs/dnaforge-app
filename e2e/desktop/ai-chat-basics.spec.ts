@@ -12,6 +12,8 @@ import {
   waitForAtLeastAssistantMessages,
 } from './helpers/ai-test-helpers';
 
+import { expectToolOutput } from './ai-scenarios/assertions';
+
 test.describe('AI Chat Basics', () => {
   test.beforeEach(async ({ canvas }) => {
     await canvas.assertCleanState();
@@ -105,8 +107,8 @@ test.describe('AI Chat Basics', () => {
 
   test('displays tool call results in chat', async ({ desktopPage, mockLLM }) => {
     mockLLM.setNextResponses([
-      createMockToolResponse([{ name: 'list_files', input: { path: '.' } }]),
-      createMockTextResponse('I found 3 GenBank files in your workspace.'),
+      createMockToolResponse([{ name: 'list_files', input: { path: '.', recursive: false } }]),
+      createMockTextResponse('I listed the files in your workspace.'),
     ]);
 
     await expandAIPanel(desktopPage);
@@ -114,6 +116,12 @@ test.describe('AI Chat Basics', () => {
     await waitForAtLeastAssistantMessages(desktopPage, 1);
 
     const response = desktopPage.locator('[data-testid="assistant-message"]').last();
-    await expect(response).toContainText(/GenBank files/i);
+    await expect(response).toContainText('I listed the files in your workspace.');
+    await expectToolOutput(desktopPage, 'list_files', {
+      ok: true,
+      entries: expect.arrayContaining([
+        expect.objectContaining({ name: 'README.md', type: 'file' }),
+      ]),
+    });
   });
 });
