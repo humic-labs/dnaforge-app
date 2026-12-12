@@ -89,7 +89,7 @@
     "@electron-toolkit/utils": "^3.0.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@gmod/bbi": "10.0.1",
-    "@noble/hashes": "1.8.0",
+    "@noble/hashes": "2.5.0",
     "@opendataloader/pdf": "2.5.1",
     "@opentelemetry/api": "1.9.1",
     "@opentelemetry/sdk-trace-base": "2.11.0",
