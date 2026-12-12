@@ -13,7 +13,8 @@ import {
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, unlinkSync } from 'fs';
 import { dirname, join } from 'path';
 import { tmpdir } from 'os';
-import { PerfTrace, getGpuRendererFromElectronMain, getWebglRenderer } from './cdp';
+import { PerfTrace, checkMeasuredGpu } from './cdp';
+import { waitForPaintFlush } from '../helpers/wait-for-settled';
 import { launchPackagedElectronOverCdp } from '../electron/helpers/packaged-electron-cdp';
 import type { RendererTestApi } from '../../apps/desktop/src/test/renderer-test-bridge';
 import type { DesktopTestWindow } from '../helpers/desktop-test-window';
@@ -603,10 +604,7 @@ export class Tier2Harness {
   }
 
   async assertHardwareGpu(): Promise<{ cdpRenderer: string; webglRenderer: string }> {
-    const cdpRenderer = await getGpuRendererFromElectronMain(this.app);
-    const webglRenderer = await getWebglRenderer(this.page);
-    expect(cdpRenderer, `CDP renderer should be hardware GPU`).not.toMatch(/SwiftShader|llvmpipe/i);
-    return { cdpRenderer, webglRenderer };
+    return checkMeasuredGpu(this.app, this.page);
   }
 
   newTrace(): PerfTrace {
@@ -635,12 +633,12 @@ export const test = base.extend<PerfFixtures>({
   },
 
   electronApp: async ({ workspace }, use) => {
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
+    const packagedPath = process.env.SMOKE_PACKAGED_PATH;
+    if (!packagedPath) writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
     const userDataDir = mkdtempSync(join(USERDATA_ROOT, 'ud-'));
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
 
-    const packagedPath = process.env.SMOKE_PACKAGED_PATH;
     const commonArgs = [
       `--workspace=${workspace.dir}`,
       `--user-data-dir=${userDataDir}`,
@@ -683,10 +681,14 @@ export const test = base.extend<PerfFixtures>({
           timeout: 60_000,
         });
       }
+      const measuredPage = await app.firstWindow();
+      await measuredPage.waitForLoadState('domcontentloaded');
+      await waitForPaintFlush(measuredPage, 2);
+      await checkMeasuredGpu(app, measuredPage);
       await use(app);
     } finally {
       await app?.close().catch(() => undefined);
-      if (existsSync(BUILD_ENV_LOCAL)) unlinkSync(BUILD_ENV_LOCAL);
+      if (!packagedPath && existsSync(BUILD_ENV_LOCAL)) unlinkSync(BUILD_ENV_LOCAL);
       rmSync(userDataDir, { recursive: true, force: true });
     }
   },

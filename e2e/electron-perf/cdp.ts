@@ -65,18 +65,25 @@ export async function getGpuRendererFromElectronMain(app: ElectronApplication): 
     }
   });
   if (!info || info.error) return `UNKNOWN (${info?.error ?? 'no info'})`;
+  return rendererLabel(info.gpuDevice?.[0], info.auxAttributes);
+}
 
-  const devs = Array.isArray(info.gpuDevice) ? info.gpuDevice : [];
-  const device = devs[0];
-  const parts: string[] = [];
-  if (device && typeof device.vendorString === 'string') parts.push(device.vendorString);
-  if (device && typeof device.deviceString === 'string') parts.push(device.deviceString);
-  if (parts.length === 0 && info.auxAttributes) {
-    const aux = info.auxAttributes;
-    if (typeof aux.glVendor === 'string') parts.push(aux.glVendor);
-    if (typeof aux.glRenderer === 'string') parts.push(aux.glRenderer);
-  }
-  return parts.join(' ').trim() || 'UNKNOWN';
+function rendererLabel(
+  device?: { vendorString?: string; deviceString?: string },
+  auxAttributes?: Record<string, unknown>
+): string {
+  const deviceParts = [device?.vendorString, device?.deviceString].filter(
+    (part) => typeof part === 'string'
+  );
+  const parts = deviceParts.length
+    ? deviceParts
+    : [auxAttributes?.glVendor, auxAttributes?.glRenderer];
+  return (
+    parts
+      .filter((part) => typeof part === 'string')
+      .join(' ')
+      .trim() || 'UNKNOWN'
+  );
 }
 
 export async function getGpuFeatureStatus(
@@ -106,4 +113,51 @@ export async function getWebglRenderer(page: Page): Promise<string> {
       return `ERROR: ${err instanceof Error ? err.message : String(err)}`;
     }
   });
+}
+
+const SOFTWARE_RENDERERS = /SwiftShader|llvmpipe|Microsoft Basic Render|Software Rasterizer/i;
+const HARDWARE_VENDORS = /Apple|AMD|Intel|NVIDIA|Metal|Radeon|GeForce|M1|M2|M3|M4/i;
+
+export async function checkMeasuredGpu(app: ElectronApplication, page: Page) {
+  const browser = page.context().browser();
+  const webglRenderer = await getWebglRenderer(page);
+  let cdpRenderer: string;
+  let featureStatus: Record<string, unknown>;
+  if (browser) {
+    const session = await browser.newBrowserCDPSession();
+    try {
+      const { gpu } = await session.send('SystemInfo.getInfo');
+      cdpRenderer = rendererLabel(gpu.devices[0], gpu.auxAttributes);
+      featureStatus = gpu.featureStatus ?? {};
+    } finally {
+      await session.detach();
+    }
+  } else {
+    [cdpRenderer, featureStatus] = await Promise.all([
+      getGpuRendererFromElectronMain(app),
+      getGpuFeatureStatus(app),
+    ]);
+  }
+  const identity = `CDP renderer: "${cdpRenderer}"\n  WebGL renderer: "${webglRenderer}"`;
+  if (SOFTWARE_RENDERERS.test(cdpRenderer))
+    throw new Error(
+      `Tier 2 requires hardware GPU.\n  ${identity}\n  GPU feature status: ${JSON.stringify(featureStatus)}\nSet SKIP_TIER2=1 to skip on machines without hardware GPU.`
+    );
+  if (!HARDWARE_VENDORS.test(cdpRenderer) && !HARDWARE_VENDORS.test(webglRenderer))
+    throw new Error(`Unrecognized GPU vendor — not in allowlist.\n  ${identity}`);
+  const softwareFeature = Object.entries(featureStatus).find(([, v]) =>
+    /software|disabled_software/i.test(String(v))
+  );
+  if (softwareFeature) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `[tier2] GPU feature "${softwareFeature[0]}" is running in software mode: "${softwareFeature[1]}". ` +
+        `Perf numbers may be pessimistic.`
+    );
+  }
+
+  process.env.__TIER2_GPU_RENDERER__ = cdpRenderer;
+  // eslint-disable-next-line no-console
+  console.log(`[tier2] Hardware GPU verified: ${cdpRenderer}`);
+  return { cdpRenderer, webglRenderer };
 }
