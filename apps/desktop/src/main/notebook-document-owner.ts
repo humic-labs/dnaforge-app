@@ -1468,8 +1468,18 @@ export class NativeNotebookWorkingCopyOwner {
       title = copy.model.title,
       revision = this.revision(copy);
     let published = false;
+    // Logs each step, so a save that never settles shows where it stopped.
+    const trace = (phase: string) => {
+      try {
+        console.info('[Notebook save]', { documentId: scope.documentId, version, phase });
+      } catch {}
+    };
     const run = (async () => {
-      if (previous) await previous;
+      if (previous) {
+        trace('waiting-for-previous-save');
+        await previous;
+      }
+      trace('preparing-references');
       scope.assertCurrent();
       this.assertUnprotected(scope.path);
       if (this.options.normalizePath(scope.path) !== this.options.normalizePath(copy.scope.path))
@@ -1481,6 +1491,7 @@ export class NativeNotebookWorkingCopyOwner {
         copy
       );
       await references.verify();
+      trace('checking-table-aliases');
       const aliases = await this.options.prepareTableAliases?.(scope, references.content);
       await aliases?.verify();
       if (aliases?.conflict) throw refused('TABLE_ALIAS_CONFLICT', aliases.conflict);
@@ -1492,7 +1503,9 @@ export class NativeNotebookWorkingCopyOwner {
       scope.assertCurrent();
       const result = await this.options.publish(scope, copy.source, references.content, title);
       published = true;
+      trace('waiting-to-commit');
       return this.commitDraft(scope.documentId, async () => {
+        trace('recording-recovery');
         if (copy.version === version && references.content !== content)
           copy.model.applySteps([], undefined, false, undefined, false, references.content);
         copy.source = result.source;
@@ -1508,6 +1521,7 @@ export class NativeNotebookWorkingCopyOwner {
           ];
         }
         copy.saves.delete(version);
+        trace('saved');
         const snapshot = this.snapshot(copy);
         this.publish(snapshot);
         return snapshot;
