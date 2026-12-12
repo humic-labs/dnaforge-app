@@ -36,7 +36,11 @@ import {
   normalizeWorkspaceTimestamp,
   type WorkspaceOwnerDiscovery,
 } from '../shared/workspace-access';
-import { pathIsAtOrUnder, pathRelativeToBoundary, rebasePath } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  pathIsAtOrUnder,
+  pathRelativeToBoundary,
+  rebasePath,
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { inferCatalogFileKind } from '../shared/catalog-file-kind';
 import { isSequencePackageFileKind } from '../db/sequence-package';
 import {
@@ -60,33 +64,7 @@ import {
   type CatalogFileBindingRow,
 } from '../shared/catalog-binding';
 
-const mockStorage: Map<string, unknown[]> = new Map();
-
-mockStorage.set('settings', []);
-mockStorage.set('conversations', []);
-mockStorage.set('messages', []);
-mockStorage.set('chat_turns', []);
-mockStorage.set('pages', []);
-mockStorage.set('sequences', []);
-mockStorage.set('features', []);
-mockStorage.set('workspaces', []);
-mockStorage.set('indexed_files', []);
-mockStorage.set('entity_references', []);
-mockStorage.set('message_references', []);
-mockStorage.set('message_attachments', []);
-mockStorage.set('agent_structured_outputs', []);
-mockStorage.set('entity_reference_revisions', []);
-mockStorage.set('catalog_entities', []);
-mockStorage.set('catalog_entity_files', []);
-mockStorage.set('catalog_entity_links', []);
-mockStorage.set('catalog_entity_events', []);
-mockStorage.set('catalog_provider_bindings', []);
-mockStorage.set('catalog_workspace_placements', []);
-mockStorage.set('lims_schema', []);
-mockStorage.set('lims_schema_revision', []);
-mockStorage.set('lims_entity', []);
-mockStorage.set('lims_link', []);
-mockStorage.set('lims_audit', []);
+const mockStorage = new Map<string, unknown[]>();
 
 const queryStore = {
   getRows: (table: string) => (mockStorage.get(table.toLowerCase()) ?? []) as SqlRow[],
@@ -113,10 +91,23 @@ function assertMockCanHonourPredicates(sql: string): void {
   }
 }
 
+function rowsIn<T>(name: string, storage = mockStorage): T[] {
+  const rows = storage.get(name);
+  if (rows) return rows as T[];
+  const created: T[] = [];
+  storage.set(name, created);
+  return created;
+}
+
+function workspaceAtRoot(root: string | null | undefined) {
+  const rows = rowsIn<{ id: number; path: string; repo_uuid?: string | null }>('workspaces');
+  return rows.find((row) => row.path === root);
+}
+
 export const browserMemoryDatabase = {
   async createEntityReference(row: ChatEntityReferenceIpcRow): Promise<ChatEntityReferenceIpcRow> {
     validatePreparedEntityReferenceRow(row);
-    const rows = mockStorage.get('entity_references') as ChatEntityReferenceIpcRow[];
+    const rows = rowsIn<ChatEntityReferenceIpcRow>('entity_references');
     assertEntityReferenceMolecularTarget(row, (id) => rows.find((row) => row.id === id) ?? null);
     const existing = rows.find((item) => item.id === row.id);
     if (existing) {
@@ -130,7 +121,7 @@ export const browserMemoryDatabase = {
     return { ...row };
   },
   async updateEntityReference(id: string, updates: EntityReferenceUpdates): Promise<void> {
-    const rows = mockStorage.get('entity_references') as ChatEntityReferenceIpcRow[];
+    const rows = rowsIn<ChatEntityReferenceIpcRow>('entity_references');
     const index = rows.findIndex((row) => row.id === id);
     if (index < 0) return;
     const row = updatedEntityReferenceRow(rows[index], updates);
@@ -138,7 +129,7 @@ export const browserMemoryDatabase = {
     rows[index] = { ...row };
   },
   async deleteEntityReference(id: string): Promise<void> {
-    const rows = mockStorage.get('entity_references') as ChatEntityReferenceIpcRow[];
+    const rows = rowsIn<ChatEntityReferenceIpcRow>('entity_references');
     const row = rows.find((row) => row.id === id);
     if (!row) return;
     if (isFrozenMolecularReference(row))
@@ -154,7 +145,7 @@ export const browserMemoryDatabase = {
     id: string,
     root: string
   ): Promise<string | null> {
-    const rows = mockStorage.get('entity_references') as ChatEntityReferenceIpcRow[];
+    const rows = rowsIn<ChatEntityReferenceIpcRow>('entity_references');
     const row = rows.find((row) => row.id === id);
     if (!row) return null;
     if (row.workspace_root_path) return row.workspace_root_path;
@@ -171,12 +162,12 @@ export const browserMemoryDatabase = {
     input: EntityReferenceRevisionInput
   ): Promise<EntityReferenceRevisionRow> {
     if (
-      !(mockStorage.get('entity_references') as ChatEntityReferenceIpcRow[]).some(
+      !rowsIn<ChatEntityReferenceIpcRow>('entity_references').some(
         (row) => row.id === input.referenceId
       )
     )
       throw new Error('The reference revision target is unavailable.');
-    const rows = mockStorage.get('entity_reference_revisions') as EntityReferenceRevisionRow[];
+    const rows = rowsIn<EntityReferenceRevisionRow>('entity_reference_revisions');
     const row = {
       id: crypto.randomUUID(),
       reference_id: input.referenceId,
@@ -198,14 +189,14 @@ export const browserMemoryDatabase = {
   },
 
   async linkCatalogEntities(input: CatalogEntityLinkInput): Promise<CatalogEntityLinkRow> {
-    const entities = mockStorage.get('catalog_entities') as CatalogEntityRow[];
+    const entities = rowsIn<CatalogEntityRow>('catalog_entities');
     if (
       ![input.sourceEntityId, input.targetEntityId].every((id) =>
         entities.some((entity) => entity.id === id)
       )
     )
       throw new Error('Catalog link endpoint does not exist.');
-    const links = mockStorage.get('catalog_entity_links') as CatalogEntityLinkRow[];
+    const links = rowsIn<CatalogEntityLinkRow>('catalog_entity_links');
     return upsertMemoryCatalogLink(
       links,
       input,
@@ -223,7 +214,7 @@ export const browserMemoryDatabase = {
       payload: input.payload == null ? null : JSON.stringify(input.payload),
       created_at: input.createdAt ?? Date.now(),
     };
-    const rows = mockStorage.get('catalog_entity_events') as CatalogEventRow[];
+    const rows = rowsIn<CatalogEventRow>('catalog_entity_events');
     const existing = rows.find((event) => event.id === row.id);
     if (existing) return existing;
     rows.push(row);
@@ -233,7 +224,7 @@ export const browserMemoryDatabase = {
   async updateCatalogEntityPresentation(
     input: CatalogEntityPresentationInput
   ): Promise<CatalogEntityRow | null> {
-    const entity = (mockStorage.get('catalog_entities') as CatalogEntityRow[]).find(
+    const entity = rowsIn<CatalogEntityRow>('catalog_entities').find(
       (row) => row.id === input.entityId
     );
     if (!entity) return null;
@@ -251,12 +242,12 @@ export const browserMemoryDatabase = {
     input: CatalogWorkspacePlacementInput
   ): Promise<CatalogWorkspacePlacementRow> {
     const normalized = normalizeCatalogPlacement(input);
-    const entity = (mockStorage.get('catalog_entities') as CatalogEntityRow[]).find(
+    const entity = rowsIn<CatalogEntityRow>('catalog_entities').find(
       (row) => row.id === input.entityId
     );
     if (!entity || entity.workspace_id !== input.workspaceId)
       throw new Error('Catalog workspace placement must use its entity workspace.');
-    const rows = mockStorage.get('catalog_workspace_placements') as CatalogWorkspacePlacementRow[];
+    const rows = rowsIn<CatalogWorkspacePlacementRow>('catalog_workspace_placements');
     if (
       normalized.status === 'active' &&
       rows.some(
@@ -291,7 +282,7 @@ export const browserMemoryDatabase = {
     entityId: string,
     mode: 'hide' | 'delete'
   ): Promise<boolean> {
-    const rows = mockStorage.get('catalog_workspace_placements') as CatalogWorkspacePlacementRow[];
+    const rows = rowsIn<CatalogWorkspacePlacementRow>('catalog_workspace_placements');
     const index = rows.findIndex((row) => row.entity_id === entityId);
     if (index < 0 || (mode === 'hide' && rows[index].status === 'hidden')) return false;
     if (mode === 'delete') rows.splice(index, 1);
@@ -300,7 +291,7 @@ export const browserMemoryDatabase = {
   },
 
   async restoreCatalogProviderBinding(input: RestoreCatalogProviderBindingInput): Promise<void> {
-    const rows = mockStorage.get('catalog_provider_bindings') as Array<Record<string, unknown>>;
+    const rows = rowsIn<Record<string, unknown>>('catalog_provider_bindings');
     const id = `pb:${input.provider}:${input.objectClass}:${input.stableObjectId}:${input.entityId}`;
     const existing = rows.find((row) => row.id === id);
     const row = {
@@ -323,10 +314,10 @@ export const browserMemoryDatabase = {
   async archiveSupersededNotebookCatalog(
     input: ArchiveSupersededNotebookCatalogInput
   ): Promise<void> {
-    const rows = mockStorage.get('catalog_entities') as CatalogEntityRow[];
+    const rows = rowsIn<CatalogEntityRow>('catalog_entities');
     const source = rows.find((row) => row.id === input.sourceEntityId);
     const successor = rows.find((row) => row.id === input.successorEntityId);
-    const bindings = mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[];
+    const bindings = rowsIn<CatalogFileBindingRow>('catalog_entity_files');
     if (
       !source ||
       !successor ||
@@ -348,14 +339,14 @@ export const browserMemoryDatabase = {
   async ensureSequenceIndex(
     input: import('../shared/sequence-index-command').SequenceIndexRequest
   ): Promise<number> {
-    const workspaces = mockStorage.get('workspaces') as Array<{ id: number; path: string }>;
+    const workspaces = rowsIn<{ id: number; path: string }>('workspaces');
     const owner = input.workspaceRoot
       ? workspaces.find((row) => row.path === input.workspaceRoot)
       : workspaces
           .filter((row) => pathIsAtOrUnder(input.filePath, row.path))
           .sort((a, b) => b.path.length - a.path.length)[0];
     if (!owner) throw new Error('Sequence mock owner is unavailable.');
-    const files = mockStorage.get('indexed_files') as Array<Record<string, unknown>>;
+    const files = rowsIn<Record<string, unknown>>('indexed_files');
     let file = files.find((row) => row.path === input.filePath);
     if (!file) {
       file = {
@@ -368,7 +359,7 @@ export const browserMemoryDatabase = {
       };
       files.push(file);
     }
-    const rows = mockStorage.get('sequences') as Array<Record<string, unknown>>;
+    const rows = rowsIn<Record<string, unknown>>('sequences');
     const existing = rows.find((row) => row.document_id === input.documentId);
     if (existing) return Number(existing.id);
     const sequence = {
@@ -388,7 +379,7 @@ export const browserMemoryDatabase = {
     access?: 'writable' | 'reference',
     discovery?: WorkspaceOwnerDiscovery
   ): Promise<number> {
-    const rows = mockStorage.get('workspaces') as Array<Record<string, unknown>>;
+    const rows = rowsIn<Record<string, unknown>>('workspaces');
     const existing = rows.find((row) => row.path === root);
     if (existing) {
       if (discovery?.recordOpen && (existing.archived_at != null || existing.trashed_at != null))
@@ -437,13 +428,13 @@ export const browserMemoryDatabase = {
   ): Promise<CatalogFileBindingRow | null> {
     if (!['missing', 'historical'].includes(state))
       throw new Error('Catalog file state request is invalid.');
-    const file = (mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[]).find(
+    const file = rowsIn<CatalogFileBindingRow>('catalog_entity_files').find(
       (file) => file.path === path
     );
     if (!file || (state === 'missing' && file.status !== 'current' && file.status !== 'missing'))
       return file ?? null;
     const eventType = state === 'missing' ? 'file_missing' : 'file_historical';
-    const events = mockStorage.get('catalog_entity_events') as CatalogEventRow[];
+    const events = rowsIn<CatalogEventRow>('catalog_entity_events');
     if (file.status === state) {
       const last = events
         .filter(
@@ -477,7 +468,7 @@ export const browserMemoryDatabase = {
   },
 
   async refreshCatalogFileFingerprints(files: readonly CatalogFileFingerprint[]): Promise<void> {
-    const current = mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[];
+    const current = rowsIn<CatalogFileBindingRow>('catalog_entity_files');
     for (const file of files) {
       const row = current.find((row) => row.id === file.id);
       if (
@@ -509,7 +500,7 @@ export const browserMemoryDatabase = {
     file: CatalogFileBindingRow,
     replacementEntityId: string
   ): Promise<void> {
-    const files = mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[];
+    const files = rowsIn<CatalogFileBindingRow>('catalog_entity_files');
     const row = files.find((row) => row.id === file.id);
     if (
       !row ||
@@ -525,7 +516,7 @@ export const browserMemoryDatabase = {
       'catalog_entity_files',
       files.filter((row) => row.id !== file.id)
     );
-    mockStorage.get('catalog_entity_events')!.push({
+    rowsIn('catalog_entity_events').push({
       id: crypto.randomUUID(),
       entity_id: file.entity_id,
       event_type: 'file_path_reuse',
@@ -539,186 +530,23 @@ export const browserMemoryDatabase = {
   async registerWorkspaceFile(
     input: CatalogWorkspaceFileRegistrationRequest
   ): Promise<CatalogEntityRow> {
-    const snapshot = new Map(
-      [...mockStorage].map(([table, rows]) => [table, rows.map((row) => ({ ...(row as object) }))])
-    );
-    try {
-      const files = mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[];
-      const workspace = (
-        mockStorage.get('workspaces') as Array<{
-          id: number;
-          path: string;
-          repo_uuid?: string | null;
-        }>
-      ).find((row) => row.path === input.workspaceRoot);
-      const current = files.find((file) => file.path === input.path);
-      if (current) {
-        const owner = (mockStorage.get('catalog_entities') as CatalogEntityRow[]).find(
-          (entity) => entity.id === current.entity_id
-        );
-        if (
-          !owner ||
-          owner.workspace_id !== (workspace?.id ?? null) ||
-          current.workspace_id !== owner.workspace_id
-        )
-          throw new Error('Discovered file must use its existing entity workspace owner.');
-        if (!owner.locator.startsWith('file://')) {
-          await browserMemoryDatabase.bindCatalogEntityFile({
-            ...input,
-            entityId: owner.id,
-            fileKind: current.file_kind,
-          });
-          return owner;
-        }
-      }
-      if (!current && input.contentHash?.startsWith('sha256:')) {
-        const candidates = files.filter(
-          (file) =>
-            file.status === 'missing' &&
-            file.object_uuid &&
-            file.content_hash === input.contentHash &&
-            file.workspace_id === (workspace?.id ?? null)
-        );
-        if (candidates.length === 1) {
-          const candidate = candidates[0];
-          const entity = (mockStorage.get('catalog_entities') as CatalogEntityRow[]).find(
-            (entity) => entity.id === candidate.entity_id
-          );
-          if (
-            entity?.locator === `file://${candidate.path}` &&
-            entity.workspace_id === (workspace?.id ?? null)
-          )
-            await browserMemoryDatabase.rebindCatalogFiles({
-              oldPath: candidate.path,
-              newPath: input.path,
-              workspaceRoot: input.workspaceRoot,
-              actor: 'file-discovery',
-            });
-        }
-      }
-      const row = await browserMemoryDatabase.registerCatalogEntity(
-        workspaceFileCatalogRegistration(input)
-      );
-      await browserMemoryDatabase.bindCatalogEntityFile({ ...input, entityId: row.id });
-      return row;
-    } catch (error) {
-      mockStorage.clear();
-      for (const [table, rows] of snapshot) mockStorage.set(table, rows);
-      throw error;
+    const staged = new Map(mockStorage);
+    const row = registerWorkspaceFile(staged, input);
+    for (const name of ['catalog_entities', 'catalog_entity_files', 'catalog_entity_events']) {
+      mockStorage.set(name, rowsIn(name, staged));
     }
+    return row;
   },
-
-  async rebindCatalogFiles(input: CatalogFileRebindRequest) {
-    if (input.oldPath === input.newPath) return { updated: 0, missingOldPath: false };
-    const files = mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[];
-    const entities = mockStorage.get('catalog_entities') as CatalogEntityRow[];
-    const workspace = (
-      mockStorage.get('workspaces') as Array<{
-        id: number;
-        path: string;
-        repo_uuid?: string | null;
-      }>
-    ).find((row) => row.path === input.workspaceRoot);
-    const matches = files.filter((file) => pathIsAtOrUnder(file.path, input.oldPath));
-    if (
-      input.workspaceRoot &&
-      (!workspace ||
-        !pathIsAtOrUnder(input.oldPath, input.workspaceRoot) ||
-        !pathIsAtOrUnder(input.newPath, input.workspaceRoot))
-    )
-      throw new Error('Catalog relocation must remain inside its workspace owner.');
-    for (const file of matches) {
-      const entity = entities.find((entity) => entity.id === file.entity_id);
-      if (
-        !entity ||
-        entity.workspace_id !== (workspace?.id ?? null) ||
-        file.workspace_id !== entity.workspace_id
-      )
-        throw new Error('Catalog relocation must use the exact entity workspace owner.');
-      const destination = rebasePath(file.path, input.oldPath, input.newPath);
-      if (files.some((other) => other.path === destination && !matches.includes(other)))
-        throw new Error('Catalog relocation destination belongs to another entity.');
-      if (
-        entities.some(
-          (other) =>
-            other.locator === `file://${destination}` &&
-            !matches.some((match) => match.entity_id === other.id)
-        )
-      )
-        throw new Error('Catalog relocation destination belongs to another entity.');
-    }
-    const now = Date.now();
-    const events: unknown[] = [];
-    const nextEntities = [...entities];
-    const nextFiles = files.map((file) => {
-      if (!matches.includes(file)) return file;
-      const path = rebasePath(file.path, input.oldPath, input.newPath);
-      const relativePath = input.workspaceRoot
-        ? pathRelativeToBoundary(path, input.workspaceRoot)
-        : null;
-      const index = nextEntities.findIndex((entity) => entity.id === file.entity_id);
-      const entity = nextEntities[index];
-      if (entity?.locator === `file://${file.path}`) {
-        const metadata = JSON.parse(entity.metadata ?? '{}') as Record<string, unknown>;
-        const placement = metadata.placement as Record<string, unknown> | undefined;
-        const oldName = file.path.split('/').pop();
-        nextEntities[index] = {
-          ...entity,
-          locator: `file://${path}`,
-          updated_at: now,
-          name: entity.name === oldName ? path.split('/').pop()! : entity.name,
-          metadata: JSON.stringify({
-            ...metadata,
-            ...(placement?.kind === 'file' && placement.relativePath === file.relative_path
-              ? { placement: { ...placement, relativePath } }
-              : {}),
-            path,
-            previousPath: file.path,
-          }),
-        };
-      }
-      events.push({
-        id: crypto.randomUUID(),
-        entity_id: file.entity_id,
-        event_type: 'path_moved',
-        actor: input.actor ?? 'user',
-        summary: 'Catalog file binding moved',
-        payload: JSON.stringify({ oldPath: file.path, newPath: path }),
-        created_at: now,
-      });
-      return {
-        ...file,
-        path,
-        relative_path: relativePath,
-        file_kind:
-          file.path === input.oldPath && input.targetFileKind
-            ? input.targetFileKind
-            : ['folder', 'waypoint-notebook', 'waypoint-design'].includes(file.file_kind) ||
-                isSequencePackageFileKind(file.file_kind)
-              ? file.file_kind
-              : inferCatalogFileKind(path),
-        last_seen_at: now,
-        updated_at: now,
-      };
-    });
-    mockStorage.set('catalog_entity_files', nextFiles);
-    mockStorage.set('catalog_entities', nextEntities);
-    mockStorage.set('catalog_entity_events', [
-      ...(mockStorage.get('catalog_entity_events') ?? []),
-      ...events,
-    ]);
-    return { updated: matches.length, missingOldPath: matches.length === 0 };
-  },
+  rebindCatalogFiles: async (input: CatalogFileRebindRequest) =>
+    rebindCatalogFiles(mockStorage, input),
 
   async clearCatalogProjection(workspaceRoot: string): Promise<CatalogProjectionClearResult> {
-    const workspace = (mockStorage.get('workspaces') as Array<{ id: number; path: string }>).find(
-      (row) => row.path === workspaceRoot
-    );
+    const workspace = workspaceAtRoot(workspaceRoot);
     const workspaceId = workspace?.id ?? null;
     if (
       workspaceId !== null &&
       ['catalog_entities', 'catalog_entity_files'].some((table) =>
-        (mockStorage.get(table) as Array<{ workspace_id: number | null }>).some(
+        rowsIn<{ workspace_id: number | null }>(table).some(
           (row) => row.workspace_id === workspaceId
         )
       )
@@ -729,20 +557,20 @@ export const browserMemoryDatabase = {
 
   async deleteCatalogEntityIfUnbound(entityId: string): Promise<boolean> {
     if (
-      (mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[]).some(
+      rowsIn<CatalogFileBindingRow>('catalog_entity_files').some(
         (file) => file.entity_id === entityId
       )
     )
       return false;
-    const entities = mockStorage.get('catalog_entities') as CatalogEntityRow[];
+    const entities = rowsIn<CatalogEntityRow>('catalog_entities');
     if (!entities.some((entity) => entity.id === entityId)) return false;
     throw new Error(CATALOG_ROLLBACK_RETAINED_MESSAGE);
   },
 
   async deleteCatalogEntityWithExactBinding(input: CatalogEntityRollbackRequest): Promise<boolean> {
-    const files = mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[];
+    const files = rowsIn<CatalogFileBindingRow>('catalog_entity_files');
     const matches = files.filter((file) => file.entity_id === input.entityId);
-    const entities = mockStorage.get('catalog_entities') as CatalogEntityRow[];
+    const entities = rowsIn<CatalogEntityRow>('catalog_entities');
     const entity = entities.find((entity) => entity.id === input.entityId);
     if (
       matches.length !== 1 ||
@@ -754,54 +582,11 @@ export const browserMemoryDatabase = {
     throw new Error(CATALOG_ROLLBACK_RETAINED_MESSAGE);
   },
 
-  async registerCatalogEntity(input: CatalogEntityRegistrationRequest): Promise<CatalogEntityRow> {
-    const workspace = input.workspaceRoot
-      ? (
-          mockStorage.get('workspaces') as Array<{
-            id: number;
-            path: string;
-            repo_uuid?: string | null;
-          }>
-        ).find((row) => row.path === input.workspaceRoot)
-      : undefined;
-    if (input.workspaceRoot && !workspace)
-      throw new Error('Catalog registration workspace owner is not registered.');
-    const entities = mockStorage.get('catalog_entities') as CatalogEntityRow[];
-    const row = planCatalogEntityRegistration(
-      input,
-      workspace?.id ?? null,
-      entities,
-      Date.now(),
-      () => crypto.randomUUID(),
-      workspaceScopeKey(workspace?.repo_uuid, workspace?.id)
-    );
-    mockStorage.set('catalog_entities', [
-      ...entities.filter((entity) => entity.id !== row.id),
-      row,
-    ]);
-    return row;
-  },
+  registerCatalogEntity: async (input: CatalogEntityRegistrationRequest) =>
+    registerCatalogEntity(mockStorage, input),
 
-  async bindCatalogEntityFile(input: CatalogFileBindingRequest): Promise<CatalogFileBindingRow> {
-    const { entity, workspace } = findCatalogMemoryBindingOwner(
-      input,
-      (name) => mockStorage.get(name) as Record<string, unknown>[]
-    );
-    const workspaceId = (workspace?.id as number | undefined) ?? null;
-    if ((entity.workspace_id ?? null) !== workspaceId)
-      throw new Error('Catalog file binding must use its entity workspace owner.');
-    const plan = planCatalogMemoryFileBinding(
-      input,
-      workspaceId,
-      mockStorage.get('catalog_entity_files') as CatalogFileBindingRow[],
-      Date.now(),
-      () => crypto.randomUUID()
-    );
-    const events = [...(mockStorage.get('catalog_entity_events') ?? []), ...plan.events];
-    mockStorage.set('catalog_entity_files', plan.files);
-    mockStorage.set('catalog_entity_events', events);
-    return plan.binding;
-  },
+  bindCatalogEntityFile: async (input: CatalogFileBindingRequest) =>
+    bindCatalogEntityFile(mockStorage, input),
 
   async execute(
     sql: string,
@@ -907,6 +692,201 @@ export const browserMemoryDatabase = {
     return evaluateSelect(statement, queryStore, (params ?? []) as SqlValue[]) as T;
   },
 };
+
+function registerWorkspaceFile(
+  storage: typeof mockStorage,
+  input: CatalogWorkspaceFileRegistrationRequest
+): CatalogEntityRow {
+  const files = rowsIn<CatalogFileBindingRow>('catalog_entity_files', storage);
+  const workspace = workspaceAtRoot(input.workspaceRoot);
+  const current = files.find((file) => file.path === input.path);
+  if (current) {
+    const owner = rowsIn<CatalogEntityRow>('catalog_entities', storage).find(
+      (entity) => entity.id === current.entity_id
+    );
+    if (
+      !owner ||
+      owner.workspace_id !== (workspace?.id ?? null) ||
+      current.workspace_id !== owner.workspace_id
+    )
+      throw new Error('Discovered file must use its existing entity workspace owner.');
+    if (!owner.locator.startsWith('file://')) {
+      bindCatalogEntityFile(storage, {
+        ...input,
+        entityId: owner.id,
+        fileKind: current.file_kind,
+      });
+      return owner;
+    }
+  }
+  if (!current && input.contentHash?.startsWith('sha256:')) {
+    const candidates = files.filter(
+      (file) =>
+        file.status === 'missing' &&
+        file.object_uuid &&
+        file.content_hash === input.contentHash &&
+        file.workspace_id === (workspace?.id ?? null)
+    );
+    if (candidates.length === 1) {
+      const candidate = candidates[0];
+      const entity = rowsIn<CatalogEntityRow>('catalog_entities', storage).find(
+        (entity) => entity.id === candidate.entity_id
+      );
+      if (
+        entity?.locator === `file://${candidate.path}` &&
+        entity.workspace_id === (workspace?.id ?? null)
+      )
+        rebindCatalogFiles(storage, {
+          oldPath: candidate.path,
+          newPath: input.path,
+          workspaceRoot: input.workspaceRoot,
+          actor: 'file-discovery',
+        });
+    }
+  }
+  const row = registerCatalogEntity(storage, workspaceFileCatalogRegistration(input));
+  bindCatalogEntityFile(storage, { ...input, entityId: row.id });
+  return row;
+}
+
+function rebindCatalogFiles(storage: typeof mockStorage, input: CatalogFileRebindRequest) {
+  if (input.oldPath === input.newPath) return { updated: 0, missingOldPath: false };
+  const files = rowsIn<CatalogFileBindingRow>('catalog_entity_files', storage);
+  const entities = rowsIn<CatalogEntityRow>('catalog_entities', storage);
+  const workspace = workspaceAtRoot(input.workspaceRoot);
+  const matches = files.filter((file) => pathIsAtOrUnder(file.path, input.oldPath));
+  if (
+    input.workspaceRoot &&
+    (!workspace ||
+      !pathIsAtOrUnder(input.oldPath, input.workspaceRoot) ||
+      !pathIsAtOrUnder(input.newPath, input.workspaceRoot))
+  )
+    throw new Error('Catalog relocation must remain inside its workspace owner.');
+  for (const file of matches) {
+    const entity = entities.find((entity) => entity.id === file.entity_id);
+    if (
+      !entity ||
+      entity.workspace_id !== (workspace?.id ?? null) ||
+      file.workspace_id !== entity.workspace_id
+    )
+      throw new Error('Catalog relocation must use the exact entity workspace owner.');
+    const destination = rebasePath(file.path, input.oldPath, input.newPath);
+    if (files.some((other) => other.path === destination && !matches.includes(other)))
+      throw new Error('Catalog relocation destination belongs to another entity.');
+    if (
+      entities.some(
+        (other) =>
+          other.locator === `file://${destination}` &&
+          !matches.some((match) => match.entity_id === other.id)
+      )
+    )
+      throw new Error('Catalog relocation destination belongs to another entity.');
+  }
+  const now = Date.now();
+  const events: unknown[] = [];
+  const nextEntities = [...entities];
+  const nextFiles = files.map((file) => {
+    if (!matches.includes(file)) return file;
+    const path = rebasePath(file.path, input.oldPath, input.newPath);
+    const relativePath = input.workspaceRoot
+      ? pathRelativeToBoundary(path, input.workspaceRoot)
+      : null;
+    const index = nextEntities.findIndex((entity) => entity.id === file.entity_id);
+    const entity = nextEntities[index];
+    if (entity?.locator === `file://${file.path}`) {
+      const metadata = JSON.parse(entity.metadata ?? '{}') as Record<string, unknown>;
+      const placement = metadata.placement as Record<string, unknown> | undefined;
+      const oldName = file.path.split('/').pop();
+      nextEntities[index] = {
+        ...entity,
+        locator: `file://${path}`,
+        updated_at: now,
+        name: entity.name === oldName ? path.split('/').pop()! : entity.name,
+        metadata: JSON.stringify({
+          ...metadata,
+          ...(placement?.kind === 'file' && placement.relativePath === file.relative_path
+            ? { placement: { ...placement, relativePath } }
+            : {}),
+          path,
+          previousPath: file.path,
+        }),
+      };
+    }
+    events.push({
+      id: crypto.randomUUID(),
+      entity_id: file.entity_id,
+      event_type: 'path_moved',
+      actor: input.actor ?? 'user',
+      summary: 'Catalog file binding moved',
+      payload: JSON.stringify({ oldPath: file.path, newPath: path }),
+      created_at: now,
+    });
+    return {
+      ...file,
+      path,
+      relative_path: relativePath,
+      file_kind:
+        file.path === input.oldPath && input.targetFileKind
+          ? input.targetFileKind
+          : ['folder', 'waypoint-notebook', 'waypoint-design'].includes(file.file_kind) ||
+              isSequencePackageFileKind(file.file_kind)
+            ? file.file_kind
+            : inferCatalogFileKind(path),
+      last_seen_at: now,
+      updated_at: now,
+    };
+  });
+  storage.set('catalog_entity_files', nextFiles);
+  storage.set('catalog_entities', nextEntities);
+  storage.set('catalog_entity_events', [
+    ...(storage.get('catalog_entity_events') ?? []),
+    ...events,
+  ]);
+  return { updated: matches.length, missingOldPath: matches.length === 0 };
+}
+
+function registerCatalogEntity(
+  storage: typeof mockStorage,
+  input: CatalogEntityRegistrationRequest
+): CatalogEntityRow {
+  const workspace = input.workspaceRoot ? workspaceAtRoot(input.workspaceRoot) : undefined;
+  if (input.workspaceRoot && !workspace)
+    throw new Error('Catalog registration workspace owner is not registered.');
+  const entities = rowsIn<CatalogEntityRow>('catalog_entities', storage);
+  const row = planCatalogEntityRegistration(
+    input,
+    workspace?.id ?? null,
+    entities,
+    Date.now(),
+    () => crypto.randomUUID(),
+    workspaceScopeKey(workspace?.repo_uuid, workspace?.id)
+  );
+  storage.set('catalog_entities', [...entities.filter((entity) => entity.id !== row.id), row]);
+  return row;
+}
+
+function bindCatalogEntityFile(
+  storage: typeof mockStorage,
+  input: CatalogFileBindingRequest
+): CatalogFileBindingRow {
+  const { entity, workspace } = findCatalogMemoryBindingOwner(input, (name) =>
+    rowsIn<Record<string, unknown>>(name, storage)
+  );
+  const workspaceId = (workspace?.id as number | undefined) ?? null;
+  if ((entity.workspace_id ?? null) !== workspaceId)
+    throw new Error('Catalog file binding must use its entity workspace owner.');
+  const plan = planCatalogMemoryFileBinding(
+    input,
+    workspaceId,
+    rowsIn<CatalogFileBindingRow>('catalog_entity_files', storage),
+    Date.now(),
+    () => crypto.randomUUID()
+  );
+  const events = [...(storage.get('catalog_entity_events') ?? []), ...plan.events];
+  storage.set('catalog_entity_files', plan.files);
+  storage.set('catalog_entity_events', events);
+  return plan.binding;
+}
 
 export const MockDialogModule = {
   open: async () => {
