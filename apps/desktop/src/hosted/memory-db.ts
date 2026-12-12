@@ -272,11 +272,12 @@ export function createHostedMemoryDb(
   initial?: HostedMemoryDbSnapshot,
   options: { getCatalogSource?: () => HostedMemoryCatalogSource | null } = {}
 ) {
-  const tables = new Map<string, SqlRow[]>(
+  let tables = new Map<string, SqlRow[]>(
     initial?.tables.map(([name, rows]) => [name.toLowerCase(), rows.map(cloneRow)])
   );
-  const autoincrement = new Map<string, number>(initial?.autoincrement);
-  const dynamicConstraints = new Map<string, TableConstraintSpec[]>();
+  let autoincrement = new Map<string, number>(initial?.autoincrement);
+  let dynamicConstraints = new Map<string, TableConstraintSpec[]>();
+  let originalTables: Map<string, SqlRow[]> | undefined;
   const singleColumnIndexes = new Map<string, Map<string, Map<string, SqlRow>>>();
   const managedLimsIds: Record<string, Set<unknown>> = {
     lims_entity: new Set(),
@@ -329,11 +330,12 @@ export function createHostedMemoryDb(
 
   function table(name: string): SqlRow[] {
     const key = tableKey(name);
-    const existing = tables.get(key);
-    if (existing) return existing;
-    const created: SqlRow[] = [];
-    tables.set(key, created);
-    return created;
+    const rows = tables.get(key);
+    if (rows && rows !== originalTables?.get(key)) return rows;
+    const owned = rows?.map(cloneRow) ?? [];
+    tables.set(key, owned);
+    invalidateTableIndexes(key);
+    return owned;
   }
 
   function flushLimsBeforeRead(tableName?: string): void {
@@ -473,30 +475,26 @@ export function createHostedMemoryDb(
     return allowed;
   }
 
-  async function withTransactionRaw<T>(work: () => Promise<T>): Promise<T> {
-    const tableSnapshot = new Map(
-      [...tables].map(([name, rows]) => [name, rows.map(cloneRow)] as const)
-    );
-    const autoincrementSnapshot = new Map(autoincrement);
-    const dynamicConstraintSnapshot = new Map(
-      [...dynamicConstraints].map(([name, list]) => [name, [...list]] as const)
-    );
-    try {
-      return await work();
-    } catch (error) {
-      tables.clear();
-      for (const [name, rows] of tableSnapshot) tables.set(name, rows);
-      autoincrement.clear();
-      for (const [name, value] of autoincrementSnapshot) autoincrement.set(name, value);
-      dynamicConstraints.clear();
-      for (const [name, list] of dynamicConstraintSnapshot) dynamicConstraints.set(name, [...list]);
-      invalidateAllIndexes();
-      throw error;
-    }
-  }
-
-  async function withTransaction<T>(work: () => Promise<T>): Promise<T> {
-    return runSerialized(() => withTransactionRaw(work));
+  function withTransaction<T>(work: () => Promise<T>): Promise<T> {
+    return runSerialized(async () => {
+      originalTables = tables;
+      const initialAutoincrement = autoincrement;
+      const initialConstraints = dynamicConstraints;
+      tables = new Map(tables);
+      autoincrement = new Map(autoincrement);
+      dynamicConstraints = new Map(dynamicConstraints);
+      try {
+        return await work();
+      } catch (error) {
+        tables = originalTables;
+        autoincrement = initialAutoincrement;
+        dynamicConstraints = initialConstraints;
+        invalidateAllIndexes();
+        throw error;
+      } finally {
+        originalTables = undefined;
+      }
+    });
   }
 
   function executeInsertRaw(
@@ -701,7 +699,7 @@ export function createHostedMemoryDb(
     if (stmt.kind === 'create') {
       if (stmt.tableName && stmt.constraints.length > 0) {
         const key = tableKey(stmt.tableName);
-        const list = dynamicConstraints.get(key) ?? [];
+        const list = [...(dynamicConstraints.get(key) ?? [])];
         for (const constraint of stmt.constraints) {
           if (!list.some((existing) => sameColumns(existing.columns, constraint.columns))) {
             list.push(constraint);
