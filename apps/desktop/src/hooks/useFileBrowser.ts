@@ -13,6 +13,8 @@ import {
   stripTrailingSep,
 } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { registerWorkspaceDisplayParticipant } from '../services/workspace-display-participants';
+import { useFileChange } from './useFileChange';
+import { parseHostedFsPath } from '../hosted/paths';
 import { readExpandedPaths, writeExpandedPaths } from '../shared/ui-persistence';
 import { retainExpandedBranch } from '../shared/tree-expansion';
 
@@ -526,6 +528,17 @@ export function useFileBrowser(
   useEffect(() => {
     void loadRoot({ preserveExpanded: persistExpansion });
   }, [loadRoot, persistExpansion]);
+
+  // An outside rename, move or delete at the project's top level changes the project folder.
+  useFileChange(
+    persistExpansion &&
+      listingMode === 'workspace' &&
+      workspacePath &&
+      !parseHostedFsPath(workspacePath)
+      ? workspacePath
+      : '',
+    () => void loadRoot({ preserveExpanded: true })
+  );
 
   useEffect(() => {
     if (persistExpansion && workspacePath)

@@ -20,14 +20,23 @@ const platformMocks = vi.hoisted(() => ({
 
   exists: vi.fn(async () => false),
   listChildren: vi.fn(),
+  watchFile: vi.fn(async () => {}),
+  fileChanged: new Set<(path: string) => void>(),
 }));
 
 vi.mock('../platform', () => ({
   platform: vi.fn(() => ({
+    on: (event: string, listener: (path: string) => void) => {
+      if (event !== 'file-changed') return () => {};
+      platformMocks.fileChanged.add(listener);
+      return () => platformMocks.fileChanged.delete(listener);
+    },
     fs: {
       readDir: platformMocks.readDir,
       readTextFile: platformMocks.readTextFile,
       exists: platformMocks.exists,
+      watchFile: platformMocks.watchFile,
+      unwatchFile: vi.fn(async () => {}),
     },
     workspace: {
       listChildren: platformMocks.listChildren,
@@ -683,6 +692,27 @@ describe('useFileBrowser — package rows ', () => {
     ],
     '/lab/experiments/runs': [{ name: 'r1.txt', isDirectory: false, isFile: true }],
   };
+
+  it('reloads the project folder after a rename made outside the app', async () => {
+    let names = ['owned-source.txt'];
+    platformMocks.readDir.mockImplementation(async (path: string) =>
+      path === '/lab' ? names.map((name) => ({ name, isDirectory: false, isFile: true })) : []
+    );
+    const { result } = renderHook(() => useFileBrowser('/lab', true));
+    await waitFor(() =>
+      expect(result.current.entries.map((entry) => entry.name)).toEqual(['owned-source.txt'])
+    );
+    await waitFor(() => expect(platformMocks.watchFile).toHaveBeenCalledWith('/lab'));
+
+    names = ['parked-source.txt'];
+    act(() => {
+      for (const changed of platformMocks.fileChanged) changed('/lab');
+    });
+
+    await waitFor(() =>
+      expect(result.current.entries.map((entry) => entry.name)).toEqual(['parked-source.txt'])
+    );
+  });
 
   it('restores expanded folders AND their children on a fresh mount', async () => {
     platformMocks.readDir.mockImplementation(async (path: string) => nestedTree[path] ?? []);
