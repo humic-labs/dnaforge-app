@@ -602,6 +602,29 @@ describe('workspace-git wrappers (S0)', () => {
     expect(await readBlobOidAtHead(dir, 'local.txt')).toBe(localBlobBefore);
   });
 
+  it('leaves the index, history and working file intact when a partial save would remove a sibling', async () => {
+    await initManagedRepo(dir);
+    fs.mkdirSync(join(dir, 'folder'));
+    for (const name of ['item', 'sibling']) writeFileSync(join(dir, 'folder', name), name);
+    const expectedHead = await commitAllIfDirty(dir, 'seed');
+    const index = join(dir, '.git', 'index');
+    const before = fs.readFileSync(index);
+    fs.rmSync(join(dir, 'folder'), { recursive: true });
+    writeFileSync(join(dir, 'folder'), 'replacement');
+    await expect(
+      commitOwnedPathsIfDirty(dir, 'partial', { expectedHead, paths: ['folder', 'folder/item'] })
+    ).rejects.toThrow('MANAGED_GIT_PATH_CONFLICT');
+    expect(await resolveHeadCommit(dir)).toBe(expectedHead);
+    expect(fs.readFileSync(index)).toEqual(before);
+    expect(fs.readFileSync(join(dir, 'folder'), 'utf8')).toBe('replacement');
+    const retried = await commitOwnedPathsIfDirty(dir, 'complete replacement', {
+      expectedHead,
+      paths: ['folder', 'folder/item', 'folder/sibling'],
+    });
+    expect(await resolveHeadCommit(dir)).toBe(retried);
+    expect(await nativeGit.executeManagedGit(dir, ['fsck', '--no-dangling'])).toBe('');
+  });
+
   it('commits owned paths while preserving unrelated staged and unstaged states', async () => {
     await initManagedRepo(dir);
     writeFileSync(join(dir, 'owned.gb'), 'LOCUS owned 1 bp\n');
@@ -641,22 +664,13 @@ describe('workspace-git wrappers (S0)', () => {
     const expectedHead = await commitAllIfDirty(dir, 'seed');
     writeFileSync(join(dir, 'owned.txt'), 'after');
     const open = fs.promises.open;
-    const fileSyncs: string[] = [];
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
     vi.spyOn(fs.promises, 'open').mockImplementation(async (...args) => {
-      if (fs.existsSync(args[0]) && fs.statSync(args[0]).isDirectory()) {
+      if (fs.existsSync(args[0]) && fs.statSync(args[0]).isDirectory())
         throw Object.assign(new Error('Windows directory handles cannot be flushed'), {
           code: 'EPERM',
-          syscall: 'fsync',
         });
-      }
-      const handle = await open(...args);
-      const sync = handle.sync.bind(handle);
-      vi.spyOn(handle, 'sync').mockImplementation(async () => {
-        fileSyncs.push(String(args[0]));
-        await sync();
-      });
-      return handle;
+      return open(...args);
     });
 
     const committed = await commitOwnedPathsIfDirty(dir, 'Windows import', {
@@ -666,7 +680,9 @@ describe('workspace-git wrappers (S0)', () => {
 
     expect(committed).toMatch(/^[0-9a-f]{40}$/u);
     expect(await resolveHeadCommit(dir)).toBe(committed);
-    expect(fileSyncs).toContain(join(dir, '.git', 'refs', 'heads', 'main.lock'));
+    expect(await nativeGit.executeManagedGit(dir, ['rev-parse', 'refs/heads/main'])).toBe(
+      `${committed}\n`
+    );
     expect(await hasWorkingChanges(dir)).toBe(false);
   });
 

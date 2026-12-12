@@ -123,17 +123,22 @@ export async function executeManagedGit(
 export async function managedGitStatus(
   dir: string,
   paths: readonly string[] = [],
-  ignored = false
+  ignored = false,
+  indexFile?: string
 ): Promise<ManagedGitStatus[]> {
-  const output = await executeManagedGit(dir, [
-    'status',
-    '--porcelain=v1',
-    '-z',
-    '--no-renames',
-    '--untracked-files=all',
-    ...(ignored ? ['--ignored=matching'] : []),
-    ...(paths.length ? ['--', ...paths] : []),
-  ]);
+  const output = await executeManagedGit(
+    dir,
+    [
+      'status',
+      '--porcelain=v1',
+      '-z',
+      '--no-renames',
+      '--untracked-files=all',
+      ...(ignored ? ['--ignored=matching'] : []),
+      ...(paths.length ? ['--', ...paths] : []),
+    ],
+    { indexFile }
+  );
   return output
     .split('\0')
     .filter(Boolean)

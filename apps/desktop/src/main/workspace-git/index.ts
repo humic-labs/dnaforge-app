@@ -1,8 +1,9 @@
 import fs from 'node:fs';
-import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import git, { type TreeEntry } from 'isomorphic-git';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import git from 'isomorphic-git';
+import { withGitIndexLock, withTemporaryIndex } from './index-file';
 import { flushFileSync, syncDirectory } from '../fs-durability';
 import { createKeyedMutex } from './keyed-mutex';
 import {
@@ -342,18 +343,18 @@ async function forcedFilesHaveChanges(dir: string, filepaths: readonly string[])
   return false;
 }
 
-async function stageManagedPaths(
+async function runManagedGitForPaths(
   dir: string,
   paths: readonly string[],
-  flags: readonly string[]
+  args: readonly string[],
+  indexFile?: string
 ): Promise<void> {
   for (let start = 0; start < paths.length; start += GIT_FILEPATH_BATCH_SIZE) {
-    await executeManagedGit(dir, [
-      'add',
-      ...flags,
-      '--',
-      ...paths.slice(start, start + GIT_FILEPATH_BATCH_SIZE),
-    ]);
+    await executeManagedGit(
+      dir,
+      [...args, '--', ...paths.slice(start, start + GIT_FILEPATH_BATCH_SIZE)],
+      { indexFile }
+    );
   }
 }
 
@@ -379,18 +380,18 @@ async function stageAllChanges(dir: string, forceInclude: readonly string[] = []
         .slice(0, -1)
         .some((_, index, parts) => symlinks.has(parts.slice(0, index + 1).join('/')))
   );
-  await stageManagedPaths(
+  await runManagedGitForPaths(
     dir,
     paths.map((row) => row.path),
-    ['-A']
+    ['add', '-A']
   );
-  await stageManagedPaths(
+  await runManagedGitForPaths(
     dir,
     forceInclude.filter(
       (filepath) =>
         existsSync(join(dir, filepath)) && !isInsideActiveQuickLookPromotion(dir, filepath)
     ),
-    ['-f']
+    ['add', '-f']
   );
 }
 
@@ -429,7 +430,7 @@ export async function commitAllIfDirty(
       }
     } catch (error) {
       if (!isManagedGitIndexCorruption(error)) throw error;
-      await quarantineCorruptManagedGitIndex(dir);
+      await rebuildCorruptManagedGitIndex(dir);
       repairedCorruptIndex = true;
     }
     if (repairedCorruptIndex && hasActiveQuickLookPromotion(dir))
@@ -464,46 +465,8 @@ function isManagedGitIndexCorruption(error: unknown): boolean {
   );
 }
 
-/**
- * Git rejects an index it can't read whole, so a reader or a quit must never see one partly
- * written. Write a sibling file and rename it over the index. A rename gives the index a new
- * inode, which a concurrent Git read treats as a change, so identical contents aren't rewritten.
- */
-async function replaceManagedGitIndex(indexPath: string, contents: Buffer): Promise<void> {
-  const current = await fs.promises.readFile(indexPath).catch(() => null);
-  if (current?.equals(contents)) return;
-  const temporary = `${indexPath}.${randomUUID()}.tmp`;
-  try {
-    await fs.promises.writeFile(temporary, contents, { flag: 'wx' });
-    // workspace-entity-move: replaces Git metadata only.
-    await fs.promises.rename(temporary, indexPath);
-  } catch (error) {
-    await fs.promises.rm(temporary, { force: true });
-    throw error;
-  }
-}
-
-async function quarantineCorruptManagedGitIndex(dir: string): Promise<void> {
-  const gitDir = resolveGitDir(dir);
-  if (!gitDir) throw new Error('Managed workspace Git directory is unavailable.');
-  const indexPath = join(gitDir, 'index');
-  const quarantinePath = join(gitDir, `index.corrupt-${Date.now()}`);
-  // workspace-entity-move: quarantines Git metadata only.
-  await fs.promises.rename(indexPath, quarantinePath);
-  try {
-    const header = Buffer.alloc(12);
-    header.write('DIRC', 0, 'ascii');
-    header.writeUInt32BE(2, 4);
-    header.writeUInt32BE(0, 8);
-    const checksum = createHash('sha1').update(header).digest();
-    await replaceManagedGitIndex(indexPath, Buffer.concat([header, checksum]));
-  } catch (error) {
-    await fs.promises.rm(indexPath, { force: true });
-    // workspace-entity-move: restores Git metadata only.
-    await fs.promises.rename(quarantinePath, indexPath).catch(() => undefined);
-    throw error;
-  }
-  await fs.promises.rm(quarantinePath, { force: true });
+async function rebuildCorruptManagedGitIndex(dir: string): Promise<void> {
+  await executeManagedGit(dir, ['read-tree', '--empty']);
   console.warn('[workspace-git] Rebuilt a corrupt managed-workspace Git index.');
 }
 
@@ -534,14 +497,28 @@ export async function commitPathsIfDirty(
         !isPrivateImportSnapshot(row.path) && (!row.ignored || forceInclude.includes(row.path))
     );
     if (changed.length === 0) return null;
-    await stageManagedPaths(
+    await runManagedGitForPaths(
       dir,
       changed.map((row) => row.path),
-      ['-A', '-f']
+      ['add', '-A', '-f']
     );
     await assertNoPrivateImportSnapshotsStaged(dir);
     return git.commit({ fs, dir, message, author: { ...(options.author ?? MANAGED_AUTHOR) } });
   });
+}
+
+async function stagedPathChanges(dir: string, head: string, indexFile: string) {
+  const raw = await executeManagedGit(
+    dir,
+    ['diff', '--cached', '--raw', '--no-abbrev', '--no-renames', '-z', head],
+    { indexFile }
+  );
+  const fields = raw.split('\0');
+  const changes = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    changes.push({ path: fields[i + 1], entry: fields[i] });
+  }
+  return changes;
 }
 
 export async function commitOwnedPathsIfDirty(
@@ -573,9 +550,7 @@ export async function commitOwnedPathsIfDirty(
     if (!gitDir) throw new Error('MANAGED_GIT_DIRECTORY_NOT_FOUND');
     const indexPath = join(gitDir, 'index');
     const originalIndex = await fs.promises.readFile(indexPath);
-    let candidateCommit: string | null = null;
-    let candidateIndex: Buffer | null = null;
-    try {
+    const candidate = await withTemporaryIndex(gitDir, originalIndex, async (workingIndex) => {
       const forced = new Set(forceInclude);
       const selected = new Set<string>();
       for (const path of paths) {
@@ -588,15 +563,45 @@ export async function commitOwnedPathsIfDirty(
           continue;
         selected.add(path);
       }
-      const rows = (await managedGitStatus(dir, paths, true)).filter((row) =>
+      const outsideSelection = (change: { path: string }) => !selected.has(change.path);
+      const originalOutside = (await stagedPathChanges(dir, expectedHead, workingIndex)).filter(
+        outsideSelection
+      );
+      const rows = (await managedGitStatus(dir, paths, true, workingIndex)).filter((row) =>
         selected.has(row.path)
       );
-      await stageManagedPaths(
+      await runManagedGitForPaths(
         dir,
         rows.map((row) => row.path),
-        ['-A', '-f']
+        ['add', '-A', '-f'],
+        workingIndex
       );
-      const tree = await writeOwnedCommitTree(dir, expectedHead, selected);
+      const candidateIndex = await fs.promises.readFile(workingIndex);
+      const staged = await stagedPathChanges(dir, expectedHead, workingIndex);
+      const outside = staged.filter(outsideSelection);
+      if (!isDeepStrictEqual(originalOutside, outside))
+        throw new Error(
+          'MANAGED_GIT_PATH_CONFLICT: the selected change also changes an unselected path.'
+        );
+      await runManagedGitForPaths(
+        dir,
+        outside.map(({ path }) => path),
+        ['reset', '--quiet', '--no-refresh', expectedHead],
+        workingIndex
+      );
+      if (
+        outside.length &&
+        !isDeepStrictEqual(
+          await stagedPathChanges(dir, expectedHead, workingIndex),
+          staged.filter(({ path }) => selected.has(path))
+        )
+      )
+        throw new Error(
+          'MANAGED_GIT_PATH_CONFLICT: the selected and unselected paths cannot share a tree.'
+        );
+      const tree = (
+        await executeManagedGit(dir, ['write-tree'], { indexFile: workingIndex })
+      ).trim();
       for (const [path, expected] of Object.entries(options.expectedContentSha256 ?? {})) {
         if (!selected.has(path) || (expected !== null && !/^[a-f0-9]{64}$/u.test(expected))) {
           throw new Error('MANAGED_GIT_OWNED_CONTENT_INVALID');
@@ -613,8 +618,7 @@ export async function commitOwnedPathsIfDirty(
       }
       const { commit: parent } = await git.readCommit({ fs, dir, oid: expectedHead });
       if (tree === parent.tree) return null;
-      candidateIndex = await fs.promises.readFile(indexPath);
-      candidateCommit = await git.commit({
+      const candidateCommit = await git.commit({
         fs,
         dir,
         message,
@@ -623,63 +627,24 @@ export async function commitOwnedPathsIfDirty(
         parent: [expectedHead],
         tree,
       });
-    } finally {
-      await replaceManagedGitIndex(indexPath, originalIndex);
-    }
-    if (!candidateCommit || !candidateIndex) return null;
-
+      return { candidateCommit, candidateIndex };
+    });
+    if (!candidate) return null;
+    const { candidateCommit, candidateIndex } = candidate;
     await testHooks.beforeHeadCompareAndSet?.();
-    if (!(await fs.promises.readFile(indexPath)).equals(originalIndex)) {
-      throw new Error('MANAGED_GIT_INDEX_CHANGED: index moved before owned commit publication.');
-    }
-    await updateManagedHeadCompareAndSet(dir, expectedHead, candidateCommit);
-    try {
-      await replaceManagedGitIndex(indexPath, candidateIndex);
-    } catch (error) {
-      await replaceManagedGitIndex(indexPath, originalIndex);
-      await updateManagedHeadCompareAndSet(dir, candidateCommit, expectedHead).catch(
-        () => undefined
-      );
-      throw error;
-    }
-    return candidateCommit;
-  });
-}
-
-async function writeOwnedCommitTree(
-  dir: string,
-  head: string,
-  selected: ReadonlySet<string>
-): Promise<string> {
-  let lastWrite = Promise.resolve('');
-  return git.walk({
-    fs,
-    dir,
-    trees: [git.TREE({ ref: head }), git.STAGE()],
-    map: async (path, [committed, staged]) => {
-      const entry = selected.has(path) ? staged : committed;
-      const type = await entry?.type();
-      const leaf =
-        entry && (type === 'blob' || type === 'commit')
-          ? ({
-              path: basename(path),
-              type,
-              mode: (await entry.mode()).toString(8),
-              oid: await entry.oid(),
-            } satisfies TreeEntry)
-          : undefined;
-      return { path, leaf };
-    },
-    reduce: async ({ path, leaf }: { path: string; leaf?: TreeEntry }, children: TreeEntry[][]) => {
-      const entries = leaf ? [leaf] : [];
-      const tree = children.flat();
-      if (path === '.') return git.writeTree({ fs, dir, tree });
-      if (tree.length > 0) {
-        lastWrite = lastWrite.then(() => git.writeTree({ fs, dir, tree }));
-        entries.push({ path: basename(path), type: 'tree', mode: '040000', oid: await lastWrite });
+    await withGitIndexLock(indexPath, async (publish) => {
+      if (!(await fs.promises.readFile(indexPath)).equals(originalIndex)) {
+        throw new Error('MANAGED_GIT_INDEX_CHANGED: index moved before owned commit publication.');
       }
-      return entries;
-    },
+      await updateManagedHeadCompareAndSet(dir, expectedHead, candidateCommit);
+      try {
+        await publish(candidateIndex);
+      } catch (error) {
+        await updateManagedHeadCompareAndSet(dir, candidateCommit, expectedHead);
+        throw error;
+      }
+    });
+    return candidateCommit;
   });
 }
 
@@ -695,32 +660,27 @@ async function updateManagedHeadCompareAndSet(
     throw new Error('MANAGED_GIT_DETACHED_HEAD');
   }
   const refPath = join(gitDir, branch);
-  const lockPath = `${refPath}.lock`;
-  await fs.promises.mkdir(dirname(refPath), { recursive: true });
-  let handle: fs.promises.FileHandle;
   try {
-    handle = await fs.promises.open(lockPath, 'wx', 0o600);
+    await executeManagedGit(dir, [
+      '-c',
+      'core.fsync=reference',
+      '-c',
+      'core.fsyncMethod=fsync',
+      'update-ref',
+      '--no-deref',
+      branch,
+      nextHead,
+      expectedHead,
+    ]);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new Error('MANAGED_GIT_REF_LOCKED');
-    }
+    if ((await resolveHeadCommit(dir)) !== expectedHead)
+      throw new Error('MANAGED_GIT_HEAD_CHANGED: HEAD moved before owned commit publication.', {
+        cause: error,
+      });
+    if (existsSync(`${refPath}.lock`)) throw new Error('MANAGED_GIT_REF_LOCKED', { cause: error });
     throw error;
   }
-  try {
-    if ((await resolveHeadCommit(dir)) !== expectedHead) {
-      throw new Error('MANAGED_GIT_HEAD_CHANGED: HEAD moved before owned commit publication.');
-    }
-    await handle.writeFile(`${nextHead}\n`, 'utf8');
-    await handle.sync();
-    await handle.close();
-    // workspace-entity-move: publishes a Git ref lock only.
-    await fs.promises.rename(lockPath, refPath);
-    await syncDirectory(dirname(refPath));
-  } catch (error) {
-    await handle.close().catch(() => undefined);
-    await fs.promises.rm(lockPath, { force: true });
-    throw error;
-  }
+  await syncDirectory(dirname(refPath));
 }
 
 export async function restoreManagedHeadAndIndex(

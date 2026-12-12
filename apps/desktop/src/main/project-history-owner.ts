@@ -1,15 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
-import {
-  lstat,
-  open,
-  readFile,
-  readdir,
-  readlink,
-  realpath,
-  rename,
-  unlink,
-} from 'node:fs/promises';
+import { lstat, readdir, readlink, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import {
   projectHistoryRequestSchema,
@@ -22,6 +13,7 @@ import { isSafeWorkspaceRelativePath } from '@waypoint/scientific-artifacts/shar
 import { WORKSPACE_GIT_AUTHOR } from '../shared/workspace-git-author';
 import { assertPhysicalWriteDestination } from './workspace-git/package-member-boundary';
 import { withManagedWorkspaceMutationLock } from './workspace-git';
+import { readGitIndex, withGitIndexLock, withTemporaryIndex } from './workspace-git/index-file';
 import { executeManagedGit } from './workspace-git/native';
 import { writeTextFileAtomicInMain } from './text-file-atomic';
 import { syncDirectory } from './fs-durability';
@@ -160,68 +152,35 @@ export class ProjectHistoryOwner {
         const mutateIndex = async (args: readonly string[], expected: Snapshot) => {
           const gitDirectory = (await git(['rev-parse', '--absolute-git-dir'])).trim();
           const indexPath = join(gitDirectory, 'index');
-          const lockPath = `${indexPath}.lock`;
-          const candidate = join(gitDirectory, `dnaforge-history-index-${randomUUID()}`);
-          const lock = await open(lockPath, 'wx', 0o600);
-          const identity = await lock.stat({ bigint: true });
-          let candidateOwned = false;
-          let lockClosed = false;
-          const ownsLock = async () => {
-            const current = await lstat(lockPath, { bigint: true }).catch(() => null);
-            return current?.dev === identity.dev && current.ino === identity.ino;
-          };
-          try {
+          await withGitIndexLock(indexPath, async (publish) => {
             assertCurrent();
             if ((await inspect()).inspection.revision !== expected.inspection.revision)
               failure('STALE_PROJECT_HISTORY', 'Project history changed before staging.');
-            const original = await readFile(indexPath).catch((error: NodeJS.ErrnoException) => {
-              if (error.code === 'ENOENT') return null;
-              throw error;
+            const original = await readGitIndex(indexPath);
+            await withTemporaryIndex(gitDirectory, original, async (candidate) => {
+              assertCurrent();
+              await this.git(root, args, { indexFile: candidate });
+              assertCurrent();
+              if ((await inspect()).inspection.revision !== expected.inspection.revision)
+                failure(
+                  'STALE_PROJECT_HISTORY',
+                  'Project files changed while preparing staging; the index is unchanged.'
+                );
+              const prepared = await readGitIndex(candidate);
+              const current = await readGitIndex(indexPath);
+              if (original === null ? current !== null : !current?.equals(original))
+                failure(
+                  'STALE_PROJECT_HISTORY',
+                  'The native index changed while preparing staging.'
+                );
+              if (!prepared)
+                failure('PROJECT_INDEX_MISSING', 'Git did not prepare a staging index.');
+              await publish(prepared, assertCurrent);
+              changed = true;
+              await syncDirectory(gitDirectory);
+              assertCurrent();
             });
-            const empty = Buffer.alloc(12);
-            empty.write('DIRC', 'ascii');
-            empty.writeUInt32BE(2, 4);
-            const candidateFile = await open(candidate, 'wx', 0o600);
-            candidateOwned = true;
-            try {
-              await candidateFile.writeFile(
-                original ?? Buffer.concat([empty, createHash('sha1').update(empty).digest()])
-              );
-            } finally {
-              await candidateFile.close();
-            }
-            assertCurrent();
-            await this.git(root, args, { indexFile: candidate });
-            assertCurrent();
-            if ((await inspect()).inspection.revision !== expected.inspection.revision)
-              failure(
-                'STALE_PROJECT_HISTORY',
-                'Project files changed while preparing staging; the index is unchanged.'
-              );
-            const prepared = await readFile(candidate);
-            const current = await readFile(indexPath).catch((error: NodeJS.ErrnoException) => {
-              if (error.code === 'ENOENT') return null;
-              throw error;
-            });
-            if (original === null ? current !== null : !current?.equals(original))
-              failure('STALE_PROJECT_HISTORY', 'The native index changed while preparing staging.');
-            await lock.writeFile(prepared);
-            await lock.sync();
-            assertCurrent();
-            if (!(await ownsLock()))
-              failure('PROJECT_INDEX_LOCK_CHANGED', 'The staging lock changed ownership.');
-            await lock.close();
-            lockClosed = true;
-            assertCurrent();
-            await rename(lockPath, indexPath);
-            changed = true;
-            await syncDirectory(gitDirectory);
-            assertCurrent();
-          } finally {
-            if (!lockClosed) await lock.close().catch(() => undefined);
-            if (await ownsLock()) await unlink(lockPath);
-            if (candidateOwned) await unlink(candidate).catch(() => undefined);
-          }
+          });
         };
         if (op.kind === 'initialize') {
           if (initial.inspection.tracked)
