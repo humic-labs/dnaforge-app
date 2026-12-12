@@ -1,9 +1,39 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { finalizeJourneyRecording } from './native-journey-recording.mjs';
+
+export function prepareRecordedSession({ phased = false, ...details }) {
+  const options = { out: { type: 'string' } };
+  if (phased) options.phase = { type: 'string', default: 'transitions' };
+  const { values } = parseArgs({ options });
+  assert.ok(values.out, 'Use --out with an absolute durable evidence directory');
+  if (phased) assert.ok(['transitions', 'restored'].includes(values.phase));
+  const out = resolve(values.out);
+  const stage = phased ? join(out, values.phase) : out;
+  mkdirSync(join(stage, 'frames'), { recursive: true });
+  const root = resolve(
+    process.env.DNAFORGE_VERIFY_ROOT ??
+      resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
+  );
+  const receipt = {
+    ...details,
+    ...(phased ? { phase: values.phase } : {}),
+    sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: root,
+      encoding: 'utf8',
+    }).trim(),
+    startedAt: new Date().toISOString(),
+    steps: [],
+    pageErrors: [],
+    frames: [],
+  };
+  return { appDir: join(root, 'apps/desktop'), out, root, stage, receipt };
+}
 
 export async function runRecordedSession(
   { appDir, directory, receipt, onGuardStatus, beforeStop, video, failureKey = 'error' },

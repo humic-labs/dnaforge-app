@@ -1,36 +1,13 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { automationUserDataPath } from '../src/main/automation-profile.cjs';
 import { watchTrackReload } from './lib/track-reload-observer.mjs';
 import { reloadNativePage } from './lib/native-journey-readiness.mjs';
-import { runRecordedSession } from './lib/recorded-native-session.mjs';
+import { prepareRecordedSession, runRecordedSession } from './lib/recorded-native-session.mjs';
 
-const { values } = parseArgs({
-  options: { out: { type: 'string' }, phase: { type: 'string', default: 'transitions' } },
-});
-assert.ok(values.out, 'Use --out with an absolute durable evidence directory');
-assert.ok(['transitions', 'restored'].includes(values.phase));
-const out = resolve(values.out);
-const stage = join(out, values.phase);
-mkdirSync(join(stage, 'frames'), { recursive: true });
-const root = resolve(
-  process.env.DNAFORGE_VERIFY_ROOT ?? resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-);
-const appDir = join(root, 'apps/desktop');
-const receipt = {
-  phase: values.phase,
-  sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
-  startedAt: new Date().toISOString(),
-  steps: [],
-  reloadStartup: [],
-  pageErrors: [],
-  frames: [],
-};
+const { appDir, stage, receipt } = prepareRecordedSession({ phased: true, reloadStartup: [] });
 async function driveTrackViewSession(page, startRecording) {
   await startRecording();
   const name = `Track session ${Date.now()}`;

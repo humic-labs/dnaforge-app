@@ -1,31 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect } from '@playwright/test';
-import { runRecordedSession } from './lib/recorded-native-session.mjs';
+import { prepareRecordedSession, runRecordedSession } from './lib/recorded-native-session.mjs';
 
-const { values } = parseArgs({
-  options: { out: { type: 'string' } },
-});
-assert.ok(values.out, 'Use --out with an absolute durable evidence directory');
-const out = resolve(values.out);
-const stage = out;
-mkdirSync(join(stage, 'frames'), { recursive: true });
-const root = resolve(
-  process.env.DNAFORGE_VERIFY_ROOT ?? resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-);
-const appDir = join(root, 'apps/desktop');
-const receipt = {
-  workflow: 'genome-session',
-  sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
-  startedAt: new Date().toISOString(),
-  steps: [],
-  pageErrors: [],
-  frames: [],
-};
+const { appDir, root, stage, receipt } = prepareRecordedSession({ workflow: 'genome-session' });
 async function driveGenomeSession(page, startRecording) {
   await startRecording();
   page.on('response', (response) => {
