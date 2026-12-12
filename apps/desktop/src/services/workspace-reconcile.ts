@@ -32,7 +32,6 @@ import { HARD_CAP_BYTES } from '../shared/oversized-guard';
 import {
   reconcileNativeWorkspaceManifest,
   type NativeWorkspaceManifestReconcileResult,
-  type NativeWorkspaceManifestFileBinding,
 } from './native-workspace-manifest-reconcile';
 import type {
   WorkspaceArtifactDiscoveryResult,
@@ -178,7 +177,6 @@ async function reconcileWorkspaceRootWithinMutation(
       {
         signal,
         nativeSequenceBindings: nativeManifest.atomicSequenceBindings,
-        nativeFileBindings: nativeManifest.fileBindings,
         acceptedPaths: options.acceptedPaths,
         acceptedResourceIds: options.acceptedResourceIds,
         mutationToken: options.mutationToken,
@@ -218,7 +216,6 @@ async function reconcileWorkspaceRootWithinMutation(
         rootPath,
         signal,
         options.mutationToken,
-        nativeManifest.fileBindings,
         options.acceptedPaths
       );
     } else {
@@ -243,14 +240,12 @@ async function reconcileWorkspaceRootWithinMutation(
               discovery,
               signal,
               options.mutationToken,
-              nativeManifest.fileBindings,
               options.acceptedPaths
             )
           : await reconcileWorkspaceRootByFsWalk(
               rootPath,
               signal,
               options.mutationToken,
-              nativeManifest.fileBindings,
               options.acceptedPaths
             );
         if (discovery.catalogProjection) {
@@ -385,12 +380,10 @@ function entityTypeForKind(fileKind: string, path: string): CatalogEntityType | 
 async function existingFileEntityType(
   fileKind: string,
   path: string,
-  knownFile: DBCatalogEntityFile | undefined,
-  nativeBinding: NativeWorkspaceManifestFileBinding | undefined
+  knownFile: DBCatalogEntityFile | undefined
 ): Promise<CatalogEntityType | null> {
   const inferred = entityTypeForKind(fileKind, path);
   if (fileKind !== 'fasta' || !knownFile) return inferred;
-  if (nativeBinding?.entityId === knownFile.entity_id) return nativeBinding.type;
   const current = await getCatalogEntity(knownFile.entity_id);
   return current?.type === 'protein' || current?.type === 'sequence' ? current.type : inferred;
 }
@@ -400,7 +393,6 @@ async function reconcileWorkspaceProjection(
   discovery: WorkspaceArtifactDiscoveryResult,
   signal?: AbortSignal,
   mutationToken?: string,
-  nativeFileBindings: ReadonlyArray<NativeWorkspaceManifestFileBinding> = [],
   acceptedPaths: readonly string[] = []
 ): Promise<WorkspaceReconcileResult> {
   const projection = discovery.catalogProjection;
@@ -413,7 +405,6 @@ async function reconcileWorkspaceProjection(
   const knownByPath = new Map(
     (await getCatalogFilesUnderPath(rootPath)).map((file) => [file.path, file])
   );
-  const nativeByPath = new Map(nativeFileBindings.map((binding) => [binding.path, binding]));
   const accepted = new Set(acceptedPaths);
 
   for (const metaPath of discovery.entityArtifactPaths) {
@@ -443,8 +434,7 @@ async function reconcileWorkspaceProjection(
       const entityType = await existingFileEntityType(
         candidate.fileKind,
         candidate.path,
-        knownByPath.get(candidate.path),
-        nativeByPath.get(candidate.path)
+        knownByPath.get(candidate.path)
       );
       if (!entityType) continue;
       if (candidate.fileKind === 'waypoint-notebook' || candidate.fileKind === 'waypoint-design') {
@@ -568,7 +558,6 @@ async function reconcileWorkspaceRootByFsWalk(
   rootPath: string,
   signal?: AbortSignal,
   mutationToken?: string,
-  nativeFileBindings: ReadonlyArray<NativeWorkspaceManifestFileBinding> = [],
   acceptedPaths: readonly string[] = []
 ): Promise<WorkspaceReconcileResult> {
   signal?.throwIfAborted();
@@ -582,7 +571,6 @@ async function reconcileWorkspaceRootByFsWalk(
   const knownByPath = new Map<string, DBCatalogEntityFile>(
     knownBeforeScan.map((file) => [file.path, file])
   );
-  const nativeByPath = new Map(nativeFileBindings.map((binding) => [binding.path, binding]));
   const currentRegistryFiles: CurrentRegistryFile[] = [];
   const pendingRegistryFiles: PendingRegistryFile[] = [];
 
@@ -768,8 +756,7 @@ async function reconcileWorkspaceRootByFsWalk(
         const entityType = await existingFileEntityType(
           fileKind,
           resolvedPath,
-          knownByPath.get(resolvedPath),
-          nativeByPath.get(resolvedPath)
+          knownByPath.get(resolvedPath)
         );
         if (!entityType) continue;
         if (fileKind === 'waypoint-notebook' || fileKind === 'waypoint-design') {
