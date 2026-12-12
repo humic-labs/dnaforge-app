@@ -19,7 +19,7 @@ import {
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { randomBytes } from 'crypto';
-import { createServer } from 'net';
+import { loopbackPortIsReleased, reserveLoopbackPort } from './fixtures/loopback-port-state';
 import type { InstalledMainTestGlobals } from '../../apps/desktop/src/main/test-bridge';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { createElectronMcpStdioTransport } from './helpers/mcp-stdio-launch';
@@ -137,7 +137,7 @@ async function launchSupervisorApp(
     windowTimeoutMs?: number;
   } = {}
 ): Promise<SupervisorApp> {
-  const fixturePort = options.ownedRuntime ? await unusedLoopbackPort() : undefined;
+  const fixturePort = options.ownedRuntime ? await reserveLoopbackPort() : undefined;
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const ownsUserData = options.userData === undefined;
   const userData =
@@ -231,21 +231,6 @@ async function launchSupervisorApp(
     }
     throw error;
   }
-}
-
-async function unusedLoopbackPort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  const port = address && typeof address === 'object' ? address.port : 0;
-  await new Promise<void>((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()));
-  });
-  if (!port) throw new Error('failed to reserve an unconfigured-sidecar test port');
-  return port;
 }
 
 async function launchUnconfiguredSidecar(port: number, stateDir: string): Promise<ChildProcess> {
@@ -1250,7 +1235,7 @@ test('preserves an admitted action identity across a sidecar crash', async () =>
 test('an unconfigured listener fails fast as a foreign sidecar instead of timing out', async () => {
   let ctx: SupervisorApp | null = null;
   let foreignSidecar: ChildProcess | null = null;
-  const port = await unusedLoopbackPort();
+  const port = await reserveLoopbackPort();
   const stateDir = mkdtempSync(join(tmpdir(), 'dnaforge-foreign-sidecar-'));
   try {
     foreignSidecar = await launchUnconfiguredSidecar(port, stateDir);
@@ -1315,12 +1300,11 @@ test('normal app close waits for the owned sidecar listeners to exit', async () 
     const { app, page } = ctx;
     await expect.poll(() => acceptedSidecarStatus(page), { timeout: 60_000 }).toBe('ready');
 
-    const port = sidecarPort(await acceptedSidecarApiUrl(page));
-    const ownedPids = sidecarListenerPids(port);
-    expect(ownedPids.length).toBeGreaterThan(0);
+    const apiUrl = await acceptedSidecarApiUrl(page);
+    expect(sidecarListenerPids(sidecarPort(apiUrl)).length).toBeGreaterThan(0);
 
     await app.close();
-    await waitForListenerPidsToExit(port, ownedPids);
+    await expect.poll(() => loopbackPortIsReleased(apiUrl), { timeout: 10_000 }).toBe(true);
   } finally {
     await cleanupSupervisorApp(ctx);
   }
