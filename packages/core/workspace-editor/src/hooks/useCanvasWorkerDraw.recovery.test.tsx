@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { StrictMode, useLayoutEffect, useRef, useState } from 'react';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,7 +32,7 @@ const workerInstances = vi.hoisted(
       messages: MainToWorkerMessage[];
     }>
 );
-const workerControl = vi.hoisted(() => ({ initBehavior: 'throw' as 'throw' | 'ready' }));
+const workerControl = vi.hoisted(() => ({ initBehavior: 'throw' as 'throw' | 'ready' | 'hold' | 'ping-throw' }));
 const renderSequenceMock = vi.hoisted(() =>
   vi.fn(() => ({
     renderedPrimers: [],
@@ -57,6 +57,7 @@ vi.mock('../canvas-render-worker?worker&inline', () => ({
     postMessage(message: MainToWorkerMessage): void {
       this.messages.push(message);
       if (message.type === 'ping') {
+        if (workerControl.initBehavior === 'ping-throw') throw new Error('injected ping failure');
         queueMicrotask(() => this.onmessage?.({ data: { type: 'pong' } } as MessageEvent));
         return;
       }
@@ -64,7 +65,9 @@ vi.mock('../canvas-render-worker?worker&inline', () => ({
       if (workerControl.initBehavior === 'throw') {
         throw new Error('injected init post failure');
       }
-      queueMicrotask(() => this.onmessage?.({ data: { type: 'ready' } } as MessageEvent));
+      if (workerControl.initBehavior === 'ready') {
+        queueMicrotask(() => this.onmessage?.({ data: { type: 'ready' } } as MessageEvent));
+      }
     }
   },
 }));
@@ -464,6 +467,48 @@ describe('useCanvasWorkerDraw transferred-canvas recovery', () => {
       surface: 'sequence_canvas',
     });
     expect(second).not.toHaveBeenCalled();
+  });
+
+  it.each(['error', 'timeout'])('recovers a single pending worker after %s', async (failure) => {
+    workerControl.initBehavior = 'hold';
+    const mounted = render(
+      <StrictMode>
+        <RecoveryHarness />
+      </StrictMode>
+    );
+    const original = mounted.container.querySelector<HTMLCanvasElement>(
+      '[data-testid="main-canvas"]'
+    )!;
+    const widthChanges = vi.spyOn(original, 'width', 'set');
+    const heightChanges = vi.spyOn(original, 'height', 'set');
+    await waitFor(() => expect(workerInstances[0]?.messages.map((m) => m.type)).toContain('init'));
+    expect(workerInstances).toHaveLength(1);
+    expect(HTMLCanvasElement.prototype.transferControlToOffscreen).toHaveBeenCalledOnce();
+    expect(renderSequenceMock).not.toHaveBeenCalled();
+
+    const worker = workerInstances[0]!;
+    if (failure === 'error') {
+      act(() =>
+        worker.onerror?.(new ErrorEvent('error', { message: 'worker failed before ready' }))
+      );
+    }
+    await waitFor(() => expect(worker.terminate).toHaveBeenCalledOnce(), { timeout: 3000 });
+    expect(mounted.getByTestId('main-canvas')).not.toBe(original);
+    await waitFor(() => expect(renderSequenceMock).toHaveBeenCalled());
+    expect(vi.mocked(HTMLCanvasElement.prototype.getContext).mock.contexts).not.toContain(original);
+    expect(widthChanges).not.toHaveBeenCalled();
+    expect(heightChanges).not.toHaveBeenCalled();
+  });
+
+  it('releases the worker after a failed ping and draws on the original canvas', async () => {
+    workerControl.initBehavior = 'ping-throw';
+    const mounted = render(<RecoveryHarness />);
+    await waitFor(() => expect(workerInstances[0]?.terminate).toHaveBeenCalledOnce());
+    expect(HTMLCanvasElement.prototype.transferControlToOffscreen).not.toHaveBeenCalled();
+    await waitFor(() => expect(renderSequenceMock).toHaveBeenCalled());
+    expect(vi.mocked(HTMLCanvasElement.prototype.getContext).mock.contexts).toContain(
+      mounted.getByTestId('main-canvas')
+    );
   });
 
   it('remounts the transferred canvas and paints through fallback when init post throws', async () => {

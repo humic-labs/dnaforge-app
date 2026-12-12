@@ -1,24 +1,34 @@
 // @vitest-environment node
 
-import { describe, it, expect } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { withTemporaryDirectory } from '../../test/fixtures/temporary-directories';
-import { execSync } from 'child_process';
-import { writeFileSync, readFileSync } from 'fs';
-import { join } from 'path';
+import {
+  gitAdd,
+  gitCommitFile,
+  gitFileLog,
+  gitRepoRoot,
+  gitRevertFile,
+  gitShowCommit,
+  gitStatus,
+} from './git';
 
-function git(args: string, cwd: string): string {
-  try {
-    return execSync(`git ${args}`, {
-      cwd,
-      encoding: 'utf-8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }).trim();
-  } catch (err: unknown) {
-    const e = err as { status?: number; stderr?: Buffer };
-    if (e.stderr?.toString().includes('does not have any commits')) return '';
-    throw err;
-  }
-}
+vi.mock('../../platform', () => ({
+  platform: () => ({
+    shell: {
+      execute(command: string, args: string[], cwd: string) {
+        const { status, stdout, stderr, error } = spawnSync(command, args, {
+          cwd,
+          encoding: 'utf8',
+        });
+        if (error) throw error;
+        return { code: status, stdout, stderr };
+      },
+    },
+  }),
+}));
 
 const SAMPLE_GENBANK = `LOCUS       pTest                   20 bp    DNA     circular
 DEFINITION  Test plasmid.
@@ -40,124 +50,57 @@ ORIGIN
 //
 `;
 
-describe('Git integration (real repo)', () => {
-  let repoDir: string;
-  let filePath: string;
+describe('workspace file history', () => {
+  let root: string;
+  let file: string;
 
-  withTemporaryDirectory('waypoint-git-test-', (temporaryDirectory) => {
-    repoDir = temporaryDirectory;
-    git('init', repoDir);
-    git('config user.email "test@test.com"', repoDir);
-    git('config user.name "Test"', repoDir);
-
-    filePath = join(repoDir, 'test.gb');
-    writeFileSync(filePath, SAMPLE_GENBANK);
+  withTemporaryDirectory('waypoint-git-test-', (dir) => {
+    root = realpathSync(dir);
+    file = join(root, 'test.gb');
+    for (const args of [
+      ['init'],
+      ['config', 'user.email', 'test@test.com'],
+      ['config', 'user.name', 'Test'],
+    ]) {
+      execFileSync('git', args, { cwd: root, stdio: 'pipe' });
+    }
+    writeFileSync(file, SAMPLE_GENBANK);
   });
 
-  it('gitRepoRoot: finds repo root from file path', () => {
-    const root = git('rev-parse --show-toplevel', repoDir);
-    const normalize = (p: string) => p.replace(/^\/private/, '');
-    expect(normalize(root)).toBe(normalize(repoDir));
+  it('finds the repository and reverts to the index before the first commit', async () => {
+    expect(await gitRepoRoot(file)).toBe(root);
+    expect(await gitFileLog(file, root)).toEqual([]);
+    await gitAdd(root, [file]);
+    expect(await gitFileLog(file, root)).toEqual([]);
+    writeFileSync(file, EDITED_GENBANK);
+    await gitRevertFile(file, root);
+    expect(readFileSync(file, 'utf8')).toBe(SAMPLE_GENBANK);
   });
 
-  it('gitFileLog: returns empty for untracked file', () => {
-    const log = git('log --format=%H --follow -20 -- test.gb', repoDir).trim();
-    expect(log).toBe('');
-  });
+  it('records a staged baseline, reverts working changes, and reads both committed versions', async () => {
+    await gitAdd(root, [file]);
+    await gitCommitFile(file, 'Initial version', root);
+    const baseline = await gitFileLog(file, root);
+    expect(baseline.map((commit) => commit.message)).toEqual(['Initial version']);
+    const first = baseline[0]!.hash;
 
-  it('gitFileLog: returns empty for staged-but-uncommitted file', () => {
-    git('add test.gb', repoDir);
-    const log = git('log --format=%H --follow -20 -- test.gb', repoDir).trim();
-    expect(log).toBe('');
-  });
+    writeFileSync(file, EDITED_GENBANK);
+    expect((await gitStatus(root)).get('test.gb')).toBe('modified');
+    expect(execFileSync('git', ['diff', '--', file], { cwd: root, encoding: 'utf8' })).toContain(
+      'ccc'
+    );
+    expect(await gitShowCommit(file, first, root)).toBe(SAMPLE_GENBANK);
+    await gitRevertFile(file, root);
+    expect(readFileSync(file, 'utf8')).toBe(SAMPLE_GENBANK);
 
-  it('auto-commit baseline: gitCommitFile creates first commit for staged file', () => {
-    git('add test.gb', repoDir);
-
-    git('add -- test.gb', repoDir);
-    git('commit -m "Initial version" -- test.gb', repoDir);
-
-    const log = git('log --format=%H --follow -20 -- test.gb', repoDir).trim();
-    expect(log).not.toBe('');
-    const commitCount = log.split('\n').filter(Boolean).length;
-    expect(commitCount).toBe(1);
-  });
-
-  it('after baseline commit, edits produce a diff', () => {
-    git('add test.gb', repoDir);
-    git('commit -m "Initial version" -- test.gb', repoDir);
-
-    writeFileSync(filePath, EDITED_GENBANK);
-
-    const status = git('status --short -- test.gb', repoDir);
-    expect(status).toContain('M');
-
-    const diff = git('diff -- test.gb', repoDir);
-    expect(diff).toContain('ccc');
-  });
-
-  it('gitShowCommit: retrieves file content at a specific commit', () => {
-    git('add test.gb', repoDir);
-    git('commit -m "Initial version" -- test.gb', repoDir);
-    const hash = git('log --format=%H -1 -- test.gb', repoDir);
-
-    writeFileSync(filePath, EDITED_GENBANK);
-
-    const relPath = git('ls-files --full-name -- test.gb', repoDir);
-    const content = git(`show ${hash}:${relPath}`, repoDir);
-    expect(content).toContain('atcgatcgat cgatcgatcg');
-    expect(content).not.toContain('ccc');
-  });
-
-  it('gitRevertFile: reverts to index (staged version)', () => {
-    git('add test.gb', repoDir);
-
-    writeFileSync(filePath, EDITED_GENBANK);
-
-    expect(readFileSync(filePath, 'utf-8')).toContain('ccc');
-
-    git('checkout -- test.gb', repoDir);
-
-    const reverted = readFileSync(filePath, 'utf-8');
-    expect(reverted).toContain('atcgatcgat cgatcgatcg');
-    expect(reverted).not.toContain('ccc');
-  });
-
-  it('gitRevertFile: reverts to HEAD after commit', () => {
-    git('add test.gb', repoDir);
-    git('commit -m "Initial version" -- test.gb', repoDir);
-
-    writeFileSync(filePath, EDITED_GENBANK);
-    expect(readFileSync(filePath, 'utf-8')).toContain('ccc');
-
-    git('checkout -- test.gb', repoDir);
-
-    const reverted = readFileSync(filePath, 'utf-8');
-    expect(reverted).not.toContain('ccc');
-  });
-
-  it('full workflow: baseline → edit → commit → diff against baseline', () => {
-    git('add test.gb', repoDir);
-    git('commit -m "Initial version" -- test.gb', repoDir);
-    const baselineHash = git('log --format=%H -1 -- test.gb', repoDir);
-
-    writeFileSync(filePath, EDITED_GENBANK);
-
-    git('add -- test.gb', repoDir);
-    git('commit -m "Added insertion" -- test.gb', repoDir);
-    const editHash = git('log --format=%H -1 -- test.gb', repoDir);
-
-    expect(editHash).not.toBe(baselineHash);
-
-    const relPath = git('ls-files --full-name -- test.gb', repoDir);
-    const baselineContent = git(`show ${baselineHash}:${relPath}`, repoDir);
-    const editContent = git(`show ${editHash}:${relPath}`, repoDir);
-
-    expect(baselineContent).toContain('atcgatcgat cgatcgatcg');
-    expect(baselineContent).not.toContain('ccc');
-    expect(editContent).toContain('ccc');
-
-    const log = git('log --format=%H --follow -20 -- test.gb', repoDir);
-    expect(log.split('\n').filter(Boolean)).toHaveLength(2);
+    writeFileSync(file, EDITED_GENBANK);
+    await gitCommitFile(file, 'Added insertion', root);
+    const history = await gitFileLog(file, root);
+    expect(history.map((commit) => commit.message)).toEqual(['Added insertion', 'Initial version']);
+    const latest = history[0]!.hash;
+    expect(latest).not.toBe(first);
+    expect(history[1]!.hash).toBe(first);
+    expect(await gitShowCommit(file, first, root)).toBe(SAMPLE_GENBANK);
+    expect(await gitShowCommit(file, latest, root)).toBe(EDITED_GENBANK);
   });
 });
