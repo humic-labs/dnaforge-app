@@ -269,8 +269,7 @@ describe('indexWorkspaceHeadIntoCatalog (S3 renderer half)', () => {
               modifiedAt: 100,
             },
           ],
-        }),
-        { nativeFileBindings: [{ path, entityId, type: source.type }] }
+        })
       );
       expect(result.errors).toEqual([]);
       expect(result.registered).toBe(1);

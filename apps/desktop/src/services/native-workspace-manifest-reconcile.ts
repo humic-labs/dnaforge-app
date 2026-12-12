@@ -9,14 +9,12 @@ import {
   deleteCatalogWorkspacePlacement,
   getCatalogEntity,
   getCurrentCatalogFileForEntity,
-  getCatalogEventsForEntity,
   linkCatalogEntities,
   recordCatalogEvent,
   registerCatalogEntity,
   resolveWorkspaceScope,
   updateCatalogEntityMetadata,
   writeCatalogWorkspacePlacement,
-  type CatalogEntityType,
 } from '../db/workspace-catalog';
 import { restoreProviderBinding } from '../db/catalog-provider-bindings';
 import { resolveArtifactFile, workspaceArtifactSourcesMatch } from '../db/workspace-artifacts';
@@ -43,12 +41,6 @@ import {
   type NativeWorkspaceManifestAnyEntity,
 } from '../shared/native-workspace-manifest';
 
-export type NativeWorkspaceManifestFileBinding = {
-  path: string;
-  entityId: string;
-  type: CatalogEntityType;
-};
-
 export type NativeWorkspaceManifestReconcileResult = {
   present: boolean;
   entities: number;
@@ -57,7 +49,6 @@ export type NativeWorkspaceManifestReconcileResult = {
   events: number;
   providerBindings: number;
   atomicSequenceBindings?: ReadonlyArray<{ path: string; entityId: string }>;
-  fileBindings?: ReadonlyArray<NativeWorkspaceManifestFileBinding>;
   notebookBindingPass?: NotebookBindingPass;
 };
 
@@ -174,9 +165,6 @@ export async function reconcileNativeWorkspaceManifest(
     atomicSequenceBindings: mapAtomicSequenceBindings(manifest.entities, root, scope).filter(
       (binding) => !accepted.has(binding.entityId)
     ),
-    fileBindings: (await checkedNativeFileBindings(manifest.entities, root, entityIds)).filter(
-      (binding) => !accepted.has(binding.entityId)
-    ),
   };
 }
 
@@ -214,21 +202,18 @@ async function restoreNativeCatalogReferences({
   return providerBindings;
 }
 
+function* catalogIdBatches(values: (string | undefined)[]) {
+  const ids = [...new Set(values.filter((id): id is string => id !== undefined))];
+  for (let offset = 0; offset < ids.length; offset += 200) yield ids.slice(offset, offset + 200);
+}
+
 async function restoreNativeCatalogLinks(
   manifest: ReturnType<typeof parseNativeWorkspaceManifest>,
   entityIds: ReadonlyMap<string, string>,
   recordRawIds: ReadonlySet<string>
 ): Promise<void> {
   const existingLinks = new Map<string, { confidence: string; evidence: string | null }>();
-  const sourceIds = [
-    ...new Set(
-      manifest.links
-        .map((link) => entityIds.get(link.sourceId))
-        .filter((id): id is string => id !== undefined)
-    ),
-  ];
-  for (let offset = 0; offset < sourceIds.length; offset += 200) {
-    const ids = sourceIds.slice(offset, offset + 200);
+  for (const ids of catalogIdBatches(manifest.links.map((link) => entityIds.get(link.sourceId)))) {
     const rows = await platform().db.select<
       Array<{
         source_entity_id: string;
@@ -308,19 +293,20 @@ async function restoreNativeCatalogEvents(
   entityIds: ReadonlyMap<string, string>,
   scope: NativeWorkspaceScope
 ): Promise<void> {
-  const existingEventIds = new Map<string, Set<string>>();
-  for (const event of manifest.events ?? []) {
+  const events = manifest.events ?? [];
+  const owners = new Map<string, string>();
+  for (const ids of catalogIdBatches(events.map((event) => scopedProjectionId(scope, event.id)))) {
+    const rows = await platform().db.select<Array<{ id: string; entity_id: string }>>(
+      `SELECT id,entity_id FROM catalog_entity_events WHERE id IN (${ids.map(() => '?').join(',')})`,
+      ids
+    );
+    for (const row of rows) owners.set(row.id, row.entity_id);
+  }
+  for (const event of events) {
     const entityId = entityIds.get(event.entityId);
     if (!entityId) throw new Error('Native workspace event references an unknown entity.');
     const eventId = scopedProjectionId(scope, event.id);
-    let entityEventIds = existingEventIds.get(entityId);
-    if (!entityEventIds) {
-      entityEventIds = new Set(
-        (await getCatalogEventsForEntity(entityId)).map((existing) => existing.id)
-      );
-      existingEventIds.set(entityId, entityEventIds);
-    }
-    if (entityEventIds.has(eventId)) continue;
+    if (owners.get(eventId) === entityId) continue;
     await recordCatalogEvent({
       id: eventId,
       entityId,
@@ -330,7 +316,7 @@ async function restoreNativeCatalogEvents(
       ...(event.payload !== undefined ? { payload: event.payload } : {}),
       createdAt: event.createdAt,
     });
-    entityEventIds.add(eventId);
+    owners.set(eventId, entityId);
   }
 }
 
@@ -719,15 +705,7 @@ async function restoreNativeLimsLinks({
   entityIds,
 }: RestoreNativeLimsLinksArgs): Promise<void> {
   const existingLimsLinks = new Set<string>();
-  const fromIds = [
-    ...new Set(
-      links
-        .map((link) => entityIds.get(link.fromEntityId))
-        .filter((id): id is string => id !== undefined)
-    ),
-  ];
-  for (let offset = 0; offset < fromIds.length; offset += 200) {
-    const ids = fromIds.slice(offset, offset + 200);
+  for (const ids of catalogIdBatches(links.map((link) => entityIds.get(link.fromEntityId)))) {
     const rows = await platform().db.select<
       Array<{ from_entity_id: string; to_entity_id: string; type: string }>
     >(
@@ -761,26 +739,6 @@ async function restoreNativeLimsLinks({
     );
     existingLimsLinks.add(tuple);
   }
-}
-
-async function checkedNativeFileBindings(
-  entities: ReadonlyArray<NativeWorkspaceManifestAnyEntity>,
-  root: string,
-  entityIds: ReadonlyMap<string, string>
-): Promise<NativeWorkspaceManifestFileBinding[]> {
-  const bindings: NativeWorkspaceManifestFileBinding[] = [];
-  for (const entity of entities) {
-    if (entity.type !== 'sequence' && entity.type !== 'protein') continue;
-    const relativePath = nativeWorkspaceEntityPrimaryFile(entity);
-    const entityId = entityIds.get(entity.id);
-    if (!relativePath || !entityId) continue;
-    const binding = await getCurrentCatalogFileForEntity(entityId);
-    if (binding?.path !== `${root}/${relativePath}` || binding.status !== 'current') continue;
-    const current = await getCatalogEntity(entityId);
-    if (current?.type !== entity.type) continue;
-    bindings.push({ path: binding.path, entityId, type: current.type });
-  }
-  return bindings;
 }
 
 function mapAtomicSequenceBindings(

@@ -26,7 +26,6 @@ import {
 } from '../shared/catalog-file-kind';
 import { reconcileNativeScientificPackage } from './native-scientific-package-reconcile';
 import { reconcileSequencePackageCatalogEntity } from './sequence-package-catalog-reconcile';
-import type { NativeWorkspaceManifestFileBinding } from './native-workspace-manifest-reconcile';
 import { getTabTypeForFile } from '../utils/fileTypes';
 
 export type ManagedHeadReader = (
@@ -123,7 +122,6 @@ export async function indexWorkspaceHeadIntoCatalog(
     signal?: AbortSignal;
     mutationToken?: string;
     nativeSequenceBindings?: ReadonlyArray<{ path: string; entityId: string }>;
-    nativeFileBindings?: ReadonlyArray<NativeWorkspaceManifestFileBinding>;
     pendingSequenceDocument?: ManagedSequenceDocumentRef;
     acceptedPaths?: readonly string[];
     acceptedResourceIds?: readonly string[];
@@ -159,9 +157,6 @@ export async function indexWorkspaceHeadIntoCatalog(
   const knownByPath = new Map(knownBeforeHeadRead.map((file) => [file.path, file]));
   const nativeByPath = new Map(
     options.nativeSequenceBindings?.map((binding) => [binding.path, binding.entityId])
-  );
-  const checkedFilesByPath = new Map(
-    options.nativeFileBindings?.map((binding) => [binding.path, binding])
   );
   const nativeFingerprints: CurrentCatalogFileFingerprint[] = [];
   const preserveRelPaths = knownBeforeHeadRead
@@ -369,19 +364,9 @@ export async function indexWorkspaceHeadIntoCatalog(
         : getTabTypeForFile(absPath) === 'protein'
           ? ('protein' as const)
           : ('sequence' as const);
-      const knownFile = knownByPath.get(absPath);
-      if (fileKind === 'fasta' && knownFile) {
-        const checked = checkedFilesByPath.get(absPath);
-        if (
-          checked?.entityId === knownFile.entity_id &&
-          (checked.type === 'protein' || checked.type === 'sequence')
-        ) {
-          entityType = checked.type;
-        } else {
-          const current = await getCatalogEntity(knownFile.entity_id);
-          if (current?.type === 'protein' || current?.type === 'sequence')
-            entityType = current.type;
-        }
+      if (fileKind === 'fasta' && known) {
+        const current = await getCatalogEntity(known.entity_id);
+        if (current?.type === 'protein' || current?.type === 'sequence') entityType = current.type;
       }
       await registerWorkspaceFile({
         path: absPath,
