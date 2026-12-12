@@ -302,12 +302,13 @@ export function createNativeNotebookWorkingCopies(options: {
       }
     }
     scope.assertCurrent();
+    const fingerprint = contentFingerprint(result.markdown);
     return {
       ...notebookSourceContent(result.parsed.content),
       title: result.parsed.title,
       updatedAt: result.metadata.updatedAt,
       sizeBytes: Buffer.byteLength(result.markdown),
-      fingerprint: contentFingerprint(result.markdown),
+      fingerprint,
       sourceFileHashes: Object.fromEntries(
         [...reads].map(([path, bytes]) => [
           relative(scope.path, path).replace(/\\/g, '/'),
@@ -322,7 +323,7 @@ export function createNativeNotebookWorkingCopies(options: {
         ...scope,
         title: result.parsed.title,
         content: result.parsed.content,
-        canonicalFingerprint: contentFingerprint(result.markdown),
+        canonicalFingerprint: fingerprint,
       }),
     };
   };
