@@ -1,10 +1,9 @@
+import { migrateLegacyDocumentDrafts } from './migrate-legacy-document-drafts';
 import { installNativeNotebookCatalogPublisher } from './native-notebook-catalog-publisher';
-import { migrateLegacyNotebookDrafts } from '../features/page/notebook-document-client';
 import {
   installFileDocumentClientSync,
   setNativeFileDocumentReadiness,
 } from '../features/workspace/file-document-client';
-import { migrateLegacyFileDrafts } from '../features/workspace/file-document-legacy-client';
 import { platform } from '../platform';
 import { useWorkspaceStore } from '../stores/workspaceStore';
 import {
@@ -12,7 +11,6 @@ import {
   installNativeSequenceDocumentClient,
 } from '../features/sequence/sequence-document-client';
 import { sequenceDocumentModel } from '../features/sequence/store';
-import { migrateLegacySequenceDrafts } from '../features/sequence/legacy-sequence-recovery-client';
 import { reconcileWorkspaceAfterFilesChanged } from './workspace-operations';
 import {
   migratingReconcileCompletedSince,
@@ -105,9 +103,7 @@ export function installNativeDocumentWorkspacePublisher(loadId: string): () => v
       .workspace.setDocumentCommandRoots({ loadId, roots, readableRoots })
       .then(async (enrolled) => {
         if (enrolled && !disposed && key === previous) {
-          await migrateLegacyFileDrafts();
-          await migrateLegacySequenceDrafts();
-          await migrateLegacyNotebookDrafts();
+          await migrateLegacyDocumentDrafts();
           if (!disposed && key === previous) {
             enrollment.readyMark = nextWorkspaceReconcileMark();
             enrollment.ready = true;

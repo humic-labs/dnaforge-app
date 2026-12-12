@@ -20,10 +20,11 @@ const mocks = vi.hoisted(() => ({
   migrate: vi.fn().mockResolvedValue(undefined),
   installSequence: vi.fn(),
   stopSequence: vi.fn(),
-  migrateSequence: vi.fn().mockResolvedValue(undefined),
-  migrateNotebook: vi.fn().mockResolvedValue(undefined),
   refreshSequences: vi.fn(),
   reconcile: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('./migrate-legacy-document-drafts', () => ({
+  migrateLegacyDocumentDrafts: mocks.migrate,
 }));
 vi.mock('./workspace-operations', () => ({
   reconcileWorkspaceAfterFilesChanged: mocks.reconcile,
@@ -32,20 +33,11 @@ vi.mock('../features/workspace/file-document-client', () => ({
   installFileDocumentClientSync: mocks.installSync,
   setNativeFileDocumentReadiness: mocks.setReadiness,
 }));
-vi.mock('../features/workspace/file-document-legacy-client', () => ({
-  migrateLegacyFileDrafts: mocks.migrate,
-}));
 vi.mock('../features/sequence/sequence-document-client', () => ({
   installNativeSequenceDocumentClient: mocks.installSequence,
   getNativeSequenceDocumentClient: () => ({ refreshAvailableDocuments: mocks.refreshSequences }),
 }));
 vi.mock('../features/sequence/store', () => ({ sequenceDocumentModel: {} }));
-vi.mock('../features/sequence/legacy-sequence-recovery-client', () => ({
-  migrateLegacySequenceDrafts: mocks.migrateSequence,
-}));
-vi.mock('../features/page/notebook-document-client', () => ({
-  migrateLegacyNotebookDrafts: mocks.migrateNotebook,
-}));
 vi.mock('./native-notebook-catalog-publisher', () => ({
   installNativeNotebookCatalogPublisher: () => () => {},
 }));
@@ -72,8 +64,6 @@ beforeEach(() => {
   mocks.migrate.mockReset().mockResolvedValue(undefined);
   mocks.installSequence.mockReset().mockReturnValue(mocks.stopSequence);
   mocks.stopSequence.mockReset();
-  mocks.migrateSequence.mockReset().mockResolvedValue(undefined);
-  mocks.migrateNotebook.mockReset().mockResolvedValue(undefined);
   mocks.refreshSequences.mockReset();
   mocks.reconcile.mockReset().mockResolvedValue(undefined);
 });
@@ -141,7 +131,7 @@ it('reconnects cached sequences only after the current workspace enrollment is r
     finish();
     await mocks.setReadiness.mock.calls.at(-1)![0];
     expect(mocks.refreshSequences).toHaveBeenCalledOnce();
-    expect(mocks.migrateSequence).toHaveBeenCalledOnce();
+    expect(mocks.migrate).toHaveBeenCalledOnce();
   } finally {
     stop();
   }
