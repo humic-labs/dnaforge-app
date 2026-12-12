@@ -1012,16 +1012,15 @@ async function recoverOwnedRenderer(state, launchTarget) {
           lastRendererError = { reason: error.message, elapsedMs: Date.now() - startedAt };
           return null;
         });
-        if (observed)
-          lastRenderer = {
-            loadId: observed.startup?.loadId,
-            pageLoaded: observed.startup?.pageLoaded,
-            shellReady: observed.startup?.shellReady,
-            nativePid: observed.runtime?.pid,
-            sidecarPid: observed.runtime?.sidecarPid,
-            sourceCommit: observed.build?.sourceCommit,
-            sourceFingerprint: observed.build?.sourceFingerprint,
-          };
+        if (observed) lastRenderer = {
+          loadId: observed.startup?.loadId,
+          pageLoaded: observed.startup?.pageLoaded,
+          shellReady: observed.startup?.shellReady,
+          nativePid: observed.runtime?.pid,
+          sidecarPid: observed.runtime?.sidecarPid,
+          sourceCommit: observed.build?.sourceCommit,
+          sourceFingerprint: observed.build?.sourceFingerprint,
+        };
         if (
           observed?.startup?.pageLoaded === true &&
           observed.startup.shellReady === true &&
@@ -1350,9 +1349,7 @@ async function stopWorktreeStack(state) {
       verified.add(pid);
     }
   };
-  await assertOwned([
-    ...new Set([...state.debugPids, ...sweep.flatMap(([, port]) => pidsAt(port))]),
-  ]);
+  await assertOwned([...new Set([...state.debugPids, ...sweep.flatMap(([, port]) => pidsAt(port))])]);
   console.log('ELECTRON_DEV_STOPPING');
   printState(state);
   if (!(await terminatePids(state.debugPids, true, graceMs))) return false;
