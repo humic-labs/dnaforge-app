@@ -1,8 +1,8 @@
+import { isWorkspaceCloudSyncEnabled } from './desktop-cloud-features';
 import { toUserMessage } from '@waypoint/user-messages';
 import type { CSSProperties } from 'react';
 import { useAuthStore } from '../../stores/auth-store';
 import { describeWorkspaceSyncDisplay, type WorkspaceSyncTone } from './workspace-sync-display';
-import { useWorkspaceCloudSyncEnabled } from './useWorkspaceCloudSyncEnabled';
 import { useActiveWorkspaceSyncStatus } from './useCloudWorkspaceController';
 import { openCloudSurface } from './cloud-surface-store';
 
@@ -22,7 +22,7 @@ function toneClass(tone: WorkspaceSyncTone): string {
 }
 
 export function SharedProjectStatusChip() {
-  const cloudSyncEnabled = useWorkspaceCloudSyncEnabled();
+  const cloudSyncEnabled = isWorkspaceCloudSyncEnabled();
   const authState = useAuthStore((s) => s.state);
   const signedIn = authState.status === 'signed-in';
   const status = useActiveWorkspaceSyncStatus(cloudSyncEnabled && signedIn);

@@ -1,3 +1,4 @@
+import { isDesktopSignInEnabled, isWorkspaceCloudSyncEnabled } from './desktop-cloud-features';
 import { ActionMenu, type ActionMenuEntry } from '../../components/ActionMenu';
 import { INTERACTION_CLASS, MenuSeparator } from '@waypoint/ui-components';
 import { useEffect, useRef, useState } from 'react';
@@ -12,8 +13,6 @@ import {
   subscribeSettingsEntry,
 } from './cloud-surface-store';
 import { rendererAvatarSrc } from '../../shared/renderer-avatar';
-import { useDesktopSignInEnabled } from './useDesktopSignInEnabled';
-import { useWorkspaceCloudSyncEnabled } from './useWorkspaceCloudSyncEnabled';
 import { useCloudWorkspaceController } from './useCloudWorkspaceController';
 import { CloudWorkspacePanel } from './CloudWorkspacePanel';
 import { CloudProjectList } from './CloudProjectList';
@@ -35,8 +34,8 @@ function ProfileIcon({ className }: { className?: string }) {
 }
 
 export function AccountActivityButton() {
-  const enabled = useDesktopSignInEnabled();
-  const cloudSyncEnabled = useWorkspaceCloudSyncEnabled();
+  const enabled = isDesktopSignInEnabled();
+  const cloudSyncEnabled = isWorkspaceCloudSyncEnabled();
   const state = useAuthStore((s) => s.state);
   const init = useAuthStore((s) => s.init);
   const startSignIn = useAuthStore((s) => s.startSignIn);

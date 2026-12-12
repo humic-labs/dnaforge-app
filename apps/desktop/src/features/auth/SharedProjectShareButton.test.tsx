@@ -1,19 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { openProjectSharing } from './cloud-surface-store';
 
 const h = vi.hoisted(() => ({
-  signInEnabled: true,
-  cloudSyncEnabled: true,
   signedIn: true,
 }));
 
-vi.mock('./useDesktopSignInEnabled', () => ({
-  useDesktopSignInEnabled: () => h.signInEnabled,
-}));
-vi.mock('./useWorkspaceCloudSyncEnabled', () => ({
-  useWorkspaceCloudSyncEnabled: () => h.cloudSyncEnabled,
-}));
 vi.mock('../../stores/auth-store', () => ({
   useAuthStore: (selector: (s: { state: { status: string } }) => unknown) =>
     selector({ state: { status: h.signedIn ? 'signed-in' : 'signed-out' } }),
@@ -24,10 +16,14 @@ vi.mock('./cloud-surface-store', () => ({
 
 import { SharedProjectShareButton } from './SharedProjectShareButton';
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(() => {
+  vi.stubEnv('DEV', false);
+  vi.stubEnv('MODE', 'production');
   cleanup();
-  h.signInEnabled = true;
-  h.cloudSyncEnabled = true;
+  vi.stubEnv('VITE_ENABLE_DESKTOP_SIGNIN', undefined);
+  vi.stubEnv('VITE_ENABLE_WORKSPACE_CLOUD_SYNC', undefined);
   h.signedIn = true;
   vi.mocked(openProjectSharing).mockClear();
 });
@@ -38,7 +34,7 @@ describe('SharedProjectShareButton', () => {
     const { rerender } = render(<SharedProjectShareButton />);
     expect(screen.queryByTestId('shared-project-share')).toBeNull();
     h.signedIn = true;
-    h.cloudSyncEnabled = false;
+    vi.stubEnv('VITE_ENABLE_WORKSPACE_CLOUD_SYNC', 'false');
     rerender(<SharedProjectShareButton />);
     expect(screen.queryByTestId('shared-project-share')).toBeNull();
   });
