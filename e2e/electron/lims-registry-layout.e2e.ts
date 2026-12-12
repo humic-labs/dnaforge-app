@@ -441,6 +441,11 @@ test.describe('LIMS registry layout + infinite-scroll invariants', () => {
     await page.mouse.down();
 
     await page.mouse.move(startX + DRAG / 2, y);
+    await handle.evaluate((element) => {
+      const otherPointer = { bubbles: true, pointerId: 7654, pointerType: 'touch', clientX: 0 };
+      element.dispatchEvent(new PointerEvent('pointermove', otherPointer));
+      element.dispatchEvent(new PointerEvent('pointerup', otherPointer));
+    });
     await page.mouse.move(startX + DRAG, y);
     await page.mouse.up();
 

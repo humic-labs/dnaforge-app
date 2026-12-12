@@ -6,6 +6,7 @@ import {
   type UserMessage,
 } from '@waypoint/user-messages';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { ColumnWidthHandle, useStoredColumnWidths } from '../../../components/ColumnWidthHandle';
 import { CheckIcon, SearchIcon } from '../../../components/icons/glyphs';
 import type { UcscCatalogLeaf } from '@waypoint/genome-data';
 import {
@@ -80,21 +81,7 @@ export function CatalogTrackTable({
   const [sort, setSort] = useState<CatalogTableSort | null>(null);
   const [chosenVersions, setChosenVersions] = useState<Readonly<Record<string, string>>>({});
   const [openFilterId, setOpenFilterId] = useState<string | null>(null);
-  const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => {
-    try {
-      const stored: unknown = JSON.parse(localStorage.getItem(COLUMN_WIDTHS_KEY) ?? '{}');
-      return stored && typeof stored === 'object'
-        ? Object.fromEntries(
-            Object.entries(stored).filter(
-              ([, width]) => typeof width === 'number' && Number.isFinite(width) && width >= 48
-            )
-          )
-        : {};
-    } catch {
-      return {};
-    }
-  });
-  const resizeCleanupRef = useRef<(() => void) | null>(null);
+  const columnSizing = useStoredColumnWidths(COLUMN_WIDTHS_KEY);
   const sentinelRef = useRef<HTMLTableRowElement>(null);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [columnQuery, setColumnQuery] = useState('');
@@ -120,7 +107,7 @@ export function CatalogTrackTable({
   const hasMore = visibleRows.length < rows.length;
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
-  const widths = visibleColumns.map((c) => columnWidths[c.id] ?? c.width);
+  const widths = visibleColumns.map((c) => columnSizing.widths[c.id] ?? c.width);
   const gridStyle = {
     gridTemplateColumns: [...widths, ACTION_WIDTH].map((width) => `${width}px`).join(' '),
     columnGap: COLUMN_GAP,
@@ -152,31 +139,6 @@ export function CatalogTrackTable({
     observer.observe(sentinelRef.current);
     return () => observer.disconnect();
   }, [rows, hasMore, count]);
-  useEffect(() => () => resizeCleanupRef.current?.(), []);
-
-  const resizeColumn = (id: string, startX: number, startWidth: number) => {
-    resizeCleanupRef.current?.();
-    const move = (event: PointerEvent) =>
-      setColumnWidths((current) => ({
-        ...current,
-        [id]: Math.max(48, startWidth + event.clientX - startX),
-      }));
-    const detach = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', finish);
-      resizeCleanupRef.current = null;
-    };
-    const finish = () => {
-      detach();
-      setColumnWidths((current) => {
-        localStorage.setItem(COLUMN_WIDTHS_KEY, JSON.stringify(current));
-        return current;
-      });
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', finish);
-    resizeCleanupRef.current = detach;
-  };
   useEffect(() => {
     const id = revealColumnRef.current;
     if (!id) return;
@@ -332,8 +294,7 @@ export function CatalogTrackTable({
                     setSort(null);
                     setColumnQuery('');
                     setOpenFilterId(null);
-                    setColumnWidths({});
-                    localStorage.removeItem(COLUMN_WIDTHS_KEY);
+                    columnSizing.reset();
                   }}
                   className={`${controlClass} mt-2`}
                 >
@@ -440,24 +401,12 @@ export function CatalogTrackTable({
                         <SearchIcon size={14} strokeWidth={2.5} />
                       </button>
                     )}
-                    <span
-                      role="separator"
-                      aria-label={`Resize ${column.label} column`}
-                      aria-orientation="vertical"
-                      title="Drag to resize"
-                      onPointerDown={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        resizeColumn(
-                          column.id,
-                          event.clientX,
-                          columnWidths[column.id] ?? column.width
-                        );
-                      }}
-                      className="group absolute right-0 top-0 z-10 flex h-full w-2 translate-x-full cursor-col-resize justify-center"
-                    >
-                      <span className="h-full w-0.5 rounded-full bg-fg-subtle/40 transition-colors group-hover:bg-accent" />
-                    </span>
+                    <ColumnWidthHandle
+                      label={`Resize ${column.label} column`}
+                      sizing={columnSizing}
+                      column={column.id}
+                      defaultWidth={column.width}
+                    />
                   </th>
                 );
               })}

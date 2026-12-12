@@ -93,6 +93,8 @@ import {
 } from './workbook-review';
 import {
   REGISTRY_GRID_BASE,
+  REGISTRY_COLUMN_WIDTHS_KEY,
+  REGISTRY_DEFAULT_WIDTHS,
   REGISTRY_PAGE_SIZE,
   REGISTRY_SORT_OPTIONS,
   STATUS_FILTER_OPTIONS,
@@ -107,7 +109,7 @@ import {
   type RegistryPresentationRequest,
 } from '../lims-overlay-store';
 import { initialRegistryViewState, registryViewReducer } from '../registry-view-state';
-import { useRegistryColumnResize } from './registry/useRegistryColumnResize';
+import { useStoredColumnWidths } from '../../../components/ColumnWidthHandle';
 import { RegistryFilterPopover } from './registry/RegistryFilterPopover';
 import { RegistryFilters, type RegistryFilterFacet } from './registry/RegistryFilters';
 import { RegistryCompactDrawer } from './registry/RegistryCompactDrawer';
@@ -317,7 +319,7 @@ export function LimsPanel({
       });
     };
   }, [cancelRegistryPresentation]);
-  const { registryColumnWidths, startRegistryColumnResize } = useRegistryColumnResize();
+  const registrySizing = useStoredColumnWidths(REGISTRY_COLUMN_WIDTHS_KEY, REGISTRY_DEFAULT_WIDTHS);
   const selectedSchemaKinds = registryCategoricalFilters.kind ?? [];
   const selectedTableSchema =
     selectedSchemaKinds.length === 1
@@ -349,10 +351,10 @@ export function LimsPanel({
 
   const registryColTrack = (column: RegistryColumnDef) =>
     column.key === 'name'
-      ? registryColumnWidths['name'] != null
-        ? `${registryColumnWidths['name']}px`
+      ? registrySizing.widths['name'] != null
+        ? `${registrySizing.widths['name']}px`
         : 'minmax(120px, 480px)'
-      : `${registryColumnWidths[column.key] ?? column.width}px`;
+      : `${registrySizing.widths[column.key] ?? column.width}px`;
 
   const registryGridTemplateFull = registryColumns.map(registryColTrack).join(' ');
   const registryGridTemplateCollapsed = registryColumns
@@ -1935,8 +1937,7 @@ export function LimsPanel({
                 setColumnTextFilter={setColumnTextFilter}
                 describeColumnFilter={describeColumnFilter}
                 renderColumnFilterControl={renderColumnFilterControl}
-                registryColumnWidths={registryColumnWidths}
-                startRegistryColumnResize={startRegistryColumnResize}
+                registrySizing={registrySizing}
                 registryOverlayShown={registryOverlayShown}
                 registryMorphing={registryMorphing}
                 registryScrollRef={registryScrollRef}

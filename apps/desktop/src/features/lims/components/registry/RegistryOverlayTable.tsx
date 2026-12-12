@@ -1,4 +1,8 @@
 import type { RegistryPagePhase } from '../../registry-pagination';
+import {
+  ColumnWidthHandle,
+  type StoredColumnWidths,
+} from '../../../../components/ColumnWidthHandle';
 import { Button } from '../../../../shared/components/Button';
 import { useRegistryTaskSelection } from './useRegistryTaskSelection';
 import { toUserMessage } from '@waypoint/user-messages';
@@ -49,8 +53,7 @@ export function RegistryOverlayTable({
   setColumnTextFilter,
   describeColumnFilter,
   renderColumnFilterControl,
-  registryColumnWidths,
-  startRegistryColumnResize,
+  registrySizing,
   registryOverlayShown,
   registryMorphing,
   registryScrollRef,
@@ -85,8 +88,7 @@ export function RegistryOverlayTable({
   setColumnTextFilter: (key: string, value: string) => void;
   describeColumnFilter: (column: RegistryColumnDef) => string;
   renderColumnFilterControl: (column: RegistryColumnDef) => ReactNode;
-  registryColumnWidths: Record<string, number>;
-  startRegistryColumnResize: (key: string, startX: number, startWidth: number) => void;
+  registrySizing: StoredColumnWidths;
   registryOverlayShown: boolean;
   registryMorphing: boolean;
   registryScrollRef: RefObject<HTMLDivElement>;
@@ -266,24 +268,12 @@ export function RegistryOverlayTable({
                     </span>
                   )}
                   {columnIndex < columns.length - 1 && (
-                    <span
-                      role="separator"
-                      aria-orientation="vertical"
-                      data-testid={`lims-registry-col-resize-${column.key}`}
-                      title="Drag to resize"
-                      onPointerDown={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        startRegistryColumnResize(
-                          column.key,
-                          event.clientX,
-                          registryColumnWidths[column.key] ?? column.width
-                        );
-                      }}
-                      className="group absolute right-0 top-0 z-10 flex h-full w-2 translate-x-full cursor-col-resize justify-center"
-                    >
-                      <span className="h-full w-0.5 rounded-full bg-fg-subtle/40 transition-colors group-hover:bg-accent" />
-                    </span>
+                    <ColumnWidthHandle
+                      testId={`lims-registry-col-resize-${column.key}`}
+                      sizing={registrySizing}
+                      column={column.key}
+                      defaultWidth={column.width}
+                    />
                   )}
                 </div>
               );
