@@ -20,7 +20,7 @@
     "e2e/electron/structure-ask-agent-loop.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-11",
-      "reason": "Intermittent in the full suite: \"local multi-chain PDB drop keeps the residue inventory usable @evidence\" failed in all four macOS suite runs after its lift, each at a different step: a 120 s test timeout during the Mol* canvas screenshot in https://github.com/humic-labs/dnaforge-app/actions/runs/48661723736, during a structure snapshot poll in https://github.com/humic-labs/dnaforge-app/actions/runs/48673356810, at the legacy notebook check in dev run https://github.com/humic-labs/dnaforge-app/actions/runs/48674547215, and a notebook deep-equality mismatch in https://github.com/humic-labs/dnaforge-app/actions/runs/48672781653. The same test passes alone in about 37 s (https://github.com/humic-labs/dnaforge-app/actions/runs/48656056988)."
+      "reason": "\"local multi-chain PDB drop keeps the residue inventory usable @evidence\" has two failure modes on the macOS lane. (1) Fixed by fewer, longer zoom drags and a 180 s budget: in the full suite each Mol* zoom drag took about 3 s, and the test hit its 120 s timeout (https://github.com/humic-labs/dnaforge-app/actions/runs/48820843776). (2) Open: after the drop and legacy-notebook migration, the notebook editor stays at saving: true for 20 s at line 740, although its revision matches the persisted revision and the last notebook publication logged publication-complete (https://github.com/humic-labs/dnaforge-app/actions/runs/48860119586, macOS group 5; also https://github.com/humic-labs/dnaforge-app/actions/runs/48672781653)."
     }
   }
 }
