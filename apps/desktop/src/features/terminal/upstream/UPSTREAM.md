@@ -35,16 +35,10 @@ oracle.
 revision. It keeps the upstream cell/wrapped-line algorithm while accepting the
 public xterm buffer and column count instead of a workbench instance.
 
-`terminal-web-links.ts` preserves `isUrl`, `LinkComputer` and the default strict
-HTTP URL expression from installed `@xterm/addon-web-links` 0.12.0
-(`src/WebLinkProvider.ts` and `src/WebLinksAddon.ts`). The only host adaptation
-narrows its terminal parameter to the public buffer interface and exports the
-URL expression. This reuses its wrapped-line/wide-cell mapping without importing
-a private dependency source path. Its separate MIT license is preserved in
-LICENSE-xterm.txt.
-
-The URL expression's unnecessary caret/open-bracket escapes are removed to
-satisfy the repository linter; their character-class meaning is unchanged.
+`terminal-web-links.ts` registers the pinned `@xterm/addon-web-links` 0.12.0
+`WebLinkProvider` for both mouse interaction and the terminal link picker.
+The package publishes the provider in `src/WebLinkProvider.ts`. The default URL
+expression comes from the same release. Its MIT notice is in LICENSE-xterm.txt.
 
 `../terminal-command-decorations.ts` adapts the marker/decoration lifecycle,
 running/success/error states, gutter visibility and left/right overview-ruler

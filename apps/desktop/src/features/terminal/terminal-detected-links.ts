@@ -1,5 +1,4 @@
 import type { ILink, ILinkProvider, Terminal } from '@xterm/xterm';
-import { LinkComputer, strictUrlRegex } from './upstream/terminal-web-links';
 import type { TerminalDetectedLink } from './terminal-links';
 
 export interface DetectedTerminalLinks {
@@ -7,7 +6,7 @@ export interface DetectedTerminalLinks {
   atLimit: boolean;
 }
 
-function localLinks(provider: ILinkProvider, row: number, signal: AbortSignal): Promise<ILink[]> {
+function linksForRow(provider: ILinkProvider, row: number, signal: AbortSignal): Promise<ILink[]> {
   return new Promise((resolve, reject) => {
     const finish = (links?: ILink[]) => {
       signal.removeEventListener('abort', cancel);
@@ -27,10 +26,10 @@ function localLinks(provider: ILinkProvider, row: number, signal: AbortSignal): 
 
 export async function collectTerminalLinks(
   terminal: Pick<Terminal, 'buffer' | 'rows'>,
-  provider: ILinkProvider,
+  fileProvider: ILinkProvider,
+  webProvider: ILinkProvider,
   signal: AbortSignal,
-  all: boolean,
-  openWebLink: (event: MouseEvent, uri: string) => void
+  all: boolean
 ): Promise<DetectedTerminalLinks> {
   const buffer = terminal.buffer.active;
   const start = all ? 0 : buffer.viewportY;
@@ -41,10 +40,10 @@ export async function collectTerminalLinks(
     const rows = Array.from({ length: Math.min(8, cursor - start + 1) }, (_, i) => cursor - i);
     const batches = await Promise.all(
       rows.map(async (row) => {
-        const web = LinkComputer.computeLink(row + 1, strictUrlRegex, terminal, openWebLink);
+        const web = await linksForRow(webProvider, row + 1, signal);
         const local =
           row === end - 1 || !buffer.getLine(row + 1)?.isWrapped
-            ? await localLinks(provider, row + 1, signal)
+            ? await linksForRow(fileProvider, row + 1, signal)
             : [];
         return [...web, ...local];
       })

@@ -16,7 +16,7 @@ import {
 import { Terminal, type ITerminalOptions } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
-import { WebLinksAddon } from '@xterm/addon-web-links';
+import { createTerminalWebLinkProvider } from './upstream/terminal-web-links';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { useCommandRegistry } from '../../commands';
 import { confirmDialog } from '../../components/confirm-dialog-store';
@@ -247,11 +247,10 @@ export function TerminalPane({
     const search = new SearchAddon();
     terminal.loadAddon(fit);
     terminal.loadAddon(search);
-    terminal.loadAddon(
-      new WebLinksAddon((_event, url) => {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      })
-    );
+    const webLinkProvider = createTerminalWebLinkProvider(terminal, (_event, url) => {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    });
+    const webLinks = terminal.registerLinkProvider(webLinkProvider);
     terminal.loadAddon(new Unicode11Addon());
     terminal.unicode.activeVersion = '11';
     terminal.open(element);
@@ -716,9 +715,7 @@ export function TerminalPane({
         },
       };
       setLinks(context);
-      void collectTerminalLinks(terminal, fileLinkProvider, discovery.signal, all, (_event, uri) =>
-        window.open(uri, '_blank', 'noopener,noreferrer')
-      )
+      void collectTerminalLinks(terminal, fileLinkProvider, webLinkProvider, discovery.signal, all)
         .then((result) => {
           if (!disposed && !discovery.signal.aborted && linkDiscovery === discovery)
             setLinks({ ...context, result, loading: false });
@@ -1031,6 +1028,7 @@ export function TerminalPane({
       lifetime.abort();
       surfaceElement.removeEventListener('waypoint-file-drop', dropped);
       fileLinks.dispose();
+      webLinks.dispose();
       unsubscribe();
       promptResize.dispose();
       input.dispose();
