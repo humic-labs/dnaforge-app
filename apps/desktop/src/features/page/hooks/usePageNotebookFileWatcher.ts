@@ -7,8 +7,21 @@ import { useNotebookFileWatcher, type NotebookFileWatcherResult } from './useNot
 
 export type NotebookWatcherNativeClient = Pick<
   NativeNotebookDocumentClient,
-  'dirty' | 'command' | 'discard'
+  'dirty' | 'command' | 'discard' | 'saving' | 'snapshot' | 'subscribe'
 >;
+
+function ownSaveSettled(
+  client: NotebookWatcherNativeClient
+): Promise<string | undefined> | undefined {
+  if (!client.saving) return undefined;
+  return new Promise((resolve) => {
+    const unsubscribe = client.subscribe(() => {
+      if (client.saving) return;
+      unsubscribe();
+      resolve(client.snapshot?.canonicalFingerprint);
+    });
+  });
+}
 
 export function usePageNotebookFileWatcher({
   pageId,
@@ -32,6 +45,7 @@ export function usePageNotebookFileWatcher({
           await nativeNotebook.command({ kind: 'keep-local', expectedCanonicalFingerprint });
         }
       : undefined,
+    ownSaveSettled: nativeNotebook ? () => ownSaveSettled(nativeNotebook) : undefined,
     onReload: nativeNotebook
       ? () => {
           void (

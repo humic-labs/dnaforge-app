@@ -12,6 +12,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Database from 'better-sqlite3';
@@ -52,13 +53,13 @@ afterEach(async () => {
   db.close();
   await rm(directory, { recursive: true, force: true });
 });
-const owner = () => {
+const owner = (assertWorkspaceCurrent: () => void = () => {}) => {
   const options = {
     db: () => db,
     workspaceRoots: () => [root],
     writableWorkspaceRoots: () => [root],
     profileDirectory: () => profile,
-    captureWorkspace: () => () => {},
+    captureWorkspace: () => assertWorkspaceCurrent,
   };
   const relocation = createWorkspaceFileRelocator({
     db: options.db,
@@ -388,6 +389,58 @@ describe('native notebook legacy package boundary', () => {
         .prepare('SELECT synchronized_fingerprint FROM entity_projection_sources WHERE entity_id=?')
         .get(state.documentId)
     ).toEqual({ synchronized_fingerprint: notebookProjectionFingerprint(row.title, row.content) });
+    await native.close();
+  });
+
+  it('reports an outside write that lands during a save instead of adopting it as the saved version', async () => {
+    let markdownPath = '';
+    let outside = '';
+    const native = owner(() => {
+      if (outside || !markdownPath || !existsSync(markdownPath)) return;
+      const saved = readFileSync(markdownPath, 'utf8');
+      if (!saved.includes('Saved by the app.')) return;
+      outside = saved.replace('Saved by the app.', 'Written outside during the save.');
+      writeFileSync(markdownPath, outside);
+    });
+    let state = await native.create({
+      title: 'Raced save',
+      workspaceRoot: root,
+      requestId: 'raced-save',
+    });
+    state = await native.execute({
+      documentId: state.documentId,
+      expectedRevision: state.revision,
+      operation: {
+        kind: 'splice-blocks',
+        index: 0,
+        deleteCount: 1,
+        blocks: [{ type: 'paragraph', content: [{ type: 'text', text: 'Saved by the app.' }] }],
+      },
+    });
+    markdownPath = notebookPackagePaths(state.path).markdownPath;
+
+    await expect(
+      native.execute({
+        documentId: state.documentId,
+        expectedRevision: state.revision,
+        operation: { kind: 'save' },
+      })
+    ).rejects.toMatchObject({ code: 'NOTEBOOK_EXTERNAL_CONFLICT' });
+    expect(outside).toContain('Written outside during the save.');
+    expect(await readFile(markdownPath, 'utf8')).toBe(outside);
+
+    const current = await native.execute({
+      documentId: state.documentId,
+      operation: { kind: 'inspect-copy' },
+    });
+    await expect(
+      native.execute({
+        documentId: state.documentId,
+        expectedRevision: current.revision,
+        operation: { kind: 'save' },
+      })
+    ).rejects.toMatchObject({ code: 'NOTEBOOK_EXTERNAL_CONFLICT' });
+    expect(await readFile(markdownPath, 'utf8')).toBe(outside);
     await native.close();
   });
 

@@ -88,8 +88,34 @@ const snapshot: NotebookDocumentSnapshot = {
 function nativeNotebook(dirty: boolean) {
   const command = vi.fn<NotebookWatcherNativeClient['command']>(async () => snapshot);
   const discard = vi.fn<NotebookWatcherNativeClient['discard']>(async () => {});
-  const client: NotebookWatcherNativeClient = { dirty, command, discard };
-  return { client, command, discard };
+  const observers = new Set<() => void>();
+  let saving = false;
+  const client: NotebookWatcherNativeClient = {
+    dirty,
+    command,
+    discard,
+    get saving() {
+      return saving;
+    },
+    snapshot,
+    subscribe: (listener) => {
+      observers.add(listener);
+      return () => observers.delete(listener);
+    },
+  };
+  const startSave = () => {
+    saving = true;
+  };
+  const finishSave = (publishedMarkdown: string) =>
+    act(() => {
+      saving = false;
+      client.snapshot = {
+        ...snapshot,
+        canonicalFingerprint: contentFingerprint(publishedMarkdown),
+      };
+      observers.forEach((observer) => observer());
+    });
+  return { client, command, discard, startSave, finishSave };
 }
 
 function writeOutside(text: string) {
@@ -179,6 +205,62 @@ describe('usePageNotebookFileWatcher with a native notebook owner', () => {
       expectedCanonicalFingerprint: contentFingerprint('outside edit'),
     });
     expect(discard).not.toHaveBeenCalled();
+  });
+
+  it("does not offer the app's own in-flight save to a dirty notebook as an outside write", async () => {
+    const { client, command, startSave, finishSave } = nativeNotebook(true);
+    const { result } = renderHook(() =>
+      usePageNotebookFileWatcher({
+        pageId: 'page-1',
+        workspaceRoot: '/workspace',
+        isDirty: true,
+        nativeNotebook: client,
+        onReload: vi.fn(),
+      })
+    );
+    await waitFor(() => expect(watchFile).toHaveBeenCalledExactlyOnceWith(markdownPath));
+    startSave();
+
+    writeOutside('saved by this app');
+    await act(async () => {});
+    expect(readTextFile).toHaveBeenCalledTimes(1);
+    finishSave('saved by this app');
+
+    await waitFor(() => expect(readTextFile).toHaveBeenCalledTimes(2));
+    expect(result.current.state).toBe('current');
+    expect(result.current.expectedCanonicalFingerprint()).toBe(
+      contentFingerprint('saved by this app')
+    );
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it("offers an outside write made during the app's own save once that save settles", async () => {
+    const { client, command, startSave, finishSave } = nativeNotebook(true);
+    const { result } = renderHook(() =>
+      usePageNotebookFileWatcher({
+        pageId: 'page-1',
+        workspaceRoot: '/workspace',
+        isDirty: true,
+        nativeNotebook: client,
+        onReload: vi.fn(),
+      })
+    );
+    await waitFor(() => expect(watchFile).toHaveBeenCalledExactlyOnceWith(markdownPath));
+    startSave();
+
+    writeOutside('saved by this app');
+    writeOutside('outside edit during the save');
+    await act(async () => {});
+    expect(result.current.state).toBe('current');
+    finishSave('saved by this app');
+
+    await waitFor(() => expect(result.current.state).toBe('conflict'));
+    act(() => result.current.dismissExternalChange());
+    await waitFor(() => expect(result.current.state).toBe('current'));
+    expect(command).toHaveBeenCalledExactlyOnceWith({
+      kind: 'keep-local',
+      expectedCanonicalFingerprint: contentFingerprint('outside edit during the save'),
+    });
   });
 
   it('discards dirty owner edits when the outside write is chosen', async () => {

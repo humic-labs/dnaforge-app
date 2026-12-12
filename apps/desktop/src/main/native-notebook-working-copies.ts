@@ -1203,6 +1203,15 @@ export function createNativeNotebookWorkingCopies(options: {
         }
         trace('reading-published-source');
         const publishedSource = await load(nextScope);
+        if (
+          current.sourceShape !== 'legacy-wpnote' &&
+          publishedSource.fingerprint !== result.canonicalFingerprint
+        )
+          throw new NativeDocumentCommandError(
+            'NOTEBOOK_EXTERNAL_CONFLICT',
+            'The notebook package changed outside DNAForge while it was being saved.',
+            true
+          );
         trace('publication-complete');
         return {
           scope: nextScope,
