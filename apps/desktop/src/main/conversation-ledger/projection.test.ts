@@ -517,6 +517,28 @@ describe('projectConversationLedgerEvents', () => {
     ]);
   });
 
+  it('replays full assistant text when another conversation retracts the same sequence number', () => {
+    const reply = event({
+      conversation_id: 'two',
+      event_seq: 1,
+      source: 'cli:claude-agent',
+      payload: {
+        display: { kind: 'assistant_text', text: 'Preview' },
+        raw: { type: 'assistant', message: { content: [{ type: 'text', text: 'Full reply' }] } },
+      },
+    });
+    const retraction = event({
+      conversation_id: 'one',
+      event_seq: 2,
+      stream_event_type: 'message.retracted',
+      payload: { retracted_event_seq: 1 },
+    });
+    const projected = projectConversationLedgerEvents([reply, retraction]);
+    expect(projected.find((row) => row.conversation_id === 'two')?.messages).toMatchObject([
+      { role: 'assistant', content: 'Full reply' },
+    ]);
+  });
+
   it('drops events superseded by an append-only tombstone', () => {
     const projection = projectConversationLedgerEvents([
       event({

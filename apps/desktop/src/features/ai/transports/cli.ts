@@ -6,7 +6,7 @@ import {
 } from '../../../shared/cli-assistant-text';
 import { isReferenceCreationTool } from '../references/constants';
 import type { AgentTraceEventShape } from '../../../platform';
-import { isChatVisibleAgentTraceEvent } from '../trace-display';
+import { isChatVisibleAgentTraceEvent } from '../../../shared/chat-visible-trace';
 import type { ChatMessage, ContentBlock } from '../orchestration/chat-types';
 import { getEntityReferencesByIds } from '../../../db/entity-references';
 import { isHistoryReactivatableTool } from '../../../shared/tool-history-policy';

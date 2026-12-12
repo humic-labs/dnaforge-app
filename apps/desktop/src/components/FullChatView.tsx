@@ -36,7 +36,7 @@ import {
 import { useChatRouteControls } from '../features/ai/hooks/useChatRouteControls';
 import type { AssistantHostId } from '../features/ai/assistant-hosts';
 import { decodeAgentActivityMessage } from '../features/ai/agent-activity-message';
-import { isChatVisibleAgentTraceEvent } from '../features/ai/trace-display';
+import { isChatVisibleAgentTraceEvent } from '../shared/chat-visible-trace';
 import { projectTraceItems } from '../features/ai/trace-view-projection';
 import {
   serializeTextThreadMarkdown,

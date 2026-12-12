@@ -1,3 +1,5 @@
+import { cliAssistantText, cliAssistantTextDelta } from '../../shared/cli-assistant-text';
+import { isChatVisibleAgentTraceEvent } from '../../shared/chat-visible-trace';
 import { groupBy } from '../../shared/workspace-package-folders';
 import { isUnknownRecord as isRecord } from '../../shared/unknown-record';
 import type { ConversationLedgerEvent } from './envelope';
@@ -65,9 +67,6 @@ interface TurnAccumulator extends TurnProjection {
   cliCompletedHistoryCalls: Set<string>;
 }
 
-const DIAGNOSTIC_TRACE_KINDS = new Set(['assistant_text', 'lifecycle', 'result', 'unknown']);
-const DIAGNOSTIC_PROVIDER_EVENTS = new Set(['thread.started', 'turn.started', 'turn.completed']);
-
 function asRecord(value: JsonSafeValue | undefined): Record<string, unknown> | null {
   return isRecord(value) ? value : null;
 }
@@ -92,10 +91,6 @@ function asNumberArray(value: unknown): number[] {
     );
   }
   return [];
-}
-
-function turnKey(event: ConversationLedgerEvent): string {
-  return `${event.conversation_id}\u0000${event.turn_id ?? ''}`;
 }
 
 function createStreamingTurn(projection: TurnProjection): TurnAccumulator {
@@ -278,34 +273,6 @@ function projectProviderEvent(event: ConversationLedgerEvent, turn: TurnAccumula
   }
 }
 
-function extractCliAssistantTextDelta(payload: Record<string, unknown>): string | null {
-  const display = asRecord(payload.display as JsonSafeValue | undefined);
-  if (display?.kind !== 'assistant_text' || display.textDelta !== true) return null;
-  const text = asString(display.text);
-  return text && text.length > 0 ? text : null;
-}
-
-function extractCliAssistantText(payload: Record<string, unknown>): string | null {
-  const display = asRecord(payload.display as JsonSafeValue | undefined);
-  if (display?.kind !== 'assistant_text') return null;
-  const raw = asRecord(payload.raw as JsonSafeValue | undefined);
-  const item = asRecord(raw?.item as JsonSafeValue | undefined);
-  const rawText = asString(item?.text)?.trim();
-  if (rawText) return rawText;
-  return asString(display.text)?.trim() || null;
-}
-
-function isChatVisibleCliEvent(payload: Record<string, unknown>): boolean {
-  const display = asRecord(payload.display as JsonSafeValue | undefined);
-  if (!display) return false;
-  if (display.visibility === 'chat') return true;
-  if (display.visibility === 'diagnostic') return false;
-  const providerEventType = asString(payload.providerEventType);
-  if (providerEventType && DIAGNOSTIC_PROVIDER_EVENTS.has(providerEventType)) return false;
-  const kind = asString(display.kind);
-  return Boolean(kind && !DIAGNOSTIC_TRACE_KINDS.has(kind));
-}
-
 function canonicalCliToolName(name: string): string {
   const prefix = 'mcp__dnaforge__';
   return name.startsWith(prefix) ? name.slice(prefix.length) : name;
@@ -331,14 +298,8 @@ function projectCliHistoryTools(
   payload: Record<string, unknown>,
   turn: TurnAccumulator
 ): void {
-  if (!Array.isArray(payload.toolCalls)) return;
-  for (const value of payload.toolCalls) {
-    const call = asRecord(value as JsonSafeValue);
-    if (!call) continue;
-    const callId = asString(call.id);
-    const rawName = asString(call.name);
-    const mcpServer = asString(call.mcpServer);
-    const status = asString(call.status);
+  for (const call of projectedTraceToolCalls(payload)) {
+    const { id: callId, name: rawName, mcpServer, status } = call;
     if (!callId || !rawName || mcpServer !== 'dnaforge' || !status) continue;
     const name = canonicalCliToolName(rawName);
 
@@ -392,9 +353,8 @@ function projectCliEvent(event: ConversationLedgerEvent, turn: TurnAccumulator):
   const rawPayload = asRecord(event.payload);
   if (!rawPayload) return;
 
-  const assistantDelta = extractCliAssistantTextDelta(rawPayload);
-  const assistantText =
-    assistantDelta !== null ? assistantDelta : extractCliAssistantText(rawPayload);
+  const assistantDelta = cliAssistantTextDelta(rawPayload);
+  const assistantText = assistantDelta !== null ? assistantDelta : cliAssistantText(rawPayload);
   if (assistantText !== null) {
     const providerItemId = asString(rawPayload.providerItemId);
     const key = providerItemId ?? `seq:${event.event_seq}`;
@@ -427,7 +387,7 @@ function projectCliEvent(event: ConversationLedgerEvent, turn: TurnAccumulator):
   const transport = asString(payload.transport) ?? 'unknown';
   const traceKey = providerItemId ? `${transport}:${providerItemId}` : null;
   const carriesTranscriptTrace =
-    isChatVisibleCliEvent(payload) || projectedTraceToolCalls(payload).length > 0;
+    isChatVisibleAgentTraceEvent(payload) || projectedTraceToolCalls(payload).length > 0;
   if (traceKey && carriesTranscriptTrace) {
     const previousPayload = turn.cliTracePayloads.get(traceKey);
     if (previousPayload) {
@@ -452,7 +412,7 @@ function projectCliEvent(event: ConversationLedgerEvent, turn: TurnAccumulator):
     turn.cliTracePayloads.set(traceKey, payload);
   }
 
-  if (isChatVisibleCliEvent(payload)) {
+  if (isChatVisibleAgentTraceEvent(payload)) {
     const next: ProjectedLedgerMessage = {
       conversation_id: event.conversation_id,
       turn_id: event.turn_id,
@@ -546,27 +506,30 @@ function projectTurn(events: ConversationLedgerEvent[]): TurnProjection {
 export function projectConversationLedgerEvents(
   events: ConversationLedgerEvent[]
 ): ProjectedLedgerConversation[] {
-  const superseded = collectSupersededRefs(events);
-  const visible = events
-    .filter(
-      (event) =>
-        !superseded.eventIds.has(event.event_id) && !superseded.eventSeqs.has(event.event_seq)
-    )
-    .sort((a, b) => a.event_seq - b.event_seq);
-  const turns = Array.from(groupBy(visible, turnKey).values(), projectTurn);
-  return Array.from(
-    groupBy(turns, (turn) => turn.conversationId),
-    ([conversation_id, group]) => {
-      const references = new Map(group.flatMap((turn) => Array.from(turn.entityReferences)));
-      return {
-        conversation_id,
-        messages: group
-          .flatMap((turn) => turn.messages)
-          .sort((a, b) => a.first_event_seq - b.first_event_seq),
-        ...(references.size ? { entity_references: Array.from(references.values()) } : {}),
-      };
-    }
-  ).sort((a, b) => a.conversation_id.localeCompare(b.conversation_id));
+  const projected: ProjectedLedgerConversation[] = [];
+  for (const [conversation_id, history] of groupBy(events, (event) => event.conversation_id)) {
+    const superseded = collectSupersededRefs(history);
+    const visible = history
+      .filter(
+        (event) =>
+          !superseded.eventIds.has(event.event_id) && !superseded.eventSeqs.has(event.event_seq)
+      )
+      .sort((a, b) => a.event_seq - b.event_seq);
+    if (!visible.length) continue;
+    const turns = Array.from(
+      groupBy(visible, (event) => event.turn_id ?? '').values(),
+      projectTurn
+    );
+    const references = new Map(turns.flatMap((turn) => Array.from(turn.entityReferences)));
+    projected.push({
+      conversation_id,
+      messages: turns
+        .flatMap((turn) => turn.messages)
+        .sort((a, b) => a.first_event_seq - b.first_event_seq),
+      ...(references.size ? { entity_references: Array.from(references.values()) } : {}),
+    });
+  }
+  return projected.sort((a, b) => a.conversation_id.localeCompare(b.conversation_id));
 }
 
 export function compareProjectedMessagesToLive(

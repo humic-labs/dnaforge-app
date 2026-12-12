@@ -5,7 +5,7 @@ import { decodeAgentActivityMessage } from './agent-activity-message';
 import type { ConversationSummary } from './orchestration/chat-store-types';
 import type { ChatMessage } from './orchestration/chat-types';
 import { extractMessageReferences } from './references/extract-message-references';
-import { isChatVisibleAgentTraceEvent } from './trace-display';
+import { isChatVisibleAgentTraceEvent } from '../../shared/chat-visible-trace';
 
 export interface ThreadMarkdownExportInput {
   conversation: ConversationSummary;
