@@ -51,7 +51,7 @@ describe('recording a primer batch in Git history', () => {
           "fatal: Unable to create '/projects/review-project/.git/index.lock': File exists.\n",
       });
     },
-    gitStatus: async () => new Map([['assemblies/Product/product.gb', 'M']]),
+    gitStatus: async () => new Map([['assemblies/Product/product.gb', 'modified']]),
     isGitRepo: async () => true,
     cooperateWithRendererInteraction: unused,
     bindCatalogEntityToFile: unused,
@@ -73,7 +73,7 @@ describe('recording a primer batch in Git history', () => {
     vi.restoreAllMocks();
   });
 
-  it("logs Git's own message when the commit fails", async () => {
+  it("logs Git's own message and each path's status when the commit fails", async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
     await expect(
@@ -88,7 +88,8 @@ describe('recording a primer batch in Git history', () => {
     expect(warn).toHaveBeenCalledWith(
       '[PrimerArtifact] Batch primer history commit failed:',
       expect.objectContaining({ message: 'git add failed with exit code 128' }),
-      "fatal: Unable to create '/projects/review-project/.git/index.lock': File exists."
+      "fatal: Unable to create '/projects/review-project/.git/index.lock': File exists.",
+      'modified assemblies/Product/product.gb'
     );
   });
 });
