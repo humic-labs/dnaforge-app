@@ -14,7 +14,7 @@ import type {
 import { useChatStore, type PendingAskAiPicker } from '../../features/ai/hooks/useChat';
 import { getConversations, getRecentMessages, type DBConversation, type DBMessage } from '../../db';
 import { decodeAgentActivityMessage } from '../../features/ai/agent-activity-message';
-import { isChatVisibleAgentTraceEvent } from '../../features/ai/trace-display';
+import { isChatVisibleAgentTraceEvent } from '../../shared/chat-visible-trace';
 import { ReferenceChip } from './ReferenceChip';
 import { safeFocus } from '../../shared/utils/safeFocus';
 import { FormattedMessage } from './MessageFormatting';
