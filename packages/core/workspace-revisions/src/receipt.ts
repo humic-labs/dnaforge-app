@@ -205,7 +205,7 @@ export function graphWithReceipt(
   data: RevisionGraphData,
   receipt: OperationReceiptRecord
 ): RevisionGraph {
-  const operationReceipts = data.operationReceipts.set(receipt.operationId, receipt).index;
+  const operationReceipts = data.operationReceipts.set(receipt.operationId, receipt);
   return makeRevisionGraph({ ...data, operationReceipts });
 }
 

@@ -24,10 +24,10 @@ export interface RevisionHistoryIndexes {
 
 export function emptyRevisionHistoryIndexes(): RevisionHistoryIndexes {
   return {
-    resourceStates: PersistentIndex.empty('resource-states', (record) => record.hash),
-    resourceRevisions: PersistentIndex.empty('resource-revisions', (record) => record.view.id),
-    workspaceVersions: PersistentIndex.empty('workspace-versions', (record) => record.view.id),
-    operationReceipts: PersistentIndex.empty('operation-receipts', (record) => record.write.id),
-    recoveryCandidates: PersistentIndex.empty('recovery-candidates', (record) => record.view.id),
+    resourceStates: new PersistentIndex((record) => record.hash),
+    resourceRevisions: new PersistentIndex((record) => record.view.id),
+    workspaceVersions: new PersistentIndex((record) => record.view.id),
+    operationReceipts: new PersistentIndex((record) => record.write.id),
+    recoveryCandidates: new PersistentIndex((record) => record.view.id),
   };
 }

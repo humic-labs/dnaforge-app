@@ -986,6 +986,9 @@ importers:
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
+      effect:
+        specifier: 3.20.0
+        version: 3.20.0
     devDependencies:
       fast-check:
         specifier: 3.23.2
@@ -18025,7 +18028,6 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.1.0
       fast-check: 3.23.2
-    optional: true
 
   ejs@3.1.10:
     dependencies:

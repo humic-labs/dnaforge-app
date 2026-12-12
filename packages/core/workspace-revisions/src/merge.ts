@@ -198,8 +198,8 @@ function acceptMerge(
     refAdvance,
     recordWrites: preReceiptWrites,
   });
-  const workspaceVersions = data.workspaceVersions.set(version.view.id, version).index;
-  const operationReceipts = data.operationReceipts.set(input.operationId, receipt.record).index;
+  const workspaceVersions = data.workspaceVersions.set(version.view.id, version);
+  const operationReceipts = data.operationReceipts.set(input.operationId, receipt.record);
   const refs = new Map(data.refs);
   refs.set(input.refName, version.view.id);
   const graph = makeRevisionGraph({

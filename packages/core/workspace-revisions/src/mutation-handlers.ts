@@ -39,7 +39,7 @@ export function applyCreate(
   const existingSlot = slotAt(data, acceptedHead, input.mutation.resourceId);
   if (
     existingSlot ||
-    [...data.resourceRevisions.values()].some(
+    data.resourceRevisions.some(
       (revision) => revision.view.resourceId === input.mutation.resourceId
     )
   ) {
@@ -267,7 +267,7 @@ export function applyRemoveMembership(
 ): ApplyMutationResult {
   const slot = activeSlotAt(data, acceptedHead, input.mutation.resourceId);
   if (!slot) {
-    const known = [...data.resourceRevisions.values()].some(
+    const known = data.resourceRevisions.some(
       (revision) => revision.view.resourceId === input.mutation.resourceId
     );
     return known

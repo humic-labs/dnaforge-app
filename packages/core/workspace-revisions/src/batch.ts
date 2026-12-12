@@ -201,8 +201,8 @@ function reduceBatch(input: ApplyBatchInput): ApplyMutationResult {
     refs,
     resourceStates: candidateData.resourceStates,
     resourceRevisions: candidateData.resourceRevisions,
-    workspaceVersions: original.workspaceVersions.set(version.view.id, version).index,
-    operationReceipts: original.operationReceipts.set(input.operationId, receipt.record).index,
+    workspaceVersions: original.workspaceVersions.set(version.view.id, version),
+    operationReceipts: original.operationReceipts.set(input.operationId, receipt.record),
   });
   return {
     kind: 'changed',
