@@ -82,22 +82,44 @@ const PROVIDER_TASK_PRIVACY_SCHEMA_VERSION = 2;
 const PROVIDER_TASK_PRIVACY_MIGRATION_MARKER_KEY = 'provider_task_privacy_v2';
 const PROVIDER_TASK_PRIVACY_MIGRATION_MARKER_VALUE = 'completed';
 const PROVIDER_TASK_PRIVACY_BODY_TABLES = [
-  { table: 'migration_run', scanQuery: 'SELECT body_json FROM migration_run ORDER BY rowid' },
-  { table: 'snapshot_part', scanQuery: 'SELECT body_json FROM snapshot_part ORDER BY rowid' },
-  { table: 'source_snapshot', scanQuery: 'SELECT body_json FROM source_snapshot ORDER BY rowid' },
-  {
-    table: 'relationship_resolution',
-    scanQuery: 'SELECT body_json FROM relationship_resolution ORDER BY rowid',
-  },
-  {
-    table: 'projection_receipt',
-    scanQuery: 'SELECT body_json FROM projection_receipt ORDER BY rowid',
-  },
-  {
-    table: 'validation_report',
-    scanQuery: 'SELECT body_json FROM validation_report ORDER BY rowid',
-  },
+  'migration_run',
+  'snapshot_part',
+  'source_snapshot',
+  'relationship_resolution',
+  'projection_receipt',
+  'validation_report',
 ] as const;
+
+const IMPORT_DECISION_LAYOUT = `(
+        run_id TEXT NOT NULL,
+        action_id TEXT NOT NULL,
+        decision_key TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (
+          kind IN (
+            'provider_version_conflict',
+            'unbound_exact_match',
+            'structural_path_conflict',
+            'registry_table_mapping'
+          )
+        ),
+        body_json TEXT NOT NULL CHECK (json_valid(body_json)),
+        PRIMARY KEY (run_id, action_id, decision_key),
+        FOREIGN KEY (run_id) REFERENCES migration_run(id)
+      )`;
+const RECOVERY_CAPTURE_LAYOUT = `(
+        id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL,
+        attempt_id TEXT NOT NULL,
+        artifact_id TEXT NOT NULL,
+        source_object_id TEXT NOT NULL,
+        snapshot_part_id TEXT NOT NULL,
+        body_json TEXT NOT NULL CHECK (json_valid(body_json)),
+        FOREIGN KEY (run_id) REFERENCES migration_run(id),
+        FOREIGN KEY (attempt_id) REFERENCES linked_item_recovery_attempt(id),
+        FOREIGN KEY (artifact_id) REFERENCES linked_item_recovery_artifact(id),
+        UNIQUE (run_id, attempt_id, artifact_id, source_object_id),
+        UNIQUE (run_id, attempt_id, snapshot_part_id)
+      )`;
 const SHA256_REF = /^sha256:[a-f0-9]{64}$/u;
 const LEGACY_PROVIDER_TASK_RECEIPT = /^task:/u;
 const PROVIDER_TASK_RECEIPT = /^provider-task:[a-f0-9]{64}$/u;
@@ -415,8 +437,8 @@ export class MigrationStore {
       if (this.db.pragma('recursive_triggers', { simple: true }) !== 1) {
         throw new Error('Benchling migration SQLite recursive triggers are required.');
       }
-      this.initialize();
-      this.migrateRecoveryCaptureOccurrences();
+      this.db.pragma('foreign_keys = ON');
+      this.db.transaction(() => this.initialize()).immediate();
     }
   }
 
@@ -427,18 +449,8 @@ export class MigrationStore {
       )
       .get() as { sql: string };
     if (!/UNIQUE\s*\(\s*run_id\s*,\s*snapshot_part_id\s*\)/iu.test(definition.sql)) return;
-    this.db.transaction(() => {
-      this.db.exec(`
-        CREATE TABLE linked_item_recovery_capture_action_scoped (
-          id TEXT PRIMARY KEY, run_id TEXT NOT NULL, attempt_id TEXT NOT NULL,
-          artifact_id TEXT NOT NULL, source_object_id TEXT NOT NULL,
-          snapshot_part_id TEXT NOT NULL, body_json TEXT NOT NULL CHECK(json_valid(body_json)),
-          FOREIGN KEY(run_id) REFERENCES migration_run(id),
-          FOREIGN KEY(attempt_id) REFERENCES linked_item_recovery_attempt(id),
-          FOREIGN KEY(artifact_id) REFERENCES linked_item_recovery_artifact(id),
-          UNIQUE(run_id,attempt_id,artifact_id,source_object_id),
-          UNIQUE(run_id,attempt_id,snapshot_part_id)
-        );
+    this.db.exec(`
+        CREATE TABLE linked_item_recovery_capture_action_scoped ${RECOVERY_CAPTURE_LAYOUT};
         INSERT INTO linked_item_recovery_capture_action_scoped
           SELECT id,run_id,attempt_id,artifact_id,source_object_id,snapshot_part_id,body_json
           FROM linked_item_recovery_capture;
@@ -446,7 +458,6 @@ export class MigrationStore {
         ALTER TABLE linked_item_recovery_capture_action_scoped RENAME TO linked_item_recovery_capture;
         CREATE INDEX idx_linked_item_recovery_capture_attempt ON linked_item_recovery_capture(run_id,attempt_id);
       `);
-    })();
   }
 
   close(): void {
@@ -2149,13 +2160,23 @@ export class MigrationStore {
   }
 
   private initialize(): void {
-    this.db.pragma('foreign_keys = ON');
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS migration_meta (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
       );
-
+    `);
+    const version = this.db
+      .prepare<[], string>("SELECT value FROM migration_meta WHERE key = 'schema_version'")
+      .pluck()
+      .get();
+    if (
+      version !== undefined &&
+      ![1, PROVIDER_TASK_PRIVACY_SCHEMA_VERSION, MIGRATION_SCHEMA_VERSION].includes(Number(version))
+    ) {
+      throw new Error(`Unsupported Benchling migration schema version ${version}.`);
+    }
+    this.db.exec(`
       CREATE TABLE IF NOT EXISTS migration_run (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
         id TEXT NOT NULL UNIQUE,
@@ -2228,22 +2249,7 @@ export class MigrationStore {
         PRIMARY KEY (run_id, source_object_id)
       );
 
-      CREATE TABLE IF NOT EXISTS import_decision (
-        run_id TEXT NOT NULL,
-        action_id TEXT NOT NULL,
-        decision_key TEXT NOT NULL,
-        kind TEXT NOT NULL CHECK (
-          kind IN (
-            'provider_version_conflict',
-            'unbound_exact_match',
-            'structural_path_conflict',
-            'registry_table_mapping'
-          )
-        ),
-        body_json TEXT NOT NULL CHECK (json_valid(body_json)),
-        PRIMARY KEY (run_id, action_id, decision_key),
-        FOREIGN KEY (run_id) REFERENCES migration_run(id)
-      );
+      CREATE TABLE IF NOT EXISTS import_decision ${IMPORT_DECISION_LAYOUT};
 
       CREATE INDEX IF NOT EXISTS idx_import_decision_action
         ON import_decision (run_id, action_id, kind, decision_key);
@@ -2274,20 +2280,7 @@ export class MigrationStore {
       CREATE INDEX IF NOT EXISTS idx_linked_item_recovery_artifact_attempt
         ON linked_item_recovery_artifact (run_id, attempt_id);
 
-      CREATE TABLE IF NOT EXISTS linked_item_recovery_capture (
-        id TEXT PRIMARY KEY,
-        run_id TEXT NOT NULL,
-        attempt_id TEXT NOT NULL,
-        artifact_id TEXT NOT NULL,
-        source_object_id TEXT NOT NULL,
-        snapshot_part_id TEXT NOT NULL,
-        body_json TEXT NOT NULL CHECK (json_valid(body_json)),
-        FOREIGN KEY (run_id) REFERENCES migration_run(id),
-        FOREIGN KEY (attempt_id) REFERENCES linked_item_recovery_attempt(id),
-        FOREIGN KEY (artifact_id) REFERENCES linked_item_recovery_artifact(id),
-        UNIQUE (run_id, attempt_id, artifact_id, source_object_id),
-        UNIQUE (run_id, attempt_id, snapshot_part_id)
-      );
+      CREATE TABLE IF NOT EXISTS linked_item_recovery_capture ${RECOVERY_CAPTURE_LAYOUT};
 
       CREATE INDEX IF NOT EXISTS idx_linked_item_recovery_capture_attempt
         ON linked_item_recovery_capture (run_id, attempt_id);
@@ -2359,17 +2352,8 @@ export class MigrationStore {
       .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'import_decision'")
       .get() as { sql: string };
     if (!decisionTable.sql.includes("'registry_table_mapping'")) {
-      this.db.transaction(() => {
-        this.db.exec(`
-          CREATE TABLE import_decision_v2 (
-            run_id TEXT NOT NULL, action_id TEXT NOT NULL, decision_key TEXT NOT NULL,
-            kind TEXT NOT NULL CHECK(kind IN (
-              'provider_version_conflict', 'unbound_exact_match', 'structural_path_conflict', 'registry_table_mapping'
-            )),
-            body_json TEXT NOT NULL CHECK(json_valid(body_json)),
-            PRIMARY KEY(run_id, action_id, decision_key),
-            FOREIGN KEY(run_id) REFERENCES migration_run(id)
-          );
+      this.db.exec(`
+          CREATE TABLE import_decision_v2 ${IMPORT_DECISION_LAYOUT};
           INSERT INTO import_decision_v2 (run_id, action_id, decision_key, kind, body_json)
             SELECT run_id, action_id, decision_key, kind, body_json FROM import_decision;
           DROP TABLE import_decision;
@@ -2377,63 +2361,42 @@ export class MigrationStore {
           CREATE INDEX idx_import_decision_action
             ON import_decision (run_id, action_id, kind, decision_key);
         `);
-        const violations = this.db.pragma('foreign_key_check(import_decision)');
-        if (!Array.isArray(violations) || violations.length !== 0) {
-          throw new Error('Import decision upgrade failed its reference check.');
-        }
-      })();
-    }
-    const version = this.db
-      .prepare("SELECT value FROM migration_meta WHERE key = 'schema_version'")
-      .get() as { value: string } | undefined;
-    const parsedVersion = version === undefined ? null : Number(version.value);
-    if (
-      parsedVersion !== null &&
-      parsedVersion !== 1 &&
-      parsedVersion !== PROVIDER_TASK_PRIVACY_SCHEMA_VERSION &&
-      parsedVersion !== MIGRATION_SCHEMA_VERSION
-    ) {
-      throw new Error(
-        `Unsupported Benchling migration schema version ${version?.value ?? 'missing'}.`
-      );
+      const violations = this.db.pragma('foreign_key_check(import_decision)');
+      if (!Array.isArray(violations) || violations.length !== 0) {
+        throw new Error('Import decision upgrade failed its reference check.');
+      }
     }
     this.assertPersistedProviderTaskPrivacySafe();
     const indexName = 'idx_linked_item_recovery_one_active_attempt';
     const indexSql = `CREATE UNIQUE INDEX ${indexName} ON linked_item_recovery_attempt (run_id)
       WHERE state IN ('copying', 'parsing', 'awaiting_conflict_resolution', 'reconciling', 'validating')`;
+    const existing = this.db
+      .prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name=?")
+      .pluck()
+      .get(indexName);
+    if (existing !== indexSql) {
+      this.db.exec(`DROP INDEX IF EXISTS ${indexName}; ${indexSql}`);
+    }
     this.db
-      .transaction(() => {
-        const existing = this.db
-          .prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name=?")
-          .pluck()
-          .get(indexName);
-        if (existing !== indexSql) {
-          this.db.exec(`DROP INDEX IF EXISTS ${indexName}; ${indexSql}`);
-        }
-        this.db
-          .prepare(
-            `INSERT INTO migration_meta (key,value) VALUES ('schema_version', ?), (?, ?)
+      .prepare(
+        `INSERT INTO migration_meta (key,value) VALUES ('schema_version', ?), (?, ?)
         ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE value <> excluded.value`
-          )
-          .run(
-            String(MIGRATION_SCHEMA_VERSION),
-            PROVIDER_TASK_PRIVACY_MIGRATION_MARKER_KEY,
-            PROVIDER_TASK_PRIVACY_MIGRATION_MARKER_VALUE
-          );
-      })
-      .immediate();
+      )
+      .run(
+        String(MIGRATION_SCHEMA_VERSION),
+        PROVIDER_TASK_PRIVACY_MIGRATION_MARKER_KEY,
+        PROVIDER_TASK_PRIVACY_MIGRATION_MARKER_VALUE
+      );
+    this.migrateRecoveryCaptureOccurrences();
   }
 
   private assertPersistedProviderTaskPrivacySafe(): void {
-    for (const descriptor of PROVIDER_TASK_PRIVACY_BODY_TABLES) {
-      const rows = this.db.prepare(descriptor.scanQuery).all() as Array<{
-        body_json: string;
-      }>;
-      for (const row of rows) {
-        assertProviderTaskPrivacySafe(
-          JSON.parse(row.body_json),
-          `${descriptor.table} persisted record`
-        );
+    for (const table of PROVIDER_TASK_PRIVACY_BODY_TABLES) {
+      const bodies = this.db
+        .prepare<[], string>(`SELECT body_json FROM ${table} ORDER BY rowid`)
+        .pluck();
+      for (const body of bodies.iterate()) {
+        assertProviderTaskPrivacySafe(JSON.parse(body), `${table} persisted record`);
       }
     }
   }

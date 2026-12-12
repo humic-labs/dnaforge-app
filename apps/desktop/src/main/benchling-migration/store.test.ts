@@ -1058,6 +1058,25 @@ describe('MigrationStore', () => {
     );
   });
 
+  it.each(['unsupported version', 'invalid record'])(
+    'keeps the schema intact after a refused open: %s',
+    (reason) => {
+      using db = createTestDb();
+      new MigrationStore(db).close();
+      db.exec('DROP INDEX idx_migration_telemetry_terminal_run');
+      if (reason === 'unsupported version') {
+        db.exec("UPDATE migration_meta SET value = '99' WHERE key = 'schema_version'");
+      } else {
+        db.exec("INSERT INTO relationship_resolution VALUES ('r', 'invalid', 'invalid JSON')");
+      }
+      const version = db.pragma('schema_version', { simple: true });
+      expect(() => new MigrationStore(db)).toThrow(
+        reason === 'unsupported version' ? /Unsupported/ : SyntaxError
+      );
+      expect(db.pragma('schema_version', { simple: true })).toBe(version);
+    }
+  );
+
   it('upgrades an intact schema-v2 database to v3 and creates recovery tables', () => {
     using db = createTestDb();
     const original = new MigrationStore(db);
