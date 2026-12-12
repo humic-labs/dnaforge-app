@@ -1,6 +1,10 @@
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { installRecordingCanvas, uninstallRecordingCanvas } from '../testing/recording-canvas-context';
+import * as drawingContext from '../rendering/webgl-drawing-context';
+import {
+  installRecordingCanvas,
+  uninstallRecordingCanvas,
+} from '../testing/recording-canvas-context';
 
 export const shortSequence = {
   id: 'short-zoom-boundary',
@@ -10,15 +14,23 @@ export const shortSequence = {
   annotations: [],
 };
 
+let width = 800;
+let height = 600;
+
+export function setMeasuredViewport(viewportWidth: number, viewportHeight: number): void {
+  width = viewportWidth;
+  height = viewportHeight;
+}
+
 class MeasuredResizeObserver implements ResizeObserver {
   constructor(private readonly callback: ResizeObserverCallback) {}
   observe(target: Element) {
-    const size = { inlineSize: 800, blockSize: 600 };
+    const size = { inlineSize: width, blockSize: height };
     this.callback(
       [
         {
           target,
-          contentRect: new DOMRectReadOnly(0, 0, 800, 600),
+          contentRect: new DOMRectReadOnly(0, 0, width, height),
           borderBoxSize: [size],
           contentBoxSize: [size],
           devicePixelContentBoxSize: [size],
@@ -32,14 +44,16 @@ class MeasuredResizeObserver implements ResizeObserver {
 }
 
 beforeEach(() => {
+  setMeasuredViewport(800, 600);
   installRecordingCanvas();
+  vi.spyOn(drawingContext, 'getSequenceWebGLContext').mockReturnValue(null);
   vi.stubGlobal('ResizeObserver', MeasuredResizeObserver);
   vi.stubGlobal('requestAnimationFrame', () => 1);
   vi.stubGlobal('cancelAnimationFrame', vi.fn());
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => height);
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
-    () => new DOMRect(0, 0, 800, 600)
+    () => new DOMRect(0, 0, width, height)
   );
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
     configurable: true,
