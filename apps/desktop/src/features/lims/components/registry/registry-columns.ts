@@ -134,7 +134,9 @@ export function registryColumnsForSchema(
     actions,
   ];
 }
-export const REGISTRY_MIN_COL_WIDTH = 48;
+export const REGISTRY_DEFAULT_WIDTHS = Object.fromEntries(
+  REGISTRY_COLUMNS.map(({ key, width }) => [key, width])
+);
 export const REGISTRY_COLUMN_WIDTHS_KEY = 'waypoint:lims-registry-column-widths';
 
 export const REGISTRY_GRID_BASE = 'grid items-center px-4';
@@ -157,24 +159,4 @@ export function registrySortDirection(
   if (current === `${column}_asc`) return 'asc';
   if (current === `${column}_desc`) return 'desc';
   return null;
-}
-
-export function loadRegistryColumnWidths(): Record<string, number> {
-  const defaults: Record<string, number> = {};
-  for (const column of REGISTRY_COLUMNS) defaults[column.key] = column.width;
-  if (typeof window === 'undefined') return defaults;
-  try {
-    const raw = window.localStorage.getItem(REGISTRY_COLUMN_WIDTHS_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Record<string, number>;
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value === 'number' && value >= REGISTRY_MIN_COL_WIDTH) defaults[key] = value;
-    }
-  } catch {}
-  return defaults;
-}
-
-export function persistRegistryColumnWidths(widths: Record<string, number>): void {
-  if (typeof window === 'undefined') return;
-  window.localStorage.setItem(REGISTRY_COLUMN_WIDTHS_KEY, JSON.stringify(widths));
 }
