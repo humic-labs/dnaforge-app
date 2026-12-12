@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 
 import { randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { cwd, exit } from 'node:process';
-import { CdpClient, findPageTarget, getWebSocketImpl } from './lib/local-page-probe.mjs';
+import { evaluatePageProbe, findPageTarget } from './lib/local-page-probe.mjs';
 
 const DEFAULT_CDP_URL = 'http://127.0.0.1:9230';
 const VALID_TRANSPORTS = new Set(['codex-sdk', 'claude-agent-sdk']);
-const require = createRequire(import.meta.url);
-const WebSocketImpl = getWebSocketImpl(() => require('ws'));
 
 function parseArgs(argv) {
   const options = {
@@ -303,24 +300,14 @@ async function main() {
   const target = await findPageTarget(options.cdpUrl, (url) => !url.startsWith('devtools://'));
   console.log(`[live-agent-trace-probe] target=${target.title || target.url}`);
 
-  const client = new CdpClient(target.webSocketDebuggerUrl, {
-    WebSocketImpl,
-    rejectOnDisconnect: true,
-  });
-  await client.connect();
-  try {
-    await client.send('Runtime.enable');
-    const report = await client.evaluateJson(browserProbe, options, 90000);
-    console.log('[live-agent-trace-probe] detection:', JSON.stringify(report.detection, null, 2));
-    for (const run of report.runs ?? []) printRun(run);
-    if (!report.ok) {
-      console.error('[live-agent-trace-probe] failures:', JSON.stringify(report.failures, null, 2));
-      exit(1);
-    }
-    console.log('[live-agent-trace-probe] ok=true');
-  } finally {
-    client.close();
+  const report = await evaluatePageProbe(target, browserProbe, options, 90000);
+  console.log('[live-agent-trace-probe] detection:', JSON.stringify(report.detection, null, 2));
+  for (const run of report.runs ?? []) printRun(run);
+  if (!report.ok) {
+    console.error('[live-agent-trace-probe] failures:', JSON.stringify(report.failures, null, 2));
+    exit(1);
   }
+  console.log('[live-agent-trace-probe] ok=true');
 }
 
 main().catch((err) => {
