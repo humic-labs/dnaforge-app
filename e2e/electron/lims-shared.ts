@@ -1,6 +1,5 @@
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
+import { ELECTRON_MAIN, configureTestSidecar } from './helpers/electron-application-paths';
 import { createHash } from 'crypto';
-import { writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { _electron, type ElectronApplication, type Locator, type Page } from '@playwright/test';
@@ -88,7 +87,7 @@ export async function launchRestartProofElectron(
   workspaceDir: string,
   workspaceFilePath: string
 ): Promise<{ app: ElectronApplication; page: Page; failures: string[] }> {
-  writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
+  configureTestSidecar(userDataDir, TEST_API_PORT);
   const app = await _electron.launch({
     args: [
       ELECTRON_MAIN,

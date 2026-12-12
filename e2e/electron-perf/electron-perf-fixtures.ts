@@ -1,3 +1,4 @@
+import { configureTestSidecar } from '../electron/helpers/electron-application-paths';
 import {
   test as base,
   expect,
@@ -10,7 +11,7 @@ import {
   materializeFixtureFile,
   type TestWorkspace,
 } from '../electron/fixtures/git-workspace';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, unlinkSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { tmpdir } from 'os';
 import { PerfTrace, checkMeasuredGpu } from './cdp';
@@ -21,7 +22,6 @@ import type { DesktopTestWindow } from '../helpers/desktop-test-window';
 
 const PROJECT_ROOT = join(__dirname, '../..');
 const ELECTRON_MAIN = join(PROJECT_ROOT, 'apps/desktop/out/main/index.js');
-const BUILD_ENV_LOCAL = join(PROJECT_ROOT, 'apps/desktop/out/main/.env.local');
 
 const USERDATA_ROOT = join(tmpdir(), 'dnaforge-electron-perf-userdata');
 mkdirSync(USERDATA_ROOT, { recursive: true });
@@ -634,9 +634,9 @@ export const test = base.extend<PerfFixtures>({
 
   electronApp: async ({ workspace }, use) => {
     const packagedPath = process.env.SMOKE_PACKAGED_PATH;
-    if (!packagedPath) writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
 
     const userDataDir = mkdtempSync(join(USERDATA_ROOT, 'ud-'));
+    if (!packagedPath) configureTestSidecar(userDataDir, TEST_API_PORT);
     writeFileSync(join(userDataDir, '.welcome-seen'), new Date().toISOString());
 
     const commonArgs = [
@@ -688,7 +688,6 @@ export const test = base.extend<PerfFixtures>({
       await use(app);
     } finally {
       await app?.close().catch(() => undefined);
-      if (!packagedPath && existsSync(BUILD_ENV_LOCAL)) unlinkSync(BUILD_ENV_LOCAL);
       rmSync(userDataDir, { recursive: true, force: true });
     }
   },

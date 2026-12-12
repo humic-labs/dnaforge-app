@@ -903,6 +903,10 @@ async function init(): Promise<void> {
     config = loadConfig(app.getAppPath(), {
       strict: false,
       runtimeSidecarAuthority,
+      testProfile:
+        !app.isPackaged && process.env.NODE_ENV === 'test' && hasExplicitUserDataDir(process.argv)
+          ? defaultUserDataPath
+          : undefined,
     });
     if (runtimeSidecarAuthority) {
       console.log(

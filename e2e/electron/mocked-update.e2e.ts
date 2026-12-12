@@ -1,8 +1,8 @@
 // @electron-lane linux
-import { ELECTRON_MAIN, BUILD_ENV_LOCAL } from './helpers/electron-application-paths';
+import { ELECTRON_MAIN, configureTestSidecar } from './helpers/electron-application-paths';
 import { test as base, _electron, type ElectronApplication } from '@playwright/test';
 import { join } from 'path';
-import { mkdtempSync, rmSync, writeFileSync, existsSync, unlinkSync } from 'fs';
+import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { startMockUpdateServer, type MockUpdateServer } from './helpers/mock-update-server';
 
@@ -23,7 +23,7 @@ const test = base.extend<Fixtures>({
 
   electronWithMockedUpdater: async ({ mockServer }, use) => {
     const tmpUserData = mkdtempSync(join(tmpdir(), 'waypoint-mocked-update-'));
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${TEST_API_PORT}\n`);
+    configureTestSidecar(tmpUserData, TEST_API_PORT);
 
     let app: ElectronApplication | null = null;
     try {
@@ -48,11 +48,6 @@ const test = base.extend<Fixtures>({
       if (app) {
         try {
           await app.close();
-        } catch {}
-      }
-      if (existsSync(BUILD_ENV_LOCAL)) {
-        try {
-          unlinkSync(BUILD_ENV_LOCAL);
         } catch {}
       }
       try {

@@ -1,7 +1,7 @@
 import { _electron, type ElectronApplication, type Page, type TestInfo } from '@playwright/test';
-import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'fs';
+import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { dirname, join } from 'path';
+import { join } from 'path';
 import { ELECTRON_E2E_API_PORT } from '../helpers/e2e-api-port';
 import type { RendererTestApi } from '../../../apps/desktop/src/test/renderer-test-bridge';
 import {
@@ -19,14 +19,12 @@ import {
 import { isWorkspaceMountReady, mountWorkspaceFolder } from '../helpers/renderer-workspace-mount';
 import { e2eSessionToken } from './session-token';
 import { createDisposableScenarioTestProfile } from '../../helpers/disposable-scenario-profile';
+import { configureTestSidecar, ELECTRON_MAIN } from '../helpers/electron-application-paths';
 
-export const ELECTRON_MAIN =
-  process.env.DNAFORGE_E2E_ISOLATED_MAIN ??
-  join(__dirname, '../../../apps/desktop/out/main/index.js');
+export { ELECTRON_MAIN };
 
 const TEST_USERDATA_ROOT =
   process.env.DNAFORGE_E2E_USERDATA_ROOT || join(tmpdir(), 'dnaforge-electron-test-profiles');
-const BUILD_ENV_LOCAL = join(dirname(ELECTRON_MAIN), '.env.local');
 const webglElectronDiagnostics = new WeakMap<
   ElectronApplication,
   {
@@ -53,11 +51,10 @@ export function createWebGLUserData(prefix: string, options: WebGLUserDataOption
 
   const userData = createDisposableScenarioTestProfile(TEST_USERDATA_ROOT, `${prefix}-`);
   writeFileSync(join(userData, '.welcome-seen'), new Date().toISOString());
-  if (options.sidecarMode === 'isolated') {
-    if (existsSync(BUILD_ENV_LOCAL)) unlinkSync(BUILD_ENV_LOCAL);
-  } else {
-    writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${ELECTRON_E2E_API_PORT}\n`);
-  }
+  configureTestSidecar(
+    userData,
+    options.sidecarMode === 'isolated' ? undefined : ELECTRON_E2E_API_PORT
+  );
   return userData;
 }
 
@@ -420,7 +417,6 @@ export async function cleanupWebGLElectron(
   userData: string | null
 ): Promise<void> {
   if (app) await closeAndVerifyExited(app);
-  if (existsSync(BUILD_ENV_LOCAL)) unlinkSync(BUILD_ENV_LOCAL);
   if (userData) rmSync(userData, { recursive: true, force: true });
 }
 

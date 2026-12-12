@@ -63,7 +63,7 @@ import {
   type E2eElectronGeneration,
 } from './helpers/e2e-owned-processes';
 import { ELECTRON_E2E_API_PORT } from './helpers/e2e-api-port';
-import { FixtureBuildEnv } from './helpers/fixture-build-env';
+import { configureTestSidecar, ELECTRON_MAIN } from './helpers/electron-application-paths';
 import { fixtureStartupSelection, type FixtureStartupMode } from './helpers/fixture-startup-mode';
 import {
   resolveElectronE2eSidecarRuntime,
@@ -156,8 +156,6 @@ export async function resolveSequenceDocumentId(
   return documentId;
 }
 
-const ELECTRON_MAIN =
-  process.env.DNAFORGE_E2E_ISOLATED_MAIN ?? join(__dirname, '../../apps/desktop/out/main/index.js');
 const ELECTRON_RENDERER_URL = pathToFileURL(
   join(dirname(ELECTRON_MAIN), '../renderer/index.html')
 ).href;
@@ -184,7 +182,6 @@ export async function stopFixtureOwnedSidecar(
 const TEST_USERDATA_ROOT =
   process.env.DNAFORGE_E2E_USERDATA_ROOT || join(tmpdir(), 'dnaforge-electron-test-profiles');
 
-const BUILD_ENV_LOCAL = join(dirname(ELECTRON_MAIN), '.env.local');
 const DEFAULT_EXTERNAL_REPLAY_DIR = join(
   __dirname,
   '../../apps/api/tests/fixtures/external/replay'
@@ -200,16 +197,13 @@ interface ElectronBootDiagnostics {
   ];
   diagnosticFailures?: Array<{ stage: string; value: unknown }>;
   teardownFailure?: ChildProcessCloseFailure;
-  buildEnv?: FixtureBuildEnv;
   generation?: E2eElectronGeneration;
   generationObservation?: { stopped: boolean; timer?: NodeJS.Timeout; pending?: Promise<void> };
   generationAttentionReported?: boolean;
   finalizeTrace?: (failed: boolean) => Promise<void>;
 }
 const electronBootDiagnostics = new WeakMap<ElectronApplication, ElectronBootDiagnostics>();
-let fixtureBuildEnv: FixtureBuildEnv | undefined;
 let fixtureGeneration: E2eElectronGeneration | undefined;
-const buildEnvGenerations = new WeakMap<FixtureBuildEnv, Set<E2eElectronGeneration>>();
 let fixtureLaunchPending = false;
 interface FixtureProfileAllocationFailure {
   path?: string;
@@ -233,15 +227,12 @@ export function assertFixtureLaunchCustody(primaryFailure?: { value: unknown }):
     !fixtureLaunchPending &&
     !unresolvedFixtureLaunch &&
     !unresolvedFixtureProfileAllocation &&
-    (!fixtureGeneration || fixtureGeneration.state === 'released') &&
-    (!fixtureBuildEnv ||
-      fixtureBuildEnv.state === 'installed' ||
-      fixtureBuildEnv.state === 'restored')
+    (!fixtureGeneration || fixtureGeneration.state === 'released')
   )
     return;
   if (primaryFailure) throw primaryFailure.value;
   throw new Error(
-    'Electron E2E startup custody is unresolved; retain profile/env and request ROOT attention.'
+    'Electron E2E startup custody is unresolved; retain profile and request ROOT attention.'
   );
 }
 
@@ -290,71 +281,9 @@ export function readFixtureProfileAllocationFailure():
   return unresolvedFixtureProfileAllocation;
 }
 
-function installFixtureBuildEnv(apiPort: string): FixtureBuildEnv {
-  if (fixtureBuildEnv && fixtureBuildEnv.state !== 'restored') {
-    throw new Error('Electron fixture build env custody is unresolved; next fixture refused.');
-  }
-
-  fixtureBuildEnv = new FixtureBuildEnv(BUILD_ENV_LOCAL, apiPort);
-  buildEnvGenerations.set(fixtureBuildEnv, new Set());
-  fixtureBuildEnv.install();
-  return fixtureBuildEnv;
-}
-
-async function restoreFixtureBuildEnv(
-  buildEnv: FixtureBuildEnv,
-  app: ElectronApplication | null,
-  runtime: ElectronE2eSidecarRuntime,
-  primaryFailure?: { value: unknown },
-  inspectElectron = false
-): Promise<void> {
-  try {
-    assertFixtureLaunchCustody(primaryFailure);
-    if (inspectElectron) await stopE2eOwnedElectronProcesses(ELECTRON_MAIN, runtime.apiPort);
-    await stopFixtureOwnedSidecar(runtime);
-    const generations = buildEnvGenerations.get(buildEnv);
-    if (!generations?.size) throw new Error('Electron fixture has no retained generation binding.');
-    for (const generation of generations) {
-      if (generation.state !== 'released') await sampleE2eElectronGeneration(generation);
-      assertE2eElectronGenerationReleased(generation);
-    }
-    buildEnv.restore(() => {
-      for (const generation of generations) assertE2eElectronGenerationReleased(generation);
-    }, primaryFailure);
-  } catch (value) {
-    buildEnv.retainUnresolved('fixture environment release', value, primaryFailure);
-    if (app) {
-      const failure = electronBootDiagnostics.get(app)?.teardownFailure;
-      if (failure) {
-        if (!failure.primaryPresent) {
-          failure.primaryPresent = true;
-          failure.primary = value;
-          failure.primaryStage = 'fixture environment release';
-        }
-
-        for (const fact of buildEnv.failure.secondary) {
-          if (failure.secondary.length < 8) failure.secondary.push(fact);
-        }
-        if (!primaryFailure && failure.secondary.length < 8) {
-          failure.secondary.push({ stage: 'fixture environment release', value });
-        }
-      }
-    }
-    throw primaryFailure ? primaryFailure.value : value;
-  }
-}
-
-function assertFixtureBuildEnvReleased(buildEnv: FixtureBuildEnv): void {
-  const generations = buildEnvGenerations.get(buildEnv);
-  if (buildEnv.state !== 'restored' || !generations?.size) {
-    throw new Error('Electron fixture env/profile custody is unresolved.');
-  }
-  for (const generation of generations) assertE2eElectronGenerationReleased(generation);
-}
-
 async function finishFixtureApp(
   app: ElectronApplication | null,
-  buildEnv: FixtureBuildEnv,
+  profile: string,
   runtime: ElectronE2eSidecarRuntime,
   options: { diagnostics: boolean; primaryFailure?: { value: unknown }; inspectElectron?: boolean },
   disposeProfile: (assertReleased: () => void) => void
@@ -384,17 +313,20 @@ async function finishFixtureApp(
     }
   }
   try {
-    await restoreFixtureBuildEnv(buildEnv, app, runtime, primary, options.inspectElectron);
+    assertFixtureLaunchCustody(primary);
+    if (options.inspectElectron)
+      await stopE2eOwnedElectronProcesses(ELECTRON_MAIN, runtime.apiPort);
+    await stopFixtureOwnedSidecar(runtime);
+    const generation = app && electronBootDiagnostics.get(app)?.generation;
+    if (!generation) throw new Error('Electron fixture has no retained generation binding.');
+    disposeProfile(() => assertE2eElectronGenerationReleased(generation));
   } catch (value) {
-    remember('fixture env restoration', value);
-  }
-  if (buildEnv.state === 'restored') {
-    try {
-      disposeProfile(() => assertFixtureBuildEnvReleased(buildEnv));
-    } catch (value) {
-      buildEnv.retainUnresolved('fixture profile disposal', value, primary);
-      remember('fixture profile disposal', value);
-    }
+    if (!unresolvedFixtureProfileAllocation)
+      retainFixtureProfileFailure(
+        { path: profile, primaryPresent: false, primary: undefined, secondary: [] },
+        primary ? primary.value : value
+      );
+    remember('fixture profile disposal', value);
   }
   if (primary) throw primary.value;
 }
@@ -525,8 +457,6 @@ export async function launchFixtureElectron(
   options: Parameters<typeof _electron.launch>[0]
 ): Promise<ElectronApplication> {
   assertFixtureLaunchCustody();
-  const buildEnv = fixtureBuildEnv?.state === 'installed' ? fixtureBuildEnv : undefined;
-  buildEnv?.assertLaunchAllowed();
   fixtureLaunchPending = true;
   let app: ElectronApplication | null = null;
   const recordVideoDir = process.env.DNAFORGE_E2E_RECORD_VIDEO_DIR;
@@ -544,7 +474,6 @@ export async function launchFixtureElectron(
     app = await _electron.launch(guarded ?? launchOptions);
     evaluateAfterCurrentMainTask(app);
     const diagnostics: ElectronBootDiagnostics = electronBootDiagnostics.get(app) ?? { output: [] };
-    diagnostics.buildEnv = buildEnv;
     electronBootDiagnostics.set(app, diagnostics);
     const child = retainElectronChild(app);
     const windowsBinding = windows
@@ -574,7 +503,6 @@ export async function launchFixtureElectron(
     );
     diagnostics.generation = generation;
     fixtureGeneration = generation;
-    if (buildEnv) buildEnvGenerations.get(buildEnv)!.add(generation);
     await sampleE2eElectronGeneration(generation);
     startGenerationObservation(diagnostics);
     return app;
@@ -583,10 +511,9 @@ export async function launchFixtureElectron(
     const generation = app ? electronBootDiagnostics.get(app)?.generation : undefined;
     if (generation && !generation.failure.primaryPresent)
       holdE2eElectronGeneration(generation, 'fixture startup', primary);
-    buildEnv?.retainUnresolved('supported Electron launch', primary);
     try {
       console.error(
-        'ROOT_ATTENTION: Electron fixture startup custody unresolved; profile/env retained; next launch refused.'
+        'ROOT_ATTENTION: Electron fixture startup custody unresolved; profile retained; next launch refused.'
       );
     } catch (value) {
       unresolvedFixtureLaunch.secondary.push({ stage: 'startup attention diagnostic', value });
@@ -1480,13 +1407,6 @@ export async function closeAndVerifyExited(
       if (videoTimeout) clearTimeout(videoTimeout);
     }
   }
-  if (!failure.releaseObserved || diagnostics.generation?.state === 'held') {
-    diagnostics.buildEnv?.retainUnresolved(
-      'owned child close',
-      failure.primary,
-      options.primaryFailure
-    );
-  }
   if (teardownFailed) throw failure.primary;
 }
 
@@ -1596,12 +1516,11 @@ async function useFixtureApp(
   assertFixtureLaunchCustody();
   mkdirSync(TEST_USERDATA_ROOT, { recursive: true });
   const tmpUserData = allocateFixtureProfile(profilePrefix);
-  let buildEnv: FixtureBuildEnv | undefined;
 
   let app: ElectronApplication | null = null;
   let primaryFailure: { value: unknown } | undefined;
   try {
-    buildEnv = installFixtureBuildEnv(sidecarRuntime.apiPort);
+    configureTestSidecar(tmpUserData, sidecarRuntime.apiPort);
     const scale = electronScaleArgs(deviceScaleFactor);
     const sandbox = process.env.CI ? ['--no-sandbox'] : [];
     const common = [
@@ -1642,21 +1561,19 @@ async function useFixtureApp(
     }
     throw value;
   } finally {
-    if (buildEnv) {
-      await finishFixtureApp(
-        app,
-        buildEnv,
-        sidecarRuntime,
-        {
-          diagnostics: testInfo.status !== testInfo.expectedStatus,
-          primaryFailure,
-        },
-        (assertReleased) => {
-          assertReleased();
-          rmSync(tmpUserData, { recursive: true, force: true });
-        }
-      );
-    }
+    await finishFixtureApp(
+      app,
+      tmpUserData,
+      sidecarRuntime,
+      {
+        diagnostics: testInfo.status !== testInfo.expectedStatus,
+        primaryFailure,
+      },
+      (assertReleased) => {
+        assertReleased();
+        rmSync(tmpUserData, { recursive: true, force: true });
+      }
+    );
   }
 }
 
@@ -1705,10 +1622,13 @@ export const test = base.extend<ElectronTestFixtures>({
     }
     try {
       assertFixtureLaunchCustody(primaryFailure);
-      if (fixtureBuildEnv) assertFixtureBuildEnvReleased(fixtureBuildEnv);
       ws.cleanup();
     } catch (value) {
-      fixtureBuildEnv?.retainUnresolved('owned source workspace release', value, primaryFailure);
+      if (!unresolvedFixtureProfileAllocation)
+        retainFixtureProfileFailure(
+          { path: ws.dir, primaryPresent: false, primary: undefined, secondary: [] },
+          primaryFailure ? primaryFailure.value : value
+        );
       throw primaryFailure ? primaryFailure.value : value;
     }
     if (primaryFailure) throw primaryFailure.value;
@@ -1767,13 +1687,12 @@ export const test = base.extend<ElectronTestFixtures>({
 
     const tmpUserData = userDataProfile.path;
 
-    let buildEnv: FixtureBuildEnv | undefined;
     let protocolObserver: ReturnType<typeof observeProtocolFailures> | undefined;
 
     let app: ElectronApplication | null = null;
     let primaryFailure: { value: unknown } | undefined;
     try {
-      buildEnv = installFixtureBuildEnv(sidecarRuntime.apiPort);
+      configureTestSidecar(tmpUserData, sidecarRuntime.apiPort);
       if (process.env.DNAFORGE_E2E_PROTOCOL_ERRORS === '1') {
         protocolObserver = observeProtocolFailures();
       }
@@ -1825,19 +1744,17 @@ export const test = base.extend<ElectronTestFixtures>({
           else console.error('[electron-protocol-failures] Diagnostic retention failed', value);
         }
       }
-      if (buildEnv) {
-        await finishFixtureApp(
-          app,
-          buildEnv,
-          sidecarRuntime,
-          {
-            diagnostics: testInfo.status !== testInfo.expectedStatus,
-            primaryFailure,
-            inspectElectron: true,
-          },
-          userDataProfile.release
-        );
-      }
+      await finishFixtureApp(
+        app,
+        tmpUserData,
+        sidecarRuntime,
+        {
+          diagnostics: testInfo.status !== testInfo.expectedStatus,
+          primaryFailure,
+          inspectElectron: true,
+        },
+        userDataProfile.release
+      );
     }
   },
 
@@ -2037,11 +1954,9 @@ export const test = base.extend<ElectronTestFixtures>({
           return mode === 'window' ? { app: activeApp, page: relaunchedPage } : relaunchedPage;
         await mountRendererWorkspace(relaunchedPage, selectedWorkspace);
         assertRelaunchAllowed();
-        await relaunchedPage.waitForFunction(
-          isWorkspaceRootMounted,
-          selectedWorkspace,
-          { timeout: 30_000 }
-        );
+        await relaunchedPage.waitForFunction(isWorkspaceRootMounted, selectedWorkspace, {
+          timeout: 30_000,
+        });
         assertRelaunchAllowed();
         await clearAmbientToasts(relaunchedPage);
         assertRelaunchAllowed();

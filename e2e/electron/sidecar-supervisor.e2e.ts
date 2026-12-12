@@ -2,20 +2,12 @@
 import {
   ELECTRON_MAIN,
   ELECTRON_APPLICATION_ROOT,
-  BUILD_ENV_LOCAL,
+  configureTestSidecar,
   API_DIR,
 } from './helpers/electron-application-paths';
 import { execFileSync, spawn, type ChildProcess } from 'child_process';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  unlinkSync,
-  writeFileSync,
-} from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { randomBytes } from 'crypto';
@@ -43,7 +35,6 @@ type SupervisorApp = {
   page: Page;
   userData: string;
   apiPort: number;
-  previousEnvLocal: string | null | undefined;
   ownedRuntime: boolean;
 };
 
@@ -143,16 +134,8 @@ async function launchSupervisorApp(
   const userData =
     options.userData ??
     createDisposableScenarioTestProfile(TEST_USERDATA_ROOT, 'sidecar-supervisor-');
-  let previousEnvLocal: SupervisorApp['previousEnvLocal'];
   writeFileSync(join(userData, '.welcome-seen'), new Date().toISOString());
-  if (!fixturePort) {
-    previousEnvLocal = existsSync(BUILD_ENV_LOCAL) ? readFileSync(BUILD_ENV_LOCAL, 'utf8') : null;
-    if (options.apiPort) {
-      writeFileSync(BUILD_ENV_LOCAL, `API_PORT=${options.apiPort}\n`);
-    } else if (existsSync(BUILD_ENV_LOCAL)) {
-      unlinkSync(BUILD_ENV_LOCAL);
-    }
-  }
+  if (!fixturePort) configureTestSidecar(userData, options.apiPort);
 
   const {
     DESKTOP_DEV_PORT: _unused,
@@ -221,12 +204,11 @@ async function launchSupervisorApp(
     await page.waitForSelector('[data-testid="files-button"]', { timeout: 20_000 });
     const apiPort = sidecarPort(await acceptedSidecarApiUrl(page));
     if (fixturePort) expect(apiPort).toBe(fixturePort);
-    return { app, page, userData, apiPort, previousEnvLocal, ownedRuntime: !!fixturePort };
+    return { app, page, userData, apiPort, ownedRuntime: !!fixturePort };
   } catch (error) {
     try {
       if (app) await closeAndVerifyExited(app);
     } finally {
-      restoreBuildEnvLocal(previousEnvLocal);
       if (ownsUserData) rmSync(userData, { recursive: true, force: true });
     }
     throw error;
@@ -326,19 +308,9 @@ async function cleanupSupervisorApp(ctx: SupervisorApp | null): Promise<void> {
         }
       }
     } finally {
-      restoreBuildEnvLocal(ctx?.previousEnvLocal);
       if (ctx?.userData) rmSync(ctx.userData, { recursive: true, force: true });
     }
   }
-}
-
-function restoreBuildEnvLocal(previousEnvLocal: SupervisorApp['previousEnvLocal']): void {
-  if (previousEnvLocal === undefined) return;
-  if (previousEnvLocal === null) {
-    if (existsSync(BUILD_ENV_LOCAL)) unlinkSync(BUILD_ENV_LOCAL);
-    return;
-  }
-  writeFileSync(BUILD_ENV_LOCAL, previousEnvLocal);
 }
 
 async function acceptedSidecarApiUrl(page: Page): Promise<string> {
