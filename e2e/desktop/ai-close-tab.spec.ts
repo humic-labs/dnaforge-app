@@ -1,7 +1,7 @@
 import type { AppDevTestWindow } from '../../apps/desktop/src/test/app-dev-bridge';
 import { test, expect, sendAIMessageAndWait } from './fixtures';
 import { expandAIPanel } from './helpers/ai-test-helpers';
-import { seedSequenceDocument } from './helpers/sequence-documents';
+import { stageOpenDocumentTurn } from './helpers/sequence-documents';
 
 test.describe('AI Canvas Tools - close_tab', () => {
   test.beforeEach(async ({ canvas }) => {
@@ -9,13 +9,11 @@ test.describe('AI Canvas Tools - close_tab', () => {
   });
 
   test('AI can close active tab', async ({ desktopPage, mockLLM, canvas }) => {
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/to-close.gb'),
-        label: 'Close Me',
-      },
+    await stageOpenDocumentTurn(
+      desktopPage,
+      mockLLM,
+      '/workspace/to-close.gb',
+      'Close Me',
       'Opened the file.'
     );
 
@@ -46,15 +44,7 @@ test.describe('AI Canvas Tools - close_tab', () => {
     mockLLM,
     canvas,
   }) => {
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/test.gb'),
-        label: 'Test',
-      },
-      'Opened.'
-    );
+    await stageOpenDocumentTurn(desktopPage, mockLLM, '/workspace/test.gb', 'Test', 'Opened.');
 
     await expandAIPanel(desktopPage);
     await sendAIMessageAndWait(desktopPage, 'Open test file', 1);
@@ -85,13 +75,11 @@ test.describe('AI Canvas Tools - close_tab', () => {
 
     for (let i = 1; i <= 3; i++) {
       if (i > 1) await mockLLM.waitForIdle();
-      mockLLM.setNextToolTurn(
-        'open_tab',
-        {
-          type: 'sequence',
-          entityId: await seedSequenceDocument(desktopPage, `/workspace/file${i}.gb`),
-          label: `Tab ${i}`,
-        },
+      await stageOpenDocumentTurn(
+        desktopPage,
+        mockLLM,
+        `/workspace/file${i}.gb`,
+        `Tab ${i}`,
         `Opened tab ${i}.`
       );
 
@@ -116,27 +104,11 @@ test.describe('AI Canvas Tools - close_tab', () => {
   test('AI can close all tabs sequentially', async ({ desktopPage, mockLLM, canvas }) => {
     await expandAIPanel(desktopPage);
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/a.gb'),
-        label: 'Tab A',
-      },
-      'Opened Tab A.'
-    );
+    await stageOpenDocumentTurn(desktopPage, mockLLM, '/workspace/a.gb', 'Tab A', 'Opened Tab A.');
     await sendAIMessageAndWait(desktopPage, 'Open Tab A', 1);
     await mockLLM.waitForIdle();
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/b.gb'),
-        label: 'Tab B',
-      },
-      'Opened Tab B.'
-    );
+    await stageOpenDocumentTurn(desktopPage, mockLLM, '/workspace/b.gb', 'Tab B', 'Opened Tab B.');
     await sendAIMessageAndWait(desktopPage, 'Open Tab B', 2);
 
     await expect(canvas.allTabs).toHaveCount(2, { timeout: 5000 });
@@ -161,27 +133,17 @@ test.describe('AI Canvas Tools - close_tab', () => {
   }) => {
     await expandAIPanel(desktopPage);
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/left.gb'),
-        label: 'Left',
-      },
-      'Opened left.'
-    );
+    await stageOpenDocumentTurn(desktopPage, mockLLM, '/workspace/left.gb', 'Left', 'Opened left.');
     await sendAIMessageAndWait(desktopPage, 'Open left', 1);
     await mockLLM.waitForIdle();
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/right.gb'),
-        label: 'Right',
-        split: true,
-      },
-      'Opened right in split.'
+    await stageOpenDocumentTurn(
+      desktopPage,
+      mockLLM,
+      '/workspace/right.gb',
+      'Right',
+      'Opened right in split.',
+      { split: true }
     );
     await sendAIMessageAndWait(desktopPage, 'Open right in split', 2);
 

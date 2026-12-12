@@ -1,6 +1,6 @@
 import { test, expect, sendAIMessageAndWait } from './fixtures';
 import { expandAIPanel } from './helpers/ai-test-helpers';
-import { seedSequenceDocument } from './helpers/sequence-documents';
+import { stageOpenDocumentTurn } from './helpers/sequence-documents';
 
 test.describe('AI Canvas Tools - get_workspace', () => {
   test.beforeEach(async ({ canvas }) => {
@@ -22,13 +22,11 @@ test.describe('AI Canvas Tools - get_workspace', () => {
   });
 
   test('AI can describe workspace with one tab', async ({ desktopPage, mockLLM, canvas }) => {
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/plasmid1.gb'),
-        label: 'Plasmid One',
-      },
+    await stageOpenDocumentTurn(
+      desktopPage,
+      mockLLM,
+      '/workspace/plasmid1.gb',
+      'Plasmid One',
       'Opened first file.'
     );
 
@@ -58,13 +56,11 @@ test.describe('AI Canvas Tools - get_workspace', () => {
 
     for (let i = 1; i <= 3; i++) {
       if (i > 1) await mockLLM.waitForIdle();
-      mockLLM.setNextToolTurn(
-        'open_tab',
-        {
-          type: 'sequence',
-          entityId: await seedSequenceDocument(desktopPage, `/workspace/seq${i}.gb`),
-          label: `Seq ${i}`,
-        },
+      await stageOpenDocumentTurn(
+        desktopPage,
+        mockLLM,
+        `/workspace/seq${i}.gb`,
+        `Seq ${i}`,
         `Opened seq ${i}.`
       );
       await sendAIMessageAndWait(desktopPage, `Open seq ${i}`, i);
@@ -89,27 +85,23 @@ test.describe('AI Canvas Tools - get_workspace', () => {
   test('AI can describe multi-panel workspace', async ({ desktopPage, mockLLM, canvas }) => {
     await expandAIPanel(desktopPage);
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/left.gb'),
-        label: 'Left Panel',
-      },
+    await stageOpenDocumentTurn(
+      desktopPage,
+      mockLLM,
+      '/workspace/left.gb',
+      'Left Panel',
       'Opened in main panel.'
     );
     await sendAIMessageAndWait(desktopPage, 'Open left file', 1);
     await mockLLM.waitForIdle();
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/right.gb'),
-        label: 'Right Panel',
-        split: true,
-      },
-      'Opened in split panel.'
+    await stageOpenDocumentTurn(
+      desktopPage,
+      mockLLM,
+      '/workspace/right.gb',
+      'Right Panel',
+      'Opened in split panel.',
+      { split: true }
     );
     await sendAIMessageAndWait(desktopPage, 'Open right file in split', 2);
 
@@ -131,25 +123,21 @@ test.describe('AI Canvas Tools - get_workspace', () => {
   test('get_workspace returns correct activeTabId', async ({ desktopPage, mockLLM, canvas }) => {
     await expandAIPanel(desktopPage);
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/first.gb'),
-        label: 'First',
-      },
+    await stageOpenDocumentTurn(
+      desktopPage,
+      mockLLM,
+      '/workspace/first.gb',
+      'First',
       'Opened first.'
     );
     await sendAIMessageAndWait(desktopPage, 'Open first', 1);
     await mockLLM.waitForIdle();
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/second.gb'),
-        label: 'Second',
-      },
+    await stageOpenDocumentTurn(
+      desktopPage,
+      mockLLM,
+      '/workspace/second.gb',
+      'Second',
       'Opened second.'
     );
     await sendAIMessageAndWait(desktopPage, 'Open second', 2);
@@ -171,27 +159,23 @@ test.describe('AI Canvas Tools - get_workspace', () => {
   test('get_workspace shows correct focusedPanelId', async ({ desktopPage, mockLLM }) => {
     await expandAIPanel(desktopPage);
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/main.gb'),
-        label: 'Main Panel Tab',
-      },
+    await stageOpenDocumentTurn(
+      desktopPage,
+      mockLLM,
+      '/workspace/main.gb',
+      'Main Panel Tab',
       'Opened in main.'
     );
     await sendAIMessageAndWait(desktopPage, 'Open in main panel', 1);
     await mockLLM.waitForIdle();
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/split.gb'),
-        label: 'Split Panel Tab',
-        split: true,
-      },
-      'Opened in split panel.'
+    await stageOpenDocumentTurn(
+      desktopPage,
+      mockLLM,
+      '/workspace/split.gb',
+      'Split Panel Tab',
+      'Opened in split panel.',
+      { split: true }
     );
     await sendAIMessageAndWait(desktopPage, 'Open in split', 2);
     await mockLLM.waitForIdle();
@@ -210,13 +194,11 @@ test.describe('AI Canvas Tools - get_workspace', () => {
   test('get_workspace includes tab type information', async ({ desktopPage, mockLLM }) => {
     await expandAIPanel(desktopPage);
 
-    mockLLM.setNextToolTurn(
-      'open_tab',
-      {
-        type: 'sequence',
-        entityId: await seedSequenceDocument(desktopPage, '/workspace/seq.gb'),
-        label: 'My Sequence',
-      },
+    await stageOpenDocumentTurn(
+      desktopPage,
+      mockLLM,
+      '/workspace/seq.gb',
+      'My Sequence',
       'Opened sequence.'
     );
     await sendAIMessageAndWait(desktopPage, 'Open sequence', 1);

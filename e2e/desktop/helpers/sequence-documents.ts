@@ -1,3 +1,4 @@
+import type { MockLLM } from './ai-test-helpers';
 import type { AppDevStores } from '../../../apps/desktop/src/test/app-dev-bridge';
 import type { Page } from '@playwright/test';
 import type { Tab } from '../../../apps/desktop/src/features/canvas/types';
@@ -54,5 +55,21 @@ export async function seedSequenceDocument(page: Page, sourcePath: string): Prom
       throw new Error('Sequence fixture tab was not found');
     },
     { sourcePath, content: PUC19_GENBANK }
+  );
+}
+
+export async function stageOpenDocumentTurn(
+  page: Page,
+  mock: MockLLM,
+  sourcePath: string,
+  label: string,
+  reply: string,
+  { split = false } = {}
+): Promise<void> {
+  const entityId = await seedSequenceDocument(page, sourcePath);
+  mock.setNextToolTurn(
+    'open_tab',
+    { type: 'sequence', entityId, label, ...(split ? { split } : {}) },
+    reply
   );
 }
