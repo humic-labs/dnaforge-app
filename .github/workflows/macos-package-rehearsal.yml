@@ -1,0 +1,111 @@
+name: macOS package rehearsal
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [staging, prod]
+  push:
+    branches-ignore: [staging, prod]
+    paths:
+      - .github/workflows/macos-package-rehearsal.yml
+      - e2e/electron/release-only-migrations-packaged.e2e.ts
+      - e2e/electron/release-a-auth-hardening-packaged.e2e.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-package-rehearsal-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Check packaged migrations on ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest, target: aarch64-apple-darwin, compiler_jobs: 1 }
+          - { arch: x64, runner: macos-15-intel, target: x86_64-apple-darwin, compiler_jobs: 2 }
+    env:
+      DNAFORGE_DISTRIBUTION: official
+      ARCH: ${{ matrix.arch }}
+      APP_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
+      SIDECAR_NUITKA_JOBS: ${{ matrix.compiler_jobs }}
+      WAYPOINT_SKIP_NOTARIZE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: 0.13.5
+          enable-cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Package an unstamped app
+        run: |
+          test "$(git rev-parse HEAD)" = "$APP_SOURCE"
+          GITHUB_SHA="$APP_SOURCE" node apps/desktop/scripts/package-unsigned.mjs
+      - name: Verify the bundled runtime and renderer
+        working-directory: apps/desktop
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          node scripts/check-renderer-bundle.cjs
+          node scripts/check-code-editor-chunk.cjs
+          export RECEIPTS="$RUNNER_TEMP/package-rehearsal"
+          mkdir -p "$RECEIPTS"
+          jq -n --arg repository "$GITHUB_REPOSITORY" --arg commit "$(git rev-parse HEAD)" --arg arch "$ARCH" \
+            '{repository: $repository, commit: $commit, architecture: $arch}' > "$RECEIPTS/source.json"
+          resources/binaries/waypoint-api-"$TARGET"/waypoint-api --verify-genome-runtime > "$RECEIPTS/runtime.json"
+          jq -e '.schema == "dnaforge.genome-runtime-capability.v1"
+            and .capability == "genome.pysam-htslib.v1"
+            and (.pysamVersion | type == "string" and length > 0)
+            and (.coverageEngineIdentity | test("^dna-coverage:schema-[1-9][0-9]*:sha256-[0-9a-f]{64}$"))' "$RECEIPTS/runtime.json"
+          shopt -s nullglob
+          apps=("$PWD"/dist-electron/*/DNAForge.app)
+          test "${#apps[@]}" -eq 1
+          echo "WAYPOINT_APP_PATH=${apps[0]}" >> "$GITHUB_ENV"
+          echo "RECEIPTS=$RECEIPTS" >> "$GITHUB_ENV"
+      - name: Open the unstamped app against an older profile
+        env:
+          DNAFORGE_EXPECT_RELEASE_BUILD: '0'
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$RECEIPTS/unstamped.json" pnpm exec playwright test --reporter=json --config e2e/electron/playwright.packaged.config.ts release-only-migrations-packaged.e2e.ts
+          node scripts/release/desktop-qualify.mjs require-playwright "$RECEIPTS/unstamped.json"
+      - name: Package the release-stamped app with an ad hoc identity
+        working-directory: apps/desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          DNAFORGE_RELEASE_BUILD: '1'
+          DNAFORGE_QUALIFICATION_EPHEMERAL_AUTH: '0'
+          DNAFORGE_HOSTED_AI_RELEASE_A_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          export DNAFORGE_BUILD_TAG="v$version"
+          pnpm exec electron-vite build
+          node scripts/verify-package.cjs --bundle-stamp-only out/main/index.js --expected-source-commit "$APP_SOURCE" --require-release-stamp
+          node scripts/run-electron-builder.cjs --mac --dir -c.mac.identity=- -c.afterPack=scripts/after-pack-unsigned.cjs --publish never
+          node scripts/verify-package.cjs --arch "$ARCH" --expected-source-commit "$APP_SOURCE" --require-release-stamp
+      - name: Open the stamped app and check migrations and authentication
+        env:
+          DNAFORGE_EXPECT_RELEASE_BUILD: '1'
+        run: |
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$RECEIPTS/stamped.json" pnpm exec playwright test --reporter=json --config e2e/electron/playwright.packaged.config.ts release-only-migrations-packaged.e2e.ts release-a-auth-hardening-packaged.e2e.ts
+          node scripts/release/desktop-qualify.mjs require-playwright "$RECEIPTS/stamped.json" 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: macos-package-rehearsal-${{ matrix.arch }}
+          path: ${{ runner.temp }}/package-rehearsal/*.json
+          if-no-files-found: warn
+          retention-days: 7
