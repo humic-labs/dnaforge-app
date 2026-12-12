@@ -277,7 +277,7 @@ export function createHostedMemoryDb(
   );
   let autoincrement = new Map<string, number>(initial?.autoincrement);
   let dynamicConstraints = new Map<string, TableConstraintSpec[]>();
-  let originalTables: ReadonlyMap<string, SqlRow[]> | undefined;
+  let originalTables: Map<string, SqlRow[]> | undefined;
   const singleColumnIndexes = new Map<string, Map<string, Map<string, SqlRow>>>();
   const managedLimsIds: Record<string, Set<unknown>> = {
     lims_entity: new Set(),
