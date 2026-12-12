@@ -2522,7 +2522,10 @@ export function createPrimerArtifactOwner(dependencies: PrimerArtifactDependenci
       await gitCommitPaths(workspaceRoot, message, dirtyPaths, mutationToken);
       return 'committed';
     } catch (error) {
-      console.warn('[PrimerArtifact] Batch primer history commit failed:', error);
+      // A Git failure keeps Git's own message in stderr, which the error text leaves out.
+      const stderr =
+        error && typeof error === 'object' && 'stderr' in error ? String(error.stderr).trim() : '';
+      console.warn('[PrimerArtifact] Batch primer history commit failed:', error, stderr);
       return 'failed';
     }
   }

@@ -2,20 +2,15 @@
   "version": 1,
   "meaning": "Specs the CI suite skips. Each entry names an owner, the reason and the date it was added. Fix the cause and delete the entry; do not delete the spec.",
   "specs": {
-    "e2e/electron/indexed-viewport-retired-tab-ownership.e2e.ts": {
-      "owner": "@pnciaccia",
-      "since": "2026-12-11",
-      "reason": "Intermittent: \"reopens an indexed source after native admission refuses the missing file\" failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48784763883, https://github.com/humic-labs/dnaforge-app/actions/runs/48817751587, https://github.com/humic-labs/dnaforge-app/actions/runs/48819799682 and https://github.com/humic-labs/dnaforge-app/actions/runs/48839199075 (Linux). After the test renames parked-indexed-source back to owned-source.gff3, the file tree still lists parked-indexed-source 30 s later, so the double-click on owned-source.gff3 times out. The tree missed or dropped the outside rename."
-    },
     "e2e/electron/digest-drawer-receipts.e2e.ts": {
       "owner": "@pnciaccia",
       "since": "2026-12-11",
       "reason": "Intermittent: \"managed topology and source edits replace the current result; zero cuts is not a Golden Gate failure\" failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48749468789, https://github.com/humic-labs/dnaforge-app/actions/runs/48826756419 and https://github.com/humic-labs/dnaforge-app/actions/runs/48859672754 (Linux). After the topology is saved as circular, clicking \"Edit sequence\" never shows the edit-mode bar within 15 s (line 919). At failure the metadata drawer is still open, and the app logged \"shell:readGitHead ... Git read helper exited null\"."
     },
-    "e2e/electron/plasmid-draft-maturation.e2e.ts": {
+    "e2e/electron/indexed-viewport-retired-tab-ownership.e2e.ts": {
       "owner": "@pnciaccia",
-      "reason": "1 of 1 tests fail on the official build (https://github.com/humic-labs/dnaforge-app/actions/runs/48491667227). First: \"Finalize consumes the draft and re-finalize preserves user package members\": Error: expect(received).toHaveLength(expected). Expected length: 1 Received length: 0 Received array:  []",
-      "since": "2026-12-10"
+      "since": "2026-12-11",
+      "reason": "Intermittent: \"reopens an indexed source after native admission refuses the missing file\" failed in https://github.com/humic-labs/dnaforge-app/actions/runs/48784763883, https://github.com/humic-labs/dnaforge-app/actions/runs/48817751587, https://github.com/humic-labs/dnaforge-app/actions/runs/48819799682 and https://github.com/humic-labs/dnaforge-app/actions/runs/48839199075 (Linux). After the test renames parked-indexed-source back to owned-source.gff3, the file tree still lists parked-indexed-source 30 s later, so the double-click on owned-source.gff3 times out. The tree missed or dropped the outside rename."
     },
     "e2e/electron/structure-ask-agent-loop.e2e.ts": {
       "owner": "@pnciaccia",
