@@ -1347,8 +1347,6 @@ export function Structure3dPanel({
                     scene={currentData?.scene}
                     view={renderedView}
                     focusableMembers={focusableMembers}
-                    highlightGroups={mergedHighlightGroups}
-                    selectionLoadErrors={durableSelections.errors}
                     sideChains={sideChains}
                     onColorModeChange={handleColorModeChange}
                     onShowWaterChange={handleShowWaterChange}
