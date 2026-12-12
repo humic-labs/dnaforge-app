@@ -863,12 +863,16 @@ function WorkspaceViewerInternal({
     patchSeqView,
     defaultMinimapHeight: initialStackedMapPaneHeight,
     defaultMinimapGeometryHeight: activeMapLayout === 'vertical' ? 280 : 420,
-    maxPaneHeight:
+    stackedPanes:
       sequenceSurfaceVisible &&
       mapSurfaceVisible &&
       activeMapLayout === 'vertical' &&
       surfaceLayoutHeight > 0
-        ? surfaceLayoutHeight - minimumSequencePaneHeight - 4
+        ? {
+            availableHeight: Math.max(0, surfaceLayoutHeight - 4),
+            minimumSequenceHeight: minimumSequencePaneHeight,
+            sharedReadViewer: sharedReadViewerActive,
+          }
         : undefined,
   });
 
