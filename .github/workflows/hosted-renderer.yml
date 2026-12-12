@@ -53,3 +53,14 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 14
+      - name: Build the workspace sync client
+        run: |
+          pnpm exec esbuild apps/desktop/src/main/workspace-sync-manifest-upload.ts \
+            --bundle --platform=node --format=cjs --outfile="$RUNNER_TEMP/workspace-sync-client.cjs"
+          node -e 'const client = require(process.argv[1]); if (typeof client.createManifestWorkspaceSyncVersion !== "function") throw Error("Missing workspace sync client entry")' "$RUNNER_TEMP/workspace-sync-client.cjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: workspace-sync-client
+          path: ${{ runner.temp }}/workspace-sync-client.cjs
+          if-no-files-found: error
+          retention-days: 14
