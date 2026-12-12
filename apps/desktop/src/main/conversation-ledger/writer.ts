@@ -1,6 +1,15 @@
 import { createPublicationQueue } from '../../shared/publication-queue';
 import { createHash } from 'node:crypto';
-import { appendFile, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   CONVERSATION_LEDGER_DIRNAME,
@@ -49,47 +58,63 @@ function conversationFileName(conversationId: string): string {
   return `${createHash('sha256').update(conversationId).digest('hex')}.jsonl`;
 }
 
-function parseCompleteLines(content: string): string[] {
-  if (!content) return [];
-  const lines = content.split('\n');
-  lines.pop();
-  return lines.filter((line) => line.trim().length > 0);
+async function readLedgerFile(
+  path: string,
+  repairTail = false
+): Promise<ConversationLedgerEvent[]> {
+  const file = await open(path, repairTail ? 'r+' : 'r').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (!file) return [];
+  try {
+    const bytes = await file.readFile();
+    const end = bytes.lastIndexOf('\n') + 1;
+    if (repairTail && end < bytes.length) await file.truncate(end);
+    const events: ConversationLedgerEvent[] = [];
+    for (const line of bytes.toString('utf8', 0, end).split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        events.push(JSON.parse(line) as ConversationLedgerEvent);
+      } catch {}
+    }
+    return events;
+  } finally {
+    await file.close();
+  }
 }
 
-function parseLedgerEvents(content: string): ConversationLedgerEvent[] {
-  const events: ConversationLedgerEvent[] = [];
-  for (const line of parseCompleteLines(content)) {
-    try {
-      events.push(JSON.parse(line) as ConversationLedgerEvent);
-    } catch {}
-  }
-  return events;
-}
-
-function maxEventSeq(events: readonly ConversationLedgerEvent[]): number {
-  let max = 0;
-  for (const event of events) {
-    if (event.event_seq > max) max = event.event_seq;
-  }
-  return max;
+function summarizeFile(
+  events: ConversationLedgerEvent[],
+  fileName: string
+): ConversationLedgerManifestEntry | undefined {
+  if (!events.length) return;
+  return {
+    conversation_id: events[0].conversation_id,
+    file_name: fileName,
+    event_count: events.length,
+    last_event_seq: events.reduce(
+      (max, event) => (event.event_seq > max ? event.event_seq : max),
+      0
+    ),
+    last_event_at: events[events.length - 1].created_at ?? null,
+  };
 }
 
 function toIso(ms: number): string {
   return new Date(ms).toISOString();
 }
 
-const NEXT_SEQUENCE_CACHE_MAX_ENTRIES = 128;
+const RECENT_CONVERSATION_LIMIT = 128;
 
 export class ConversationLedgerWriter {
-  private readonly rootDir: string;
   private readonly eventsDir: string;
   private readonly manifestPath: string;
   private readonly now: () => number;
   private readonly eventIdGenerator: (nowMs: number) => string;
   private readonly manifestFlushIntervalMs: number;
   private readonly enqueue = createPublicationQueue();
-  private readonly nextSeq = new Map<string, number>();
-  private manifestQueue: Promise<unknown> = Promise.resolve();
+  private readonly recent = new Map<string, ConversationLedgerManifestEntry>();
   private manifestWriteCounter = 0;
   private manifest: ConversationLedgerManifest | null = null;
   private manifestPersisted = false;
@@ -98,9 +123,8 @@ export class ConversationLedgerWriter {
   private manifestFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: ConversationLedgerWriterOptions) {
-    this.rootDir = options.rootDir;
-    this.eventsDir = join(this.rootDir, CONVERSATION_LEDGER_EVENTS_DIRNAME);
-    this.manifestPath = join(this.rootDir, CONVERSATION_LEDGER_MANIFEST_FILENAME);
+    this.eventsDir = join(options.rootDir, CONVERSATION_LEDGER_EVENTS_DIRNAME);
+    this.manifestPath = join(options.rootDir, CONVERSATION_LEDGER_MANIFEST_FILENAME);
     this.now = options.now ?? Date.now;
     this.eventIdGenerator = options.eventIdGenerator ?? createConversationLedgerEventId;
     this.manifestFlushIntervalMs =
@@ -116,49 +140,43 @@ export class ConversationLedgerWriter {
   }
 
   async append(input: ConversationLedgerAppendInput): Promise<ConversationLedgerEvent> {
-    return this.enqueue(input.conversation_id, () => this.appendLocked(input));
+    return this.enqueue(this.getConversationPath(input.conversation_id), () =>
+      this.appendLocked(input)
+    );
   }
 
   async readEvents(conversationId: string): Promise<ConversationLedgerEvent[]> {
-    const path = this.getConversationPath(conversationId);
-    let content = '';
-    try {
-      content = await readFile(path, 'utf8');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-      throw error;
-    }
-    return parseLedgerEvents(content);
+    return readLedgerFile(this.getConversationPath(conversationId));
   }
 
   async rebuildManifest(): Promise<ConversationLedgerManifest> {
-    return this.enqueueManifest(() => this.rebuildManifestUnlocked());
+    return this.enqueue(this.manifestPath, () => this.rebuildManifestUnlocked());
   }
 
   async readManifest(): Promise<ConversationLedgerManifest> {
     if (this.manifest) return this.manifest;
-    return this.enqueueManifest(() => this.readManifestUnlocked());
+    return this.enqueue(this.manifestPath, () => this.readManifestUnlocked());
   }
 
   async flushManifest(): Promise<void> {
     this.clearManifestFlushTimer();
-    await this.enqueueManifest(async () => {
+    await this.enqueue(this.manifestPath, async () => {
       if (!this.manifestDirty || !this.manifest) return;
       await this.writeManifestUnlocked();
     });
   }
 
   async unlinkConversation(conversationId: string): Promise<void> {
-    await this.enqueue(conversationId, async () => {
+    await this.enqueue(this.getConversationPath(conversationId), async () => {
       await this.ensureDirs();
       await rm(this.getConversationPath(conversationId), { force: true });
-      await this.enqueueManifest(async () => {
+      await this.enqueue(this.manifestPath, async () => {
         const manifest = await this.readManifestUnlocked();
         manifest.conversations = manifest.conversations.filter(
           (entry) => entry.conversation_id !== conversationId
         );
         manifest.generated_at = toIso(this.now());
-        this.nextSeq.delete(conversationId);
+        this.recent.delete(conversationId);
         this.clearManifestFlushTimer();
         await this.writeManifestUnlocked();
       });
@@ -170,25 +188,13 @@ export class ConversationLedgerWriter {
     this.clearManifestFlushTimer();
     const entries = await readdir(this.eventsDir, { withFileTypes: true });
     const conversations: ConversationLedgerManifestEntry[] = [];
-    this.nextSeq.clear();
+    this.recent.clear();
 
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
-      const path = join(this.eventsDir, entry.name);
-      const content = await readFile(path, 'utf8').catch(() => '');
-      const events = parseLedgerEvents(content);
-      if (events.length === 0) continue;
-
-      const conversationId = events[0].conversation_id;
-      const lastSeq = maxEventSeq(events);
-      this.rememberNextSeq(conversationId, lastSeq + 1);
-      conversations.push({
-        conversation_id: conversationId,
-        file_name: entry.name,
-        event_count: events.length,
-        last_event_seq: lastSeq,
-        last_event_at: events[events.length - 1]?.created_at ?? null,
-      });
+      const events = await readLedgerFile(join(this.eventsDir, entry.name)).catch(() => []);
+      const summary = summarizeFile(events, entry.name);
+      if (summary) conversations.push(summary);
     }
 
     this.manifest = {
@@ -225,62 +231,33 @@ export class ConversationLedgerWriter {
   ): Promise<ConversationLedgerEvent> {
     await this.ensureDirs();
     await this.readManifest();
+    const id = input.conversation_id;
+    const fileName = conversationFileName(id);
+    const path = join(this.eventsDir, fileName);
+    const previous =
+      this.recent.get(id) ?? summarizeFile(await readLedgerFile(path, true), fileName);
     const nowMs = this.now();
     const event = createConversationLedgerEnvelope(input, {
       event_id: this.eventIdGenerator(nowMs),
-      event_seq: await this.allocateSeq(input.conversation_id),
+      event_seq: (previous?.last_event_seq ?? 0) + 1,
       created_at: toIso(nowMs),
     });
-    await appendFile(
-      this.getConversationPath(input.conversation_id),
-      `${JSON.stringify(event)}\n`,
-      {
-        encoding: 'utf8',
-        mode: 0o600,
-        flag: 'a',
-      }
-    );
-    await this.upsertManifest(event);
-    return event;
-  }
-
-  private async allocateSeq(conversationId: string): Promise<number> {
-    const existing = this.nextSeq.get(conversationId);
-    if (existing !== undefined) {
-      this.rememberNextSeq(conversationId, existing + 1);
-      return existing;
+    this.recent.delete(id);
+    await appendFile(path, `${JSON.stringify(event)}\n`, { mode: 0o600 });
+    const next: ConversationLedgerManifestEntry = {
+      conversation_id: id,
+      file_name: fileName,
+      event_count: (previous?.event_count ?? 0) + 1,
+      last_event_seq: event.event_seq,
+      last_event_at: event.created_at,
+    };
+    this.recent.set(id, next);
+    if (this.recent.size > RECENT_CONVERSATION_LIMIT) {
+      this.recent.delete(this.recent.keys().next().value!);
     }
-    const events = await this.readEvents(conversationId);
-    const next = events.length === 0 ? 1 : maxEventSeq(events) + 1;
-    this.rememberNextSeq(conversationId, next + 1);
-    return next;
-  }
-
-  private rememberNextSeq(conversationId: string, nextSequence: number): void {
-    this.nextSeq.delete(conversationId);
-    this.nextSeq.set(conversationId, nextSequence);
-    while (this.nextSeq.size > NEXT_SEQUENCE_CACHE_MAX_ENTRIES) {
-      const oldestConversationId = this.nextSeq.keys().next().value;
-      if (oldestConversationId === undefined) break;
-      this.nextSeq.delete(oldestConversationId);
-    }
-  }
-
-  private async upsertManifest(event: ConversationLedgerEvent): Promise<void> {
-    await this.enqueueManifest(async () => {
+    await this.enqueue(this.manifestPath, async () => {
       const manifest = await this.readManifestUnlocked();
-      const fileName = conversationFileName(event.conversation_id);
-      const index = manifest.conversations.findIndex(
-        (entry) => entry.conversation_id === event.conversation_id
-      );
-      const current = index >= 0 ? manifest.conversations[index] : null;
-      const next: ConversationLedgerManifestEntry = {
-        conversation_id: event.conversation_id,
-        file_name: fileName,
-        event_count: (current?.event_count ?? 0) + 1,
-        last_event_seq: event.event_seq,
-        last_event_at: event.created_at,
-      };
+      const index = manifest.conversations.findIndex((entry) => entry.conversation_id === id);
       if (index >= 0) {
         manifest.conversations[index] = next;
       } else {
@@ -305,16 +282,13 @@ export class ConversationLedgerWriter {
         this.scheduleManifestFlush();
       }
     });
+    return event;
   }
 
   private scheduleManifestFlush(): void {
     if (this.manifestFlushTimer !== null) return;
     this.manifestFlushTimer = setTimeout(() => {
-      this.manifestFlushTimer = null;
-      void this.enqueueManifest(async () => {
-        if (!this.manifestDirty || !this.manifest) return;
-        await this.writeManifestUnlocked();
-      }).catch(() => undefined);
+      void this.flushManifest().catch(() => undefined);
     }, this.manifestFlushIntervalMs);
     this.manifestFlushTimer.unref?.();
   }
@@ -323,12 +297,6 @@ export class ConversationLedgerWriter {
     if (this.manifestFlushTimer === null) return;
     clearTimeout(this.manifestFlushTimer);
     this.manifestFlushTimer = null;
-  }
-
-  private async enqueueManifest<T>(work: () => Promise<T>): Promise<T> {
-    const next = this.manifestQueue.catch(() => undefined).then(work);
-    this.manifestQueue = next.catch(() => undefined);
-    return next;
   }
 
   private async ensureDirs(): Promise<void> {
