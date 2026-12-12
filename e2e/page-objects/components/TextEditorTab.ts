@@ -7,6 +7,13 @@ export class TextEditorTab {
     this.page = page;
   }
 
+  static async open(row: Locator, timeout?: number): Promise<TextEditorTab> {
+    await row.dblclick();
+    const editor = new TextEditorTab(row.page());
+    await editor.waitForLoad(timeout);
+    return editor;
+  }
+
   get container(): Locator {
     return this.page.getByTestId('text-viewer-tab');
   }
@@ -116,6 +123,16 @@ export class TextEditorTab {
 
   async saveWithKeyboard(): Promise<void> {
     await this.page.keyboard.press('ControlOrMeta+s');
+  }
+
+  async replaceAndSaveWithKeyboard(contents: string): Promise<void> {
+    await this.expectNotModified();
+    await this.setContent(contents);
+    await this.expectModified();
+    await this.expectContent(contents);
+    await this.saveWithKeyboard();
+    await this.expectSaveSuccess();
+    await this.expectNotModified();
   }
 
   async copyPath(): Promise<void> {

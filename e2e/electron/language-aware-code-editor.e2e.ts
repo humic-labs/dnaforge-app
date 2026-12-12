@@ -17,63 +17,37 @@ const test = testWithWorkspace({
   ],
 });
 
-async function openFromTree(page: import('@playwright/test').Page, name: string) {
-  await fileTreeItemByName(page, name).dblclick();
+for (const { filename, language, retained } of [
+  { filename: 'example.py', language: 'python', retained: ['def translate', 'class Codon'] },
+  { filename: 'example.ts', language: 'typescript', retained: ['export interface Codon'] },
+]) {
+  test(`real ${filename} displays its saved contents in ${language} mode`, async ({
+    page,
+    workspace,
+  }) => {
+    const editor = await TextEditorTab.open(fileTreeItemByName(page, filename));
+    await editor.expectCodeMirrorSurface();
+    await editor.expectLanguageType(language);
+    const onDisk = readFileSync(join(workspace.dir, filename), 'utf-8');
+    for (const text of retained) {
+      expect(onDisk).toContain(text);
+      await editor.expectContentContains(text);
+    }
+  });
 }
 
-test('real .py file: CodeMirror python surface rendering real disk content', async ({
-  page,
-  workspace,
-}) => {
-  const editor = new TextEditorTab(page);
-  await openFromTree(page, 'example.py');
-  await editor.waitForLoad();
-
-  await editor.expectCodeMirrorSurface();
-  await editor.expectLanguageType('python');
-
-  const onDisk = readFileSync(join(workspace.dir, 'example.py'), 'utf-8');
-  expect(onDisk).toContain('def translate');
-  await editor.expectContentContains('def translate');
-  await editor.expectContentContains('class Codon');
-});
-
-test('real .ts file: TypeScript language mode + real content', async ({ page, workspace }) => {
-  const editor = new TextEditorTab(page);
-  await openFromTree(page, 'example.ts');
-  await editor.waitForLoad();
-
-  await editor.expectCodeMirrorSurface();
-  await editor.expectLanguageType('typescript');
-  const onDisk = readFileSync(join(workspace.dir, 'example.ts'), 'utf-8');
-  expect(onDisk).toContain('export interface Codon');
-  await editor.expectContentContains('export interface Codon');
-});
-
 test('edit + Cmd/Ctrl+S writes through to the real file on disk', async ({ page, workspace }) => {
-  const editor = new TextEditorTab(page);
   const filePath = join(workspace.dir, 'example.py');
-  await openFromTree(page, 'example.py');
-  await editor.waitForLoad();
-
+  const editor = await TextEditorTab.open(fileTreeItemByName(page, 'example.py'));
   const marker = `# E2E-191 L3 wrote this at ${Date.now()}\n`;
   const next = marker + readFileSync(filePath, 'utf-8');
-  await editor.setContent(next);
-  await editor.expectModified();
+  await editor.replaceAndSaveWithKeyboard(next);
 
-  await editor.saveWithKeyboard();
-  await editor.expectSaveSuccess();
-  await editor.expectNotModified();
-
-  await expect
-    .poll(() => readFileSync(filePath, 'utf-8'), { timeout: 5000 })
-    .toContain('E2E-191 L3 wrote this at');
+  await expect.poll(() => readFileSync(filePath, 'utf-8'), { timeout: 5000 }).toBe(next);
 });
 
 test('plaintext file uses the explicit plaintext fallback, still editable', async ({ page }) => {
-  const editor = new TextEditorTab(page);
-  await openFromTree(page, 'notes.txt');
-  await editor.waitForLoad();
+  const editor = await TextEditorTab.open(fileTreeItemByName(page, 'notes.txt'));
 
   await editor.expectCodeMirrorSurface();
   await editor.expectLanguageType('plaintext');
@@ -83,7 +57,7 @@ test('plaintext file uses the explicit plaintext fallback, still editable', asyn
 });
 
 test('binary file shows the binary-file notice, not a code surface', async ({ page }) => {
-  await openFromTree(page, 'binary.bin');
+  await fileTreeItemByName(page, 'binary.bin').dblclick();
 
   await expect(page.getByText('Binary File')).toBeVisible({ timeout: 5000 });
   await expect(page.getByText(/binary data and cannot be displayed/i)).toBeVisible();
@@ -91,9 +65,7 @@ test('binary file shows the binary-file notice, not a code surface', async ({ pa
 });
 
 test('large (~1.44 MB) code file opens in the editor without the size guard', async ({ page }) => {
-  const editor = new TextEditorTab(page);
-  await openFromTree(page, 'large-module.py');
-  await editor.waitForLoad(20000);
+  const editor = await TextEditorTab.open(fileTreeItemByName(page, 'large-module.py'), 20000);
 
   await expect(page.getByText(/File too large to display/i)).toHaveCount(0);
   await editor.expectCodeMirrorSurface();
@@ -103,7 +75,7 @@ test('large (~1.44 MB) code file opens in the editor without the size guard', as
 test('biological .gb still routes to the sequence viewer (no routing regression)', async ({
   page,
 }) => {
-  await openFromTree(page, 'pUC19.gb');
+  await fileTreeItemByName(page, 'pUC19.gb').dblclick();
 
   await expect(page.locator('[data-testid="sequence-loaded"]')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('[data-testid="text-editor"] .cm-editor')).toHaveCount(0);
