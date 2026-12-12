@@ -22,9 +22,6 @@ vi.mock('../../stores/auth-store', () => ({
   useAuthStore: (selector: (s: { state: { status: string } }) => unknown) =>
     selector({ state: { status: h.signedIn ? 'signed-in' : 'signed-out' } }),
 }));
-vi.mock('./useWorkspaceCloudSyncEnabled', () => ({
-  useWorkspaceCloudSyncEnabled: () => true,
-}));
 vi.mock('./useCloudWorkspaceController', () => ({
   useActiveWorkspaceSyncStatus: () => h.status,
 }));

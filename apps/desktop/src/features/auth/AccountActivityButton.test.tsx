@@ -1,14 +1,12 @@
 import { createCloudWorkspaceTestPlatform } from '../../main/__tests__/cloud-workspace-platform';
 import { expectToastCall } from '../../test/toast-assertions';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 import type { DesktopAuthState } from '../../shared/auth-types';
 import type { WorkspaceSyncUploadPreviewOk } from '../../shared/workspace-sync-ipc';
 
 const h = {
   ...createCloudWorkspaceTestPlatform(),
-  enabled: true,
-  cloudSyncEnabled: true,
   state: { status: 'signed-out' } as DesktopAuthState,
   startSignIn: vi.fn(),
   signOut: vi.fn(),
@@ -25,10 +23,6 @@ const h = {
   confirmDialog: vi.fn(async () => true),
 };
 
-vi.mock('./useDesktopSignInEnabled', () => ({ useDesktopSignInEnabled: () => h.enabled }));
-vi.mock('./useWorkspaceCloudSyncEnabled', () => ({
-  useWorkspaceCloudSyncEnabled: () => h.cloudSyncEnabled,
-}));
 vi.mock('../../components/confirm-dialog-store', () => ({
   confirmDialog: (...args: unknown[]) => h.confirmDialog(...args),
 }));
@@ -86,13 +80,17 @@ const SIGNED_IN: DesktopAuthState = {
   },
 };
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(() => {
+  vi.stubEnv('DEV', false);
+  vi.stubEnv('MODE', 'production');
   cleanup();
   vi.clearAllMocks();
   useCloudWorkspaceCommandStore.getState().resetForTests();
   h.confirmDialog.mockResolvedValue(true);
-  h.enabled = true;
-  h.cloudSyncEnabled = true;
+  vi.stubEnv('VITE_ENABLE_DESKTOP_SIGNIN', undefined);
+  vi.stubEnv('VITE_ENABLE_WORKSPACE_CLOUD_SYNC', undefined);
   h.state = { status: 'signed-out' };
   h.folders = [
     { path: '/workspace/project', name: 'Project', addedAt: 1 },
@@ -130,7 +128,7 @@ beforeEach(() => {
 
 describe('AccountActivityButton (bottom-left auth entry)', () => {
   it('renders nothing when the feature flag is off', () => {
-    h.enabled = false;
+    vi.stubEnv('VITE_ENABLE_DESKTOP_SIGNIN', 'false');
     const { container } = render(<AccountActivityButton />);
     expect(container.firstChild).toBeNull();
   });
@@ -226,7 +224,7 @@ describe('AccountActivityButton (bottom-left auth entry)', () => {
   });
 
   it('signed-in without cloud sync still offers Organizations', () => {
-    h.cloudSyncEnabled = false;
+    vi.stubEnv('VITE_ENABLE_WORKSPACE_CLOUD_SYNC', 'false');
     h.state = SIGNED_IN;
     render(<AccountActivityButton />);
     fireEvent.click(screen.getByTestId('account-button'));

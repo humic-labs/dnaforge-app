@@ -60,7 +60,6 @@ const mockPosthog = {
   has_opted_out_capturing: vi.fn(() => false),
   get_distinct_id: vi.fn(() => IDS.distinct),
   get_session_id: vi.fn(() => IDS.session),
-  onFeatureFlags: vi.fn(() => () => {}),
   __request_queue: [] as unknown[],
   _requestQueue: mockRequestQueue,
   _retryQueue: mockRetryQueue,

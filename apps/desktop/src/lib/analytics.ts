@@ -1226,31 +1226,6 @@ export function subscribeAnalyticsCaptureReady(callback: () => void): () => void
   return () => readinessSubscribers.delete(callback);
 }
 
-export const ORG_AUTH_DESKTOP_SIGNIN_FLAG = 'org_auth_desktop_signin';
-
-export const WORKSPACE_CLOUD_SYNC_FLAG = 'workspace_cloud_sync';
-
-export function isDesktopSignInFeatureEnabled(): boolean {
-  if (import.meta.env.DEV || import.meta.env.MODE === 'test') return true;
-  if (import.meta.env.VITE_ENABLE_DESKTOP_SIGNIN === 'false') return false;
-  if (import.meta.env.VITE_ENABLE_DESKTOP_SIGNIN === 'true') return true;
-  return true;
-}
-
-export function isWorkspaceCloudSyncFeatureEnabled(): boolean {
-  if (import.meta.env.DEV || import.meta.env.MODE === 'test') return true;
-
-  if (import.meta.env.VITE_ENABLE_WORKSPACE_CLOUD_SYNC === 'false') return false;
-  if (import.meta.env.VITE_ENABLE_WORKSPACE_CLOUD_SYNC === 'true') return true;
-
-  return true;
-}
-
-export function onFeatureFlagsReady(cb: () => void): () => void {
-  if (!initialized) return () => {};
-  return posthog.onFeatureFlags(() => cb());
-}
-
 export async function hasTelemetryDestination(): Promise<boolean> {
   if (import.meta.env.VITE_SENTRY_DSN || import.meta.env.VITE_POSTHOG_API_KEY) return true;
   const analyticsBridge = electronApi()?.analytics;

@@ -1,12 +1,11 @@
+import { isDesktopSignInEnabled, isWorkspaceCloudSyncEnabled } from './desktop-cloud-features';
 import type { CSSProperties } from 'react';
 import { useAuthStore } from '../../stores/auth-store';
 import { openProjectSharing } from './cloud-surface-store';
-import { useDesktopSignInEnabled } from './useDesktopSignInEnabled';
-import { useWorkspaceCloudSyncEnabled } from './useWorkspaceCloudSyncEnabled';
 
 export function SharedProjectShareButton() {
-  const signInEnabled = useDesktopSignInEnabled();
-  const cloudSyncEnabled = useWorkspaceCloudSyncEnabled();
+  const signInEnabled = isDesktopSignInEnabled();
+  const cloudSyncEnabled = isWorkspaceCloudSyncEnabled();
   const signedIn = useAuthStore((s) => s.state.status === 'signed-in');
   if (!signInEnabled || !cloudSyncEnabled || !signedIn) return null;
   return (
