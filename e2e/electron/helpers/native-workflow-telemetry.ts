@@ -1,3 +1,4 @@
+import { setCollectorEnvironment } from './suite-telemetry';
 import { attachJson } from '../../helpers/test-attachments';
 import { loadPostHogTestCollector, type PostHogTestCollector } from './load-posthog-test-collector';
 import type { InstalledRendererTestWindow } from '../../../apps/desktop/src/test/renderer-test-bridge';
@@ -46,19 +47,11 @@ export const test = base.extend<{
         DNAFORGE_TELEMETRY_CANARY_ID: '33850000-0000-4000-8000-000000000001',
         DNAFORGE_ANALYTICS_CONSENT_REGIME: 'opt_in',
       };
-      const previous = Object.fromEntries(
-        Object.keys(env).map((name) => [name, process.env[name]])
-      );
-      Object.assign(process.env, env);
+      const restore = setCollectorEnvironment(env);
       await runNativeWorkflowPrivacyLifecycle(collector, {
         use: () => use(collector),
         assertReleased: () => assertFixtureLaunchCustody(),
-        restore: () => {
-          for (const [name, value] of Object.entries(previous)) {
-            if (value === undefined) delete process.env[name];
-            else process.env[name] = value;
-          }
-        },
+        restore,
         report: async (evidence) => {
           await attachJson(testInfo, 'native-workflow-complete-wire-privacy', evidence);
           await testInfo.attach('native-workflow-complete-wire', {
