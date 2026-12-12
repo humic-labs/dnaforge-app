@@ -9,7 +9,6 @@ import {
   BASELINE_VERSION,
   CHECK_SPECS,
   STRICT_DEPENDENCY_RULES,
-  assessStaticAnalysisJobs,
   compareCountRatchet,
   compareIdentityRatchet,
   extractClippyFindings,
@@ -966,95 +965,50 @@ test('selectStaticAnalysisChecks routes paths, control files, eslint configs, an
   );
 });
 
-test('assessStaticAnalysisJobs enforces plan success and exact selected vs skipped job results', () => {
-  const jsOnly = { js: true, eslintFull: false, ruff: false, clippy: false, reason: 'path-scoped' };
-  assert.deepEqual(
-    assessStaticAnalysisJobs({
-      selection: jsOnly,
-      needs: {
-        plan: { result: 'success' },
-        js: { result: 'success' },
-        ruff: { result: 'skipped' },
-        clippy: { result: 'skipped' },
+test('the static analysis workflow requires exact selected and skipped job results', () => {
+  const workflow = readFileSync(
+    path.join(REPO_ROOT, '.github/workflows/static-analysis.yml'),
+    'utf8'
+  );
+  const job = workflow.split(/^  static-analysis:$/mu)[1]?.split(/^  \S/mu)[0];
+  const program = job?.match(/^          node -e '\n([\s\S]*?)^          '\s*$/mu)?.[1];
+  assert.ok(program, 'missing static-analysis job verdict command');
+
+  function check(selected, results, expectedError) {
+    const needs = Object.fromEntries(
+      Object.entries(results).map(([name, result]) => [name, { result }])
+    );
+    const run = spawnSync(process.execPath, ['-e', program], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        STATIC_NEEDS: JSON.stringify(needs),
+        SELECTED_JS: selected.js,
+        SELECTED_RUFF: selected.ruff,
+        SELECTED_CLIPPY: selected.clippy,
       },
-    }),
-    { ok: true, selection: jsOnly }
-  );
+    });
+    assert.equal(run.status, expectedError ? 1 : 0, run.stderr);
+    if (expectedError) assert.match(run.stderr, expectedError);
+    else assert.match(run.stdout, /Static analysis succeeded/u);
+  }
 
-  const noneSelected = {
-    js: false,
-    eslintFull: false,
-    ruff: false,
-    clippy: false,
-    reason: 'no-static-inputs',
-  };
-  assert.deepEqual(
-    assessStaticAnalysisJobs({
-      selection: noneSelected,
-      needs: {
-        plan: { result: 'success' },
-        js: { result: 'skipped' },
-        ruff: { result: 'skipped' },
-        clippy: { result: 'skipped' },
-      },
-    }),
-    { ok: true, selection: noneSelected }
-  );
-
-  assert.throws(
-    () =>
-      assessStaticAnalysisJobs({
-        selection: jsOnly,
-        needs: {
-          plan: { result: 'failure' },
-          js: { result: 'skipped' },
-          ruff: { result: 'skipped' },
-          clippy: { result: 'skipped' },
-        },
-      }),
-    /plan: failure \(expected success\)/u
-  );
-
-  assert.throws(
-    () =>
-      assessStaticAnalysisJobs({
-        selection: { js: true, ruff: true, clippy: false },
-        needs: {
-          plan: { result: 'success' },
-          js: { result: 'failure' },
-          ruff: { result: 'cancelled' },
-          clippy: { result: 'success' },
-        },
-      }),
+  const jsOnly = { js: 'true', ruff: 'false', clippy: 'false' };
+  const skipped = { plan: 'success', js: 'skipped', ruff: 'skipped', clippy: 'skipped' };
+  check(jsOnly, { ...skipped, js: 'success' });
+  check({ ...jsOnly, js: 'false' }, skipped);
+  check(jsOnly, { ...skipped, plan: 'failure' }, /plan: failure \(expected success\)/u);
+  check(
+    { ...jsOnly, ruff: 'true' },
+    { plan: 'success', js: 'failure', ruff: 'cancelled', clippy: 'success' },
     /js: failure \(expected success\)[\s\S]*ruff: cancelled \(expected success\)[\s\S]*clippy: success \(expected skipped\)/u
   );
-
-  assert.throws(
-    () =>
-      assessStaticAnalysisJobs({
-        selection: { js: true, ruff: false, clippy: false },
-        needs: {
-          plan: { result: 'success' },
-          js: { result: 'skipped' },
-          ruff: { result: 'skipped' },
-        },
-      }),
+  check(
+    jsOnly,
+    { plan: 'success', js: 'skipped', ruff: 'skipped' },
     /js: skipped \(expected success\)[\s\S]*clippy: missing \(expected skipped\)/u
   );
-
-  assert.throws(
-    () =>
-      assessStaticAnalysisJobs({
-        selection: { js: 'true', ruff: false, clippy: false },
-        needs: {
-          plan: { result: 'success' },
-          js: { result: 'success' },
-          ruff: { result: 'skipped' },
-          clippy: { result: 'skipped' },
-        },
-      }),
-    /must be a boolean/u
-  );
+  check({ ...jsOnly, js: 'invalid' }, { ...skipped, js: 'success' }, /js: invalid plan selection/u);
 });
 
 test('plan CLI subcommand handles --base, empty diff, omitted base, GITHUB_OUTPUT, and git diffs', async () => {

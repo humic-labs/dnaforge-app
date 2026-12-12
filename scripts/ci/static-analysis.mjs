@@ -63,7 +63,6 @@ export const RATCHETED_DEPENDENCY_RULES = new Set([
   'no-circular-dependencies',
   'no-cross-feature-import',
 ]);
-const STATIC_JOB_NAMES = Object.freeze(['js', 'ruff', 'clippy']);
 const STATIC_CONTROL_RE =
   /^(?:\.ci\/static-analysis-baseline\.json$|\.github\/workflows\/static-analysis\.yml$|scripts\/ci\/static-analysis\.mjs$)/u;
 const ESLINT_CONFIG_RE =
@@ -264,33 +263,6 @@ export function selectStaticAnalysisChecks(changedPaths) {
   const clippy = normalizedPaths.some((file) => RUST_PATH_RE.test(file));
   const reason = js || ruff || clippy ? 'path-scoped' : 'no-static-inputs';
   return { js, eslintFull, ruff, clippy, reason };
-}
-
-export function assessStaticAnalysisJobs({ selection, needs } = {}) {
-  assert.ok(isPlainObject(needs), 'Static analysis job needs must be an object');
-  const planResult = needs.plan?.result;
-  if (planResult !== 'success') {
-    throw new Error(
-      `Static analysis failed:\n- plan: ${planResult ?? 'missing'} (expected success)`
-    );
-  }
-  assert.ok(isPlainObject(selection), 'Static analysis job selection must be an object');
-  const failures = [];
-  for (const name of STATIC_JOB_NAMES) {
-    assert.ok(
-      typeof selection[name] === 'boolean',
-      `Static analysis selection "${name}" must be a boolean`
-    );
-    const expected = selection[name] ? 'success' : 'skipped';
-    const actual = needs[name]?.result;
-    if (actual !== expected) {
-      failures.push(`${name}: ${actual ?? 'missing'} (expected ${expected})`);
-    }
-  }
-  if (failures.length > 0) {
-    throw new Error(`Static analysis failed:\n- ${failures.join('\n- ')}`);
-  }
-  return { ok: true, selection };
 }
 
 export function validateBaseline(value) {
