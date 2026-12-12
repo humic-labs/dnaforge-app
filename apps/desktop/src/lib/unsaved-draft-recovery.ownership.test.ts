@@ -142,3 +142,39 @@ it('moving a dirty view to a clean document preserves that document recovery cop
   await offered('unsaved-draft-recovery-available');
   expect(await readUnsavedDraft('text:b')).toMatchObject({ payload: 'recoverable B' });
 });
+
+it('transfers the latest draft when another window edits during native recovery', async () => {
+  const path = '/project/notes.txt';
+  const key = 'text:' + path;
+  await seed(key, 'first edit');
+  const { browserMockBridge } = await import('../platform/browser-mock');
+  const { migrateLegacyDocumentDrafts } =
+    await import('../services/migrate-legacy-document-drafts');
+  using bridge = vi.spyOn(await import('../platform'), 'platform');
+  const retain = vi.fn<typeof browserMockBridge.fs.retainLegacyFileDraft>();
+  const completed = vi.fn().mockResolvedValue(undefined);
+  bridge.mockReturnValue({
+    ...browserMockBridge,
+    fs: {
+      ...browserMockBridge.fs,
+      retainLegacyFileDraft: retain,
+      completeLegacyFileDraftMigration: completed,
+      completeLegacySequenceDraftMigration: async () => {},
+    },
+    notebook: { ...browserMockBridge.notebook, completeLegacyDraftMigration: async () => {} },
+  });
+  const receipt = { retained: true, documentId: 'document', recoveryId: 'recovery' } as const;
+  retain
+    .mockImplementationOnce(async () => {
+      await seed(key, 'newer edit');
+      return receipt;
+    })
+    .mockResolvedValue(receipt);
+  await migrateLegacyDocumentDrafts();
+  expect(completed).toHaveBeenLastCalledWith([path]);
+  expect(await readUnsavedDraft(key)).toMatchObject({ payload: 'newer edit' });
+  await migrateLegacyDocumentDrafts();
+  expect(retain).toHaveBeenLastCalledWith(expect.objectContaining({ payload: 'newer edit' }));
+  expect(completed).toHaveBeenLastCalledWith([]);
+  expect(await readUnsavedDraft(key)).toBeUndefined();
+});

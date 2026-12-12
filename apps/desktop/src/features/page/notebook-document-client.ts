@@ -18,7 +18,6 @@ import {
   registerNativeDocumentClientFlush,
   waitForNativeFileDocumentReadiness,
 } from '../workspace/file-document-client';
-import { readAllUnsavedDrafts, deleteUnsavedDraft } from '../../lib/unsaved-draft-recovery';
 import { useToastStore } from '../../stores/toast-store';
 import { NotebookDocumentModel } from './notebook-document-model';
 import {
@@ -108,50 +107,6 @@ export async function flushNativeNotebookDocumentClients(
   await Promise.all(
     [...clients.values()].filter((client) => client.ready).map((client) => client.flush(purpose))
   );
-}
-
-let legacyMigration: Promise<void> = Promise.resolve();
-export function migrateLegacyNotebookDrafts(): Promise<void> {
-  const run = legacyMigration.then(async () => {
-    const entries = (await readAllUnsavedDrafts()).filter((entry) => entry.key.startsWith('page:')),
-      pending: string[] = [];
-    for (const entry of entries) {
-      const documentId = entry.key.slice(5);
-      try {
-        if (entry.version !== 1 || !entry.payload || typeof entry.payload !== 'object')
-          throw new Error('The earlier notebook recovery record is invalid.');
-        const snapshot = await platform().notebook.execute({
-          documentId,
-          operation: { kind: 'inspect-copy' },
-        });
-        const retained = await platform().notebook.execute({
-          documentId,
-          expectedRevision: snapshot.revision,
-          requestId: crypto.randomUUID(),
-          operation: {
-            kind: 'retain-legacy-recovery',
-            baseline: entry.baseline,
-            content: entry.payload as JSONContent,
-          },
-        });
-        if (
-          !retained.recovery ||
-          canonicalNotebookJson(retained.recovery.content) !== canonicalNotebookJson(entry.payload)
-        )
-          throw new Error('The native owner did not acknowledge the earlier notebook draft.');
-        await deleteUnsavedDraft(entry.key);
-      } catch (error) {
-        pending.push(documentId);
-        console.warn(
-          '[Native notebook recovery] The earlier draft remains in its original store:',
-          error
-        );
-      }
-    }
-    await platform().notebook.completeLegacyDraftMigration([...new Set(pending)]);
-  });
-  legacyMigration = run.catch(() => {});
-  return run;
 }
 
 export class NativeNotebookDocumentClient {

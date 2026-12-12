@@ -5,33 +5,25 @@ const mocks = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   send: vi.fn(),
   readiness: vi.fn(),
-  fileDrafts: vi.fn(),
-  sequenceDrafts: vi.fn(),
-  notebookDrafts: vi.fn(),
+  migrate: vi.fn(),
   reconcile: vi.fn(),
   completed: [] as string[],
   candidates: null as ((event: { workspaceRoot: string }) => void) | null,
   subscribeCandidates: vi.fn(),
   stopCandidates: vi.fn(),
 }));
+vi.mock('./migrate-legacy-document-drafts', () => ({
+  migrateLegacyDocumentDrafts: mocks.migrate,
+}));
 vi.mock('../features/workspace/file-document-client', () => ({
   installFileDocumentClientSync: () => () => {},
   setNativeFileDocumentReadiness: mocks.readiness,
-}));
-vi.mock('../features/workspace/file-document-legacy-client', () => ({
-  migrateLegacyFileDrafts: mocks.fileDrafts,
 }));
 vi.mock('../features/sequence/sequence-document-client', () => ({
   installNativeSequenceDocumentClient: () => () => {},
   getNativeSequenceDocumentClient: () => ({ refreshAvailableDocuments() {} }),
 }));
 vi.mock('../features/sequence/store', () => ({ sequenceDocumentModel: {} }));
-vi.mock('../features/sequence/legacy-sequence-recovery-client', () => ({
-  migrateLegacySequenceDrafts: mocks.sequenceDrafts,
-}));
-vi.mock('../features/page/notebook-document-client', () => ({
-  migrateLegacyNotebookDrafts: mocks.notebookDrafts,
-}));
 vi.mock('./native-notebook-catalog-publisher', () => ({
   installNativeNotebookCatalogPublisher: () => () => {},
 }));
@@ -70,9 +62,7 @@ beforeEach(() => {
     }
   );
   mocks.send.mockResolvedValue(true);
-  mocks.fileDrafts.mockResolvedValue(undefined);
-  mocks.sequenceDrafts.mockResolvedValue(undefined);
-  mocks.notebookDrafts.mockResolvedValue(undefined);
+  mocks.migrate.mockResolvedValue(undefined);
   mocks.reconcile.mockImplementation(async ({ workspaceRoot }: { workspaceRoot: string }) => {
     await mocks.readiness.mock.calls.at(-1)![0];
     mocks.completed.push(workspaceRoot);
@@ -85,7 +75,7 @@ afterEach(() => {
 describe('automatic migration after native draft transfer readiness', () => {
   it('retains pre-ready native arrival events for the current writable root and coalesces them with startup', async () => {
     let finish!: () => void;
-    mocks.notebookDrafts.mockImplementationOnce(
+    mocks.migrate.mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
           finish = resolve;
@@ -102,7 +92,7 @@ describe('automatic migration after native draft transfer readiness', () => {
     fire({ workspaceRoot: '/writable' });
     fire({ workspaceRoot: '/reference' });
     fire({ workspaceRoot: '/foreign' });
-    await vi.waitFor(() => expect(mocks.notebookDrafts).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(mocks.migrate).toHaveBeenCalledOnce());
     expect(mocks.reconcile).not.toHaveBeenCalled();
     finish();
     await vi.waitFor(() => expect(mocks.completed).toEqual(['/writable']));
@@ -154,7 +144,7 @@ describe('automatic migration after native draft transfer readiness', () => {
 
   it('waits for all transferred drafts, then reconciles writable current roots outside the readiness promise', async () => {
     let finish!: () => void;
-    mocks.notebookDrafts.mockImplementationOnce(
+    mocks.migrate.mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
           finish = resolve;
@@ -165,7 +155,7 @@ describe('automatic migration after native draft transfer readiness', () => {
       { path: '/reference', name: 'Reference', pinned: true },
     ];
     disposals.push(installNativeDocumentWorkspacePublisher('draft-transfer-load'));
-    await vi.waitFor(() => expect(mocks.notebookDrafts).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(mocks.migrate).toHaveBeenCalledOnce());
     expect(mocks.reconcile).not.toHaveBeenCalled();
     finish();
     let ready = false;
