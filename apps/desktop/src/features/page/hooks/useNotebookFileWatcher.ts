@@ -35,6 +35,8 @@ interface UseNotebookFileWatcherInput {
   enabled?: boolean;
   onReload?: (content: JSONContent) => void;
   onKeepLocal?: (expectedCanonicalFingerprint: string) => Promise<void>;
+  /** Undefined unless the app's own save is publishing; resolves with the fingerprint it published. */
+  ownSaveSettled?: () => Promise<string | undefined> | undefined;
 }
 
 export type NotebookSyncState = 'current' | 'conflict' | 'reload-unavailable';
@@ -78,6 +80,7 @@ export function useNotebookFileWatcher({
   enabled = true,
   onReload,
   onKeepLocal,
+  ownSaveSettled,
 }: UseNotebookFileWatcherInput): NotebookFileWatcherResult {
   const [state, setState] = useState<NotebookSyncState>('current');
   const reloadFailureOperationRef = useRef<string>();
@@ -95,6 +98,7 @@ export function useNotebookFileWatcher({
   const isDirtyRef = useRef(isDirty);
   const onReloadRef = useRef(onReload);
   const onKeepLocalRef = useRef(onKeepLocal);
+  const ownSaveSettledRef = useRef(ownSaveSettled);
   const workspaceRootRef = useRef(workspaceRoot);
   const generationRef = useRef(0);
   const localEditGenerationRef = useRef(0);
@@ -110,6 +114,7 @@ export function useNotebookFileWatcher({
   isDirtyRef.current = isDirty;
   onReloadRef.current = onReload;
   onKeepLocalRef.current = onKeepLocal;
+  ownSaveSettledRef.current = ownSaveSettled;
   workspaceRootRef.current = workspaceRoot;
 
   useEffect(() => {
@@ -260,6 +265,12 @@ export function useNotebookFileWatcher({
       // A newer check read a newer file; an older one finishing late must not replace its result.
       const superseded = () =>
         generation !== generationRef.current || inspection !== diskInspectionRef.current;
+      const ownSave = ownSaveSettledRef.current?.();
+      if (ownSave) {
+        const published = await ownSave;
+        if (superseded()) return;
+        if (published) baselineFingerprintRef.current = published;
+      }
       const nextFingerprint = await readFingerprint();
       if (
         superseded() ||
