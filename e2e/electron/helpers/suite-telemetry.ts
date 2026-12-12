@@ -2,9 +2,20 @@ import { loadPostHogTestCollector, type PostHogTestCollector as SuiteCollector }
 import { writeFileSync } from 'node:fs';
 import type { TestInfo } from '@playwright/test';
 
+export function setCollectorEnvironment(env: Record<string, string>) {
+  const previous = Object.entries(env).map(([key]) => [key, process.env[key]] as const);
+  Object.assign(process.env, env);
+  return () => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+}
+
 export function createSuiteTelemetry(apiKey: string, canaryId: string) {
   let collector: SuiteCollector;
-  let previousEnv: Record<string, string | undefined>;
+  let restore: (() => void) | undefined;
   // eslint-disable-next-line no-empty-pattern -- Playwright requires fixture destructuring.
   async function start({}: object, info: TestInfo) {
     const ingestionLedger = info.outputPath('posthog-ingestion.jsonl');
@@ -20,15 +31,11 @@ export function createSuiteTelemetry(apiKey: string, canaryId: string) {
       POSTHOG_HOST: collector.url,
       DNAFORGE_TELEMETRY_CANARY_ID: canaryId,
     };
-    previousEnv = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
-    Object.assign(process.env, env);
+    restore = setCollectorEnvironment(env);
   }
 
   async function stop() {
-    for (const [key, value] of Object.entries(previousEnv ?? {})) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+    restore?.();
     await collector?.close();
   }
 

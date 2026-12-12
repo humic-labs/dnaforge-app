@@ -1,60 +1,23 @@
 // @electron-lane linux
 import { createNotebookFromRootButton } from './helpers/notebook-creation';
-import { loadPostHogTestCollector } from './helpers/load-posthog-test-collector';
-import { randomUUID } from 'node:crypto';
+import { nativeErrorTelemetryTest } from './fixtures/native-error-telemetry';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { notebookPackagePaths } from '../../apps/desktop/src/db/notebook-package';
-import { expect, test as base } from './electron-fixtures';
+import { expect } from './electron-fixtures';
 import { enableUsageAnalyticsInSettings } from './helpers/usage-analytics-settings';
-import type { startPostHogTestCollector } from '../../tools/devops/analytics/posthog-test-collector.mjs';
 import { attachJson, pngAttachment } from '../helpers/test-attachments';
 
-const test = base.extend<{
-  notebookCollector: Awaited<ReturnType<typeof startPostHogTestCollector>>;
-}>({
-  notebookCollector: [
-    async ({ browserName: _browserName }, use, testInfo) => {
-      const { startPostHogTestCollector } = await loadPostHogTestCollector();
-      const collector = await startPostHogTestCollector({
-        apiKey: 'phc_e2e4237_notebook_failures',
-        allowedOrigin: 'file://',
-        ledgerPath: testInfo.outputPath('posthog-wire.jsonl'),
-      });
-      const environment = {
-        POSTHOG_API_KEY: collector.apiKey,
-        POSTHOG_HOST: collector.url,
-        DNAFORGE_RELEASE_CHANNEL: 'closed_beta',
-        DNAFORGE_TELEMETRY_CANARY_ID: randomUUID(),
-        DNAFORGE_ALLOW_SCENARIO_MUTATION: '1',
-        DNAFORGE_ANALYTICS_CONSENT_REGIME: 'opt_out',
-        DNAFORGE_DIAGNOSTICS_URL: `${collector.url}/__dnaforge_posthog/health`,
-        DNAFORGE_DIAGNOSTICS_ALLOW_OVERRIDE: '1',
-      };
-      const previous = Object.keys(environment).map((key) => ({ key, value: process.env[key] }));
-      Object.assign(process.env, environment);
-      try {
-        await use(collector);
-      } finally {
-        for (const { key, value } of previous) {
-          if (value === undefined) delete process.env[key];
-          else process.env[key] = value;
-        }
-        await collector.close();
-      }
-    },
-    { auto: true },
-  ],
-});
+const test = nativeErrorTelemetryTest('phc_e2e4237_notebook_failures');
 
 test('caught notebook failures retain every attempt and safe native reason on the SDK wire', async ({
   page,
   workspace,
-  notebookCollector,
+  errorCollector,
 }) => {
   await enableUsageAnalyticsInSettings(page);
   await page.getByTestId('files-button').click();
-  await notebookCollector.waitForAcceptedEvent('app_session_started', { timeoutMs: 20_000 });
+  await errorCollector.waitForAcceptedEvent('app_session_started', { timeoutMs: 20_000 });
 
   const title = 'E2E4237_PRIVATE_NOTEBOOK';
   await createNotebookFromRootButton(page, workspace.dir, title);
@@ -69,7 +32,7 @@ test('caught notebook failures retain every attempt and safe native reason on th
   const documentId = await page.locator('[data-page-id]').getAttribute('data-page-id');
   if (!documentId)
     throw new Error('The notebook editor did not publish its native document identity.');
-  const cursor = notebookCollector.cursor();
+  const cursor = errorCollector.cursor();
   await test
     .info()
     .attach('before-stale-notebook-requests', pngAttachment(await page.screenshot()));
@@ -94,7 +57,7 @@ test('caught notebook failures retain every attempt and safe native reason on th
   await expect
     .poll(
       () =>
-        notebookCollector
+        errorCollector
           .eventsSince(cursor)
           .filter(
             (event) =>
@@ -105,7 +68,7 @@ test('caught notebook failures retain every attempt and safe native reason on th
       { timeout: 20_000 }
     )
     .toBe(8);
-  const events = notebookCollector
+  const events = errorCollector
     .eventsSince(cursor)
     .filter((event) => event.event === 'notebook_operation_observed');
   const failed = events.filter((event) => event.properties?.notebook_phase === 'failed');
@@ -122,7 +85,7 @@ test('caught notebook failures retain every attempt and safe native reason on th
     ).toHaveLength(2);
   }
   expect(
-    notebookCollector.findLeaks([
+    errorCollector.findLeaks([
       title,
       'E2E4237_PRIVATE_CONTENT',
       document.id,
