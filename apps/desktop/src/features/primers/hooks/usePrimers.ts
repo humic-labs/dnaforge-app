@@ -1,9 +1,8 @@
 import { withUserMessage } from '@waypoint/user-messages';
-import { getWorkspaceRootById } from '../../../db/workspace-catalog';
 import { useState, useCallback, useEffect } from 'react';
 import { primerArtifactRelativePath } from '../primer-artifact-service';
 import { createFileAuthoritativePrimer } from '../create-file-authoritative-primer';
-import type { CreatePrimerInput, UpdatePrimerInput, BoundPrimer, Primer } from '../types';
+import type { CreatePrimerInput, BoundPrimer } from '../types';
 import { runWorkflowAction } from '../../../lib/workflow-telemetry';
 import { subscribePrimerBindingsChanged } from '../primer-binding-events';
 import { primerServices } from '../primer-services';
@@ -54,85 +53,6 @@ export function usePrimers(sequenceId: number | null, workspaceRoot?: string) {
     [loadPrimers]
   );
 
-  const canonicalOwner = useCallback(async (primer: Primer) => {
-    const file = await primerServices.persistence.getCatalogFile(primer.id);
-    const owner = await getWorkspaceRootById(file?.workspace_id ?? null);
-    if (!file || !owner) throw new Error('The canonical primer has no current owning project.');
-    const loaded = await primerServices.persistence.readArtifact(primer, owner);
-    return { owner, loaded };
-  }, []);
-
-  const handleUpdate = useCallback(
-    async (input: UpdatePrimerInput) => {
-      const updated = await runWorkflowAction(
-        { workflow: 'primer', action: 'update' },
-        async () => {
-          const primer = await primerServices.persistence.getPrimer(input.id);
-          if (!primer || !primerArtifactRelativePath(primer))
-            return primerServices.persistence.updateLegacyPrimer(input);
-          const unsupported = Object.entries(input).filter(
-            ([key, value]) =>
-              value !== undefined && !['id', 'name', 'sequence', 'notes'].includes(key)
-          );
-          if (unsupported.length)
-            throw new Error(
-              `The canonical primer editor does not support these fields: ${unsupported.map(([key]) => key).join(', ')}.`
-            );
-          const { owner, loaded } = await canonicalOwner(primer);
-          return (
-            await primerServices.persistence.updateArtifactContent({
-              artifactPath: loaded.path,
-              workspaceRoot: owner,
-              expectedArtifactRevision: loaded.artifact.artifactRevision,
-              name: input.name ?? loaded.artifact.name,
-              sequence: input.sequence ?? loaded.artifact.sequence.bases,
-              ...(input.notes === undefined ? {} : { notes: input.notes }),
-              actor: 'local-user',
-            })
-          ).primer;
-        },
-        (result) => ({
-          status: result ? 'updated' : 'no_match',
-          affectedCount: result ? 1 : 0,
-        })
-      );
-      if (updated) {
-        await loadPrimers();
-      }
-      return updated;
-    },
-    [loadPrimers, canonicalOwner]
-  );
-
-  const handleDelete = useCallback(
-    async (id: string) => {
-      const result = await runWorkflowAction(
-        { workflow: 'primer', action: 'delete' },
-        async () => {
-          const primer = await primerServices.persistence.getPrimer(id);
-          if (!primer || !primerArtifactRelativePath(primer))
-            return primerServices.persistence.deleteLegacyPrimer(id);
-          const { owner, loaded } = await canonicalOwner(primer);
-          return primerServices.persistence.deleteArtifact({
-            primer,
-            workspaceRoot: owner,
-            expectedArtifactRevision: loaded.artifact.artifactRevision,
-            operationId: crypto.randomUUID(),
-          });
-        },
-        (deleted) => ({
-          status: deleted.deleted ? 'deleted' : 'no_match',
-          affectedCount: deleted.deleted ? 1 : 0,
-        })
-      );
-      if (result.deleted) {
-        setPrimers((prev) => prev.filter((p) => p.id !== id));
-      }
-      return result;
-    },
-    [canonicalOwner]
-  );
-
   const handleDetach = useCallback(
     async (bindingId: string) => {
       const primer = primers.find((candidate) => candidate.binding.id === bindingId);
@@ -161,8 +81,6 @@ export function usePrimers(sequenceId: number | null, workspaceRoot?: string) {
     error,
     reload: loadPrimers,
     create: handleCreate,
-    update: handleUpdate,
-    delete: handleDelete,
     detach: handleDetach,
   };
 }

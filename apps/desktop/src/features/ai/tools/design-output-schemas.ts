@@ -3009,6 +3009,8 @@ export const assemblyTmContextSchema = z
 const getDesignPrimersItemsSavedOligoSchema = z
   .object({
     oligoId: z.string(),
+    catalogNumber: z.string(),
+    name: z.string(),
     artifactRevision: z.number(),
     sequenceContentHash: z.string(),
     linkedAtDesignVersion: z.number(),
@@ -3735,7 +3737,7 @@ const getPrimerAssemblyUsesItemsSchema = z
     tmC: z.union([z.null(), z.number()]),
     tm: assemblyTmContextSchema,
     sourceSite: z.union([z.null(), assemblyPrimerSourceSiteSchema]),
-    state: z.enum(['current', 'draft-primer-changed', 'oligo-bases-changed']),
+    state: z.enum(['matches', 'changed']),
     linkedAtDesignVersion: z.number(),
     linkedArtifactRevision: z.number(),
     sourceAttachment: z.enum(['agrees', 'differs', 'none']),
@@ -3759,6 +3761,20 @@ const getPrimerSchema = z
     artifact: getPrimerArtifactSchema,
     bindings: z.array(z.union([z.null(), addPrimerBindingBindingSchema])),
     assemblyUses: z.array(getPrimerAssemblyUsesItemsSchema),
+    linkedUses: z.array(
+      z
+        .object({
+          key: z.string(),
+          kind: z.enum([
+            'assembly-draft',
+            'finalized-assembly',
+            'finalized-assembly-unreadable',
+            'finalized-assemblies-unchecked',
+          ]),
+          label: z.string(),
+        })
+        .strict()
+    ),
     registry: getPrimerRegistrySchema,
     ok: z.literal(true),
   })

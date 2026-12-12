@@ -1,3 +1,4 @@
+import { toUserMessage, type UserMessage } from '@waypoint/user-messages';
 import type { DesignPrimer, SequenceDesign } from '../design/public/types';
 import {
   assemblyPrimerUse,
@@ -5,40 +6,61 @@ import {
   matchSavedOligos,
   mergeSavedPrimerLinks,
   oligoMatchesPrimer,
+  savedOligoLibraryAgreement,
   savedPrimerLinkContent,
   savedPrimerLinkFor,
-  savedPrimerLinkState,
   sourceAttachmentAgreement,
   type AssemblyPrimerUse,
+  type SavedOligoLibraryAgreement,
   type SavedOligoSnapshot,
   type SavedPrimerLink,
   type SavedPrimerLinkOrigin,
   type SourceAttachmentAgreement,
+  type UnverifiedSavedPrimerLink,
 } from '../design/saved-primer-links';
 import type { AssemblyTmContext } from '../junction-workbench/settings';
 
-export type AssemblyPrimerOligoStatus =
-  | 'linked'
-  | 'draft-primer-changed'
-  | 'oligo-bases-changed'
-  | 'oligo-unavailable'
-  | 'match-available'
-  | 'ambiguous'
-  | 'unsaved';
+export type AssemblyPrimerOligoStatus = 'linked' | 'match-available' | 'ambiguous' | 'unsaved';
+
+export type SavedOligoLibraryCheck =
+  | { state: SavedOligoLibraryAgreement }
+  | { state: 'unreadable'; message: UserMessage };
 
 export type OligoBindingSplit = 'same' | 'missing' | 'different' | 'unavailable';
 
-export interface AssemblyPrimerOligoEntry {
+interface AssemblyPrimerOligoEntryBase {
   use: AssemblyPrimerUse;
-  status: AssemblyPrimerOligoStatus;
-  link: SavedPrimerLink | null;
-  linkedOligo: SavedOligoSnapshot | null;
-  oligo: SavedOligoSnapshot | null;
   candidates: SavedOligoSnapshot[];
   oligoRevisedSinceLink: boolean;
   oligoBindingSplit: OligoBindingSplit;
   sourceAttachment: SourceAttachmentAgreement;
 }
+
+export interface LinkedAssemblyPrimerOligoEntry extends AssemblyPrimerOligoEntryBase {
+  status: 'linked';
+  link: SavedPrimerLink;
+  library: SavedOligoLibraryCheck | null;
+  oligo: SavedOligoSnapshot | null;
+}
+
+export interface MatchingAssemblyPrimerOligoEntry extends AssemblyPrimerOligoEntryBase {
+  status: 'match-available';
+  link: null;
+  library: null;
+  oligo: SavedOligoSnapshot;
+}
+
+export interface UnmatchedAssemblyPrimerOligoEntry extends AssemblyPrimerOligoEntryBase {
+  status: 'ambiguous' | 'unsaved';
+  link: null;
+  library: null;
+  oligo: null;
+}
+
+export type AssemblyPrimerOligoEntry =
+  | LinkedAssemblyPrimerOligoEntry
+  | MatchingAssemblyPrimerOligoEntry
+  | UnmatchedAssemblyPrimerOligoEntry;
 
 export interface AssemblyPrimerOligoReport {
   designId: string;
@@ -85,7 +107,6 @@ export interface LinkAssemblyPrimerOligosResult {
   kept: string[];
   ambiguous: Array<{ primerId: string; oligoIds: string[] }>;
   unsaved: string[];
-  withdrawn: Array<{ primerId: string; oligoId: string }>;
   bindingSplitRestored: Array<{ primerId: string; oligoId: string; artifactRevision: number }>;
   failed: Array<{ primerId: string; message: string }>;
   oligoWrites: OligoWrite[];
@@ -94,7 +115,11 @@ export interface LinkAssemblyPrimerOligosResult {
 
 export interface SavedPrimerOligoDependencies {
   getDesign(designId: string): SequenceDesign | undefined;
-  setSavedPrimerLinks(designId: string, links: SavedPrimerLink[]): boolean;
+  setSavedPrimerLinks(
+    designId: string,
+    links: SavedPrimerLink[],
+    unverified: UnverifiedSavedPrimerLink[]
+  ): boolean;
   resolveWorkspaceRoot(design: SequenceDesign): Promise<string | null>;
   describeTm(design: SequenceDesign): AssemblyTmContext;
   findOligosByBases(bases: string, workspaceRoot: string): Promise<SavedOligoSnapshot[]>;
@@ -132,7 +157,6 @@ function refusal(
     kept: [],
     ambiguous: [],
     unsaved: [],
-    withdrawn: [],
     bindingSplitRestored: [],
     failed: [],
     oligoWrites,
@@ -148,45 +172,43 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
   ): Promise<AssemblyPrimerOligoEntry> {
     const use = assemblyPrimerUse(design, primer);
     const link = savedPrimerLinkFor(design, primer.id);
-    const linked =
-      link && workspaceRoot ? await dependencies.readOligo(link.oligoId, workspaceRoot) : null;
-    const state = link ? savedPrimerLinkState(use, link, linked) : null;
-    if (link && state === 'current') {
+    if (link) {
+      let copy: SavedOligoSnapshot | null = null;
+      let library: SavedOligoLibraryCheck | null = null;
+      if (workspaceRoot) {
+        try {
+          copy = await dependencies.readOligo(link.oligoId, workspaceRoot);
+          library = { state: savedOligoLibraryAgreement(link, copy) };
+        } catch (error) {
+          library = {
+            state: 'unreadable',
+            message: toUserMessage(error, 'import.readFailed'),
+          };
+        }
+      }
+      const current = library?.state === 'matches' ? copy : null;
       return {
         use,
         status: 'linked',
         link,
-        linkedOligo: linked,
-        oligo: linked,
+        library,
+        oligo: copy,
         candidates: [],
-        oligoRevisedSinceLink: (linked?.artifactRevision ?? 0) > link.artifactRevision,
-        oligoBindingSplit: oligoBindingSplit(use, linked),
-        sourceAttachment: sourceAttachmentAgreement(use.sourceSite, linked),
+        oligoRevisedSinceLink: (copy?.artifactRevision ?? 0) > link.artifactRevision,
+        oligoBindingSplit: oligoBindingSplit(use, current),
+        sourceAttachment: sourceAttachmentAgreement(use.sourceSite, current),
       };
     }
     const candidates = workspaceRoot
       ? await dependencies.findOligosByBases(use.sequence, workspaceRoot)
       : [];
     const match = matchSavedOligos(use, candidates);
-    if (link && state && match.kind === 'none') {
-      return {
-        use,
-        status: state === 'current' ? 'linked' : state,
-        link,
-        linkedOligo: linked,
-        oligo: linked,
-        candidates: [],
-        oligoRevisedSinceLink: (linked?.artifactRevision ?? 0) > link.artifactRevision,
-        oligoBindingSplit: oligoBindingSplit(use, linked),
-        sourceAttachment: sourceAttachmentAgreement(use.sourceSite, linked),
-      };
-    }
     if (match.kind === 'unique') {
       return {
         use,
         status: 'match-available',
-        link,
-        linkedOligo: linked,
+        link: null,
+        library: null,
         oligo: match.oligo,
         candidates: [match.oligo],
         oligoRevisedSinceLink: false,
@@ -197,8 +219,8 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
     return {
       use,
       status: match.kind === 'ambiguous' ? 'ambiguous' : 'unsaved',
-      link,
-      linkedOligo: linked,
+      link: null,
+      library: null,
       oligo: null,
       candidates: match.kind === 'ambiguous' ? match.oligos : [],
       oligoRevisedSinceLink: false,
@@ -279,7 +301,6 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
       kept: [],
       ambiguous: [],
       unsaved: [],
-      withdrawn: [],
       bindingSplitRestored: [],
       failed: [],
       oligoWrites: [],
@@ -287,48 +308,76 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
     };
     const additions: SavedPrimerLink[] = [];
     const linkedAt = dependencies.now().toISOString();
-    const linkTo = (primerId: string, oligo: SavedOligoSnapshot, via: SavedPrimerLinkOrigin) => {
-      const use = before.primers.find((item) => item.use.primerId === primerId)?.use;
+    const linkTo = (
+      use: AssemblyPrimerUse,
+      oligo: SavedOligoSnapshot,
+      via: SavedPrimerLinkOrigin
+    ) => {
+      if (!oligoMatchesPrimer(use, oligo)) {
+        throw new Error(
+          `Saved oligo ${oligo.catalogNumber} does not have the exact bases and chemistry of primer ${use.primerName}.`
+        );
+      }
       additions.push({
-        primerId,
+        primerId: use.primerId,
         oligoId: oligo.oligoId,
+        catalogNumber: oligo.catalogNumber,
+        oligoName: oligo.name,
         artifactRevision: oligo.artifactRevision,
         sequenceContentHash: oligo.sequenceContentHash,
         linkedAtDesignVersion: design.version,
         linkedAt,
         via,
-        ...(use ? savedPrimerLinkContent(use) : {}),
+        ...savedPrimerLinkContent(use),
       });
-      result.linked.push({ primerId, oligoId: oligo.oligoId, via });
+      result.linked.push({ primerId: use.primerId, oligoId: oligo.oligoId, via });
     };
+    const unverified = new Map(
+      (design.unverifiedSavedPrimerLinks ?? []).map((link) => [link.primerId, link])
+    );
+    const settled = new Set<string>();
 
     for (const entry of before.primers) {
       const primerId = entry.use.primerId;
       const primer = primers.find((item) => item.id === primerId)!;
       try {
         const choice = choices.get(primerId);
+        const rechosen = choice && choice.oligoId !== entry.link?.oligoId ? choice : null;
+        const held = entry.link ? undefined : unverified.get(primerId);
         let target: { oligo: SavedOligoSnapshot; via: SavedPrimerLinkOrigin } | null = null;
-        if (choice && choice.oligoId !== (entry.status === 'linked' ? entry.link?.oligoId : null)) {
-          const chosen = await dependencies.readOligo(choice.oligoId, workspaceRoot);
+        if (rechosen) {
+          const chosen = await dependencies.readOligo(rechosen.oligoId, workspaceRoot);
           if (chosen) target = { oligo: chosen, via: 'matched-existing' };
-        } else if (entry.status === 'linked' && entry.oligo) {
-          result.kept.push(primerId);
-        } else if (entry.status === 'match-available' && entry.oligo) {
-          target = { oligo: entry.oligo, via: 'matched-existing' };
-        } else if (entry.status === 'ambiguous') {
-          result.ambiguous.push({
-            primerId,
-            oligoIds: entry.candidates.map((candidate) => candidate.oligoId),
-          });
-        } else if (input.saveUnsaved) {
-          const savedOligo = await dependencies.saveOligo(primer, workspaceRoot);
-          result.oligoWrites.push({ primerId, oligoId: savedOligo.oligoId, kind: 'oligo-saved' });
-          target = { oligo: savedOligo, via: 'saved-from-assembly' };
-        } else if (!entry.link || entry.status === 'unsaved') {
-          result.unsaved.push(primerId);
+          if (held) settled.add(primerId);
+        } else if (held) {
+          const earlier = await dependencies.readOligo(held.oligoId, workspaceRoot);
+          settled.add(primerId);
+          if (earlier && oligoMatchesPrimer(entry.use, earlier)) {
+            target = { oligo: earlier, via: held.via };
+          }
+        }
+        if (!target && !rechosen) {
+          if (entry.status === 'linked') {
+            result.kept.push(primerId);
+          } else if (entry.status === 'match-available') {
+            target = { oligo: entry.oligo, via: 'matched-existing' };
+          } else if (entry.status === 'ambiguous') {
+            result.ambiguous.push({
+              primerId,
+              oligoIds: entry.candidates.map((candidate) => candidate.oligoId),
+            });
+          } else if (input.saveUnsaved) {
+            const savedOligo = await dependencies.saveOligo(primer, workspaceRoot);
+            result.oligoWrites.push({ primerId, oligoId: savedOligo.oligoId, kind: 'oligo-saved' });
+            target = { oligo: savedOligo, via: 'saved-from-assembly' };
+          } else {
+            result.unsaved.push(primerId);
+          }
         }
 
-        const current = target?.oligo ?? (entry.status === 'linked' ? entry.oligo : null);
+        const current =
+          target?.oligo ??
+          (entry.status === 'linked' && entry.library?.state === 'matches' ? entry.oligo : null);
         if (
           current &&
           input.restoreMissingBindingSplit &&
@@ -355,26 +404,12 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
             via: target?.via ?? entry.link?.via ?? 'matched-existing',
           };
         }
-        if (target) linkTo(primerId, target.oligo, target.via);
+        if (target) linkTo(entry.use, target.oligo, target.via);
       } catch (error) {
         result.failed.push({
           primerId,
           message: error instanceof Error ? error.message : String(error),
         });
-      }
-    }
-
-    const addedPrimerIds = new Set(additions.map((addition) => addition.primerId));
-    const withdrawnIds = new Set<string>();
-    const confirmed = new Map<string, SavedPrimerLink>();
-    for (const entry of before.primers) {
-      const primerId = entry.use.primerId;
-      if (!entry.link || !entry.linkedOligo || addedPrimerIds.has(primerId)) continue;
-      if (!oligoMatchesPrimer(entry.use, entry.linkedOligo)) {
-        withdrawnIds.add(primerId);
-        result.withdrawn.push({ primerId, oligoId: entry.link.oligoId });
-      } else if (entry.link.linkedSequence === undefined) {
-        confirmed.set(primerId, { ...entry.link, ...savedPrimerLinkContent(entry.use) });
       }
     }
 
@@ -387,13 +422,12 @@ export function createSavedPrimerOligoCommands(dependencies: SavedPrimerOligoDep
         result.oligoWrites
       );
     }
-    if (additions.length > 0 || withdrawnIds.size > 0 || confirmed.size > 0) {
+    if (additions.length > 0 || settled.size > 0) {
       try {
         result.changed = dependencies.setSavedPrimerLinks(
           design.id,
-          mergeSavedPrimerLinks(latest, additions)
-            .filter((link) => !withdrawnIds.has(link.primerId))
-            .map((link) => confirmed.get(link.primerId) ?? link)
+          mergeSavedPrimerLinks(latest, additions),
+          (latest.unverifiedSavedPrimerLinks ?? []).filter((link) => !settled.has(link.primerId))
         );
       } catch (error) {
         return refusal(

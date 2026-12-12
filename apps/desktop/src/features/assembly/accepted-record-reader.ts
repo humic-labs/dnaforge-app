@@ -92,6 +92,20 @@ const DEFAULT_DEPS: AcceptedRecordReaderDeps = {
   validateWorkspacePath: (input) => platform().fs.validateWorkspacePath(input),
 };
 
+export class AcceptedAssemblyOutsideOpenProjectError extends Error {
+  constructor() {
+    super('Accepted assembly is outside the active writable project.');
+    this.name = 'AcceptedAssemblyOutsideOpenProjectError';
+  }
+}
+
+export class NoAcceptedAssemblyRecordError extends Error {
+  constructor() {
+    super('This sequence package has no accepted assembly record.');
+    this.name = 'NoAcceptedAssemblyRecordError';
+  }
+}
+
 export async function resolveAcceptedAssemblyRecord(
   selector: AcceptedRecordSelector,
   deps: AcceptedRecordReaderDeps = DEFAULT_DEPS
@@ -119,9 +133,7 @@ export async function resolveAcceptedAssemblyRecord(
       seenAcceptedIds.add(id);
       return true;
     });
-  if (acceptedRecords.length === 0) {
-    throw new Error('This sequence package has no accepted assembly record.');
-  }
+  if (acceptedRecords.length === 0) throw new NoAcceptedAssemblyRecordError();
   const currentAcceptedId = packageDocument.assembly?.accepted
     ? acceptedAssemblyVersionFromSidecar(
         parseAcceptedAssemblyPayload(packageDocument.assembly.accepted, {
@@ -246,9 +258,7 @@ async function assertWorkspaceOwnedPaths(
 ): Promise<void> {
   const roots = deps.workspaceRoots().map((path) => ({ path }));
   const workspaceRoot = findContainingPathBoundary(roots, packageRoot)?.path ?? null;
-  if (!workspaceRoot) {
-    throw new Error('Accepted assembly is outside the active writable project.');
-  }
+  if (!workspaceRoot) throw new AcceptedAssemblyOutsideOpenProjectError();
   for (const path of [packageRoot, ...memberPaths]) {
     const valid = await deps.validateWorkspacePath({
       workspaceRoot,

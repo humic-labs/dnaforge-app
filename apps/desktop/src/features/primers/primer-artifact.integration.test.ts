@@ -118,6 +118,9 @@ import {
   updatePrimerArtifactBinding,
 } from './primer-artifact-service';
 import { useSettingsStore } from '../junction-workbench/settings';
+import { useDesignStore } from '../design/public/store';
+import type { SequenceDesign } from '../design/public/types';
+import { LinkedOligoChangeUnconfirmedError } from '../../shared/primer-artifacts/linked-oligo-change';
 import { createPrimer, deletePrimer, importBatch, updatePrimer } from './primer-service';
 import { refreshPrimerRecoveryInventory } from './primer-recovery-report';
 import {
@@ -1789,6 +1792,75 @@ describe('primer artifact reconciliation against the real LIMS engine', () => {
         )
         .get(saved.primer.id)
     ).toEqual({ status: 'historical' });
+  });
+
+  it('refuses to change or remove an oligo used by an assembly design until that use is acknowledged', async () => {
+    const saved = await reconcilePrimerArtifact(artifactPath, workspaceRoot);
+    useDesignStore.setState({
+      designs: {
+        'design-using-oligo': {
+          topology: 'circular',
+          assemblyState: 'ready',
+          validationErrors: [],
+          proposedPlans: [],
+          defaultHomologyLength: 30,
+          homologyRegions: [],
+          selectedJunctionIndex: null,
+          scrollToPosition: null,
+          highlightRange: null,
+          createdAt: new Date(0),
+          updatedAt: new Date(0),
+          id: 'design-using-oligo',
+          name: 'Linked design',
+          version: 1,
+          assemblyMethod: 'gibson',
+          spacers: [],
+          regions: [],
+          designPrimers: [],
+          unverifiedSavedPrimerLinks: [
+            { primerId: 'p-f', oligoId: saved.artifact.id, via: 'matched-existing' },
+          ],
+        } satisfies SequenceDesign,
+      },
+    });
+    try {
+      const bytes = readFileSync(artifactPath, 'utf8');
+      const rename = {
+        artifactPath,
+        workspaceRoot,
+        expectedArtifactRevision: saved.artifact.artifactRevision,
+        name: 'Renamed linked oligo',
+        sequence: saved.artifact.sequence.bases,
+      };
+      await expect(
+        updatePrimerArtifactContent({ ...rename, acknowledgedLinkedUses: [] })
+      ).rejects.toBeInstanceOf(LinkedOligoChangeUnconfirmedError);
+      await expect(
+        deletePrimerArtifact({
+          primer: saved.primer,
+          workspaceRoot,
+          expectedArtifactRevision: saved.artifact.artifactRevision,
+          operationId: 'unacknowledged-delete',
+          acknowledgedLinkedUses: [],
+        })
+      ).rejects.toBeInstanceOf(LinkedOligoChangeUnconfirmedError);
+      expect(readFileSync(artifactPath, 'utf8')).toBe(bytes);
+
+      await updatePrimerArtifactContent({
+        ...rename,
+        notes: 'Notes do not change what the assembly linked',
+        name: saved.artifact.name,
+        acknowledgedLinkedUses: [],
+      });
+      const renamed = await updatePrimerArtifactContent({
+        ...rename,
+        expectedArtifactRevision: saved.artifact.artifactRevision + 1,
+        acknowledgedLinkedUses: ['assembly-draft:design-using-oligo'],
+      });
+      expect(renamed.artifact.name).toBe('Renamed linked oligo');
+    } finally {
+      useDesignStore.setState({ designs: {} });
+    }
   });
 
   it.each([true, false])(

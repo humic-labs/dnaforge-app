@@ -199,7 +199,6 @@ describe('save_design_primers', () => {
       kept: [],
       ambiguous: [],
       unsaved: [],
-      withdrawn: [],
       bindingSplitRestored: [],
       failed: [],
       tm: { evaluates: 'binding-part', modelLabel: 'Default (SantaLucia)', primerConcNm: 250 },
@@ -226,6 +225,8 @@ describe('save_design_primers', () => {
           circular: true,
         },
         status: 'linked',
+        library: 'matches',
+        libraryError: null,
         savedOligo: {
           oligoId: 'new-p-f',
           catalogNumber: 'P381',

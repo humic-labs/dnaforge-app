@@ -38,6 +38,33 @@ await page.waitForFunction(() => Boolean(window.__test?.getDesignStore), null, {
 
 const receipt = { designId: null, steps: [] };
 const shot = async (name) => {
+  const panel = page.locator('[data-testid="devpanel"][data-open="true"]');
+  if ((await panel.count()) > 0) {
+    await panel.locator('button[title="Close"]').click();
+    await expect(panel).toHaveCount(0);
+  }
+  const later = page.getByRole('button', { name: 'Not now' });
+  if (await later.isVisible().catch(() => false)) await later.click();
+  const table = page
+    .getByTestId('assembly-primers-oligo-status')
+    .locator(
+      'xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " rounded-md ")][1]'
+    );
+  if ((await table.count()) > 0) {
+    await table.scrollIntoViewIfNeeded();
+    const rows = table.locator('.overflow-x-auto').first();
+    await rows.evaluate((element) => {
+      element.scrollLeft = 0;
+    });
+    await table.screenshot({ path: path.join(out, `${name}-primer-table.png`) });
+    await rows.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth;
+    });
+    await table.screenshot({ path: path.join(out, `${name}-saved-oligo-column.png`) });
+    await rows.evaluate((element) => {
+      element.scrollLeft = 0;
+    });
+  }
   await page.screenshot({ path: path.join(out, `${name}.png`) });
 };
 const linkState = () =>
@@ -53,11 +80,14 @@ const linkState = () =>
       primers: primers.map((primer) => ({
         id: primer.id,
         name: primer.name,
+        position: `${primer.fragmentIndex}-${primer.direction}`,
         sequence: primer.sequence.toUpperCase(),
       })),
       links: (design.savedPrimerLinks ?? []).map((link) => ({
         primerId: link.primerId,
         oligoId: link.oligoId,
+        catalogNumber: link.catalogNumber ?? null,
+        artifactRevision: link.artifactRevision,
         linkedSequence: link.linkedSequence ?? null,
       })),
     };
@@ -87,6 +117,8 @@ const record = async (name) => {
         (cell) => ({
           position: cell.getAttribute('data-testid').replace('assembly-primer-saved-oligo-', ''),
           state: cell.getAttribute('data-link-state'),
+          library:
+            cell.querySelector('[data-library-state]')?.getAttribute('data-library-state') ?? null,
           text: cell.innerText.replace(/\s+/gu, ' ').trim(),
         })
       )
@@ -100,7 +132,9 @@ const record = async (name) => {
   return step;
 };
 
-await page.getByTestId('dev-scenarios-button').click();
+if ((await page.locator('[data-testid="devpanel"][data-open="true"]').count()) === 0) {
+  await page.getByTestId('dev-scenarios-button').click();
+}
 const scenarioFilter = page.getByPlaceholder('Filter scenarios');
 await expect(scenarioFilter).toBeVisible();
 await scenarioFilter.fill('realAssemblyGibsonPcrPcr');
@@ -114,10 +148,34 @@ receipt.designId = drafted.designId;
 await expect(status).toBeVisible({ timeout: 60_000 });
 await record('01-drafted');
 
-await page.getByTestId('assembly-primers-save-to-registry').click();
-await expect
-  .poll(async () => (await linkState())?.links.length ?? 0, { timeout: 180_000 })
-  .toBe(drafted.primers.length);
+const rowStates = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid^="assembly-primer-saved-oligo-"]')].map((cell) =>
+      cell.getAttribute('data-link-state')
+    )
+  );
+const saveUntilEveryPrimerIsLinked = async () => {
+  const save = page.getByTestId('assembly-primers-save-to-registry');
+  await expect
+    .poll(
+      async () => {
+        const state = await linkState();
+        const rows = await rowStates();
+        const linkedEverywhere =
+          state !== null &&
+          state.links.length === state.primers.length &&
+          agreement(state).every((item) => item.agrees) &&
+          rows.length === state.primers.length &&
+          rows.every((row) => row === 'linked');
+        if (linkedEverywhere) return true;
+        if ((await save.count()) > 0 && (await save.isEnabled())) await save.click();
+        return false;
+      },
+      { timeout: 180_000, intervals: [1_000] }
+    )
+    .toBe(true);
+};
+await saveUntilEveryPrimerIsLinked();
 const linked = await record('02-linked-to-registry');
 check(linked.disagreeing.length === 0, 'Freshly linked primers must agree with their oligos.');
 check(
@@ -128,16 +186,19 @@ check(
 const homologyInput = page.getByTestId('assembly-workbench-homology-left-0');
 await expect(homologyInput).toBeVisible({ timeout: 60_000 });
 const settleWorkbenchIdentity = async () => {
+  const primersBefore = (await linkState()).primers.map((primer) => primer.sequence).join('|');
   const start = Number(await homologyInput.inputValue());
   await homologyInput.fill(String(start + 1));
   await homologyInput.press('Enter');
   await expect
     .poll(async () => Number(await homologyInput.inputValue()), { timeout: 60_000 })
     .toBe(start + 1);
-  await page.getByTestId('assembly-primers-save-to-registry').click();
   await expect
-    .poll(async () => (await linkState())?.links.length ?? 0, { timeout: 180_000 })
-    .toBe(drafted.primers.length);
+    .poll(async () => (await linkState()).primers.map((primer) => primer.sequence).join('|'), {
+      timeout: 60_000,
+    })
+    .not.toBe(primersBefore);
+  await saveUntilEveryPrimerIsLinked();
 };
 await settleWorkbenchIdentity();
 const settled = await linkState();
@@ -239,6 +300,192 @@ check(
 check(
   receipt.primerChanges.some((primer) => !primer.sequenceChanged && primer.stillLinked),
   'The journey must keep the links of primers it did not change.'
+);
+
+const keptPrimer = settled.primers.find((primer) =>
+  receipt.primerChanges.some(
+    (change) => change.name === primer.name && !change.sequenceChanged && change.stillLinked
+  )
+);
+const keptLink = (await linkState()).links.find((link) => link.primerId === keptPrimer.id);
+receipt.libraryEdit = {
+  primer: keptPrimer.name,
+  position: keptPrimer.position,
+  oligoId: keptLink.oligoId,
+  linkedRevision: keptLink.artifactRevision,
+  ...(await page.evaluate(
+    async ({ oligoId }) => {
+      const { primerServices } = await import('/src/features/primers/primer-services.ts');
+      const { getWorkspaceRootById } = await import('/src/db/workspace-catalog.ts');
+      const primer = await primerServices.persistence.getPrimer(oligoId);
+      const file = await primerServices.persistence.getCatalogFile(primer.id);
+      const owner = await getWorkspaceRootById(file.workspace_id);
+      const read = await primerServices.persistence.readArtifact(primer, owner);
+      const { annealing } = read.artifact;
+      const edit = (acknowledgedLinkedUses) =>
+        primerServices.persistence.updateArtifactContent({
+          artifactPath: read.path,
+          workspaceRoot: owner,
+          expectedArtifactRevision: read.artifact.artifactRevision,
+          ...(read.acceptedRevision ? { acceptedRevision: read.acceptedRevision } : {}),
+          name: read.artifact.name,
+          sequence: `G${read.artifact.sequence.bases}`,
+          ...(annealing
+            ? {
+                annealing: {
+                  pbsSequence: annealing.pbsSequence,
+                  overhangSequence: `G${annealing.overhangSequence}`,
+                },
+              }
+            : {}),
+          acknowledgedLinkedUses,
+          actor: 'local-user',
+        });
+      let refusal = null;
+      let saved;
+      try {
+        saved = await edit([]);
+      } catch (error) {
+        refusal = {
+          name: error?.name ?? null,
+          uses: (error?.uses ?? []).map((use) => ({ key: use.key, label: use.label })),
+        };
+        saved = await edit(refusal.uses.map((use) => use.key));
+      }
+      return {
+        catalogNumber: read.artifact.catalogNumber,
+        revisionBeforeEdit: read.artifact.artifactRevision,
+        unacknowledgedRefusal: refusal,
+        revisionAfterEdit: saved.artifact?.artifactRevision ?? null,
+      };
+    },
+    { oligoId: keptLink.oligoId }
+  )),
+};
+const nudgeFrom = Number(await homologyInput.inputValue());
+await homologyInput.fill(String(nudgeFrom + 1));
+await homologyInput.press('Enter');
+const keptCell = page.getByTestId(`assembly-primer-saved-oligo-${keptPrimer.position}`);
+await expect
+  .poll(
+    async () => {
+      const state = await keptCell.getAttribute('data-link-state');
+      const library = await keptCell
+        .locator('[data-library-state]')
+        .getAttribute('data-library-state', { timeout: 500 })
+        .catch(() => null);
+      return state !== 'linked' || library !== null;
+    },
+    { timeout: 120_000 }
+  )
+  .toBe(true);
+const edited = await record('04-after-library-oligo-edit');
+const afterEdit = await linkState();
+const keptRow = edited.rows.find((row) => row.position === keptPrimer.position);
+receipt.libraryEdit.row = keptRow;
+receipt.libraryEdit.linkAfter =
+  afterEdit.links.find((link) => link.primerId === keptPrimer.id) ?? null;
+check(
+  receipt.libraryEdit.linkAfter?.oligoId === keptLink.oligoId &&
+    receipt.libraryEdit.linkAfter?.artifactRevision === keptLink.artifactRevision,
+  `Editing the oligo in the library must not remove or move the link: ${JSON.stringify(receipt.libraryEdit)}`
+);
+check(
+  keptRow?.state === 'linked' && keptRow?.library === 'changed',
+  `The row must stay linked and report the library change: ${JSON.stringify(keptRow)}`
+);
+check(
+  edited.disagreeing.length === 0,
+  `No link may disagree with its primer: ${JSON.stringify(edited.disagreeing)}`
+);
+check(
+  receipt.libraryEdit.unacknowledgedRefusal?.name === 'LinkedOligoChangeUnconfirmedError' &&
+    receipt.libraryEdit.unacknowledgedRefusal.uses.some(
+      (use) => use.key === `assembly-draft:${receipt.designId}`
+    ),
+  `Changing a linked oligo without acknowledging its assemblies must be refused before writing: ${JSON.stringify(receipt.libraryEdit)}`
+);
+
+const readOligo = (oligoId) =>
+  page.evaluate(async (id) => {
+    const { primerServices } = await import('/src/features/primers/primer-services.ts');
+    const { getWorkspaceRootById } = await import('/src/db/workspace-catalog.ts');
+    const primer = await primerServices.persistence.getPrimer(id);
+    const file = await primerServices.persistence.getCatalogFile(primer.id);
+    const owner = await getWorkspaceRootById(file.workspace_id);
+    const read = await primerServices.persistence.readArtifact(primer, owner);
+    return { name: read.artifact.name, revision: read.artifact.artifactRevision };
+  }, oligoId);
+const designName = await page.evaluate(
+  (id) => window.__test.getDesignStore().designs[id]?.name ?? null,
+  receipt.designId
+);
+await page.evaluate(
+  async ({ entityId, fallbackSearch }) => {
+    const { requestRegistryOpen } = await import('/src/shared/registry-events.ts');
+    requestRegistryOpen({ entityId, fallbackSearch });
+  },
+  { entityId: keptLink.oligoId, fallbackSearch: receipt.libraryEdit.catalogNumber }
+);
+const preview = page.locator(
+  `[data-testid="lims-registry-preview"][data-entity-id="${keptLink.oligoId}"]`
+);
+await expect(preview).toBeVisible({ timeout: 60_000 });
+const uses = preview.getByTestId('primer-assembly-uses');
+const listed = await uses
+  .locator(`[data-design-id="${receipt.designId}"]`)
+  .first()
+  .waitFor({ timeout: 20_000 })
+  .then(() => true)
+  .catch(() => false);
+await page.screenshot({ path: path.join(out, '05-registry-oligo-linked-assemblies.png') });
+const beforeWarning = await readOligo(keptLink.oligoId);
+const renamed = `${beforeWarning.name} (renamed)`;
+await preview.getByRole('button', { name: 'Edit Name' }).click();
+await preview.getByRole('textbox', { name: 'Name' }).fill(renamed);
+await preview.getByRole('button', { name: 'Update entity' }).click();
+const dialog = page.getByTestId('confirm-dialog');
+const warned = await dialog
+  .waitFor({ timeout: 15_000 })
+  .then(() => true)
+  .catch(() => false);
+receipt.registryWarning = {
+  oligoId: keptLink.oligoId,
+  designName,
+  linkedAssembliesListed: listed,
+  linkedAssembliesText: listed ? (await uses.innerText()).trim() : null,
+  warningShown: warned,
+  warningText: warned ? (await dialog.innerText()).trim() : null,
+  before: beforeWarning,
+};
+await page.screenshot({ path: path.join(out, '06-linked-oligo-edit-warning.png') });
+if (warned) {
+  await page.getByTestId('confirm-dialog-cancel').click();
+  await expect(dialog).toHaveCount(0);
+  receipt.registryWarning.afterCancel = await readOligo(keptLink.oligoId);
+  await page.screenshot({ path: path.join(out, '07-after-cancel.png') });
+  await preview.getByRole('button', { name: 'Update entity' }).click();
+  await dialog.waitFor({ timeout: 15_000 });
+  await page.getByTestId('confirm-dialog-confirm').click();
+}
+await expect
+  .poll(async () => (await readOligo(keptLink.oligoId)).revision, { timeout: 60_000 })
+  .toBeGreaterThan(beforeWarning.revision);
+receipt.registryWarning.afterConfirm = await readOligo(keptLink.oligoId);
+await page.screenshot({ path: path.join(out, '08-after-confirm.png') });
+check(listed, 'The Registry view of a linked oligo must list the assembly that uses it.');
+check(
+  warned && receipt.registryWarning.warningText.includes(designName ?? '\u0000'),
+  `Editing a linked oligo must warn and name its assemblies first: ${JSON.stringify(receipt.registryWarning)}`
+);
+check(
+  receipt.registryWarning.afterCancel?.revision === beforeWarning.revision &&
+    receipt.registryWarning.afterCancel?.name === beforeWarning.name,
+  `Cancelling the warning must leave the oligo unchanged: ${JSON.stringify(receipt.registryWarning)}`
+);
+check(
+  receipt.registryWarning.afterConfirm.name === renamed,
+  `Confirming the warning must save the edit: ${JSON.stringify(receipt.registryWarning)}`
 );
 
 writeFileSync(path.join(out, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);

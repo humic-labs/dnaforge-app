@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "scope": "Built-in registered actions and canonical aliases. Runtime-installed provider manifests are discovered through their existing provider registry.",
   "source": "apps/api/src/concurrency/builtins.py#register_builtin_agent_tools",
-  "sharedCatalogSha256": "3231677ebbd174262c5f12cfd8dd5ea2072e0021393cd0c4d7f1a4bb3b51f756",
+  "sharedCatalogSha256": "27f58cef85ec9063d23fe7de497ba6bdbee5e67330c032f8698c9f4cc386d3cc",
   "tools": [
     {
       "name": "add_design_region",

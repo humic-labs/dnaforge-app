@@ -38,6 +38,7 @@ import {
   type PrimerEntitySchemaSnapshot,
 } from '../primers/public/primer-artifact';
 import { confirmDialog } from '../../components/confirm-dialog-store';
+import { confirmLinkedOligoChange } from '../assembly/public/linked-oligo-uses';
 import type { LimsRegistryPreview } from '@waypoint/scientific-artifacts/shared/lims';
 import type { EntityDetailsDefinition, EntityDetailsValues } from './types';
 
@@ -106,6 +107,7 @@ export async function oligoDefinition(
         fields: savedFields,
         schema: loaded.artifact.entity?.schema ?? record.schema,
         scientific,
+        oligoArtifact: loaded.artifact,
       },
       validate,
       readOnlyFields: [...PRIMER_MANAGED_SCHEMA_FIELD_KEYS, 'application'],
@@ -184,6 +186,29 @@ export async function oligoDefinition(
           });
           if (!accepted) throw new Error('Sequence update canceled. Your draft is retained.');
         }
+        const nextOligo =
+          next.notation === scientific.notation
+            ? (loaded.artifact.oligo ?? null)
+            : (parsed?.composition ?? null);
+        const acknowledgedLinkedUses = await confirmLinkedOligoChange({
+          oligoId: loaded.artifact.id,
+          oligoLabel: loaded.artifact.name,
+          outcome: {
+            kind: 'content',
+            before: {
+              name: loaded.artifact.name,
+              bases: loaded.artifact.sequence.bases,
+              oligo: loaded.artifact.oligo ?? null,
+            },
+            after: {
+              name: update.name,
+              bases: parsed?.bases ?? loaded.artifact.sequence.bases,
+              oligo: nextOligo,
+            },
+          },
+        });
+        if (!acknowledgedLinkedUses)
+          throw new Error('Oligo update canceled. Your draft is retained.');
         const notes = Object.prototype.hasOwnProperty.call(changed, 'notes')
           ? changed.notes
           : loaded.artifact.metadata.notes;
@@ -193,13 +218,11 @@ export async function oligoDefinition(
           artifactPath: file.path,
           workspaceRoot: owningWorkspaceRoot,
           expectedArtifactRevision: loaded.artifact.artifactRevision,
+          acknowledgedLinkedUses,
           ...(loaded.acceptedRevision ? { acceptedRevision: loaded.acceptedRevision } : {}),
           name: update.name,
           sequence: parsed?.bases ?? loaded.artifact.sequence.bases,
-          oligo:
-            next.notation === scientific.notation
-              ? (loaded.artifact.oligo ?? null)
-              : (parsed?.composition ?? null),
+          oligo: nextOligo,
           ...(notes !== undefined ? { notes } : {}),
           entitySchema:
             update.schema.schemaRevisionId === loaded.artifact.entity?.schema.schemaRevisionId

@@ -1,3 +1,4 @@
+import { userMessage } from '@waypoint/user-messages';
 import { heldPromise as deferred } from '../../../test/fixtures/held-promise';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -5,6 +6,7 @@ import type {
   AssemblyPrimerOligoEntry,
   AssemblyPrimerOligoReport,
   LinkAssemblyPrimerOligosResult,
+  SavedOligoLibraryCheck,
 } from '../../assembly/public/saved-primer-oligos';
 import type { SavedOligoSnapshot, SavedPrimerLink } from '../../design/saved-primer-links';
 import type { DesignPrimer, DesignPrimerPair, SequenceDesign } from '../../design/public/types';
@@ -114,10 +116,19 @@ function oligo(oligoId: string, catalogNumber: string, revision = 2): SavedOligo
   };
 }
 
-function link(primerId: string, oligoId: string, artifactRevision = 2): SavedPrimerLink {
+function link(
+  primerId: string,
+  oligoId: string,
+  artifactRevision = 2,
+  catalogNumber = `P${oligoId.replace(/\D/g, '')}`
+): SavedPrimerLink {
   return {
     primerId,
     oligoId,
+    catalogNumber,
+    oligoName: `saved ${catalogNumber}`,
+    linkedSequence: `${TAIL}${BINDING}`,
+    linkedChemistryKey: '',
     artifactRevision,
     sequenceContentHash: `hash:${oligoId}`,
     linkedAtDesignVersion: 11,
@@ -126,11 +137,20 @@ function link(primerId: string, oligoId: string, artifactRevision = 2): SavedPri
   };
 }
 
+type EntryOverrides = Partial<
+  Omit<AssemblyPrimerOligoEntry, 'status' | 'link' | 'library' | 'oligo'>
+> & {
+  status?: AssemblyPrimerOligoEntry['status'];
+  link?: SavedPrimerLink | null;
+  library?: SavedOligoLibraryCheck | null;
+  oligo?: SavedOligoSnapshot | null;
+};
+
 function entry(
   designPrimer: DesignPrimer,
-  overrides: Partial<AssemblyPrimerOligoEntry> = {}
+  overrides: EntryOverrides = {}
 ): AssemblyPrimerOligoEntry {
-  return {
+  const built = {
     use: {
       designId: 'design-1',
       designName: 'TamB Gibson',
@@ -149,7 +169,7 @@ function entry(
     },
     status: 'unsaved',
     link: null,
-    linkedOligo: null,
+    library: overrides.status === 'linked' ? { state: 'matches' } : null,
     oligo: null,
     candidates: [],
     oligoRevisedSinceLink: false,
@@ -157,18 +177,19 @@ function entry(
     sourceAttachment: { kind: 'none' },
     ...overrides,
   };
+  return built as AssemblyPrimerOligoEntry;
 }
 
 function linkedEntry(
   designPrimer: DesignPrimer,
   catalogNumber: string,
-  overrides: Partial<AssemblyPrimerOligoEntry> = {}
+  overrides: EntryOverrides = {}
 ): AssemblyPrimerOligoEntry {
   const saved = oligo(`oligo-${designPrimer.id}`, catalogNumber);
   return entry(designPrimer, {
     status: 'linked',
     oligo: saved,
-    link: link(designPrimer.id, saved.oligoId),
+    link: link(designPrimer.id, saved.oligoId, 2, catalogNumber),
     oligoBindingSplit: 'same',
     ...overrides,
   });
@@ -199,7 +220,6 @@ function completed(
     kept: [],
     ambiguous: [],
     unsaved: [],
-    withdrawn: [],
     bindingSplitRestored: [],
     failed: [],
     oligoWrites: [],
@@ -250,18 +270,21 @@ describe('assembly primer table saved oligos', () => {
         }),
         entry(second!.reverse),
         entry(third!.forward, {
-          status: 'draft-primer-changed',
-          oligo: oligo('oligo-384', 'P384'),
+          status: 'linked',
+          oligo: { ...oligo('oligo-384', 'P384', 5), bases: 'ACGTACGTACGT' },
           link: link(third!.forward.id, 'oligo-384'),
+          library: { state: 'changed' },
+          oligoRevisedSinceLink: true,
         }),
         entry(third!.reverse, {
-          status: 'oligo-bases-changed',
-          oligo: oligo('oligo-385', 'P385'),
+          status: 'linked',
           link: link(third!.reverse.id, 'oligo-385'),
+          library: { state: 'missing' },
         }),
         entry(fourth!.forward, {
-          status: 'oligo-unavailable',
-          link: link(fourth!.forward.id, 'oligo-gone'),
+          status: 'linked',
+          link: link(fourth!.forward.id, 'oligo-387'),
+          library: { state: 'unreadable', message: userMessage('file.permissionDenied') },
         }),
         linkedEntry(fourth!.reverse, 'P386'),
       ])
@@ -297,16 +320,26 @@ describe('assembly primer table saved oligos', () => {
     expect(savedOligoCell('1-reverse')).toHaveAttribute('data-link-state', 'unsaved');
     expect(savedOligoCell('1-reverse')).toHaveTextContent('Not saved');
 
-    expect(savedOligoCell('2-forward')).toHaveAttribute('data-link-state', 'draft-primer-changed');
-    expect(savedOligoCell('2-forward')).toHaveTextContent('Draft differs from P384');
-    expect(screen.getByTestId('assembly-primer-open-oligo-2-forward')).toBeInTheDocument();
+    expect(savedOligoCell('2-forward')).toHaveAttribute('data-link-state', 'linked');
+    expect(screen.getByTestId('assembly-primer-open-oligo-2-forward')).toHaveTextContent(
+      'P384 · saved P384'
+    );
+    expect(screen.getByTestId('assembly-primer-oligo-library-2-forward')).toHaveTextContent(
+      'P384 was changed in the library after linking (now rev 5)'
+    );
 
-    expect(savedOligoCell('2-reverse')).toHaveAttribute('data-link-state', 'oligo-bases-changed');
-    expect(savedOligoCell('2-reverse')).toHaveTextContent('P385 was edited after linking');
-    expect(screen.getByTestId('assembly-primer-open-oligo-2-reverse')).toBeInTheDocument();
+    expect(savedOligoCell('2-reverse')).toHaveAttribute('data-link-state', 'linked');
+    expect(screen.getByTestId('assembly-primer-open-oligo-2-reverse')).toHaveTextContent(
+      'P385 · saved P385'
+    );
+    expect(screen.getByTestId('assembly-primer-oligo-library-2-reverse')).toHaveTextContent(
+      'P385 is no longer in the library'
+    );
 
-    expect(savedOligoCell('3-forward')).toHaveAttribute('data-link-state', 'oligo-unavailable');
-    expect(savedOligoCell('3-forward')).toHaveTextContent('Saved oligo unavailable');
+    expect(savedOligoCell('3-forward')).toHaveAttribute('data-link-state', 'linked');
+    const unreadable = screen.getByTestId('assembly-primer-oligo-library-3-forward');
+    expect(unreadable).toHaveTextContent('P387 could not be read from the library');
+    expect(unreadable).toHaveAttribute('title', userMessage('file.permissionDenied'));
 
     expect(savedOligoCell('3-reverse')).toHaveTextContent('rev 2');
     expect(savedOligoCell('3-reverse')).not.toHaveTextContent('now rev');
@@ -321,7 +354,7 @@ describe('assembly primer table saved oligos', () => {
     );
     expect(status()).toHaveAttribute('role', 'status');
     expect(status()).toHaveTextContent(
-      '2 of 8 primers linked to saved oligos. 3 links need attention. 1 matches a saved oligo but is not linked. 1 primer has several identical saved oligos. 1 not saved.'
+      '5 of 8 primers linked to saved oligos. 1 linked oligo was changed in the library after linking. 1 linked oligo is no longer in the library. 1 linked oligo could not be read from the library. 1 matches a saved oligo but is not linked. 1 primer has several identical saved oligos. 1 not saved.'
     );
     expect(screen.getByTestId('assembly-primers-tm-context')).toHaveTextContent(
       'Tm is calculated on the binding part only · Default (SantaLucia) · 250 nM primer.'
@@ -605,38 +638,6 @@ describe('assembly primer table saved oligos', () => {
       { primerId: pair!.forward.id, message: 'SQLITE_BUSY: database is locked' },
     ]);
     warn.mockRestore();
-  });
-
-  it('removes a link whose draft primer changed and offers Save to registry', async () => {
-    const current = design();
-    const [pair] = current.designPrimers;
-    const stale = report([
-      entry(pair!.forward, {
-        status: 'draft-primer-changed',
-        oligo: oligo('oligo-380', 'P380'),
-        link: link(pair!.forward.id, 'oligo-380'),
-      }),
-      linkedEntry(pair!.reverse, 'P381'),
-    ]);
-    commands.inspect.mockResolvedValue(stale);
-    commands.link.mockResolvedValue(
-      completed({
-        changed: false,
-        kept: [pair!.reverse.id],
-        withdrawn: [{ primerId: pair!.forward.id, oligoId: 'oligo-380' }],
-        report: stale,
-      })
-    );
-
-    renderTable(current);
-    fireEvent.click(await screen.findByTestId('assembly-primers-link-saved'));
-
-    await waitFor(() =>
-      expect(status()).toHaveTextContent(
-        '1 already linked. 1 primer no longer matched its saved oligo, so its link was removed; use Save to registry to save the current bases.'
-      )
-    );
-    expect(screen.getByTestId('assembly-primers-save-to-registry')).toBeEnabled();
   });
 
   it('disables the actions and explains why when the project is not open', async () => {

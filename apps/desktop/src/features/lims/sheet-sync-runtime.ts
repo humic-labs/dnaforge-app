@@ -13,6 +13,7 @@ import {
   gitShowCommit,
 } from '../workspace/public/git';
 import { readPrimerArtifactAtPath } from '../primers/primer-artifact-service';
+import { linkedOligoUses, outcomeChangesLinkedContent } from '../assembly/public/linked-oligo-uses';
 import { queryLimsEntities } from './operations';
 import { persistImportSet } from './import-set';
 import { parseGoogleSyncSource } from './google-sync-source';
@@ -38,6 +39,7 @@ import {
   sheetSyncCreateIntent,
   sheetSyncEntityRecord,
   updateSheetSyncPrimer,
+  sheetSyncPrimerContent,
 } from './sheet-sync-artifacts';
 import {
   loadSheetSyncConnection,
@@ -559,6 +561,7 @@ export async function pullExcelSheetConnection(input: {
     created += result.created;
   }
   const entitiesById = new Map(entities.map((entity) => [entity.id, entity]));
+  const linkedConflicts: SheetSyncPullSummary['conflicts'] = [];
   for (const change of changes) {
     if (change.kind !== 'update' && change.kind !== 'adopt') continue;
     assertCurrent();
@@ -593,6 +596,22 @@ export async function pullExcelSheetConnection(input: {
         sheetSyncWorkspacePath(workspaceRoot, checkpoint.artifactRelativePath),
         workspaceRoot
       );
+      const outcome = {
+        kind: 'content' as const,
+        before: {
+          name: loaded.artifact.name,
+          bases: loaded.artifact.sequence.bases,
+          oligo: loaded.artifact.oligo ?? null,
+        },
+        after: sheetSyncPrimerContent(row),
+      };
+      if (
+        outcomeChangesLinkedContent(outcome) &&
+        (await linkedOligoUses({ oligoId: checkpoint.entityId })).length > 0
+      ) {
+        linkedConflicts.push({ key: change.key, reason: 'linked-assemblies' });
+        continue;
+      }
       operation = {
         kind: 'update-primer',
         key: row.key,
@@ -625,9 +644,12 @@ export async function pullExcelSheetConnection(input: {
     updated,
     unchanged: changes.filter((change) => change.kind === 'unchanged' || change.kind === 'adopt')
       .length,
-    conflicts: changes
-      .filter((change) => change.kind === 'conflict')
-      .map((change) => ({ key: change.key, reason: change.reason })),
+    conflicts: [
+      ...changes
+        .filter((change) => change.kind === 'conflict')
+        .map((change) => ({ key: change.key, reason: change.reason })),
+      ...linkedConflicts,
+    ],
     localEdits: changes
       .filter((change) => change.kind === 'local-edit')
       .map((change) => change.key),

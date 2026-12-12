@@ -5,6 +5,7 @@ import {
   acceptedAssemblyUsesOfOligo,
   type AcceptedAssemblyOligoPrimerUse,
   type AcceptedAssemblyOligoUse,
+  type AcceptedAssemblyOligoUsesReport,
 } from '../accepted-oligo-uses';
 import {
   assemblyUsesOfOligo,
@@ -26,9 +27,9 @@ const METHOD_LABELS: Record<OligoAssemblyUse['use']['assemblyMethod'], string> =
 };
 
 const STATE_WARNINGS: Record<OligoAssemblyUse['state'], string | null> = {
-  current: null,
-  'draft-primer-changed': 'The draft primer no longer matches this oligo.',
-  'oligo-bases-changed': "This oligo's bases changed after it was linked.",
+  matches: null,
+  changed:
+    "This oligo's bases or chemistry changed after it was linked; the assembly keeps the revision it was linked to.",
 };
 
 function sourceAttachmentNote(attachment: OligoAssemblyUse['sourceAttachment']): string | null {
@@ -72,23 +73,37 @@ function acceptedPrimerIdentity(primer: AcceptedAssemblyOligoPrimerUse): string 
     .join(' · ');
 }
 
-function useAcceptedAssemblyUses(oligoId: string): readonly AcceptedAssemblyOligoUse[] {
-  const [uses, setUses] = useState<readonly AcceptedAssemblyOligoUse[]>([]);
+const NO_ACCEPTED_USES: AcceptedAssemblyOligoUsesReport = {
+  uses: [],
+  unreadable: [],
+  listingFailed: false,
+};
+
+function useAcceptedAssemblyUses(oligoId: string): AcceptedAssemblyOligoUsesReport {
+  const [report, setReport] = useState<AcceptedAssemblyOligoUsesReport>(NO_ACCEPTED_USES);
   useEffect(() => {
     let cancelled = false;
-    const apply = (next: readonly AcceptedAssemblyOligoUse[]) => {
-      if (cancelled) return;
-      setUses((previous) => (previous.length === 0 && next.length === 0 ? previous : next));
+    const apply = (next: AcceptedAssemblyOligoUsesReport) => {
+      if (!cancelled) setReport(next);
     };
-    apply([]);
+    apply(NO_ACCEPTED_USES);
     acceptedAssemblyUsesOfOligo({ oligoId })
-      .then((report) => apply(report.uses))
-      .catch(() => apply([]));
+      .then(apply)
+      .catch(() => apply({ uses: [], unreadable: [], listingFailed: true }));
     return () => {
       cancelled = true;
     };
   }, [oligoId]);
-  return uses;
+  return report;
+}
+
+function uncheckedAcceptedNote(report: AcceptedAssemblyOligoUsesReport): string | null {
+  if (report.listingFailed) return 'Finalized assemblies could not be checked for this oligo.';
+  const count = report.unreadable.length;
+  if (count === 0) return null;
+  return count === 1
+    ? '1 finalized assembly could not be read, so it may also use this oligo.'
+    : `${count} finalized assemblies could not be read, so they may also use this oligo.`;
 }
 
 export function PrimerAssemblyUses({ artifact }: { artifact: PrimerArtifactV1 }) {
@@ -105,24 +120,43 @@ export function PrimerAssemblyUses({ artifact }: { artifact: PrimerArtifactV1 })
     const oligo = savedOligoSnapshot(artifact);
     return { oligo, uses: assemblyUsesOfOligo(oligo, linkingDesigns) };
   }, [artifact, linkingDesigns]);
-  const acceptedUses = useAcceptedAssemblyUses(artifact.id);
+  const unverifiedDesigns = useMemo(
+    () =>
+      Object.values(designs).filter(
+        (design) =>
+          !linkingDesigns.includes(design) &&
+          design.unverifiedSavedPrimerLinks?.some((link) => link.oligoId === artifact.id)
+      ),
+    [artifact.id, designs, linkingDesigns]
+  );
+  const acceptedReport = useAcceptedAssemblyUses(artifact.id);
+  const acceptedUses = acceptedReport.uses;
+  const uncheckedNote = uncheckedAcceptedNote(acceptedReport);
   const [openError, setOpenError] = useState<UserMessage | null>(null);
 
   const draftUses = linked?.uses ?? [];
-  if (draftUses.length === 0 && acceptedUses.length === 0) return null;
+  if (
+    draftUses.length === 0 &&
+    unverifiedDesigns.length === 0 &&
+    acceptedUses.length === 0 &&
+    uncheckedNote === null
+  )
+    return null;
 
   const reportOpenResult = (result: Awaited<ReturnType<typeof openDocument>>) => {
     if (result.status === 'presented' || result.status === 'cancelled') return;
     setOpenError(toUserMessage(result.message, 'operation.failed'));
   };
 
-  const openDesign = (item: OligoAssemblyUse) => {
+  const openDesignRecord = (designId: string, designName: string) => {
     setOpenError(null);
     void openDocument({
-      target: { kind: 'record', tabType: 'design', entityId: item.use.designId },
-      label: item.use.designName,
+      target: { kind: 'record', tabType: 'design', entityId: designId },
+      label: designName,
     }).then(reportOpenResult);
   };
+  const openDesign = (item: OligoAssemblyUse) =>
+    openDesignRecord(item.use.designId, item.use.designName);
 
   const openAcceptedPackage = (item: AcceptedAssemblyOligoUse) => {
     setOpenError(null);
@@ -142,6 +176,11 @@ export function PrimerAssemblyUses({ artifact }: { artifact: PrimerArtifactV1 })
         Used in assemblies
       </h2>
       {openError ? <Notice tone="error">{openError}</Notice> : null}
+      {uncheckedNote ? (
+        <p data-testid="primer-assembly-uses-unchecked" className="py-1 text-xs text-fg-muted">
+          {uncheckedNote}
+        </p>
+      ) : null}
       {acceptedUses.length > 0 ? (
         <div data-testid="primer-accepted-assembly-uses">
           <h3 className="text-xs font-medium uppercase tracking-wide text-fg-muted">
@@ -159,20 +198,40 @@ export function PrimerAssemblyUses({ artifact }: { artifact: PrimerArtifactV1 })
           </ul>
         </div>
       ) : null}
-      {draftUses.length > 0 && linked ? (
+      {draftUses.length > 0 || unverifiedDesigns.length > 0 ? (
         <div data-testid="primer-draft-assembly-uses">
           <h3 className="text-xs font-medium uppercase tracking-wide text-fg-muted">
             Draft designs
           </h3>
           <ul className="divide-y divide-border">
-            {draftUses.map((item) => (
-              <PrimerAssemblyUse
-                key={`${item.use.designId}:${item.use.primerId}`}
-                item={item}
-                oligo={linked.oligo}
-                evaluatesBindingPart={Boolean(artifact.annealing)}
-                onOpenDesign={openDesign}
-              />
+            {linked
+              ? draftUses.map((item) => (
+                  <PrimerAssemblyUse
+                    key={`${item.use.designId}:${item.use.primerId}`}
+                    item={item}
+                    oligo={linked.oligo}
+                    evaluatesBindingPart={Boolean(artifact.annealing)}
+                    onOpenDesign={openDesign}
+                  />
+                ))
+              : null}
+            {unverifiedDesigns.map((design) => (
+              <li
+                key={design.id}
+                data-testid="primer-unverified-assembly-use"
+                data-design-id={design.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 text-xs text-fg"
+              >
+                <Button
+                  title="Open this assembly design"
+                  onClick={() => openDesignRecord(design.id, design.name)}
+                >
+                  {design.name}
+                </Button>
+                <span className="text-fg-muted">
+                  Uses this oligo; the link has not been checked against the saved oligo yet
+                </span>
+              </li>
             ))}
           </ul>
         </div>

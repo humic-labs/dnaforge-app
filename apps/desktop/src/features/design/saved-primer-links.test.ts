@@ -6,7 +6,8 @@ import {
   matchSavedOligos,
   mergeSavedPrimerLinks,
   oligoChemistryKey,
-  savedPrimerLinkState,
+  savedOligoLibraryAgreement,
+  savedPrimerLinkContent,
   sourceAttachmentAgreement,
   type SavedOligoSnapshot,
   type SavedPrimerLink,
@@ -221,28 +222,29 @@ describe('matching saved oligos', () => {
 });
 
 describe('saved primer link state', () => {
+  const use = () => assemblyPrimerUses(design())[2]!;
   const link: SavedPrimerLink = {
     primerId: 'p1f',
     oligoId: 'oligo-1',
+    catalogNumber: 'P380',
+    oligoName: 'P380 forward',
     artifactRevision: 4,
     sequenceContentHash: 'hash-1',
     linkedAtDesignVersion: 11,
     linkedAt: '2026-11-10T00:00:00.000Z',
     via: 'matched-existing',
+    ...savedPrimerLinkContent(use()),
   };
-  const use = () => assemblyPrimerUses(design())[2]!;
 
-  it('stays current while bases and chemistry agree, even after an oligo revision', () => {
-    expect(savedPrimerLinkState(use(), link, oligo({ artifactRevision: 5 }))).toBe('current');
+  it('matches the library while its bases and chemistry agree, even after an oligo revision', () => {
+    expect(savedOligoLibraryAgreement(link, oligo({ artifactRevision: 5 }))).toBe('matches');
   });
 
-  it('names which side changed', () => {
-    const editedDraft = { ...use(), sequence: `${use().sequence}a` };
-    expect(savedPrimerLinkState(editedDraft, link, oligo())).toBe('draft-primer-changed');
+  it('reports a library oligo changed or removed after linking', () => {
     expect(
-      savedPrimerLinkState(use(), link, oligo({ bases: 'ACGT', sequenceContentHash: 'hash-2' }))
-    ).toBe('oligo-bases-changed');
-    expect(savedPrimerLinkState(use(), link, null)).toBe('oligo-unavailable');
+      savedOligoLibraryAgreement(link, oligo({ bases: 'ACGT', sequenceContentHash: 'hash-2' }))
+    ).toBe('changed');
+    expect(savedOligoLibraryAgreement(link, null)).toBe('missing');
   });
 
   it('compares the derived source site with saved attachments', () => {

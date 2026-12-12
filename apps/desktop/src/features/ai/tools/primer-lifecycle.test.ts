@@ -1,4 +1,5 @@
 import { getPrimerOutputSchema } from './design-output-schemas';
+import { LinkedOligoChangeUnconfirmedError } from '../../../shared/primer-artifacts/linked-oligo-change';
 import { execDesignContract } from '../../../test-utils/design-output-test-helper';
 import {
   addPrimerBindingOutputSchema,
@@ -138,6 +139,7 @@ function makeDependencies(
     getLimsEntity: vi.fn(),
     notifyBindingsChanged: vi.fn(),
     listDesigns: vi.fn(() => []),
+    linkedOligoUses: vi.fn(async () => []),
     ...overrides,
   };
 }
@@ -323,6 +325,10 @@ describe('primer lifecycle tools', () => {
         {
           primerId: 'p-f',
           oligoId: artifact.id,
+          catalogNumber: artifact.catalogNumber,
+          oligoName: artifact.name,
+          linkedSequence: artifact.sequence.bases.toUpperCase(),
+          linkedChemistryKey: '',
           artifactRevision: artifact.artifactRevision,
           sequenceContentHash: artifact.sequence.contentHash,
           linkedAtDesignVersion: 9,
@@ -379,7 +385,7 @@ describe('primer lifecycle tools', () => {
           sourceLength: 4641652,
           circular: true,
         },
-        state: 'current',
+        state: 'matches',
         linkedAtDesignVersion: 9,
         linkedArtifactRevision: artifact.artifactRevision,
         sourceAttachment: 'none',
@@ -1968,6 +1974,35 @@ describe('primer lifecycle tools', () => {
       artifactRevision: 5,
       idtNotation: updatedNotation,
     });
+
+    const linkedUse = {
+      key: 'assembly-draft:design-1',
+      kind: 'assembly-draft' as const,
+      label: 'assembly design “A”',
+    };
+    vi.mocked(updatePrimerContent).mockRejectedValueOnce(
+      new LinkedOligoChangeUnconfirmedError(primer.id, [linkedUse])
+    );
+    const refused = await execDesignContract(updatePrimerOutputSchema, tool, baseInput, {
+      toolCallId: 'update-linked-without-acknowledgement',
+      messages: [],
+    });
+    expect(refused).toMatchObject({
+      ok: false,
+      code: 'LINKED_OLIGO_UNCONFIRMED',
+      stateChanged: false,
+      details: { linkedUses: [linkedUse] },
+    });
+
+    await execDesignContract(
+      updatePrimerOutputSchema,
+      tool,
+      { ...baseInput, acknowledgedLinkedUses: [linkedUse.key] },
+      { toolCallId: 'update-linked-acknowledged', messages: [] }
+    );
+    expect(updatePrimerContent).toHaveBeenLastCalledWith(
+      expect.objectContaining({ acknowledgedLinkedUses: [linkedUse.key] })
+    );
   });
 
   it.each([false, true])(

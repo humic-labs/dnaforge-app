@@ -64,9 +64,43 @@ function projectSourceAttachment(agreement: AssemblyPrimerOligoEntry['sourceAtta
   return { state: agreement.kind, binding: { id, placement, confirmed, sourceDigest } };
 }
 
+function projectSavedOligo(entry: AssemblyPrimerOligoEntry) {
+  const { oligo } = entry;
+  if (entry.status === 'linked') {
+    const { link } = entry;
+    return {
+      oligoId: link.oligoId,
+      catalogNumber: link.catalogNumber,
+      name: link.oligoName,
+      artifactRevision: oligo?.artifactRevision ?? null,
+      linkedArtifactRevision: link.artifactRevision,
+      linkedAtDesignVersion: link.linkedAtDesignVersion,
+      via: link.via,
+      oligoBindingSplit: entry.oligoBindingSplit,
+      tmC: oligo?.tmC ?? null,
+      tmConcentrationNm: oligo?.tmConcentrationNm ?? null,
+      tmModelLabel: oligo?.tmModelLabel ?? null,
+    };
+  }
+  return oligo
+    ? {
+        oligoId: oligo.oligoId,
+        catalogNumber: oligo.catalogNumber,
+        name: oligo.name,
+        artifactRevision: oligo.artifactRevision,
+        linkedArtifactRevision: null,
+        linkedAtDesignVersion: null,
+        via: null,
+        oligoBindingSplit: entry.oligoBindingSplit,
+        tmC: oligo.tmC,
+        tmConcentrationNm: oligo.tmConcentrationNm,
+        tmModelLabel: oligo.tmModelLabel,
+      }
+    : null;
+}
+
 function projectPrimerEntry(entry: AssemblyPrimerOligoEntry) {
-  const { use, oligo } = entry;
-  const link = oligo && entry.link?.oligoId === oligo.oligoId ? entry.link : null;
+  const { use } = entry;
   return {
     primerId: use.primerId,
     name: use.primerName,
@@ -78,21 +112,9 @@ function projectPrimerEntry(entry: AssemblyPrimerOligoEntry) {
     tmC: use.tmC,
     sourceSite: use.sourceSite,
     status: entry.status,
-    savedOligo: oligo
-      ? {
-          oligoId: oligo.oligoId,
-          catalogNumber: oligo.catalogNumber,
-          name: oligo.name,
-          artifactRevision: oligo.artifactRevision,
-          linkedArtifactRevision: link?.artifactRevision ?? null,
-          linkedAtDesignVersion: link?.linkedAtDesignVersion ?? null,
-          via: link?.via ?? null,
-          oligoBindingSplit: entry.oligoBindingSplit,
-          tmC: oligo.tmC,
-          tmConcentrationNm: oligo.tmConcentrationNm,
-          tmModelLabel: oligo.tmModelLabel,
-        }
-      : null,
+    library: entry.library?.state ?? null,
+    libraryError: entry.library?.state === 'unreadable' ? entry.library.message : null,
+    savedOligo: projectSavedOligo(entry),
     candidateOligoIds: entry.candidates.map((candidate) => candidate.oligoId),
     sourceAttachment: projectSourceAttachment(entry.sourceAttachment),
   };
@@ -162,7 +184,6 @@ export function createSaveDesignPrimersTool(link: LinkCommand = linkAssemblyPrim
         kept: result.kept,
         ambiguous: result.ambiguous,
         unsaved: result.unsaved,
-        withdrawn: result.withdrawn,
         bindingSplitRestored: result.bindingSplitRestored,
         failed: result.failed,
         tm: report.tm,

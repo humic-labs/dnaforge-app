@@ -14,6 +14,7 @@ import {
   useOrganizationRecordSync,
 } from '../../lims/public/organization-record-status';
 import { emitLimsRegistryChanged } from '../../lims/events';
+import { confirmLinkedOligoChange } from '../../assembly/public/linked-oligo-uses';
 import { primerServices } from '../primer-services';
 import type { ReadPrimerArtifactResult } from '../primer-artifact-service';
 
@@ -167,6 +168,14 @@ export function PrimerOrganizationRecordStatus({
     setApplying(true);
     setError(null);
     try {
+      if (choice === 'use_remote' && loaded) {
+        const acknowledged = await confirmLinkedOligoChange({
+          oligoId: loaded.artifact.id,
+          oligoLabel: loaded.artifact.name,
+          outcome: { kind: 'replaced' },
+        });
+        if (!acknowledged || !isCurrent()) return;
+      }
       const result = await sync.resolve(choice);
       if (!result || !result.isCurrent() || !isCurrent()) return;
       if (result.entity.workspaceId !== currentOwner.workspaceId)

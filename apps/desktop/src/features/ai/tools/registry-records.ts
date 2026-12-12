@@ -1,3 +1,5 @@
+import { guardLinkedOligoArchive } from '../../assembly/public/linked-oligo-uses';
+import { acknowledgedLinkedUsesSchema, linkedOligoRefusal } from './linked-oligo-tool';
 export { registryRecordsOutputSchema } from './lims-output-schemas';
 import { z } from 'zod';
 import { resultTool, toolFailure, toolSuccess } from '../../agent-bridge/tool-result';
@@ -65,7 +67,13 @@ export const registryRecordsSchema = z
           domainStatus: z.string().nullable().optional(),
         })
         .strict(),
-      z.object({ kind: z.literal('archive'), ...target }).strict(),
+      z
+        .object({
+          kind: z.literal('archive'),
+          ...target,
+          acknowledgedLinkedUses: acknowledgedLinkedUsesSchema,
+        })
+        .strict(),
       z.object({ kind: z.literal('restore'), ...target }).strict(),
       z.object({ kind: z.literal('undo'), ...target }).strict(),
       z
@@ -90,7 +98,7 @@ export const registryRecordsSchema = z
 export function createRegistryRecordsTool(folders: readonly WorkspaceFolder[]) {
   return resultTool({
     description:
-      'Create, inspect, update, archive, restore or undo schema-backed Registry records using native audited commands and portable record files. Discover current field definitions with schemas. Registry reads are global. File-backed edits must belong to a mounted writable project. Inspect returns eventSeq; every edit needs that expectedEventSeq and a stable UUID operationId. Inspect also returns the complete outgoing relationships. The relationships operation replaces that complete list: preserve existing links and payloads when adding a link; an empty list clears it. Use native type identifiers such as derives_from or variant_of and exact active portable record IDs in the same project. Biological sequence content uses sequence_document.',
+      'Create, inspect, update, archive, restore or undo schema-backed Registry records using native audited commands and portable record files. Discover current field definitions with schemas. Registry reads are global. File-backed edits must belong to a mounted writable project. Inspect returns eventSeq; every edit needs that expectedEventSeq and a stable UUID operationId. Inspect also returns the complete outgoing relationships. The relationships operation replaces that complete list: preserve existing links and payloads when adding a link; an empty list clears it. Use native type identifiers such as derives_from or variant_of and exact active portable record IDs in the same project. Biological sequence content uses sequence_document. Archiving an oligo used by assemblies fails with LINKED_OLIGO_UNCONFIRMED and lists them; show them to the user and repeat with acknowledgedLinkedUses only after the user confirms.',
     inputSchema: registryRecordsSchema,
     execute: async ({ operation }) => {
       let attempted = false;
@@ -190,6 +198,8 @@ export function createRegistryRecordsTool(folders: readonly WorkspaceFolder[]) {
               'Mount the owning project with write access before editing this record.'
             );
         }
+        if (operation.kind === 'archive')
+          await guardLinkedOligoArchive(entity, operation.acknowledgedLinkedUses ?? []);
         const input = {
           id: entity.id,
           expectedEventSeq: operation.expectedEventSeq,
@@ -227,6 +237,8 @@ export function createRegistryRecordsTool(folders: readonly WorkspaceFolder[]) {
         useWorkspaceStore.getState().bumpFileTreeRefresh();
         return toolSuccess({ ...result, entity: projectPublicSequenceValue(result.entity) });
       } catch (error) {
+        const linked = linkedOligoRefusal(error);
+        if (linked) return toolFailure(linked);
         if (
           error instanceof Error &&
           /Record changed|STALE_RECORD|Registry record changed; refresh it before saving\./.test(

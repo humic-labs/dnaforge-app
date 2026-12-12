@@ -7,7 +7,10 @@ import {
 } from '@waypoint/user-messages';
 import { observeAssemblySaved } from './journey-telemetry';
 import { platform } from '../../platform';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  findContainingPathBoundary,
+  pathRelativeToBoundary,
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useSequenceStore } from '../sequence/store';
 import {
@@ -500,10 +503,12 @@ async function writePreparedFiles(
   });
 }
 
-async function alreadySavedPrimerIds(designId: string): Promise<ReadonlySet<string>> {
-  if (!useDesignStore.getState().designs[designId]?.savedPrimerLinks?.length) return new Set();
-  const { primerIdsWithCurrentSavedOligo } = await import('./saved-primer-oligo-service');
-  return primerIdsWithCurrentSavedOligo(designId);
+function alreadySavedPrimerIds(designId: string): ReadonlySet<string> {
+  return new Set(
+    (useDesignStore.getState().designs[designId]?.savedPrimerLinks ?? []).map(
+      (link) => link.primerId
+    )
+  );
 }
 
 async function recordAndCommitAssemblyPrimers(input: {
@@ -533,7 +538,7 @@ async function recordAndCommitAssemblyPrimers(input: {
       : await recordAcceptedAssemblyPrimers({
           acceptedVersion: input.acceptedVersion,
           workspaceRoot: input.workspaceRoot,
-          alreadySavedPrimerIds: await alreadySavedPrimerIds(
+          alreadySavedPrimerIds: alreadySavedPrimerIds(
             input.acceptedVersion.projectionInput.designId
           ),
           actor: input.acceptedVersion.acceptedBy ?? 'local-user',

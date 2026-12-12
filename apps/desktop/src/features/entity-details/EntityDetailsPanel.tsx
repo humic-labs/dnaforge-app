@@ -32,6 +32,7 @@ export function EntityDetailsPanel({
   onClose,
   onShowInRegistry,
   onOpen,
+  summary,
   related,
   registration,
   nameEditRequestId,
@@ -46,6 +47,7 @@ export function EntityDetailsPanel({
   onClose: () => void;
   onShowInRegistry?: () => void;
   onOpen?: () => void;
+  summary?: ReactNode;
   related?: ReactNode;
   registration?: ReactNode;
   nameEditRequestId?: number;
@@ -215,6 +217,7 @@ export function EntityDetailsPanel({
                   {toUserMessage(record.readOnlyReason, 'record.readOnly')}
                 </p>
               ) : null}
+              {summary}
               <section data-testid="lims-registry-record-fields" aria-label="Record metadata">
                 <MetadataFieldList testId="sequence-metadata-fields">
                   <MetadataFieldRow label="Name">

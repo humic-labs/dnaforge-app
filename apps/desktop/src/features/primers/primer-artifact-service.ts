@@ -25,6 +25,7 @@ import { primerTmCalculationService } from './primer-tm-service';
 import { resolveSequenceDocumentById } from '../sequence/sequence-document-repository';
 import { withRendererWorkspaceMutation } from '../../services/workspace-mutation-transaction';
 import { createPrimerArtifactOwner } from './primer-artifact-owner';
+import { guardLinkedOligoChange } from '../assembly/public/linked-oligo-uses';
 export * from './primer-artifact-owner';
 const owner = createPrimerArtifactOwner({
   recovery: primerRecoveryServices,
@@ -52,6 +53,7 @@ const owner = createPrimerArtifactOwner({
   primerTmCalculationService,
   resolveSequenceDocumentById,
   withRendererWorkspaceMutation,
+  guardLinkedOligoChange,
 });
 export const {
   deletePrimerArtifact,

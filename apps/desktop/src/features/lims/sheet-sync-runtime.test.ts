@@ -22,6 +22,10 @@ const mocks = vi.hoisted(() => ({
   gitCommit: vi.fn(),
   gitHead: vi.fn(),
   gitShow: vi.fn(),
+  readPrimerArtifact: vi.fn(),
+  primerContent: vi.fn(),
+  updatePrimer: vi.fn(),
+  linkedUses: vi.fn(),
 }));
 vi.mock('../../platform', () => ({
   platform: () => ({ fs: mocks.fs, googleSheets: { worksheet: mocks.googleWorksheet } }),
@@ -53,13 +57,21 @@ vi.mock('../workspace/git', () => ({
   gitHead: mocks.gitHead,
   gitShowCommit: mocks.gitShow,
 }));
-vi.mock('../primers/primer-artifact-service', () => ({ readPrimerArtifactAtPath: vi.fn() }));
+vi.mock('../primers/primer-artifact-service', () => ({
+  readPrimerArtifactAtPath: mocks.readPrimerArtifact,
+}));
+vi.mock('../assembly/public/linked-oligo-uses', () => ({
+  linkedOligoUses: mocks.linkedUses,
+  outcomeChangesLinkedContent: (outcome: { kind: string; before?: unknown; after?: unknown }) =>
+    outcome.kind !== 'content' || JSON.stringify(outcome.before) !== JSON.stringify(outcome.after),
+}));
 vi.mock('./operations', () => ({ queryLimsEntities: mocks.query }));
 vi.mock('./import-set', () => ({ persistImportSet: mocks.importSet }));
 vi.mock('./excel-sync-source', () => ({ readExcelSyncSource: mocks.readSource }));
 vi.mock('./sheet-sync-artifacts', () => ({
   createSheetSyncArtifact: mocks.create,
-  updateSheetSyncPrimer: vi.fn(),
+  updateSheetSyncPrimer: mocks.updatePrimer,
+  sheetSyncPrimerContent: mocks.primerContent,
   sheetSyncCreateIntent: async (_connection: unknown, row: { key: string }) => ({
     owner: 'record',
     key: row.key,
@@ -416,6 +428,39 @@ describe('living Excel pull transaction', () => {
       expect(mocks.reconcile.mock.calls.length).toBe(reconciles);
     });
   }
+
+  it('reports a spreadsheet edit to an oligo used by assemblies as a conflict without applying it', async () => {
+    const oligoSource = (name: string, revision: string) => {
+      const value = source([{ key: '001', name, notes: 'Source' }], revision);
+      return {
+        ...value,
+        rows: value.rows.map((row) => ({ ...row, record: { ...row.record, kind: 'oligo' } })),
+      };
+    };
+    mocks.readSource.mockResolvedValue(oligoSource('Before', 'a'));
+    await pullExcelSheetConnection({ workspaceRoot: '/project', id: connection.id });
+    const entityId = [...entities.keys()][0];
+    mocks.readPrimerArtifact.mockResolvedValue({
+      content: '{}',
+      artifact: { name: 'Before', sequence: { bases: 'ACGT' }, oligo: null },
+    });
+    mocks.primerContent.mockReturnValue({ name: 'Renamed', bases: 'ACGT', oligo: null });
+    mocks.linkedUses.mockResolvedValue([
+      { key: 'assembly-draft:design-1', kind: 'assembly-draft', label: 'assembly design “A”' },
+    ]);
+    mocks.readSource.mockResolvedValue(oligoSource('Renamed', 'b'));
+
+    const summary = await pullExcelSheetConnection({
+      workspaceRoot: '/project',
+      id: connection.id,
+    });
+
+    expect(summary?.conflicts).toEqual([{ key: '001', reason: 'linked-assemblies' }]);
+    expect(mocks.linkedUses).toHaveBeenCalledWith({ oligoId: entityId });
+    expect(mocks.updatePrimer).not.toHaveBeenCalled();
+    expect(stored().pending).toBeNull();
+    expect(entities.get(entityId)?.name).toBe('Before');
+  });
 
   it('does not read an unapproved portable connection source or execute its pending work', async () => {
     mocks.authorization.mockResolvedValue('required');

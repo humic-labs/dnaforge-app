@@ -10,7 +10,7 @@ import {
   type LinkAssemblyPrimerOligosInput,
   type LinkAssemblyPrimerOligosResult,
 } from '../../assembly/public/saved-primer-oligos';
-import type { SavedOligoSnapshot } from '../../design/saved-primer-links';
+import type { SavedOligoReference } from '../../design/saved-primer-links';
 import type { DesignPrimerPair, SequenceDesign } from '../../design/public/types';
 import { isLimsEntityOpened, openLimsEntity } from '../../lims/open-entity';
 
@@ -30,12 +30,6 @@ type LinkOptions = Pick<
   'saveUnsaved' | 'restoreMissingBindingSplit' | 'choices'
 >;
 
-const STALE_LINK_STATUSES: ReadonlySet<AssemblyPrimerOligoStatus> = new Set([
-  'draft-primer-changed',
-  'oligo-bases-changed',
-  'oligo-unavailable',
-]);
-
 const PROJECT_CLOSED = 'Open the project that owns this design to work with its saved oligos.';
 
 function counted(count: number, one: string, many: string): string {
@@ -46,10 +40,9 @@ export function assemblyPrimerOligoActions(
   report: AssemblyPrimerOligoReport | null
 ): AssemblyPrimerOligoActions {
   const primers = report?.primers ?? [];
-  const stale = primers.some((entry) => STALE_LINK_STATUSES.has(entry.status));
   return {
-    link: stale || primers.some((entry) => entry.status === 'match-available'),
-    save: stale || primers.some((entry) => entry.status === 'unsaved'),
+    link: primers.some((entry) => entry.status === 'match-available'),
+    save: primers.some((entry) => entry.status === 'unsaved'),
     restoreSplit: primers.filter(
       (entry) => entry.status === 'linked' && entry.oligoBindingSplit === 'missing'
     ).length,
@@ -65,15 +58,33 @@ export function describeAssemblyPrimerOligoReport(
   const linked = count((status) => status === 'linked');
   const matching = count((status) => status === 'match-available');
   const ambiguous = count((status) => status === 'ambiguous');
-  const stale = count((status) => STALE_LINK_STATUSES.has(status));
   const unsaved = count((status) => status === 'unsaved');
-  if (linked + matching + ambiguous + stale === 0) {
+  const library = (state: string) =>
+    report.primers.filter((entry) => entry.library?.state === state).length;
+  const changed = library('changed');
+  const missing = library('missing');
+  const unreadable = library('unreadable');
+  if (linked + matching + ambiguous === 0) {
     return { text: 'No primers saved yet.', tone: 'neutral' };
   }
   const sentences = [
     `${linked} of ${counted(report.primers.length, 'primer', 'primers')} linked to saved oligos.`,
   ];
-  if (stale > 0) sentences.push(`${counted(stale, 'link needs', 'links need')} attention.`);
+  if (changed > 0) {
+    sentences.push(
+      `${counted(changed, 'linked oligo was', 'linked oligos were')} changed in the library after linking.`
+    );
+  }
+  if (missing > 0) {
+    sentences.push(
+      `${counted(missing, 'linked oligo is', 'linked oligos are')} no longer in the library.`
+    );
+  }
+  if (unreadable > 0) {
+    sentences.push(
+      `${counted(unreadable, 'linked oligo', 'linked oligos')} could not be read from the library.`
+    );
+  }
   if (matching > 0) {
     sentences.push(
       matching === 1
@@ -87,7 +98,10 @@ export function describeAssemblyPrimerOligoReport(
     );
   }
   if (unsaved > 0) sentences.push(`${unsaved} not saved.`);
-  return { text: sentences.join(' '), tone: stale + ambiguous > 0 ? 'warning' : 'neutral' };
+  return {
+    text: sentences.join(' '),
+    tone: changed + missing + unreadable + ambiguous > 0 ? 'warning' : 'neutral',
+  };
 }
 
 export function describeLinkAssemblyPrimerOligosResult(
@@ -129,15 +143,6 @@ export function describeLinkAssemblyPrimerOligosResult(
       `${counted(result.ambiguous.length, 'primer has', 'primers have')} several identical saved oligos; pick one in the Saved oligo column.`
     );
   }
-  if (result.withdrawn.length > 0) {
-    sentences.push(
-      `${counted(
-        result.withdrawn.length,
-        'primer no longer matched its saved oligo, so its link was removed',
-        'primers no longer matched their saved oligos, so their links were removed'
-      )}; use Save to registry to save the current bases.`
-    );
-  }
   if (result.unsaved.length > 0) {
     sentences.push(
       `${counted(result.unsaved.length, 'primer is', 'primers are')} not saved; use Save to registry.`
@@ -151,10 +156,7 @@ export function describeLinkAssemblyPrimerOligosResult(
   }
   return {
     text: sentences.length > 0 ? sentences.join(' ') : 'No changes.',
-    tone:
-      result.ambiguous.length + result.withdrawn.length + result.failed.length > 0
-        ? 'warning'
-        : 'neutral',
+    tone: result.ambiguous.length + result.failed.length > 0 ? 'warning' : 'neutral',
   };
 }
 
@@ -168,6 +170,7 @@ function reportSignature(report: AssemblyPrimerOligoReport | null): string {
         entry.oligo?.oligoId ?? '',
         entry.oligo?.artifactRevision ?? '',
         entry.link?.artifactRevision ?? '',
+        entry.library?.state ?? '',
         entry.oligoBindingSplit,
       ].join(':')
     )
@@ -204,7 +207,7 @@ export interface AssemblyPrimerOligosView {
   saveToRegistry(): void;
   restoreBindingSplit(): void;
   chooseOligo(primerId: string, oligoId: string): void;
-  openOligo(oligo: SavedOligoSnapshot): void;
+  openOligo(oligo: SavedOligoReference): void;
 }
 
 export function useAssemblyPrimerOligos({
@@ -258,7 +261,10 @@ export function useAssemblyPrimerOligos({
         if (!isCurrent()) return;
         console.warn('[AssemblyPrimerOligos] Saved oligos could not be read:', error);
         patch(designId, (previous) => ({
-          ...withOutcome(previous, { text: 'Saved oligos could not be read.', tone: 'warning' }),
+          ...withOutcome(previous, {
+            text: `Saved oligos could not be read. ${toUserMessage(error, 'assembly.failed')}`,
+            tone: 'warning',
+          }),
           running: false,
         }));
       }
@@ -317,7 +323,7 @@ export function useAssemblyPrimerOligos({
   );
 
   const openOligo = useCallback(
-    (oligo: SavedOligoSnapshot) => {
+    (oligo: SavedOligoReference) => {
       const fail = (reason: unknown) => {
         console.warn('[AssemblyPrimerOligos] A saved oligo could not be opened:', reason);
         patch(designId, (previous) =>

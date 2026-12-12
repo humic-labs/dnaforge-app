@@ -102,6 +102,7 @@ import {
   reconcileSavedPrimerLinks,
   sameSavedPrimerLinks,
   type SavedPrimerLink,
+  type UnverifiedSavedPrimerLink,
 } from './saved-primer-links';
 import {
   isGoldenGateSchemaStructureLocked,
@@ -850,7 +851,11 @@ interface DesignActions {
 
   bindDesignConstructId: (designId: string, constructId: string) => void;
 
-  setSavedPrimerLinks: (designId: string, links: SavedPrimerLink[]) => boolean;
+  setSavedPrimerLinks: (
+    designId: string,
+    links: SavedPrimerLink[],
+    unverified?: UnverifiedSavedPrimerLink[]
+  ) => boolean;
 
   addRegion: (designId: string, region: Omit<DesignRegion, 'id'>) => void;
 
@@ -1445,18 +1450,27 @@ export const useDesignStore = create<DesignState & DesignActions>()(
         });
       },
 
-      setSavedPrimerLinks: (designId, links) => {
+      setSavedPrimerLinks: (designId, links, unverified) => {
         let changed = false;
         set((state) => {
           const current = state.designs[designId];
-          if (!current || sameSavedPrimerLinks(current.savedPrimerLinks, links)) return state;
+          const nextUnverified = unverified ?? current?.unverifiedSavedPrimerLinks ?? [];
+          if (
+            !current ||
+            (sameSavedPrimerLinks(current.savedPrimerLinks, links) &&
+              JSON.stringify(current.unverifiedSavedPrimerLinks ?? []) ===
+                JSON.stringify(nextUnverified))
+          )
+            return state;
           changed = true;
-          return {
-            designs: {
-              ...state.designs,
-              [designId]: { ...current, savedPrimerLinks: links, updatedAt: new Date() },
-            },
+          const next: SequenceDesign = {
+            ...current,
+            savedPrimerLinks: links,
+            unverifiedSavedPrimerLinks: nextUnverified,
+            updatedAt: new Date(),
           };
+          if (nextUnverified.length === 0) delete next.unverifiedSavedPrimerLinks;
+          return { designs: { ...state.designs, [designId]: next } };
         });
         return changed;
       },

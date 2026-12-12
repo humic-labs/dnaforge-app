@@ -3,6 +3,8 @@ import { pathIsAtOrUnder } from '@waypoint/scientific-artifacts/shared/path-boun
 import type { AssemblyMethod, DesignPrimer } from '../design/assembly-contract';
 import { acceptedAssemblyVersionFromSidecar } from './accepted-reopen';
 import {
+  AcceptedAssemblyOutsideOpenProjectError,
+  NoAcceptedAssemblyRecordError,
   resolveAcceptedAssemblyRecord,
   type AcceptedRecordSelector,
   type ResolvedAcceptedAssemblyRecord,
@@ -42,6 +44,7 @@ export interface AcceptedAssemblyOligoUseFailure {
 export interface AcceptedAssemblyOligoUsesReport {
   uses: readonly AcceptedAssemblyOligoUse[];
   unreadable: readonly AcceptedAssemblyOligoUseFailure[];
+  listingFailed: boolean;
 }
 
 export interface AcceptedAssemblyOligoUsesInput {
@@ -63,12 +66,12 @@ export async function acceptedAssemblyUsesOfOligo(
   input: AcceptedAssemblyOligoUsesInput,
   deps: AcceptedAssemblyOligoUsesDeps = DEFAULT_ACCEPTED_ASSEMBLY_OLIGO_USES_DEPS
 ): Promise<AcceptedAssemblyOligoUsesReport> {
-  if (!input.oligoId) return { uses: [], unreadable: [] };
+  if (!input.oligoId) return { uses: [], unreadable: [], listingFailed: false };
   let constructIds: readonly string[];
   try {
     constructIds = await deps.listFinalizedConstructIds();
   } catch {
-    return { uses: [], unreadable: [] };
+    return { uses: [], unreadable: [], listingFailed: true };
   }
 
   const uses: AcceptedAssemblyOligoUse[] = [];
@@ -81,10 +84,15 @@ export async function acceptedAssemblyUsesOfOligo(
       }
       uses.push(...usesInRecord(input.oligoId, record));
     } catch (error) {
+      if (
+        error instanceof NoAcceptedAssemblyRecordError ||
+        error instanceof AcceptedAssemblyOutsideOpenProjectError
+      )
+        continue;
       unreadable.push({ constructId, message: failureMessage(error) });
     }
   }
-  return { uses: uses.sort(compareUses), unreadable };
+  return { uses: uses.sort(compareUses), unreadable, listingFailed: false };
 }
 
 function usesInRecord(

@@ -136,6 +136,7 @@ vi.mock('../../../db/workspace-catalog', async (importOriginal) => ({
     path: '/workspace/project/oligos/Existing.primer.json',
   }),
   getCatalogWorkspaceRootForFilePath: async () => '/workspace/project',
+  listFinalizedAssemblyConstructIds: async () => [],
 }));
 vi.mock('../../workspace-loader/project-edit-folders', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../workspace-loader/public/project-edit-folders')>()),
@@ -684,6 +685,10 @@ describe('PrimerCreationTab', () => {
             {
               primerId: 'p-f',
               oligoId: artifact.id,
+              catalogNumber: artifact.catalogNumber,
+              oligoName: artifact.name,
+              linkedSequence: artifact.sequence.bases.toUpperCase(),
+              linkedChemistryKey: '',
               artifactRevision: artifact.artifactRevision,
               sequenceContentHash: artifact.sequence.contentHash,
               linkedAtDesignVersion: 11,
@@ -703,7 +708,7 @@ describe('PrimerCreationTab', () => {
     const use = within(uses).getByTestId('primer-assembly-use');
     expect(use).toHaveAttribute('data-design-id', 'design-1');
     expect(use).toHaveAttribute('data-primer-id', 'p-f');
-    expect(use).toHaveAttribute('data-link-state', 'current');
+    expect(use).toHaveAttribute('data-link-state', 'matches');
     expect(within(use).getByTestId('primer-assembly-use-tail')).toHaveTextContent(
       `5′ tail (8 nt)${tail}`
     );
@@ -873,6 +878,81 @@ describe('PrimerCreationTab', () => {
 
     await waitFor(() => expect(commandMocks.updateArtifactContent).toHaveBeenCalledTimes(1));
     expect(commandMocks.confirmDialog).not.toHaveBeenCalled();
+  });
+
+  it('warns before renaming an oligo used by an assembly design and writes nothing when cancelled', async () => {
+    const existing = existingPrimerRead();
+    commandMocks.readArtifactAtPath.mockResolvedValue(existing);
+    commandMocks.updateArtifactContent.mockImplementation(async (input) => ({
+      artifactPath: input.artifactPath,
+      artifact: { ...existing.artifact, artifactRevision: 4, name: input.name },
+      limsEntity: { id: existing.artifact.id },
+      primer: { id: existing.artifact.id },
+      gitCommitted: true,
+    }));
+    onTestFinished(() => useDesignStore.setState({ designs: {} }));
+    useDesignStore.setState({
+      designs: {
+        'design-linked': {
+          topology: 'circular',
+          assemblyState: 'ready',
+          validationErrors: [],
+          proposedPlans: [],
+          defaultHomologyLength: 30,
+          homologyRegions: [],
+          selectedJunctionIndex: null,
+          scrollToPosition: null,
+          highlightRange: null,
+          createdAt: new Date(0),
+          updatedAt: new Date(0),
+          id: 'design-linked',
+          name: 'Linked design',
+          version: 1,
+          assemblyMethod: 'gibson',
+          spacers: [],
+          regions: [],
+          designPrimers: [],
+          unverifiedSavedPrimerLinks: [
+            { primerId: 'p-f', oligoId: existing.artifact.id, via: 'matched-existing' },
+          ],
+        } satisfies SequenceDesign,
+      },
+    });
+    commandMocks.confirmDialog.mockResolvedValueOnce(false);
+    render(<PrimerCreationTab tab={existingPrimerTab()} panelId="main" />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('primer-sequence-input')).toHaveAttribute(
+        'data-oligo-notation',
+        existing.artifact.oligo.notation
+      )
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Name' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+      target: { value: 'Renamed primer' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Update entity' }));
+
+    await waitFor(() => expect(commandMocks.confirmDialog).toHaveBeenCalledTimes(1));
+    expect(commandMocks.confirmDialog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: userMessage('dialog.change-a-linked-oligo'),
+        tone: 'danger',
+      })
+    );
+    expect(commandMocks.updateArtifactContent).not.toHaveBeenCalled();
+
+    commandMocks.confirmDialog.mockResolvedValueOnce(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Update entity' }));
+
+    await waitFor(() =>
+      expect(commandMocks.updateArtifactContent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: 'Renamed primer',
+          acknowledgedLinkedUses: ['assembly-draft:design-linked'],
+        })
+      )
+    );
   });
 
   it('counts binding sites separately from sequences and refreshes every affected sequence', async () => {

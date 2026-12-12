@@ -399,6 +399,7 @@ export function PrimerCreationTab({ tab, panelId }: PrimerCreationTabProps) {
           expectedArtifactRevision: previous.revision,
           expectedContentSha256: previous.sha256,
           acceptedRevision: previous.accepted,
+          acknowledgedLinkedUses: [],
         })
       : await createFileAuthoritativePrimer({ ...input, origin: 'manual' });
     const current = () => readRevision() === revision;
@@ -682,6 +683,7 @@ export function PrimerCreationTab({ tab, panelId }: PrimerCreationTabProps) {
           ? renderDrawer(
               <EntityDetails
                 metadataEditorTabId={tab.id}
+                showOligoAssemblyUses={false}
                 target={{ entityId: loadedArtifact.artifact.registry.entityId }}
                 mutationBlock={
                   organizationBlocked

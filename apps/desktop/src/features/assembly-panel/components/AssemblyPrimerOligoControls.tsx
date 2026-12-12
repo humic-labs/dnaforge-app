@@ -1,8 +1,10 @@
+import { toUserMessage } from '@waypoint/user-messages';
 import type {
   AssemblyPrimerOligoEntry,
+  LinkedAssemblyPrimerOligoEntry,
   OligoBindingSplit,
 } from '../../assembly/public/saved-primer-oligos';
-import type { SavedOligoSnapshot } from '../../design/saved-primer-links';
+import type { SavedOligoReference } from '../../design/saved-primer-links';
 import type { DesignPrimer } from '../../design/public/types';
 import { Button } from '../../../shared/components/Button';
 import type { AssemblyPrimerOligosView } from '../hooks/useAssemblyPrimerOligos';
@@ -136,9 +138,9 @@ function OpenOligoButton({
   position,
   onOpen,
 }: {
-  oligo: SavedOligoSnapshot;
+  oligo: SavedOligoReference;
   position: string;
-  onOpen: (oligo: SavedOligoSnapshot) => void;
+  onOpen: (oligo: SavedOligoReference) => void;
 }) {
   return (
     <Button
@@ -151,6 +153,39 @@ function OpenOligoButton({
     >
       {`${oligo.catalogNumber} · ${oligo.name}`}
     </Button>
+  );
+}
+
+function LibraryNote({
+  entry,
+  position,
+}: {
+  entry: LinkedAssemblyPrimerOligoEntry;
+  position: string;
+}) {
+  const { library, link, oligo } = entry;
+  if (!library || library.state === 'matches') return null;
+  const text =
+    library.state === 'changed'
+      ? `${link.catalogNumber} was changed in the library after linking${
+          oligo ? ` (now rev ${oligo.artifactRevision})` : ''
+        }`
+      : library.state === 'missing'
+        ? `${link.catalogNumber} is no longer in the library`
+        : `${link.catalogNumber} could not be read from the library`;
+  return (
+    <span
+      data-testid={`assembly-primer-oligo-library-${position}`}
+      data-library-state={library.state}
+      className="text-warning"
+      title={
+        library.state === 'unreadable'
+          ? toUserMessage(library.message, 'primer.failed')
+          : `This primer is linked to ${link.catalogNumber} revision ${link.artifactRevision}, which had these exact bases and chemistry.`
+      }
+    >
+      {text}
+    </span>
   );
 }
 
@@ -187,44 +222,38 @@ function SavedOligoState({
 }: {
   entry: AssemblyPrimerOligoEntry;
   position: string;
-  onOpen: (oligo: SavedOligoSnapshot) => void;
+  onOpen: (oligo: SavedOligoReference) => void;
   onChoose: (oligoId: string) => void;
   disabled: boolean;
 }) {
-  const { oligo, link } = entry;
   switch (entry.status) {
-    case 'linked':
-      if (!oligo || !link) break;
+    case 'linked': {
+      const { link } = entry;
       return (
         <>
-          <OpenOligoButton oligo={oligo} position={position} onOpen={onOpen} />
+          <OpenOligoButton
+            oligo={{
+              oligoId: link.oligoId,
+              catalogNumber: link.catalogNumber,
+              name: link.oligoName,
+            }}
+            position={position}
+            onOpen={onOpen}
+          />
           <span className="text-fg-subtle">
-            {entry.oligoRevisedSinceLink
-              ? `rev ${link.artifactRevision}, now rev ${oligo.artifactRevision}`
+            {entry.oligoRevisedSinceLink && entry.oligo && entry.library?.state === 'matches'
+              ? `rev ${link.artifactRevision}, now rev ${entry.oligo.artifactRevision}`
               : `rev ${link.artifactRevision}`}
           </span>
+          <LibraryNote entry={entry} position={position} />
           <SplitNote split={entry.oligoBindingSplit} position={position} />
         </>
       );
-    case 'draft-primer-changed':
-      if (!oligo) break;
-      return (
-        <>
-          <OpenOligoButton oligo={oligo} position={position} onOpen={onOpen} />
-          <span className="text-warning">{`Draft differs from ${oligo.catalogNumber}`}</span>
-        </>
-      );
-    case 'oligo-bases-changed':
-      if (!oligo) break;
-      return (
-        <>
-          <OpenOligoButton oligo={oligo} position={position} onOpen={onOpen} />
-          <span className="text-warning">{`${oligo.catalogNumber} was edited after linking`}</span>
-        </>
-      );
+    }
     case 'match-available':
-      if (!oligo) break;
-      return <span className="text-fg-muted">{`Matches ${oligo.catalogNumber} (not linked)`}</span>;
+      return (
+        <span className="text-fg-muted">{`Matches ${entry.oligo.catalogNumber} (not linked)`}</span>
+      );
     case 'ambiguous':
       return (
         <>
@@ -252,10 +281,7 @@ function SavedOligoState({
       );
     case 'unsaved':
       return <span className="text-fg-subtle">Not saved</span>;
-    case 'oligo-unavailable':
-      break;
     default:
-      return entry.status satisfies never;
+      return entry satisfies never;
   }
-  return <span className="text-warning">Saved oligo unavailable</span>;
 }

@@ -207,13 +207,21 @@ export type SavedPrimerLinkOrigin = 'saved-from-assembly' | 'matched-existing';
 export interface SavedPrimerLink {
   primerId: string;
   oligoId: string;
+  catalogNumber: string;
+  oligoName: string;
   artifactRevision: number;
   sequenceContentHash: string;
   linkedAtDesignVersion: number;
   linkedAt: string;
   via: SavedPrimerLinkOrigin;
-  linkedSequence?: string;
-  linkedChemistryKey?: string;
+  linkedSequence: string;
+  linkedChemistryKey: string;
+}
+
+export interface UnverifiedSavedPrimerLink {
+  primerId: string;
+  oligoId: string;
+  via: SavedPrimerLinkOrigin;
 }
 
 export interface DesignPrimerPair {

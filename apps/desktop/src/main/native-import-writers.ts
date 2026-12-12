@@ -30,6 +30,7 @@ import {
   type PrimerArtifactDependencies,
 } from '../shared/primer-artifacts/primer-artifact-owner';
 import { createPrimerRecorder } from '../shared/primer-artifacts/record-primers-owner';
+import { refuseLinkedOligoChangeOutsideRenderer } from '../shared/primer-artifacts/linked-oligo-change';
 import { createPrimerImportWriter } from '../shared/registry-artifacts/import-primer-owner';
 import { createProteinImportWriter } from '../shared/registry-artifacts/import-protein-owner';
 import { createProteinArtifactOwner } from '../shared/protein-artifacts/protein-artifact-owner';
@@ -614,6 +615,7 @@ export function createNativePrimerArtifactWriter(
     primerTmCalculationService: tm,
     resolveSequenceDocumentById,
     withRendererWorkspaceMutation: withMutation,
+    guardLinkedOligoChange: refuseLinkedOligoChangeOutsideRenderer,
   });
 
   const recoverSelectedLegacyPrimers = (

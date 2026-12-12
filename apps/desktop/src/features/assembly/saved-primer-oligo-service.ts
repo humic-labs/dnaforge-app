@@ -16,19 +16,14 @@ async function readOligo(
 ): Promise<SavedOligoSnapshot | null> {
   const primer = await primerServices.persistence.getPrimer(oligoId);
   if (!primer) return null;
-  try {
-    const read = await primerServices.persistence.readArtifact(primer, workspaceRoot);
-    return savedOligoSnapshot(read.artifact);
-  } catch (error) {
-    console.warn('[AssemblyPrimerOligos] A saved oligo could not be read:', oligoId, error);
-    return null;
-  }
+  const read = await primerServices.persistence.readArtifact(primer, workspaceRoot);
+  return savedOligoSnapshot(read.artifact);
 }
 
 const commands = createSavedPrimerOligoCommands({
   getDesign: (designId) => useDesignStore.getState().designs[designId],
-  setSavedPrimerLinks: (designId, links) =>
-    useDesignStore.getState().setSavedPrimerLinks(designId, links),
+  setSavedPrimerLinks: (designId, links, unverified) =>
+    useDesignStore.getState().setSavedPrimerLinks(designId, links, unverified),
   resolveWorkspaceRoot: (design) =>
     resolveMocloFactoryWorkspaceRoot(
       design,
@@ -82,6 +77,7 @@ const commands = createSavedPrimerOligoCommands({
       artifactPath: read.path,
       workspaceRoot,
       expectedArtifactRevision: read.artifact.artifactRevision,
+      acknowledgedLinkedUses: [],
       ...(read.acceptedRevision ? { acceptedRevision: read.acceptedRevision } : {}),
       name: read.artifact.name,
       sequence: bases,
@@ -100,18 +96,3 @@ export const {
   linkAssemblyPrimerOligos,
   reconcileAssemblyPrimerOligos,
 } = commands;
-
-export async function primerIdsWithCurrentSavedOligo(designId: string): Promise<Set<string>> {
-  if (!useDesignStore.getState().designs[designId]?.savedPrimerLinks?.length) return new Set();
-  try {
-    const report = await inspectAssemblyPrimerOligos(designId);
-    return new Set(
-      (report?.primers ?? [])
-        .filter((entry) => entry.status === 'linked')
-        .map((entry) => entry.use.primerId)
-    );
-  } catch (error) {
-    console.warn('[AssemblyPrimerOligos] Saved oligo links could not be read:', error);
-    return new Set();
-  }
-}

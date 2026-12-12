@@ -35,7 +35,10 @@ import {
   inspectAcceptedProductIntegrity,
 } from './accepted-product-integrity';
 import { platform } from '../../platform';
-import { findContainingPathBoundary, pathRelativeToBoundary } from '@waypoint/scientific-artifacts/shared/path-boundary';
+import {
+  findContainingPathBoundary,
+  pathRelativeToBoundary,
+} from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { soleWritableProjectRoot } from '../../shared/project-root-selection';
 import { loadSourceSequenceForKey } from '../design/workbench/SourceContextRegistry';
 import { resolveSequenceDocumentById } from '../sequence/sequence-document-repository';
@@ -116,26 +119,13 @@ export interface StoredPreview {
 
 const previews = new Map<string, StoredPreview>();
 
-async function currentSavedPrimerOligos(
-  design: SequenceDesign
-): Promise<readonly AcceptedAssemblyPrimerOligo[]> {
-  const links = design.savedPrimerLinks ?? [];
-  if (links.length === 0) return [];
-  try {
-    const { primerIdsWithCurrentSavedOligo } = await import('./saved-primer-oligo-service');
-    const current = await primerIdsWithCurrentSavedOligo(design.id);
-    return links
-      .filter((link) => current.has(link.primerId))
-      .map((link) => ({
-        primerId: link.primerId,
-        oligoId: link.oligoId,
-        artifactRevision: link.artifactRevision,
-        sequenceContentHash: link.sequenceContentHash,
-      }));
-  } catch (error) {
-    console.warn('[AcceptedAssembly] Saved oligo links could not be read for acceptance:', error);
-    return [];
-  }
+function currentSavedPrimerOligos(design: SequenceDesign): readonly AcceptedAssemblyPrimerOligo[] {
+  return (design.savedPrimerLinks ?? []).map((link) => ({
+    primerId: link.primerId,
+    oligoId: link.oligoId,
+    artifactRevision: link.artifactRevision,
+    sequenceContentHash: link.sequenceContentHash,
+  }));
 }
 
 export async function prepareFinalizationCandidate(
@@ -224,7 +214,7 @@ export async function prepareFinalizationCandidate(
     entityMetadata,
     sourceIdentityResolver: resolveAcceptedSourceIdentity,
     agentOperation: input.agentOperation,
-    savedPrimerOligos: await currentSavedPrimerOligos(design),
+    savedPrimerOligos: currentSavedPrimerOligos(design),
   });
   const writableFolders = workspace.folders.filter((folder) => !folder.pinned);
   const workspaceRoot = findContainingPathBoundary(

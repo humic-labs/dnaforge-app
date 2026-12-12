@@ -1,3 +1,4 @@
+import { userMessage } from '@waypoint/user-messages';
 import { describe, expect, it } from 'vitest';
 import type { DesignPrimer, SequenceDesign } from '../design/public/types';
 import type { SavedOligoSnapshot, SavedPrimerLink } from '../design/saved-primer-links';
@@ -78,6 +79,7 @@ function world({
   });
 
   const oligos = new Map<string, SavedOligoSnapshot>();
+  const unreadable = new Set<string>();
   const calls = { saved: [] as string[], restored: [] as string[], writes: 0 };
   const addOligo = (
     overrides: Partial<SavedOligoSnapshot> & { oligoId: string; bases: string }
@@ -100,15 +102,21 @@ function world({
   };
   const commands = createSavedPrimerOligoCommands({
     getDesign: (designId) => designs.get(designId),
-    setSavedPrimerLinks: (designId, links: SavedPrimerLink[]) => {
+    setSavedPrimerLinks: (designId, links: SavedPrimerLink[], unverified) => {
       if (finalizing) {
         throw new Error(
           `Assembly ${designId} is being finalized. Edit it after publication finishes.`
         );
       }
       const current = designs.get(designId)!;
-      if (JSON.stringify(current.savedPrimerLinks ?? []) === JSON.stringify(links)) return false;
-      designs.set(designId, { ...current, savedPrimerLinks: links });
+      if (
+        JSON.stringify(current.savedPrimerLinks ?? []) === JSON.stringify(links) &&
+        JSON.stringify(current.unverifiedSavedPrimerLinks ?? []) === JSON.stringify(unverified)
+      )
+        return false;
+      const next = { ...current, savedPrimerLinks: links, unverifiedSavedPrimerLinks: unverified };
+      if (unverified.length === 0) delete next.unverifiedSavedPrimerLinks;
+      designs.set(designId, next);
       calls.writes += 1;
       return true;
     },
@@ -120,7 +128,10 @@ function world({
     }),
     findOligosByBases: async (bases) =>
       [...oligos.values()].filter((item) => item.bases.toUpperCase() === bases.toUpperCase()),
-    readOligo: async (oligoId) => oligos.get(oligoId) ?? null,
+    readOligo: async (oligoId) => {
+      if (unreadable.has(oligoId)) throw new Error(`The file for ${oligoId} could not be read.`);
+      return oligos.get(oligoId) ?? null;
+    },
     saveOligo: async (designPrimer) => {
       calls.saved.push(designPrimer.id);
       return addOligo({
@@ -142,7 +153,7 @@ function world({
     },
     now,
   });
-  return { designs, oligos, calls, addOligo, commands };
+  return { designs, oligos, unreadable, calls, addOligo, commands };
 }
 
 const FORWARD_OLIGO = `AGAGGAGAAATACTA${FORWARD_BINDING}`;
@@ -267,129 +278,113 @@ describe('linking assembly primers to saved oligos', () => {
     expect(designs.get('design-1')!.savedPrimerLinks).toBeUndefined();
   });
 
-  it('shows which side changed after an edit and keeps the earlier link visible', async () => {
-    const { designs, oligos, addOligo, commands } = world();
-    addOligo({ oligoId: 'oligo-f', bases: FORWARD_OLIGO });
-    await commands.linkAssemblyPrimerOligos({ designId: 'design-1' });
-
-    const design = designs.get('design-1')!;
-    const edited = `aa${design.designPrimers[0]!.forward.sequence}`;
-    designs.set('design-1', {
-      ...design,
-      version: 12,
-      designPrimers: [
-        {
-          ...design.designPrimers[0]!,
-          forward: { ...design.designPrimers[0]!.forward, sequence: edited },
-        },
-      ],
-    });
-    const afterDraftEdit = await commands.inspectAssemblyPrimerOligos('design-1');
-    expect(afterDraftEdit!.primers[0]!.status).toBe('draft-primer-changed');
-    expect(afterDraftEdit!.primers[0]!.link?.oligoId).toBe('oligo-f');
-
-    designs.set('design-1', design);
-    oligos.set('oligo-f', {
-      ...oligos.get('oligo-f')!,
-      bases: 'ACGTACGTACGTACGTACGT',
-      sequenceContentHash: 'hash:edited',
-      artifactRevision: 3,
-    });
-    const afterOligoEdit = await commands.inspectAssemblyPrimerOligos('design-1');
-    expect(afterOligoEdit!.primers[0]!.status).toBe('oligo-bases-changed');
-    expect(afterOligoEdit!.primers[0]!.oligoRevisedSinceLink).toBe(true);
-  });
-
-  it('withdraws the link when the saved oligo no longer has the primer bases', async () => {
-    const { designs, oligos, addOligo, commands } = world();
-    addOligo({ oligoId: 'oligo-f', bases: FORWARD_OLIGO });
-    await commands.linkAssemblyPrimerOligos({ designId: 'design-1' });
-    oligos.set('oligo-f', {
-      ...oligos.get('oligo-f')!,
-      bases: 'ACGTACGTACGTACGTACGT',
-      sequenceContentHash: 'hash:edited',
-      artifactRevision: 3,
-    });
-
-    const result = await commands.linkAssemblyPrimerOligos({ designId: 'design-1' });
-
-    expect(result.withdrawn).toEqual([{ primerId: 'p-f', oligoId: 'oligo-f' }]);
-    expect(designs.get('design-1')!.savedPrimerLinks).toEqual([]);
-    expect(result.report!.primers[0]!.status).toBe('unsaved');
-    expect(result.report!.primers[0]!.link).toBeNull();
-  });
-
-  it('withdraws a link saved before link content was recorded once its primer changes', async () => {
-    const { designs, addOligo, commands } = world();
-    addOligo({ oligoId: 'oligo-f', bases: FORWARD_OLIGO });
-    const design = designs.get('design-1')!;
-    designs.set('design-1', {
-      ...design,
-      savedPrimerLinks: [
-        {
-          primerId: 'p-f',
-          oligoId: 'oligo-f',
-          artifactRevision: 2,
-          sequenceContentHash: `hash:${FORWARD_OLIGO}`,
-          linkedAtDesignVersion: 10,
-          linkedAt: '2026-11-09T12:00:00.000Z',
-          via: 'matched-existing',
-        },
-      ],
-      designPrimers: [
-        {
-          ...design.designPrimers[0]!,
-          forward: {
-            ...design.designPrimers[0]!.forward,
-            sequence: `aa${design.designPrimers[0]!.forward.sequence}`,
-          },
-        },
-      ],
-    });
-
-    const result = await commands.reconcileAssemblyPrimerOligos('design-1');
-
-    expect(result.report!.primers[0]!.status).toBe('unsaved');
-    expect(designs.get('design-1')!.savedPrimerLinks).toEqual([]);
-  });
-
-  it('keeps a link whose saved oligo cannot be read', async () => {
+  it('keeps the link to the revision it recorded when the library oligo changes later', async () => {
     const { designs, oligos, addOligo, commands } = world();
     addOligo({ oligoId: 'oligo-f', bases: FORWARD_OLIGO });
     await commands.linkAssemblyPrimerOligos({ designId: 'design-1' });
     const linked = designs.get('design-1')!.savedPrimerLinks;
-    oligos.delete('oligo-f');
+    oligos.set('oligo-f', {
+      ...oligos.get('oligo-f')!,
+      bases: 'ACGTACGTACGTACGTACGT',
+      sequenceContentHash: 'hash:edited',
+      artifactRevision: 3,
+    });
 
     const result = await commands.reconcileAssemblyPrimerOligos('design-1');
 
-    expect(result.report!.primers[0]!.status).toBe('oligo-unavailable');
+    const entry = result.report!.primers[0]!;
+    expect(entry.status).toBe('linked');
+    expect(entry.library).toEqual({ state: 'changed' });
+    expect(entry.oligoRevisedSinceLink).toBe(true);
+    expect(entry.link).toEqual(
+      expect.objectContaining({
+        oligoId: 'oligo-f',
+        catalogNumber: 'P380',
+        oligoName: 'saved-oligo-f',
+        artifactRevision: 2,
+        linkedSequence: FORWARD_OLIGO.toUpperCase(),
+      })
+    );
     expect(designs.get('design-1')!.savedPrimerLinks).toEqual(linked);
   });
 
-  it('records link content on a legacy link once its saved oligo confirms the primer', async () => {
+  it('keeps the link and reports why when its library oligo is gone or cannot be read', async () => {
+    const { designs, oligos, unreadable, addOligo, commands } = world();
+    addOligo({ oligoId: 'oligo-f', bases: FORWARD_OLIGO });
+    addOligo({ oligoId: 'oligo-r', bases: REVERSE_OLIGO });
+    await commands.linkAssemblyPrimerOligos({ designId: 'design-1' });
+    const linked = designs.get('design-1')!.savedPrimerLinks;
+    oligos.delete('oligo-f');
+    unreadable.add('oligo-r');
+
+    const result = await commands.reconcileAssemblyPrimerOligos('design-1');
+
+    expect(result.report!.primers.map((entry) => [entry.status, entry.library])).toEqual([
+      ['linked', { state: 'missing' }],
+      ['linked', { state: 'unreadable', message: userMessage('import.readFailed') }],
+    ]);
+    expect(designs.get('design-1')!.savedPrimerLinks).toEqual(linked);
+  });
+
+  it('restores a link saved by an older build from the oligo it named', async () => {
     const { designs, addOligo, commands } = world();
     addOligo({ oligoId: 'oligo-f', bases: FORWARD_OLIGO, artifactRevision: 2 });
-    const legacy = {
-      primerId: 'p-f',
-      oligoId: 'oligo-f',
-      artifactRevision: 2,
-      sequenceContentHash: `hash:${FORWARD_OLIGO}`,
-      linkedAtDesignVersion: 10,
-      linkedAt: '2026-11-09T12:00:00.000Z',
-      via: 'matched-existing' as const,
-    };
-    designs.set('design-1', { ...designs.get('design-1')!, savedPrimerLinks: [legacy] });
+    addOligo({ oligoId: 'oligo-f-copy', bases: FORWARD_OLIGO });
+    designs.set('design-1', {
+      ...designs.get('design-1')!,
+      unverifiedSavedPrimerLinks: [
+        { primerId: 'p-f', oligoId: 'oligo-f', via: 'saved-from-assembly' },
+      ],
+    });
 
     const result = await commands.reconcileAssemblyPrimerOligos('design-1');
 
     expect(result.report!.primers[0]!.status).toBe('linked');
+    expect(designs.get('design-1')!.unverifiedSavedPrimerLinks).toBeUndefined();
     expect(designs.get('design-1')!.savedPrimerLinks).toEqual([
-      {
-        ...legacy,
+      expect.objectContaining({
+        primerId: 'p-f',
+        oligoId: 'oligo-f',
+        catalogNumber: 'P380',
+        oligoName: 'saved-oligo-f',
+        artifactRevision: 2,
+        via: 'saved-from-assembly',
         linkedSequence: FORWARD_OLIGO.toUpperCase(),
         linkedChemistryKey: '',
-      },
+      }),
     ]);
+  });
+
+  it('discards a link saved by an older build when its oligo no longer has the primer bases', async () => {
+    const { designs, addOligo, commands } = world();
+    addOligo({ oligoId: 'oligo-f', bases: 'ACGTACGTACGTACGTACGT' });
+    designs.set('design-1', {
+      ...designs.get('design-1')!,
+      unverifiedSavedPrimerLinks: [
+        { primerId: 'p-f', oligoId: 'oligo-f', via: 'matched-existing' },
+      ],
+    });
+
+    const result = await commands.reconcileAssemblyPrimerOligos('design-1');
+
+    expect(result.report!.primers[0]!.status).toBe('unsaved');
+    expect(designs.get('design-1')!.unverifiedSavedPrimerLinks).toBeUndefined();
+    expect(designs.get('design-1')!.savedPrimerLinks).toEqual([]);
+  });
+
+  it('keeps a link saved by an older build for later when its oligo cannot be read now', async () => {
+    const { designs, unreadable, addOligo, commands } = world();
+    addOligo({ oligoId: 'oligo-f', bases: FORWARD_OLIGO });
+    unreadable.add('oligo-f');
+    const held = [{ primerId: 'p-f', oligoId: 'oligo-f', via: 'matched-existing' as const }];
+    designs.set('design-1', { ...designs.get('design-1')!, unverifiedSavedPrimerLinks: held });
+
+    const result = await commands.linkAssemblyPrimerOligos({ designId: 'design-1' });
+
+    expect(result.failed).toEqual([
+      { primerId: 'p-f', message: 'The file for oligo-f could not be read.' },
+    ]);
+    expect(designs.get('design-1')!.unverifiedSavedPrimerLinks).toEqual(held);
   });
 
   it('restores a lost binding split only on request and pins the new revision', async () => {

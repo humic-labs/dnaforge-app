@@ -65,6 +65,8 @@ function linksFor(design: SequenceDesign): SavedPrimerLink[] {
   return assemblyPrimerUses(design).map((use, index) => ({
     primerId: use.primerId,
     oligoId: `oligo-${index}`,
+    catalogNumber: `P00${index + 1}`,
+    oligoName: `Oligo ${index + 1}`,
     artifactRevision: 2,
     sequenceContentHash: `hash-${index}`,
     linkedAtDesignVersion: design.version,
@@ -255,6 +257,26 @@ describe('saved primer links in the design store', () => {
     expect(reopened.savedPrimerLinks).toEqual(
       links.filter((link) => link.primerId !== stale.primerId)
     );
+  });
+
+  it('holds a link saved by an older build aside until it is checked against the library', () => {
+    const designId = draftedDesign();
+    const links = linksFor(stored(designId));
+    useDesignStore.getState().setSavedPrimerLinks(designId, links);
+    const persisted = JSON.parse(
+      JSON.stringify(partializeDesigns(useDesignStore.getState().designs)[designId])
+    ) as SequenceDesign;
+    const older = persisted.savedPrimerLinks![0]!;
+    for (const key of ['catalogNumber', 'oligoName', 'linkedSequence', 'linkedChemistryKey']) {
+      Reflect.deleteProperty(older, key);
+    }
+
+    const reopened = hydrateDesign(persisted);
+
+    expect(reopened.savedPrimerLinks).toEqual(links.slice(1));
+    expect(reopened.unverifiedSavedPrimerLinks).toEqual([
+      { primerId: links[0]!.primerId, oligoId: links[0]!.oligoId, via: 'matched-existing' },
+    ]);
   });
 
   it('persists links and restores them on hydration', () => {
