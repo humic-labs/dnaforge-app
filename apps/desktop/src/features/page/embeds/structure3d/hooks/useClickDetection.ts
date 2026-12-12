@@ -45,7 +45,12 @@ function isCanvasTarget(target: EventTarget | null): boolean {
   return (target as HTMLElement)?.tagName === 'CANVAS';
 }
 
-function recordClickDetectionDiagnostic(event: ClickDetectionDiagnosticEvent): void {
+function recordClickDetectionDiagnostic(
+  stage: string,
+  pointer: React.PointerEvent,
+  options: UseClickDetectionOptions,
+  details: Partial<ClickDetectionDiagnosticEvent> = {}
+): void {
   if (typeof window === 'undefined') return;
   if (!import.meta.env.DEV && import.meta.env.MODE !== 'test') return;
   const testWindow = window as typeof window & {
@@ -53,6 +58,17 @@ function recordClickDetectionDiagnostic(event: ClickDetectionDiagnosticEvent): v
       last: ClickDetectionDiagnosticEvent;
       events: ClickDetectionDiagnosticEvent[];
     };
+  };
+  const event: ClickDetectionDiagnosticEvent = {
+    stage,
+    at: performance.now(),
+    button: pointer.button,
+    x: pointer.clientX,
+    y: pointer.clientY,
+    targetTag: (pointer.target as HTMLElement | null)?.tagName ?? null,
+    isCanvasTarget: isCanvasTarget(pointer.target),
+    hasHoveredResidue: options.getHasHoveredResidue?.() ?? options.hasHoveredResidue,
+    ...details,
   };
   const current = testWindow.__WAYPOINT_MOLSTAR_EMPTY_CLICK__;
   testWindow.__WAYPOINT_MOLSTAR_EMPTY_CLICK__ = {
@@ -81,29 +97,11 @@ interface ClickDetectionHandlers {
   onContextMenu: (e: React.MouseEvent) => void;
 }
 
-export function useClickDetection({
-  onRightClick,
-  onBlankPrimaryCanvasClick,
-  classifyPrimaryCanvasClick,
-  hasHoveredResidue,
-  getHasHoveredResidue,
-}: UseClickDetectionOptions): ClickDetectionHandlers {
+export function useClickDetection(options: UseClickDetectionOptions): ClickDetectionHandlers {
   const primaryPointerStartRef = useRef<PointerStart | null>(null);
   const secondaryGestureRef = useRef<SecondaryPointerGesture | null>(null);
-  const latestRef = useRef({
-    onRightClick,
-    onBlankPrimaryCanvasClick,
-    classifyPrimaryCanvasClick,
-    hasHoveredResidue,
-    getHasHoveredResidue,
-  });
-  latestRef.current = {
-    onRightClick,
-    onBlankPrimaryCanvasClick,
-    classifyPrimaryCanvasClick,
-    hasHoveredResidue,
-    getHasHoveredResidue,
-  };
+  const latestRef = useRef(options);
+  latestRef.current = options;
 
   useEffect(() => {
     return () => {
@@ -111,11 +109,6 @@ export function useClickDetection({
       secondaryGestureRef.current = null;
     };
   }, []);
-
-  const readHasHoveredResidue = useCallback(
-    () => latestRef.current.getHasHoveredResidue?.() ?? latestRef.current.hasHoveredResidue,
-    []
-  );
 
   const updateSecondaryGesture = useCallback(
     (event: { pointerId: number; clientX: number; clientY: number }) => {
@@ -160,73 +153,43 @@ export function useClickDetection({
   }, []);
 
   useEffect(() => {
-    const handlePointerMove = (event: PointerEvent) => updateSecondaryGesture(event);
-    const handlePointerUp = (event: PointerEvent) => finishSecondaryGesture(event);
     const handlePointerCancel = (event: PointerEvent) => cancelSecondaryGesture(event.pointerId);
     const handleWindowBlur = () => cancelSecondaryGesture();
-    window.addEventListener('pointermove', handlePointerMove, true);
-    window.addEventListener('pointerup', handlePointerUp, true);
+    window.addEventListener('pointermove', updateSecondaryGesture, true);
+    window.addEventListener('pointerup', finishSecondaryGesture, true);
     window.addEventListener('pointercancel', handlePointerCancel, true);
     window.addEventListener('blur', handleWindowBlur);
     return () => {
-      window.removeEventListener('pointermove', handlePointerMove, true);
-      window.removeEventListener('pointerup', handlePointerUp, true);
+      window.removeEventListener('pointermove', updateSecondaryGesture, true);
+      window.removeEventListener('pointerup', finishSecondaryGesture, true);
       window.removeEventListener('pointercancel', handlePointerCancel, true);
       window.removeEventListener('blur', handleWindowBlur);
     };
   }, [cancelSecondaryGesture, finishSecondaryGesture, updateSecondaryGesture]);
 
-  const onPointerDownCapture = useCallback(
-    (e: React.PointerEvent) => {
-      recordClickDetectionDiagnostic({
-        stage: 'pointerdown',
-        at: performance.now(),
-        button: e.button,
-        x: e.clientX,
-        y: e.clientY,
-        targetTag: (e.target as HTMLElement | null)?.tagName ?? null,
-        isCanvasTarget: isCanvasTarget(e.target),
-        hasHoveredResidue: readHasHoveredResidue(),
-      });
-      if (e.button === 2 && isCanvasTarget(e.target)) {
-        secondaryGestureRef.current = {
-          pointerId: e.pointerId,
-          originX: e.clientX,
-          originY: e.clientY,
-          maxDistanceSquared: 0,
-        };
-        return;
-      }
+  const onPointerDownCapture = useCallback((e: React.PointerEvent) => {
+    recordClickDetectionDiagnostic('pointerdown', e, latestRef.current);
+    if (e.button === 2 && isCanvasTarget(e.target)) {
+      secondaryGestureRef.current = {
+        pointerId: e.pointerId,
+        originX: e.clientX,
+        originY: e.clientY,
+        maxDistanceSquared: 0,
+      };
+      return;
+    }
 
-      if (e.button === 0 && isCanvasTarget(e.target)) {
-        primaryPointerStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
-      }
-    },
-    [readHasHoveredResidue]
-  );
-
-  const onPointerMoveCapture = useCallback(
-    (e: React.PointerEvent) => {
-      updateSecondaryGesture(e);
-    },
-    [updateSecondaryGesture]
-  );
+    if (e.button === 0 && isCanvasTarget(e.target)) {
+      primaryPointerStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
+    }
+  }, []);
 
   const onPointerUpCapture = useCallback(
     (e: React.PointerEvent) => {
       const start = primaryPointerStartRef.current;
       if (e.button === 0) primaryPointerStartRef.current = null;
       const targetIsCanvas = isCanvasTarget(e.target);
-      recordClickDetectionDiagnostic({
-        stage: 'pointerup',
-        at: performance.now(),
-        button: e.button,
-        x: e.clientX,
-        y: e.clientY,
-        targetTag: (e.target as HTMLElement | null)?.tagName ?? null,
-        isCanvasTarget: targetIsCanvas,
-        hasHoveredResidue: readHasHoveredResidue(),
-      });
+      recordClickDetectionDiagnostic('pointerup', e, latestRef.current);
 
       if (e.button === 2) {
         finishSecondaryGesture(e);
@@ -236,16 +199,8 @@ export function useClickDetection({
       if (e.button === 0 && targetIsCanvas && start) {
         const isClick = isClickEvent(start, e.clientX, e.clientY);
         const hasModifier = Boolean(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
-        recordClickDetectionDiagnostic({
-          stage: 'left-canvas-pointerup-classified',
-          at: performance.now(),
-          button: e.button,
-          x: e.clientX,
-          y: e.clientY,
-          targetTag: (e.target as HTMLElement | null)?.tagName ?? null,
-          isCanvasTarget: true,
+        recordClickDetectionDiagnostic('left-canvas-pointerup-classified', e, latestRef.current, {
           isClick,
-          hasHoveredResidue: readHasHoveredResidue(),
           hasModifier,
         });
 
@@ -257,27 +212,24 @@ export function useClickDetection({
               clientY: e.clientY,
             }) ?? 'unknown';
           const shouldCallBlankPrimaryCanvasClick = classification === 'empty';
-          recordClickDetectionDiagnostic({
-            stage: 'primary-canvas-click-preserve-selection',
-            at: performance.now(),
-            button: e.button,
-            x: e.clientX,
-            y: e.clientY,
-            targetTag: (e.target as HTMLElement | null)?.tagName ?? null,
-            isCanvasTarget: true,
-            isClick: true,
-            hasHoveredResidue: readHasHoveredResidue(),
-            hasModifier,
-            primaryCanvasClassification: classification,
-            calledBlankPrimaryCanvasClick: shouldCallBlankPrimaryCanvasClick,
-          });
+          recordClickDetectionDiagnostic(
+            'primary-canvas-click-preserve-selection',
+            e,
+            latestRef.current,
+            {
+              isClick: true,
+              hasModifier,
+              primaryCanvasClassification: classification,
+              calledBlankPrimaryCanvasClick: shouldCallBlankPrimaryCanvasClick,
+            }
+          );
           if (shouldCallBlankPrimaryCanvasClick) {
             latestRef.current.onBlankPrimaryCanvasClick?.();
           }
         }
       }
     },
-    [finishSecondaryGesture, readHasHoveredResidue]
+    [finishSecondaryGesture]
   );
 
   const onPointerCancelCapture = useCallback(
@@ -296,7 +248,7 @@ export function useClickDetection({
 
   return {
     onPointerDownCapture,
-    onPointerMoveCapture,
+    onPointerMoveCapture: updateSecondaryGesture,
     onPointerUpCapture,
     onPointerCancelCapture,
     onContextMenu,

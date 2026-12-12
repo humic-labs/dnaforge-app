@@ -487,7 +487,18 @@ function BoundPortalMenu({
       )
         requestClose('tab', session);
     };
-    const onTab = (e: KeyboardEvent) => {
+    const onKeyCapture = (e: KeyboardEvent) => {
+      if (
+        e.key === 'Escape' &&
+        role === 'menu' &&
+        anchorPoint &&
+        !e.isComposing &&
+        !controllerRef.current.containsTarget(e.target as Node) &&
+        !insideRefsRef.current.some((ref) => ref.current?.contains(e.target as Node))
+      ) {
+        onKey(e);
+        return;
+      }
       if (
         e.key !== 'Tab' ||
         e.defaultPrevented ||
@@ -520,13 +531,13 @@ function BoundPortalMenu({
     };
     const onBlur = () => requestClose('window-blur', session);
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onTab, true);
+    document.addEventListener('keydown', onKeyCapture, true);
     document.addEventListener('focusin', onFocusIn);
     window.addEventListener('blur', onBlur);
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onTab, true);
+      document.removeEventListener('keydown', onKeyCapture, true);
       document.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('keydown', onKey);
@@ -534,6 +545,7 @@ function BoundPortalMenu({
   }, [
     open,
     anchorRef,
+    anchorPoint,
     closeOnEscape,
     role,
     presentation.id,

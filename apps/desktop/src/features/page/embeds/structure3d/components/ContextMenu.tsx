@@ -1,15 +1,7 @@
 'use client';
 
-import { ActionMenu } from '@/components/ActionMenu';
+import { ActionMenu, type ActionMenuEntry } from '@/components/ActionMenu';
 import type { ResidueLocation } from '../types';
-
-export interface ContextMenuAction {
-  id: string;
-  label: string;
-  icon?: React.ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-}
 
 interface ContextMenuProps {
   position: { x: number; y: number } | null;
@@ -33,7 +25,7 @@ export function ContextMenu({
   const hasSelection = selectedResidues.length > 0;
   const askLabel = askAiSelectionLabel(selectedResidues);
 
-  const actions: ContextMenuAction[] = [
+  const actions: ActionMenuEntry[] = [
     {
       id: 'center',
       label: hasSelection ? 'Center on selection' : 'Center on residue',
@@ -47,9 +39,7 @@ export function ContextMenu({
           />
         </svg>
       ),
-      onClick: () => {
-        onCenterSelection();
-      },
+      onSelect: onCenterSelection,
       disabled: !hasSelection && !targetResidue,
     },
     {
@@ -65,9 +55,7 @@ export function ContextMenu({
           />
         </svg>
       ),
-      onClick: () => {
-        onAskAI?.();
-      },
+      onSelect: onAskAI,
       disabled: !hasSelection || !onAskAI,
     },
   ];
@@ -79,13 +67,7 @@ export function ContextMenu({
       anchorPoint={position}
       onClose={onClose}
       testId="structure-context-menu"
-      entries={actions.map(({ id, label, icon, disabled, onClick }) => ({
-        id,
-        label,
-        icon,
-        disabled,
-        onSelect: onClick,
-      }))}
+      entries={actions}
     />
   );
 }
