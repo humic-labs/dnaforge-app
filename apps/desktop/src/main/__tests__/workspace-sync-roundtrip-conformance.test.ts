@@ -19,7 +19,7 @@ import {
   validateWorkspaceSyncBundle,
   type WorkspaceSyncBundle,
 } from '@waypoint/share-bundle';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('electron', () => ({
   app: { getVersion: vi.fn(() => '1.0.0'), isPackaged: false, getPath: vi.fn(() => '/tmp') },
@@ -44,7 +44,6 @@ import {
   serializeSequencePackageDocument,
 } from '../../db/sequence-package';
 import { writeNotebookSyncPackage } from './notebook-sync-fixtures';
-import { ensureSchema } from '../schema';
 import { materializeWorkspaceSyncBundleFiles } from '../workspace-sync-projects';
 import { rehydrateWorkspaceSyncState } from '../workspace-sync-restore';
 import {
@@ -52,18 +51,14 @@ import {
   buildWorkspaceSyncSnapshot,
 } from '../workspace-sync-snapshotter';
 import { commitAllIfDirty, initManagedRepo, resolveHeadCommit } from '../workspace-git';
-import { createTestDb } from './test-db';
+import { createSchemaTestDb } from './schema-test-db';
+import { createFileTestDb, openReadonlyFileTestDb } from './test-db';
+import { ensureSchema } from '../schema';
+import { enqueueWorkspaceSyncJob, getWorkspaceSyncQueueJob } from '../workspace-sync-queue';
 import {
-  defineWorkspaceRoundTripConformance,
-  type MaterializedWorkspace,
-  type PortablePublication,
-  type PublicationCandidate,
-  type RequiredRefusalName,
-  type WorkspaceRoundTripAdapter,
-  type WorkspaceRoundTripCapture,
-  type WorkspaceRoundTripFixture,
-  type WorkspaceRoundTripRefusalCase,
-} from './workspace-roundtrip-conformance';
+  readWorkspaceSyncUploadSnapshot,
+  recordWorkspaceSyncUploadSnapshot,
+} from '../workspace-sync-upload-snapshots';
 
 const WORKSPACE_UUID = 'sync-roundtrip-roundtrip-workspace';
 const PACKAGE_ID = 'sync-roundtrip-stable-sequence-id';
@@ -81,11 +76,6 @@ interface CurrentFixtureSource {
   db: Database.Database;
   root: string;
   head: string;
-}
-
-interface CurrentMaterialized {
-  db: Database.Database;
-  root: string;
 }
 
 interface ScientificProjection {
@@ -107,349 +97,332 @@ interface ScientificProjection {
   }>;
 }
 
-class CurrentWorkspaceSyncAdapter implements WorkspaceRoundTripAdapter<
-  CurrentFixtureSource,
-  WorkspaceSyncBundle,
-  CurrentMaterialized,
-  ScientificProjection
-> {
-  private readonly roots: string[] = [];
-  private readonly databases: Database.Database[] = [];
+async function createFixture(db = openTestDatabase()) {
+  const root = await tempRoot('sync-roundtrip-source-');
+  seedWorkspace(db, root);
+  await writeGreenFixture(root);
+  const originalPackage = parseSequencePackageDocument(
+    await readFile(join(root, 'Original pRoundTrip', '.forge', 'plasmid.json'), 'utf8')
+  );
+  if (originalPackage.id !== PACKAGE_ID) {
+    throw new Error(`Original package id ${originalPackage.id} did not match ${PACKAGE_ID}.`);
+  }
+  await initManagedRepo(root);
+  await commitAllIfDirty(root, 'sync-roundtrip original package fixture');
+  await rename(join(root, 'Original pRoundTrip'), join(root, 'Renamed pRoundTrip'));
+  await commitAllIfDirty(root, 'sync-roundtrip rename package without changing identity');
+  const renamedPackage = parseSequencePackageDocument(
+    await readFile(join(root, 'Renamed pRoundTrip', '.forge', 'plasmid.json'), 'utf8')
+  );
+  if (renamedPackage.id !== originalPackage.id) {
+    throw new Error(
+      `Renamed package id ${renamedPackage.id} did not preserve ${originalPackage.id}.`
+    );
+  }
+  const head = await resolveHeadCommit(root);
+  if (!head) throw new Error('sync-roundtrip fixture did not produce a managed Git commit.');
+  rehydrateWorkspaceSyncState(db, {
+    workspaceId: 1,
+    workspaceRoot: root,
+    nowMs: 1000,
+    strict: true,
+  });
+  const expectedProjection = await readScientificProjection(db, root);
+  const expectedAdmittedFiles = await readFixtureAdmittedFiles(root);
+  return {
+    source: { db, root, head },
+    expectedAdmittedFiles,
+    expectedProjection,
+  };
+}
 
-  async createFixture(): Promise<
-    WorkspaceRoundTripFixture<CurrentFixtureSource, ScientificProjection>
-  > {
-    const db = this.trackDatabase(createTestDb());
-    ensureSchema(db, ':memory:');
-    const root = await this.tempRoot('sync-roundtrip-source-');
-    seedWorkspace(db, root);
-    await writeGreenFixture(root);
-    const originalPackage = parseSequencePackageDocument(
-      await readFile(join(root, 'Original pRoundTrip', '.forge', 'plasmid.json'), 'utf8')
-    );
-    if (originalPackage.id !== PACKAGE_ID) {
-      throw new Error(`Original package id ${originalPackage.id} did not match ${PACKAGE_ID}.`);
-    }
-    await initManagedRepo(root);
-    await commitAllIfDirty(root, 'sync-roundtrip original package fixture');
-    await rename(join(root, 'Original pRoundTrip'), join(root, 'Renamed pRoundTrip'));
-    await commitAllIfDirty(root, 'sync-roundtrip rename package without changing identity');
-    const renamedPackage = parseSequencePackageDocument(
-      await readFile(join(root, 'Renamed pRoundTrip', '.forge', 'plasmid.json'), 'utf8')
-    );
-    if (renamedPackage.id !== originalPackage.id) {
-      throw new Error(
-        `Renamed package id ${renamedPackage.id} did not preserve ${originalPackage.id}.`
-      );
-    }
-    const head = await resolveHeadCommit(root);
-    if (!head) throw new Error('sync-roundtrip fixture did not produce a managed Git commit.');
-    rehydrateWorkspaceSyncState(db, {
-      workspaceId: 1,
-      workspaceRoot: root,
-      nowMs: 1000,
-      strict: true,
-    });
-    const expectedProjection = await readScientificProjection(db, root);
-    const expectedAdmittedFiles = await readFixtureAdmittedFiles(root);
-    return {
-      source: { db, root, head },
-      expectedAdmittedFiles,
-      expectedProjection,
-      excludedCanaries: RAW_CANARIES,
-      cleanup: async () => {
-        for (const database of this.databases.splice(0)) database.close();
-        await Promise.all(
-          this.roots.splice(0).map((ownedRoot) => rm(ownedRoot, { recursive: true, force: true }))
-        );
+async function capture(source: CurrentFixtureSource) {
+  const snapshot = await buildWorkspaceSyncSnapshot(source.db, {
+    workspaceUuid: WORKSPACE_UUID,
+    appVersion: '0.8.2',
+    capturedAt: new Date('2026-08-27T00:00:00.000Z'),
+  });
+  await assertWorkspaceSyncSnapshotMatchesCommit(snapshot, source.head);
+  return snapshot;
+}
+
+async function materialize(portable: WorkspaceSyncBundle) {
+  const root = await tempRoot('sync-roundtrip-restored-');
+  const db = openTestDatabase();
+  seedWorkspace(db, root);
+  await materializeWorkspaceSyncBundleFiles(root, portable);
+  rehydrateWorkspaceSyncState(db, {
+    workspaceId: 1,
+    workspaceRoot: root,
+    nowMs: 1000,
+    strict: true,
+  });
+  return {
+    projection: await readScientificProjection(db, root),
+    files: await readExpectedMaterializedFiles(root, portable),
+  };
+}
+
+const REQUIRED_WORKSPACE_ROUNDTRIP_REFUSALS = [
+  'traversal',
+  'case-fold-collision',
+  'reserved-name',
+  'symlink',
+  'incomplete-package',
+  'unsupported-authority',
+] as const;
+
+type RequiredRefusalName = (typeof REQUIRED_WORKSPACE_ROUNDTRIP_REFUSALS)[number];
+
+function invalidCases(source: CurrentFixtureSource, portable: WorkspaceSyncBundle) {
+  return new Map<RequiredRefusalName, { attempt(): Promise<unknown>; expectedError: RegExp }>([
+    [
+      'traversal',
+      {
+        attempt: async () => {
+          const changed = structuredClone(portable);
+          changed.files[0]!.relativePath = '../escape.gb';
+          return validatePortableOrThrow(changed);
+        },
+        expectedError: /files\[0\]\.relativePath is unsafe/,
       },
-    };
-  }
+    ],
+    [
+      'case-fold-collision',
+      {
+        attempt: async () => {
+          const changed = structuredClone(portable);
+          const first = changed.files[0]!;
+          changed.files.push({
+            ...first,
+            id: 'case-fold-duplicate',
+            relativePath: first.relativePath.toUpperCase(),
+          });
+          return validatePortableOrThrow(changed);
+        },
+        expectedError: /relativePath collides case-insensitively/,
+      },
+    ],
+    [
+      'reserved-name',
+      {
+        attempt: async () => {
+          const changed = structuredClone(portable);
+          changed.files[0]!.relativePath = 'Renamed pRoundTrip/CON.gb';
+          return validatePortableOrThrow(changed);
+        },
+        expectedError: /relativePath uses a reserved Windows name/,
+      },
+    ],
+    [
+      'symlink',
+      {
+        attempt: async () => captureSymlinkPackage(source.db),
+        expectedError: /required member is a symbolic link/,
+      },
+    ],
+    [
+      'incomplete-package',
+      {
+        attempt: async () => {
+          const changed = structuredClone(portable);
+          changed.files = changed.files.filter(
+            (file) => file.relativePath !== 'Renamed pRoundTrip/contents/calibration.bin'
+          );
+          return validatePortableOrThrow(changed);
+        },
+        expectedError:
+          /sequence package Renamed pRoundTrip is incomplete: missing Renamed pRoundTrip\/contents\/calibration\.bin/,
+      },
+    ],
+    [
+      'unsupported-authority',
+      {
+        attempt: async () => {
+          const changed = structuredClone(portable);
+          const marker = changed.files.find((file) =>
+            file.relativePath.endsWith('/.forge/plasmid.json')
+          );
+          if (!marker) throw new Error('Fixture marker is missing.');
+          const document: unknown = JSON.parse(marker.content);
+          if (!isUnknownRecord(document)) throw new Error('Fixture marker is invalid.');
+          const unsupported = { ...document, formatVersion: 999 };
+          marker.content = `${JSON.stringify(unsupported)}\n`;
+          marker.sizeBytes = Buffer.byteLength(marker.content);
+          marker.sha256 = createHash('sha256').update(marker.content, 'utf8').digest('hex');
+          return validatePortableOrThrow(changed);
+        },
+        expectedError: /sequence package Renamed pRoundTrip has unsupported authoritative state/,
+      },
+    ],
+  ]);
+}
 
-  async capture(
-    source: CurrentFixtureSource
-  ): Promise<WorkspaceRoundTripCapture<WorkspaceSyncBundle>> {
-    const snapshot = await buildWorkspaceSyncSnapshot(source.db, {
-      workspaceUuid: WORKSPACE_UUID,
-      appVersion: '0.8.2',
-      capturedAt: new Date('2026-08-27T00:00:00.000Z'),
-    });
-    await assertWorkspaceSyncSnapshotMatchesCommit(snapshot, source.head);
-    const admittedFiles = new Map(
-      snapshot.bundle.files.map((file) => [file.relativePath, decodeBundleFileContent(file)])
+async function captureSymlinkPackage(db: Database.Database) {
+  const root = await tempRoot('sync-roundtrip-symlink-');
+  await initManagedRepo(root);
+  const packageRoot = join(root, 'Symlink package');
+  await mkdir(join(packageRoot, '.forge'), { recursive: true });
+  await writeFile(join(root, 'outside.gb'), genbank('outside'), 'utf8');
+  await symlink('../outside.gb', join(packageRoot, 'Symlink package.gb'));
+  await writeFile(
+    join(packageRoot, '.forge', 'plasmid.json'),
+    serializeSequencePackageDocument(
+      buildSequencePackageDocument({
+        id: 'symlink-package-id',
+        name: 'Symlink package',
+        product: { file: 'Symlink package.gb' },
+      })
+    ),
+    'utf8'
+  );
+  seedWorkspace(db, root, 2, 'sync-roundtrip-symlink-workspace');
+  return buildWorkspaceSyncSnapshot(db, {
+    workspaceUuid: 'sync-roundtrip-symlink-workspace',
+    appVersion: '0.8.2',
+  });
+}
+
+function openTestDatabase() {
+  const db = createSchemaTestDb();
+  onTestFinished(() => {
+    db.close();
+  });
+  return db;
+}
+
+async function tempRoot(prefix: string) {
+  const root = await mkdtemp(join(tmpdir(), prefix));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+function pendingUpload(source: CurrentFixtureSource) {
+  const { db, root, head } = source;
+  const job = enqueueWorkspaceSyncJob(db, {
+    id: 'round-trip-upload',
+    workspaceId: 1,
+    operation: 'upload',
+    localHeadSha: head,
+    nowMs: 1,
+  });
+  return {
+    jobId: job.id,
+    read: (connection: Database.Database = db) =>
+      readWorkspaceSyncUploadSnapshot(connection, {
+        jobId: job.id,
+        workspaceId: 1,
+        workspaceUuid: WORKSPACE_UUID,
+        repoPath: root,
+      }),
+  };
+}
+
+describe('current workspace-sync bundle round trip', { timeout: 30_000 }, () => {
+  it('round-trips every admitted path, byte, identity, and relationship', async () => {
+    const { source, expectedAdmittedFiles, expectedProjection } = await createFixture();
+    const captured = await capture(source);
+    const admitted = new Map(
+      captured.bundle.files.map((file) => [file.relativePath, decodeBundleFileContent(file)])
     );
-    return {
-      portable: snapshot.bundle,
-      admittedFiles,
-      observables: [
-        snapshot.bundle,
-        {
-          manifest: snapshot.bundle.files.map((file) => ({
-            path: file.relativePath,
-            sha256: file.sha256,
-            sizeBytes: file.sizeBytes,
-          })),
-          diagnostic: { excludedSummary: snapshot.bundle.excludedSummary },
-        },
-      ],
-    };
-  }
+    expect(admitted.size).toBeGreaterThan(0);
+    expect(admitted).toEqual(expectedAdmittedFiles);
 
-  async encode(portable: WorkspaceSyncBundle): Promise<unknown> {
-    return JSON.stringify(portable);
-  }
-
-  async decode(encoded: unknown): Promise<WorkspaceSyncBundle> {
-    if (typeof encoded !== 'string') throw new Error('Encoded workspace version is not text.');
-    const parsed: unknown = JSON.parse(encoded);
-    return validatePortableOrThrow(parsed);
-  }
-
-  async materialize(
-    portable: WorkspaceSyncBundle
-  ): Promise<MaterializedWorkspace<CurrentMaterialized>> {
-    const root = await this.tempRoot('sync-roundtrip-restored-');
-    const db = this.trackDatabase(createTestDb());
-    ensureSchema(db, ':memory:');
-    seedWorkspace(db, root);
-    await materializeWorkspaceSyncBundleFiles(root, portable);
-    rehydrateWorkspaceSyncState(db, {
-      workspaceId: 1,
-      workspaceRoot: root,
-      nowMs: 1000,
-      strict: true,
+    const upload = pendingUpload(source);
+    recordWorkspaceSyncUploadSnapshot(source.db, {
+      jobId: upload.jobId,
+      snapshot: captured,
+      nowMs: 2,
     });
-    return {
-      value: { db, root },
-      files: await readExpectedMaterializedFiles(root, portable),
-    };
-  }
+    const stored = upload.read();
+    if (!stored || !('bundle' in stored))
+      throw new Error('The queued workspace bundle was not retained.');
+    expect(stored.contentSha256).toBe(captured.contentSha256);
+    expect(stored.bundle).toEqual(captured.bundle);
 
-  async project(materialized: CurrentMaterialized): Promise<ScientificProjection> {
-    return readScientificProjection(materialized.db, materialized.root);
-  }
+    const restored = await materialize(stored.bundle);
+    expect(restored.files).toEqual(admitted);
+    expect(restored.projection).toEqual(expectedProjection);
+    const observableBytes = JSON.stringify([captured, stored]);
+    for (const canary of RAW_CANARIES) {
+      expect(observableBytes).not.toContain(canary);
+      expect(observableBytes).not.toContain(Buffer.from(canary).toString('base64'));
+    }
+  });
 
-  async invalidCases(
-    source: CurrentFixtureSource,
-    portable: WorkspaceSyncBundle
-  ): Promise<ReadonlyMap<RequiredRefusalName, WorkspaceRoundTripRefusalCase>> {
-    return new Map([
-      [
-        'traversal',
-        {
-          attempt: async () => {
-            const changed = structuredClone(portable);
-            changed.files[0]!.relativePath = '../escape.gb';
-            return validatePortableOrThrow(changed);
-          },
-          expectedError: /files\[0\]\.relativePath is unsafe/,
-        },
-      ],
-      [
-        'case-fold-collision',
-        {
-          attempt: async () => {
-            const changed = structuredClone(portable);
-            const first = changed.files[0]!;
-            changed.files.push({
-              ...first,
-              id: 'case-fold-duplicate',
-              relativePath: first.relativePath.toUpperCase(),
-            });
-            return validatePortableOrThrow(changed);
-          },
-          expectedError: /relativePath collides case-insensitively/,
-        },
-      ],
-      [
-        'reserved-name',
-        {
-          attempt: async () => {
-            const changed = structuredClone(portable);
-            changed.files[0]!.relativePath = 'Renamed pRoundTrip/CON.gb';
-            return validatePortableOrThrow(changed);
-          },
-          expectedError: /relativePath uses a reserved Windows name/,
-        },
-      ],
-      [
-        'symlink',
-        {
-          attempt: async () => this.captureSymlinkPackage(source.db),
-          expectedError: /required member is a symbolic link/,
-        },
-      ],
-      [
-        'incomplete-package',
-        {
-          attempt: async () => {
-            const changed = structuredClone(portable);
-            changed.files = changed.files.filter(
-              (file) => file.relativePath !== 'Renamed pRoundTrip/contents/calibration.bin'
-            );
-            return validatePortableOrThrow(changed);
-          },
-          expectedError:
-            /sequence package Renamed pRoundTrip is incomplete: missing Renamed pRoundTrip\/contents\/calibration\.bin/,
-        },
-      ],
-      [
-        'unsupported-authority',
-        {
-          attempt: async () => {
-            const changed = structuredClone(portable);
-            const marker = changed.files.find((file) =>
-              file.relativePath.endsWith('/.forge/plasmid.json')
-            );
-            if (!marker) throw new Error('Fixture marker is missing.');
-            const document: unknown = JSON.parse(marker.content);
-            if (!isUnknownRecord(document)) throw new Error('Fixture marker is invalid.');
-            const unsupported = { ...document, formatVersion: 999 };
-            marker.content = `${JSON.stringify(unsupported)}\n`;
-            marker.sizeBytes = Buffer.byteLength(marker.content);
-            marker.sha256 = createHash('sha256').update(marker.content, 'utf8').digest('hex');
-            return validatePortableOrThrow(changed);
-          },
-          expectedError: /sequence package Renamed pRoundTrip has unsupported authoritative state/,
-        },
-      ],
+  it('retains the captured upload without acknowledging an interrupted publication', async () => {
+    using profile = createFileTestDb('round-trip-upload-reopen');
+    ensureSchema(profile.db, profile.dbPath);
+    const { source } = await createFixture(profile.db);
+    const captured = await capture(source);
+    const upload = pendingUpload(source);
+    expect(upload.read()).toBeNull();
+    recordWorkspaceSyncUploadSnapshot(source.db, {
+      jobId: upload.jobId,
+      snapshot: captured,
+      nowMs: 2,
+    });
+    profile.db.close();
+    using reopened = openReadonlyFileTestDb(profile.dbPath);
+    expect(upload.read(reopened)?.contentSha256).toBe(captured.contentSha256);
+    expect(getWorkspaceSyncQueueJob(reopened, upload.jobId)).toMatchObject({
+      status: 'pending',
+      attemptCount: 0,
+      baseRemoteVersionId: null,
+    });
+  });
+
+  it('preserves the newer queued bytes when an older capture is replayed', async () => {
+    const { source } = await createFixture();
+    const older = await capture(source);
+    await writeFile(join(source.root, 'revision-note.txt'), 'A newer saved revision.');
+    await commitAllIfDirty(source.root, 'Save the next revision');
+    const head = await resolveHeadCommit(source.root);
+    if (!head || head === source.head) throw new Error('The second revision was not committed.');
+    const updated = { ...source, head };
+    const newer = await capture(updated);
+    expect(newer.contentSha256).not.toBe(older.contentSha256);
+    const upload = pendingUpload(updated);
+    recordWorkspaceSyncUploadSnapshot(source.db, {
+      jobId: upload.jobId,
+      snapshot: newer,
+      nowMs: 2,
+    });
+    expect(() =>
+      recordWorkspaceSyncUploadSnapshot(source.db, {
+        jobId: upload.jobId,
+        snapshot: older,
+        nowMs: 3,
+      })
+    ).toThrow(/different upload bytes/);
+    expect(upload.read()?.contentSha256).toBe(newer.contentSha256);
+  });
+
+  it('fails closed for every required hostile or unsupported state', async () => {
+    const { source } = await createFixture();
+    const captured = await capture(source);
+    const cases = invalidCases(source, captured.bundle);
+    expect([...cases.keys()].sort()).toEqual([...REQUIRED_WORKSPACE_ROUNDTRIP_REFUSALS].sort());
+    for (const refusal of REQUIRED_WORKSPACE_ROUNDTRIP_REFUSALS) {
+      const check = cases.get(refusal);
+      if (!check) throw new Error(`Missing required case: ${refusal}`);
+      await expect(check.attempt()).rejects.toThrow(check.expectedError);
+    }
+  });
+
+  it('projects the assembly method and topology as scientific meaning', async () => {
+    const fixture = await createFixture();
+    expect(fixture.expectedProjection.designs).toEqual([
+      {
+        id: DESIGN_ID,
+        constructId: PACKAGE_ID,
+        sourceSequenceId: PACKAGE_ID,
+        assemblyMethod: 'golden-gate',
+        circular: true,
+      },
     ]);
-  }
-
-  createPublication(): PortablePublication<WorkspaceSyncBundle> {
-    return new InMemoryPortablePublication();
-  }
-
-  private async captureSymlinkPackage(db: Database.Database): Promise<unknown> {
-    const root = await this.tempRoot('sync-roundtrip-symlink-');
-    await initManagedRepo(root);
-    const packageRoot = join(root, 'Symlink package');
-    await mkdir(join(packageRoot, '.forge'), { recursive: true });
-    await writeFile(join(root, 'outside.gb'), genbank('outside'), 'utf8');
-    await symlink('../outside.gb', join(packageRoot, 'Symlink package.gb'));
-    await writeFile(
-      join(packageRoot, '.forge', 'plasmid.json'),
-      serializeSequencePackageDocument(
-        buildSequencePackageDocument({
-          id: 'symlink-package-id',
-          name: 'Symlink package',
-          product: { file: 'Symlink package.gb' },
-        })
-      ),
-      'utf8'
-    );
-    seedWorkspace(db, root, 2, 'sync-roundtrip-symlink-workspace');
-    return buildWorkspaceSyncSnapshot(db, {
-      workspaceUuid: 'sync-roundtrip-symlink-workspace',
-      appVersion: '0.8.2',
-    });
-  }
-
-  private trackDatabase(db: Database.Database): Database.Database {
-    this.databases.push(db);
-    return db;
-  }
-
-  private async tempRoot(prefix: string): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), prefix));
-    this.roots.push(root);
-    return root;
-  }
-}
-
-class InMemoryPortablePublication implements PortablePublication<WorkspaceSyncBundle> {
-  private nextVersion = 1;
-  private readonly candidates = new Map<
-    string,
-    {
-      candidate: PublicationCandidate<WorkspaceSyncBundle>;
-      phase: 'reserved' | 'persisted' | 'ready';
-    }
-  >();
-  private latestVersionId: string | null = null;
-  private readonly eventLog: Array<Record<string, unknown>> = [];
-
-  async reserve(
-    baseVersionId: string | null,
-    portable: WorkspaceSyncBundle
-  ): Promise<PublicationCandidate<WorkspaceSyncBundle>> {
-    const candidate = {
-      id: `version-${this.nextVersion++}`,
-      baseVersionId,
-      portable,
-    };
-    this.candidates.set(candidate.id, { candidate, phase: 'reserved' });
-    this.eventLog.push({ event: 'reserved', versionId: candidate.id, baseVersionId });
-    return candidate;
-  }
-
-  async persist(candidate: PublicationCandidate<WorkspaceSyncBundle>): Promise<void> {
-    const state = this.candidates.get(candidate.id);
-    if (!state || state.phase !== 'reserved') throw new Error('Candidate cannot be persisted.');
-    state.phase = 'persisted';
-    this.eventLog.push({
-      event: 'persisted',
-      versionId: candidate.id,
-      portable: candidate.portable,
-    });
-  }
-
-  async finalize(
-    candidate: PublicationCandidate<WorkspaceSyncBundle>
-  ): Promise<{ status: 'ready'; versionId: string } | { status: 'stale' }> {
-    const state = this.candidates.get(candidate.id);
-    if (!state || state.phase !== 'persisted') throw new Error('Candidate cannot be finalized.');
-    if (this.latestVersionId !== candidate.baseVersionId) {
-      this.eventLog.push({ event: 'stale', versionId: candidate.id });
-      return { status: 'stale' };
-    }
-    state.phase = 'ready';
-    this.latestVersionId = candidate.id;
-    this.eventLog.push({ event: 'ready', versionId: candidate.id });
-    return { status: 'ready', versionId: candidate.id };
-  }
-
-  async latest(): Promise<{ versionId: string; portable: WorkspaceSyncBundle } | null> {
-    if (!this.latestVersionId) return null;
-    const state = this.candidates.get(this.latestVersionId);
-    if (!state || state.phase !== 'ready') throw new Error('Latest pointer is not ready.');
-    return { versionId: state.candidate.id, portable: state.candidate.portable };
-  }
-
-  observables(): readonly unknown[] {
-    return [this.eventLog];
-  }
-}
-
-const REAL_WORKSPACE_ROUNDTRIP_TIMEOUT_MS = 30_000;
-
-defineWorkspaceRoundTripConformance(
-  'current workspace-sync bundle',
-  () => new CurrentWorkspaceSyncAdapter(),
-  { timeout: REAL_WORKSPACE_ROUNDTRIP_TIMEOUT_MS }
-);
-
-it(
-  'projects the assembly method and topology as scientific meaning',
-  async () => {
-    const adapter = new CurrentWorkspaceSyncAdapter();
-    const fixture = await adapter.createFixture();
-    try {
-      expect(fixture.expectedProjection.designs).toEqual([
-        {
-          id: DESIGN_ID,
-          constructId: PACKAGE_ID,
-          sourceSequenceId: PACKAGE_ID,
-          assemblyMethod: 'golden-gate',
-          circular: true,
-        },
-      ]);
-    } finally {
-      await fixture.cleanup();
-    }
-  },
-  REAL_WORKSPACE_ROUNDTRIP_TIMEOUT_MS
-);
+  });
+});
 
 async function writeGreenFixture(root: string): Promise<void> {
   const packageRoot = join(root, 'Original pRoundTrip');
