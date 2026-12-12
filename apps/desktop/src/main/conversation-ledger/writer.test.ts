@@ -47,24 +47,31 @@ describe('serializeLedgerPayload', () => {
 });
 
 describe('ConversationLedgerWriter', () => {
-  it('bounds the derived next-sequence cache with LRU reuse', () => {
-    const writer = new ConversationLedgerWriter({ rootDir: tempRoot() });
-    const rememberNextSeq = Reflect.get(writer, 'rememberNextSeq');
-    expect(rememberNextSeq).toBeTypeOf('function');
-    if (typeof rememberNextSeq !== 'function') throw new Error('rememberNextSeq is unavailable');
-
-    for (let index = 0; index < 128; index++) {
-      Reflect.apply(rememberNextSeq, writer, [`conversation-${index}`, index + 1]);
-    }
-    Reflect.apply(rememberNextSeq, writer, ['conversation-0', 2]);
-    Reflect.apply(rememberNextSeq, writer, ['overflow', 129]);
-
-    const cache = Reflect.get(writer, 'nextSeq');
-    expect(cache).toBeInstanceOf(Map);
-    if (!(cache instanceof Map)) throw new Error('nextSeq cache is unavailable');
-    expect(cache.size).toBe(128);
-    expect(cache.has('conversation-1')).toBe(false);
-    expect(cache.get('conversation-0')).toBe(2);
+  it('bounds recent conversations and resumes an evicted log from disk', async () => {
+    const writer = new ConversationLedgerWriter({
+      rootDir: tempRoot(),
+      manifestFlushIntervalMs: 60_000,
+    });
+    const append = (id: string) =>
+      writer.append({
+        conversation_id: id,
+        source: 'system',
+        provider: null,
+        model: null,
+        stream_event_type: 'text-delta',
+        payload: {},
+      });
+    for (let index = 0; index < 128; index++) await append(String(index));
+    await append('0');
+    await append('overflow');
+    const recent = Reflect.get(writer, 'recent') as Map<string, unknown>;
+    expect(recent.size).toBe(128);
+    expect(recent.has('0')).toBe(true);
+    expect(recent.has('1')).toBe(false);
+    writeFileSync(writer.getConversationPath('1'), '{"partial":', { flag: 'a' });
+    expect((await append('1')).event_seq).toBe(2);
+    expect((await writer.readEvents('1')).map((event) => event.event_seq)).toEqual([1, 2]);
+    await writer.flushManifest();
   });
 
   it('serializes appends per conversation and assigns monotonic event_seq', async () => {
@@ -143,8 +150,9 @@ describe('ConversationLedgerWriter', () => {
   });
 
   it('discards a torn trailing line on read and rebuilds the manifest by scanning files', async () => {
+    const root = tempRoot();
     const writer = new ConversationLedgerWriter({
-      rootDir: tempRoot(),
+      rootDir: root,
       now: () => 10_000,
       eventIdGenerator: () => 'event-complete',
     });
@@ -158,6 +166,8 @@ describe('ConversationLedgerWriter', () => {
     });
     writeFileSync(writer.getConversationPath('conv-torn'), '{"partial":', { flag: 'a' });
 
+    const manifestPath = join(root, 'manifest.json');
+    const lastFlushedManifest = await readFile(manifestPath);
     const events = await writer.readEvents('conv-torn');
     expect(events).toEqual([complete]);
 
@@ -169,6 +179,17 @@ describe('ConversationLedgerWriter', () => {
         last_event_seq: 1,
       }),
     ]);
+
+    writeFileSync(manifestPath, lastFlushedManifest);
+    const restarted = new ConversationLedgerWriter({ rootDir: root });
+    const next = await restarted.append({
+      ...complete,
+      payload: { text: 'survived restart' },
+    });
+    expect(next.event_seq).toBe(2);
+    await expect(restarted.readEvents('conv-torn')).resolves.toEqual([complete, next]);
+    expect((await restarted.readManifest()).conversations[0].event_count).toBe(2);
+    await restarted.flushManifest();
   });
 
   it('unlinks a conversation ledger file and removes it from the manifest', async () => {
