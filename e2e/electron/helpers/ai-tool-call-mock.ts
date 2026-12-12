@@ -9,7 +9,6 @@ import { applyProviderConfig } from './ai-chat-mock';
 import { createTextSSE, mockMessageStream } from '../../helpers/mock-message-stream.mjs';
 
 import { recordToolRequestBody } from '../../helpers/tool-failure-records';
-import type { DesktopTestWindow } from '../../helpers/desktop-test-window';
 
 export { allowToolFailures } from '../../helpers/tool-failure-records';
 
@@ -48,6 +47,38 @@ export function createDiscoverToolsSSE(toolNames: string[]): string {
 
 export { applyProviderConfig };
 
+const providerUrl = /^https:\/\/api\.anthropic\.com\/v1\/(?:messages|models)(?:[?].*)?$/;
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': '*',
+};
+
+async function routeProvider(page: Page, respond: (body: string) => Promise<string>) {
+  await page.unroute(providerUrl);
+  await page.route(providerUrl, async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers: corsHeaders });
+    } else if (new URL(request.url()).pathname === '/v1/models') {
+      await route.fulfill({
+        headers: corsHeaders,
+        json: { data: [{ id: 'claude-sonnet-4-20250514', display_name: 'Claude' }] },
+      });
+    } else {
+      const body = request.postData() ?? '';
+      recordToolRequestBody(body);
+      await route.fulfill({
+        headers: corsHeaders,
+        contentType: 'text/event-stream',
+        body: await respond(body),
+      });
+    }
+  });
+}
+
+type CapturingWindow = Window & { __capturedToolRequests: string[]; __toolMockQueue: string[] };
+
 export async function setupCapturingToolLLM(
   page: Page,
   sseQueue: string[],
@@ -55,94 +86,55 @@ export async function setupCapturingToolLLM(
   composerRoot?: Locator
 ): Promise<void> {
   await applyProviderConfig(page);
-
-  const recordReceipt = `tool-request-recorded:${Date.now()}:${Math.random()}`;
-  const titleSse = createTextSSE(conversationTitle);
-  const providerUrl = /api\.anthropic\.com\/v1\/(messages|models)/;
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': '*',
-  };
-  await page.unroute(providerUrl);
-  await page.route(providerUrl, async (route) => {
-    if (route.request().method() === 'OPTIONS') {
-      await route.fulfill({ status: 204, headers: corsHeaders });
-      return;
-    }
-    if (route.request().url().includes('/v1/models')) {
-      await route.fulfill({
-        status: 200,
-        headers: corsHeaders,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          data: [{ id: 'claude-sonnet-4-20250514', display_name: 'Claude' }],
-        }),
-      });
-      return;
-    }
-    recordToolRequestBody(route.request().postData() ?? '');
-    await route.fulfill({
-      status: 200,
-      headers: corsHeaders,
-      contentType: 'text/plain',
-      body: recordReceipt,
-    });
-  });
-
-  await page.evaluate(
-    ({ queue, recordReceipt, titleSse, titleRequestMarker }) => {
-      /* eslint-disable @typescript-eslint/no-explicit-any */
-      (window as unknown as DesktopTestWindow).__capturedToolRequests = [];
-      (window as unknown as DesktopTestWindow).__toolMockQueue = [...queue];
-      const originalFetch =
-        (window as unknown as DesktopTestWindow).__toolMockOriginalFetch ?? window.fetch;
-      (window as unknown as DesktopTestWindow).__toolMockOriginalFetch = originalFetch;
-      window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url =
-          typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-        if (url.includes('api.anthropic.com/v1/models')) {
-          return new Response(
-            JSON.stringify({ data: [{ id: 'claude-sonnet-4-20250514', display_name: 'Claude' }] }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } }
-          );
-        }
-        if (url.includes('api.anthropic.com/v1/messages')) {
-          let bodyStr = '';
-          try {
-            bodyStr =
-              typeof init?.body === 'string'
-                ? init.body
-                : input instanceof Request
-                  ? await input.clone().text()
-                  : '';
-          } catch {}
-          (window as unknown as DesktopTestWindow).__capturedToolRequests.push(bodyStr);
-          const receipt = await originalFetch(input, init);
-          if ((await receipt.text()) !== recordReceipt) {
-            throw new Error('L3 tool-failure recorder did not acknowledge the request.');
-          }
-          const sseBody = bodyStr.includes(titleRequestMarker)
-            ? titleSse
-            : ((window as unknown as DesktopTestWindow).__toolMockQueue as string[]).shift() || '';
-          return new Response(sseBody, {
-            status: 200,
-            headers: { 'Content-Type': 'text/event-stream' },
-          });
-        }
-        return originalFetch(input, init);
-      };
-      /* eslint-enable @typescript-eslint/no-explicit-any */
-    },
-    {
-      queue: sseQueue,
-      recordReceipt,
-      titleSse,
-      titleRequestMarker: CONVERSATION_TITLE_REQUEST_MARKER,
-    }
+  await page.evaluate((queue) => {
+    const app = window as unknown as CapturingWindow;
+    app.__capturedToolRequests = [];
+    app.__toolMockQueue = queue;
+  }, sseQueue);
+  const title = createTextSSE(conversationTitle);
+  await routeProvider(page, (body) =>
+    page.evaluate(
+      ({ body, title, marker }) => {
+        const app = window as unknown as CapturingWindow;
+        app.__capturedToolRequests.push(body);
+        return body.includes(marker) ? title : (app.__toolMockQueue.shift() ?? '');
+      },
+      { body, title, marker: CONVERSATION_TITLE_REQUEST_MARKER }
+    )
   );
-
   await expect((composerRoot ?? page).getByTestId('ai-input')).toBeEditable({ timeout: 30_000 });
+}
+
+export async function delayChatResponse(
+  page: Page,
+  replies: { title: string; answer: string },
+  delayed: 'title' | 'answer',
+  strict = false
+) {
+  const requests: ('title' | 'answer')[] = [];
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const unexpected =
+    /^https:\/\/(?:api\.(?:anthropic|openai|x|deepseek)\.com|generativelanguage\.googleapis\.com)\//;
+  if (strict) await page.route(unexpected, (route) => route.abort('blockedbyclient'));
+  await routeProvider(page, async (body) => {
+    const kind = body.includes(CONVERSATION_TITLE_REQUEST_MARKER) ? 'title' : 'answer';
+    if (strict && requests.includes(kind)) throw new Error('Unexpected extra ' + kind + ' request');
+    requests.push(kind);
+    if (kind === delayed) await held;
+    return replies[kind];
+  });
+  return {
+    requests,
+    release,
+    async restore() {
+      release();
+      await page.unroute(providerUrl);
+      if (strict) await page.unroute(unexpected);
+    },
+  };
 }
 
 export async function sendWhenReady(
@@ -187,12 +179,7 @@ export async function approveExpectedToolMutations(page: Page, toolNames: string
 }
 
 export async function getCapturedToolRequests(page: Page): Promise<string[]> {
-  return page.evaluate(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () =>
-      ((window as unknown as DesktopTestWindow).__capturedToolRequests as string[] | undefined) ??
-      []
-  );
+  return page.evaluate(() => (window as unknown as CapturingWindow).__capturedToolRequests ?? []);
 }
 
 export function anyRequestContains(bodies: string[], needle: string): boolean {
