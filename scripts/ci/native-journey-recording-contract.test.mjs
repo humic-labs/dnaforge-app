@@ -28,11 +28,11 @@ const operation = () => {
 };
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-function fixture(t) {
+function fixture(t, timestamps = [10, 10.25, 11]) {
   const directory = mkdtempSync(path.join(tmpdir(), 'dnaforge-recording-contract-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   mkdirSync(path.join(directory, 'frames'));
-  const frames = [10, 10.25, 11].map((timestamp, index) => {
+  const frames = timestamps.map((timestamp, index) => {
     const file = `frames/${String(index).padStart(6, '0')}.jpg`;
     copyFileSync(
       path.join(repository, 'test-fixtures/images/sample.jpg'),
@@ -268,4 +268,31 @@ test('chat media failure clears boolean success and preserves its original failu
   assert.match(receipt.mediaError, /chat encoder failed/u);
   preserved(f);
   persisted(f, receipt);
+});
+
+test('frames arriving out of timestamp order encode chronologically without rewriting original evidence', (t) => {
+  const f = fixture(t, [10, 11, 10.25]);
+  const original = structuredClone(f.frames);
+  const result = operation()(f.directory, f.receipt, {
+    execute: (...args) => {
+      const [, commandArgs, { cwd }] = args;
+      const manifest = readFileSync(
+        path.resolve(cwd, commandArgs[commandArgs.indexOf('-i') + 1]),
+        'utf8'
+      );
+      const files = [...manifest.matchAll(/^file '([^']+)'$/gmu)].map((match) => match[1]);
+      const durations = [...manifest.matchAll(/^duration ([0-9.]+)$/gmu)].map((match) =>
+        Number(match[1])
+      );
+      assert.deepEqual(files.slice(0, 3), [original[0].file, original[2].file, original[1].file]);
+      assert.deepEqual(durations.slice(0, 2), [0.25, 0.75]);
+      assert.deepEqual(f.receipt.frames, original);
+      return f.execute(...args);
+    },
+  });
+  assert.equal(result.status, 'passed', result.mediaError);
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual(result.frames, original);
+  persisted(f, result);
+  preserved(f);
 });
