@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
-import Headless from '@xterm/headless';
-import type { ILink, ILinkProvider } from '@xterm/xterm';
+import { Terminal, type ILink, type ILinkProvider } from '@xterm/xterm';
+import { createTerminalWebLinkProvider } from './upstream/terminal-web-links';
 import { collectTerminalLinks } from './terminal-detected-links';
 
 it('collects wrapped web links and local links once and fences cancelled discovery', async () => {
-  const terminal = new Headless.Terminal({ cols: 18, rows: 8, allowProposedApi: true });
+  const terminal = new Terminal({ cols: 18, rows: 8, allowProposedApi: true });
+  const webProvider = createTerminalWebLinkProvider(terminal, () => undefined);
   try {
     await new Promise<void>((resolve) =>
       terminal.write('漢字 https://example.com/long/path\r\nfile.txt:2:3\r\n', resolve)
@@ -21,9 +22,9 @@ it('collects wrapped web links and local links once and fences cancelled discove
     const result = await collectTerminalLinks(
       terminal,
       provider,
+      webProvider,
       new AbortController().signal,
-      false,
-      () => undefined
+      false
     );
     expect(result.links.filter((link) => link.text === 'file.txt:2:3')).toHaveLength(1);
     expect(
@@ -34,9 +35,9 @@ it('collects wrapped web links and local links once and fences cancelled discove
     const stopped = await collectTerminalLinks(
       terminal,
       provider,
+      webProvider,
       cancelled.signal,
-      true,
-      () => undefined
+      true
     );
     expect(stopped.links).toEqual([]);
   } finally {
