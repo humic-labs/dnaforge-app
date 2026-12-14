@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolveLocalReferenceSelection } from '../reference-assets/local-reference-source-resolver';
@@ -11,6 +11,7 @@ import {
   convertTreeToPlasmidPackages,
   inspectLooseSequenceFile,
 } from './convert-tree-to-packages';
+import { commitAllIfDirty, initManagedRepo } from './index';
 import { previewImportedSequencePackages } from './sequence-package-import';
 
 describe('convertLooseSequenceFile', () => {
@@ -45,6 +46,39 @@ describe('convertLooseSequenceFile', () => {
     expect(await exists(source)).toBe(false);
     expect(await exists(join(root, 'data', 'clone-1-verified', 'clone-1-verified.gb'))).toBe(true);
   });
+
+  it.each(['individual', 'workspace'])(
+    'retains a reference while its tracked annotation is away during %s conversion',
+    async (entry) => {
+      const fixture = new URL('../../../../../test-fixtures/indexed/pUC19/', import.meta.url);
+      const fasta = await readFile(new URL('pUC19.fa', fixture), 'utf8');
+      const gff = gunzipSync(await readFile(new URL('pUC19.gff3.gz', fixture))).toString('utf8');
+      const source = await file('reference/pUC19.fna', fasta);
+      const annotation = await file('reference/pUC19.gff3', gff);
+      await initManagedRepo(root);
+      await commitAllIfDirty(root, 'Add paired reference');
+      const parked = join(root, 'parked');
+      await fs.rename(annotation, parked);
+      if (entry === 'individual') {
+        await convertLooseSequenceFile(root, source, { automatic: true });
+      } else {
+        await convertTreeToPlasmidPackages(root);
+      }
+      await fs.rename(parked, annotation);
+      expect(await readFile(source, 'utf8')).toBe(fasta);
+      expect(await readFile(annotation, 'utf8')).toBe(gff);
+      const directory = await fs.realpath(dirname(source));
+      await expect(
+        resolveLocalReferenceSelection({
+          selection: { path: directory },
+          stagingRoot: join(root, 'prepare'),
+        })
+      ).resolves.toEqual({
+        kind: 'generic-folder',
+        sourcePaths: [join(directory, 'pUC19.fna'), join(directory, 'pUC19.gff3')],
+      });
+    }
+  );
 
   it.each(['individual', 'workspace'])(
     'keeps FASTA and GFF3 sources through %s conversion',
