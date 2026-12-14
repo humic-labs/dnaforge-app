@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseFasta, type ParsedFastaSequence } from '@waypoint/plasmid-viewer/parsers';
 import { classifyMoleculeType, PARSER_DISPATCH_LIMITS } from '@waypoint/sequence-utils';
 import { toUserMessage } from '@waypoint/user-messages';
-import { Button, Select } from '../../components/ui';
+import { Button, Select, UI_FIELD_CLASS } from '../../components/ui';
 import { handlerFamily } from '../../shared/file-associations';
 import { alignFasta } from './align-fasta';
 import { FastaAlignment } from './FastaAlignment';
@@ -124,6 +124,7 @@ function FastaRecords({
         <input
           ref={picker}
           type="file"
+          className={UI_FIELD_CLASS}
           multiple
           hidden
           accept={FASTA_FILES}
