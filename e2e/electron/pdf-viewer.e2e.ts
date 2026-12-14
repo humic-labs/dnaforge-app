@@ -172,14 +172,22 @@ test('late text from a superseded page cannot enter the current native page gene
   await assertPdfPageHasContent(page, 2, { minNonBackground: 100 });
 });
 
-test('a late canvas completion leaves the current PDF zoom generation intact', async ({
+const canvasTest = test.extend({
+  workspace: async ({ workspace }, use) => {
+    const { writeFileSync } = await import('node:fs');
+    const path = workspace.files[0];
+    if (!path) throw new Error('Controlled PDF path missing');
+    writeFileSync(path, controlledPdf('A'));
+    await use(workspace);
+  },
+});
+
+canvasTest('a late canvas completion leaves the current PDF zoom generation intact', async ({
   page,
   workspace,
 }) => {
-  const { writeFileSync } = await import('node:fs');
   const path = workspace.files[0];
   if (!path) throw new Error('Controlled PDF path missing');
-  writeFileSync(path, controlledPdf('A'));
   await control(page, 'hold', 'canvas');
   try {
     await openPaper(page, path);
