@@ -343,6 +343,16 @@ test.describe('plasmid draft maturation', () => {
     expect(readFileSync(valuableGenBank, 'utf8')).toContain('LOCUS       only-copy');
     rmSync(scratchParent, { recursive: true });
 
+    await reconcileAndWait(page, workspace.dir);
+    await expect
+      .poll(
+        () =>
+          workspace.git('log --format=%H -- only-copy').trim() !== '' &&
+          !/only-copy|\.dnaforge-sequence-migrations\//.test(workspace.git('status --porcelain')),
+        { timeout: 30_000 }
+      )
+      .toBe(true);
+
     const draft = await injectFileBackedReadyAssembly(page, workspace.dir);
     expect(existsSync(draft.draftPath)).toBe(true);
     expect(await currentBinding(page, draft.id)).toEqual({
@@ -369,14 +379,6 @@ test.describe('plasmid draft maturation', () => {
       .toBe(`${draft.name} ${baselineMirrorMarker}`);
 
     await reconcileAndWait(page, workspace.dir);
-    await expect
-      .poll(
-        () =>
-          workspace.git('log --format=%H -- only-copy').trim() !== '' &&
-          !/only-copy|\.dnaforge-sequence-migrations\//.test(workspace.git('status --porcelain')),
-        { timeout: 30_000 }
-      )
-      .toBe(true);
     workspace.git('add .');
     workspace.git('commit -m "Add assembly design draft"');
     expect(workspace.git('status --porcelain')).toBe('');
@@ -495,6 +497,13 @@ test.describe('plasmid draft maturation', () => {
       .git(`log --format=%H ${headBefore}..HEAD -- ${JSON.stringify(draftRelativePath)}`)
       .split('\n')
       .filter(Boolean);
+    if (finalizeCommits.length !== 1) {
+      console.warn('Draft history mismatch', {
+        baseline: workspace.git(`ls-tree ${headBefore} -- ${JSON.stringify(draftRelativePath)}`),
+        commits: workspace.git(`log --format=%h:%s --name-status ${headBefore}..HEAD`),
+        status: workspace.git('status --porcelain'),
+      });
+    }
     expect(finalizeCommits).toHaveLength(1);
     expect(
       workspace.git(`log --format=%H ${headBefore}..HEAD -- assemblies`).split('\n').filter(Boolean)
