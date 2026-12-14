@@ -130,6 +130,7 @@ test('create a folder, rename and move a text file, then reopen it after an app 
   await expect(renamed).toBeVisible();
   expect(readFileSync(renamedPath, 'utf8')).toBe(SAMPLE_TEXT);
 
+  await expect(page.getByRole('status').filter({ hasText: 'File renamed.' })).toBeHidden();
   await dragOnto(page, renamed, folder);
   await expect.poll(() => existsSync(movedPath)).toBe(true);
   expect(existsSync(renamedPath)).toBe(false);
