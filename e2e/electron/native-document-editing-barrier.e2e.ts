@@ -15,6 +15,7 @@ async function probe(app: ElectronApplication, documentId: string, workspaceRoot
           }): Promise<{ documentId: string; sourcePath: string; display: string }>;
         };
       };
+      await new Promise<void>((resolve) => setImmediate(resolve));
       return runtime.__waypointTest.probeNativeDocumentMutationForTest(input);
     },
     { documentId, workspaceRoot }
