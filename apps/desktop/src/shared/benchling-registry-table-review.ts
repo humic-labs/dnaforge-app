@@ -13,6 +13,7 @@ export type RegistryTableReviewCandidate = RegistryTableReviewSource &
         status: 'ready';
         headersSha256: string;
         headers: readonly string[];
+        suggestedNameColumn?: number;
         rowCount: number;
         previewRows: readonly (readonly string[])[];
       }>
