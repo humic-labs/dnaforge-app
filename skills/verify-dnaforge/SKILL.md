@@ -48,6 +48,9 @@ agent structure commands on a tab the person has not selected, and the
 inspection tabs and retained inspection proteins. The sections below describe
 the [palette and enzyme journey](features/palettes-and-enzymes.md).
 
+For migrating a ZIP with CSV or TSV exports, follow the
+[Benchling table review check](features/benchling-table-review.md).
+
 ## Launch
 
 Follow the README setup, including the sidecar and native helpers. Set free

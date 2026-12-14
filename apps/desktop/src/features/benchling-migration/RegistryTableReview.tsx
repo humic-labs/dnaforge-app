@@ -1,5 +1,6 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { useState } from 'react';
+import { Button, TextField } from '../../components/ui';
 import {
   parseRegistryTableMappingDecision,
   type RegistryTableColumnChoice,
@@ -22,40 +23,63 @@ type ColumnDraft = {
   label: string;
   reason: string;
 };
-type Draft = {
+export type TableDraft = {
   kind: '' | 'records' | 'source_only';
   reason: string;
   columns: readonly ColumnDraft[];
 };
-const inputClass = 'min-w-0 rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-fg';
+
+export function defaultTableDraft(
+  candidate: RegistryTableReviewCandidate,
+  mode: TableDraft['kind']
+): TableDraft {
+  const ready = candidate.status === 'ready';
+  const name = ready ? candidate.suggestedNameColumn : undefined;
+  const kind = mode === 'records' && name === undefined ? 'source_only' : mode;
+  return {
+    kind,
+    reason: !ready
+      ? 'This table could not be converted to records.'
+      : mode === 'records' && name === undefined
+        ? 'Could not identify one complete name column.'
+        : 'Keep this table in the original ZIP.',
+    columns: ready
+      ? candidate.headers.map((header, index) => ({
+          role: index === name ? 'name' : 'text',
+          label: header.replace(/[\0\r\n]/gu, ' ').trim() || `Column ${index + 1}`,
+          reason: '',
+        }))
+      : [],
+  };
+}
 
 export function RegistryTableReview({
   candidate,
   pending,
-  onChange,
+  draft,
+  automatic,
+  hasBulkChoice,
+  update,
 }: {
   candidate: RegistryTableReviewCandidate;
   pending: boolean;
-  onChange(decision: RegistryTableMappingDecision | null): void;
+  draft: TableDraft;
+  automatic: boolean;
+  hasBulkChoice: boolean;
+  update(draft: TableDraft): void;
 }) {
-  const [draft, setDraft] = useState<Draft>({
-    kind: '',
-    reason: '',
-    columns:
-      candidate.status === 'ready'
-        ? candidate.headers.map((label) => ({ role: '', label, reason: '' }))
-        : [],
-  });
+  const [expanded, setExpanded] = useState(false);
   const [visibleCount, setVisibleCount] = useState(20);
-  function update(next: Draft) {
-    setDraft(next);
-    onChange(decisionForDraft(candidate, next));
-  }
+  const showColumns = !automatic || expanded;
   function updateColumn(index: number, change: Partial<ColumnDraft>) {
     update({
       ...draft,
       columns: draft.columns.map((column, ordinal) =>
-        ordinal === index ? { ...column, ...change } : column
+        ordinal === index
+          ? { ...column, ...change }
+          : change.role === 'name' && column.role === 'name'
+            ? { ...column, role: 'text' }
+            : column
       ),
     });
   }
@@ -69,46 +93,58 @@ export function RegistryTableReview({
       </legend>
       {candidate.status === 'ready' ? (
         <p className="text-xs text-fg-muted">
-          {candidate.rowCount.toLocaleString()} rows · {candidate.headers.length} columns. Choose
-          each column’s purpose. Original cells stay unchanged in the ZIP.
+          {candidate.rowCount.toLocaleString()} rows · {candidate.headers.length} columns
+          {draft.kind === 'records' && automatic && candidate.suggestedNameColumn !== undefined
+            ? ` · Record names from “${candidate.headers[candidate.suggestedNameColumn]}”`
+            : null}
         </p>
       ) : (
         <p className="text-sm text-fg-muted">{candidate.reason}</p>
       )}
-      <label className="flex flex-wrap items-center gap-2 text-sm text-fg">
-        Import as
-        <span className="inline-block min-w-0">
-          <MenuNativeSelect
-            density="form"
-            aria-label={`How to import ${candidate.entryPath}`}
-            value={draft.kind}
-            onChange={(event) => {
-              const kind = event.target.value;
-              if (kind === '' || kind === 'records' || kind === 'source_only')
-                update({ ...draft, kind });
-            }}
+      <div className="flex flex-wrap items-center gap-2 text-sm text-fg">
+        <label className="flex flex-wrap items-center gap-2">
+          Import as
+          <span className="inline-block min-w-0">
+            <MenuNativeSelect
+              density="form"
+              aria-label={`How to import ${candidate.entryPath}`}
+              value={draft.kind}
+              onChange={(event) => {
+                const kind = event.target.value;
+                if (kind === '' || kind === 'records' || kind === 'source_only')
+                  update({ ...draft, kind });
+              }}
+            >
+              <option value="">{hasBulkChoice ? 'Use bulk choice' : 'Choose…'}</option>
+              {candidate.status === 'ready' ? (
+                <option value="records">Registry records</option>
+              ) : null}
+              <option value="source_only">Keep in original ZIP only</option>
+            </MenuNativeSelect>
+          </span>
+        </label>
+        {draft.kind === 'records' && automatic ? (
+          <Button
+            variant="compact-secondary"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
           >
-            <option value="">Choose…</option>
-            {candidate.status === 'ready' ? (
-              <option value="records">Registry records</option>
-            ) : null}
-            <option value="source_only">Keep in original ZIP only</option>
-          </MenuNativeSelect>
-        </span>
-      </label>
+            {expanded ? 'Hide columns' : 'Review columns'}
+          </Button>
+        ) : null}
+      </div>
       {draft.kind === 'source_only' ? (
         <label className="grid gap-1 text-xs text-fg-muted">
-          Reason
-          <input
+          {draft.reason.trim() ? 'Reason' : 'Enter a reason to continue'}
+          <TextField
             aria-label={`Reason for keeping ${candidate.entryPath} in the original ZIP`}
-            className={inputClass}
             maxLength={512}
             value={draft.reason}
             onChange={(event) => update({ ...draft, reason: event.target.value })}
           />
         </label>
       ) : null}
-      {draft.kind === 'records' && candidate.status === 'ready' ? (
+      {draft.kind === 'records' && candidate.status === 'ready' && showColumns ? (
         <>
           <p className="text-xs text-fg-muted">
             Choose exactly one Name column. Choose a Benchling ID only if the export contains
@@ -153,19 +189,17 @@ export function RegistryTableReview({
                     </MenuNativeSelect>
                   </span>
                   {isFieldType(column.role) ? (
-                    <input
+                    <TextField
                       aria-label={`Column ${index + 1} field name`}
-                      className={inputClass}
                       maxLength={512}
                       value={column.label}
                       onChange={(event) => updateColumn(index, { label: event.target.value })}
                     />
                   ) : null}
                   {column.role === 'source_only' ? (
-                    <input
+                    <TextField
                       aria-label={`Column ${index + 1} reason`}
                       placeholder="Reason"
-                      className={inputClass}
                       maxLength={512}
                       value={column.reason}
                       onChange={(event) => updateColumn(index, { reason: event.target.value })}
@@ -186,8 +220,8 @@ export function RegistryTableReview({
           </div>
           {!decisionForDraft(candidate, draft) ? (
             <p role="status" className="text-xs text-fg-muted">
-              Choose one Name column and a purpose for every column. Fields need a name; source-only
-              columns need a reason.
+              Choose one record name and at most one Benchling ID. Give each field a name and each
+              ZIP-only column a reason.
             </p>
           ) : null}
         </>
@@ -208,9 +242,9 @@ function isColumnRole(value: string): value is ColumnDraft['role'] {
     isFieldType(value)
   );
 }
-function decisionForDraft(
+export function decisionForDraft(
   candidate: RegistryTableReviewCandidate,
-  draft: Draft
+  draft: TableDraft
 ): RegistryTableMappingDecision | null {
   const { archiveSha256, entryPath, entrySha256, entrySizeBytes } = candidate;
   const source = { archiveSha256, entryPath, entrySha256, entrySizeBytes };
