@@ -26,7 +26,7 @@ import {
   type RegistryTableRow,
 } from './registry-table-input';
 
-function suggestNameColumn({ headers, rows }: ReturnType<typeof decodeRegistryTable>) {
+function suggestNameColumn({ headers, rows }: ReturnType<typeof parseRegistryDelimitedTable>) {
   const matches = headers.flatMap((header, index) =>
     /^(?:name|record name|display name|label)$/iu.test(header.trim()) ? [index] : []
   );

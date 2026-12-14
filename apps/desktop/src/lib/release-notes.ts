@@ -10,6 +10,13 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: Record<string, ReleaseNote> = {
+  '0.10.4': {
+    date: '2026-12-14',
+    highlights: [
+      'Review Benchling tables in bulk during import. Keep them in the original ZIP or convert eligible tables to records, then adjust individual choices.',
+      'Align sequences from one or more FASTA files in the preview and copy the aligned FASTA.',
+    ],
+  },
   '0.10.3': {
     date: '2026-12-09',
     highlights: ['Removed the My work task list and its reminders from Home.'],
