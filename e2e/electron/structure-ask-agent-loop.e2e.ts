@@ -639,7 +639,7 @@ test.describe('structure Ask-Agent closed loop', () => {
     ) {
       await page.mouse.move(zoomX, zoomY);
       await page.mouse.down({ button: 'middle' });
-      await page.mouse.move(zoomX, zoomY - zoomBox.height * 0.1, { steps: 4 });
+      await page.mouse.move(zoomX, zoomY - zoomBox.height * 0.3, { steps: 4 });
       await page.mouse.up({ button: 'middle' });
       await page.evaluate(
         () =>
