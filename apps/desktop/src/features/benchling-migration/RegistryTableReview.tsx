@@ -1,6 +1,6 @@
 import { MenuNativeSelect } from '@waypoint/ui-components';
 import { useState } from 'react';
-import { Button } from '../../components/ui';
+import { Button, TextField } from '../../components/ui';
 import {
   parseRegistryTableMappingDecision,
   type RegistryTableColumnChoice,
@@ -28,7 +28,6 @@ export type TableDraft = {
   reason: string;
   columns: readonly ColumnDraft[];
 };
-const inputClass = 'min-w-0 rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-fg';
 
 export function defaultTableDraft(
   candidate: RegistryTableReviewCandidate,
@@ -137,9 +136,8 @@ export function RegistryTableReview({
       {draft.kind === 'source_only' ? (
         <label className="grid gap-1 text-xs text-fg-muted">
           {draft.reason.trim() ? 'Reason' : 'Enter a reason to continue'}
-          <input
+          <TextField
             aria-label={`Reason for keeping ${candidate.entryPath} in the original ZIP`}
-            className={inputClass}
             maxLength={512}
             value={draft.reason}
             onChange={(event) => update({ ...draft, reason: event.target.value })}
@@ -191,19 +189,17 @@ export function RegistryTableReview({
                     </MenuNativeSelect>
                   </span>
                   {isFieldType(column.role) ? (
-                    <input
+                    <TextField
                       aria-label={`Column ${index + 1} field name`}
-                      className={inputClass}
                       maxLength={512}
                       value={column.label}
                       onChange={(event) => updateColumn(index, { label: event.target.value })}
                     />
                   ) : null}
                   {column.role === 'source_only' ? (
-                    <input
+                    <TextField
                       aria-label={`Column ${index + 1} reason`}
                       placeholder="Reason"
-                      className={inputClass}
                       maxLength={512}
                       value={column.reason}
                       onChange={(event) => updateColumn(index, { reason: event.target.value })}
