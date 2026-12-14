@@ -31,6 +31,8 @@ import {
   collectSequenceMigrationGitContent,
   prepareSequenceMigration,
 } from './sequence-migration-journal';
+import { isGitRepo } from './index';
+import { executeManagedGit } from './native';
 import { PAIRED_SIDECAR_SUFFIXES } from '../../db/workspace-content-manifest';
 import {
   assertMigrationPathsAvailable,
@@ -61,6 +63,19 @@ function annotatedReferenceMatcher(entries: readonly Dirent[]): (name: string) =
       .map((entry) => entry.name.replace(REFERENCE_ANNOTATION_SUFFIX, ''))
   );
   return (name) => isFastaSource(name) && annotationStems.has(basename(name, extname(name)));
+}
+
+async function trackedReferenceCompanions(rootDir: string, files: readonly string[]) {
+  const fasta = files.filter((path) => isFastaSource(path));
+  if (!fasta.length || !isGitRepo(rootDir)) return new Set<string>();
+  const tracked = await executeManagedGit(rootDir, ['ls-files', '--cached', '-z']);
+  const annotations = new Set(
+    tracked
+      .split('\0')
+      .filter((path) => REFERENCE_ANNOTATION_SUFFIX.test(path))
+      .map((path) => join(rootDir, path.replace(REFERENCE_ANNOTATION_SUFFIX, '')))
+  );
+  return new Set(fasta.filter((path) => annotations.has(path.slice(0, -extname(path).length))));
 }
 
 function isRetainedRootDirectory(name: string): boolean {
@@ -134,8 +149,10 @@ export async function convertTreeToPlasmidPackages(
     discovery.files,
     options.catalogContentForPath
   );
+  const companions = await trackedReferenceCompanions(rootDir, discovery.files);
   const candidates = discovery.files.filter(
-    (path) => !settled.pendingSources.includes(path) && !movedDeclared.has(path)
+    (path) =>
+      !companions.has(path) && !settled.pendingSources.includes(path) && !movedDeclared.has(path)
   );
   const migration = { ...options, protectedPaths: discovery.protectedPaths };
   const total = candidates.length;
@@ -406,7 +423,10 @@ export async function convertLooseSequenceFile(
       reason: 'This file already belongs to an entity and was left unchanged.',
       disposition: 'owned',
     };
-  if (isAnnotatedReference) {
+  if (
+    isAnnotatedReference ||
+    (options.automatic && (await trackedReferenceCompanions(rootDir, [sourcePath])).has(sourcePath))
+  ) {
     return { converted: false, packageRoots: [], reason: null, disposition: 'source-only' };
   }
   assertMigrationPathsAvailable([sourcePath], { ...options, protectedPaths });
