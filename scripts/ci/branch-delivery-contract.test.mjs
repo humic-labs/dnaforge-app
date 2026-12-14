@@ -226,7 +226,7 @@ for (const [name, change] of [
 }
 
 for (const target of ['staging', 'prod']) {
-  test(`${target} qualifies the exact upstream source with broad and external Electron evidence`, () => {
+  test(`${target} qualifies the exact upstream source with broad and Electron suite evidence`, () => {
     assert.equal(assess(deliveryFixture(target)).state, 'qualified');
   });
   for (const [name, mutate] of [
@@ -237,27 +237,75 @@ for (const target of ['staging', 'prod']) {
       },
     ],
     [
-      'failed external Electron check',
+      'failed Electron check',
       (f) => {
         f.observation.checks.find((c) => c.name === 'Electron E2E').conclusion = 'failure';
       },
     ],
     [
-      'skipped external Electron check',
+      'skipped Electron check',
       (f) => {
         f.observation.checks.find((c) => c.name === 'Electron E2E').conclusion = 'skipped';
       },
     ],
     [
-      'wrong external publisher',
+      'wrong Electron publisher',
       (f) => {
         f.observation.checks.find((c) => c.name === 'Electron E2E').app.id = 7;
       },
     ],
     [
-      'another source tested externally',
+      'Electron check for another head',
       (f) => {
         f.observation.checks.find((c) => c.name === 'Electron E2E').head_sha = 'a'.repeat(40);
+      },
+    ],
+    [
+      'Electron check from a different workflow',
+      (f) => {
+        f.observation.checks[2].check_suite.id = 21;
+      },
+    ],
+    [
+      'missing Electron workflow',
+      (f) => {
+        f.observation.runs.pop();
+      },
+    ],
+    [
+      'failed Electron workflow',
+      (f) => {
+        f.observation.runs[2].conclusion = 'failure';
+      },
+    ],
+    [
+      'Electron run for a different pull request',
+      (f) => {
+        f.observation.runs[2].pull_requests[0].number++;
+      },
+    ],
+    [
+      'Electron run against an earlier base',
+      (f) => {
+        f.observation.runs[2].pull_requests[0].base.sha = 'f'.repeat(40);
+      },
+    ],
+    [
+      'Electron result without macOS groups',
+      (f) => {
+        f.observation.jobs[12].pop();
+      },
+    ],
+    [
+      'skipped Linux shard',
+      (f) => {
+        f.observation.jobs[12][1].conclusion = 'skipped';
+      },
+    ],
+    [
+      'result from a prior Electron attempt',
+      (f) => {
+        f.observation.jobs[12].shift();
       },
     ],
     [

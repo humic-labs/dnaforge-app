@@ -56,17 +56,18 @@ preserve the selected source ancestry and file tree, and
 the qualified combined result must have exactly that tree. Promotion merges
 preserve history; they do not use the development squash queue.
 
-Promotion requires the checks named for that target, including the full
-`Electron E2E` matrix published by the trusted producer. The public native
-journeys supplement that matrix. A successful subset cannot stand in for the
-full result. The actual check must belong to the exact candidate commit and
-expected GitHub app. Missing, stale, failed, cancelled or skipped evidence
-refuses promotion.
+Promotion requires the checks named for that target, including `Electron E2E`,
+the result of the full Electron suite in `.github/workflows/electron-e2e.yml`.
+That workflow runs the whole suite on standard GitHub-hosted runners for every
+pull request into `staging` or `prod`. The public native journeys supplement
+it. A successful subset cannot stand in for the full result. Each required
+check must come from GitHub Actions, in the current run of the workflow the
+policy names for it, on the exact candidate head. Missing, stale, failed,
+cancelled or skipped evidence refuses promotion.
 
-The Electron check includes a digest-bound receipt for the current PR head,
-target base, tested merge commit and tree. It binds the complete test roster and
-evidence without publishing the producer's operational records. A head check
-from an earlier target base cannot qualify a new combined candidate.
+Promotion targets require an up-to-date branch. When the target moves, the pull
+request must be updated, and its new head needs new runs. A run against an
+earlier target base cannot qualify a new combined candidate.
 
 The broad qualification artifact binds the repository, combined candidate commit
 and tree, target base, protected control revision, workflow run and attempt,
@@ -91,8 +92,8 @@ repository, exact head, current workflow run and attempt, check suite, job
 result and publisher. Preflight uses the candidate's protected base revision for
 its control code. Broad qualification pins protected `dev` control code
 separately from the tested source and actual workflow revision. The final
-verdict reads candidate reports as data. External Electron qualification is
-assessed as its own actual check, without pretending it is a public CI job.
+verdict reads candidate reports as data. The Electron result is checked the
+same way, against the current run of its own workflow.
 
 ## Commands
 
