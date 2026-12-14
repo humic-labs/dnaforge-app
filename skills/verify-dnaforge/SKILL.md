@@ -23,7 +23,7 @@ follow the [split sequence viewer checks](features/split-sequence-map.md).
 
 For the Ask Agent button on a local coordinate file, follow the [structure chat check](features/structure-chat.md).
 
-For native document delivery, preview and import, follow the
+For native document delivery, preview, import and FASTA alignment, follow the
 [external files workflow](features/external-files.md).
 
 Notebook repair claims also use the focused
