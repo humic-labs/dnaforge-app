@@ -8,6 +8,8 @@ import { platform } from '../platform';
 
 import { pathIsAtOrUnder, stripTrailingSep } from '@waypoint/scientific-artifacts/shared/path-boundary';
 import { registerWorkspaceDisplayParticipant } from '../services/workspace-display-participants';
+import { useFileChange } from './useFileChange';
+import { parseHostedFsPath } from '../hosted/paths';
 import { readExpandedPaths, writeExpandedPaths } from '../shared/ui-persistence';
 import { retainExpandedBranch } from '../shared/tree-expansion';
 
@@ -569,6 +571,16 @@ export function useFileBrowser(
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadRoot]);
+
+  useFileChange(
+    persistExpansion &&
+      listingMode === 'workspace' &&
+      workspacePath &&
+      !parseHostedFsPath(workspacePath)
+      ? workspacePath
+      : '',
+    () => void loadRoot({ preserveExpanded: true })
+  );
 
   useEffect(() => {
     if (!persistExpansion || !workspacePath) return;

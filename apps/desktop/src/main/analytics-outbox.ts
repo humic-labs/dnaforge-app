@@ -251,7 +251,7 @@ export function listPendingAnalyticsOutboxEvents(
               properties_json, created_at_ms, send_attempts, last_attempt_at_ms, sent_at_ms, origin_json
          FROM analytics_event_outbox
         WHERE sent_at_ms IS NULL
-        ORDER BY created_at_ms, event_id
+        ORDER BY created_at_ms, rowid
         LIMIT ?`
     )
     .all(limit) as Array<Record<string, unknown>>;
@@ -278,13 +278,14 @@ export async function drainAnalyticsOutbox(
   const rows = db
     .prepare(
       `WITH pending AS (
-      SELECT *, CASE WHEN json_valid(origin_json) THEN origin_json ELSE NULL END AS valid_origin
+      SELECT *, rowid AS recorded_order,
+             CASE WHEN json_valid(origin_json) THEN origin_json ELSE NULL END AS valid_origin
       FROM analytics_event_outbox WHERE sent_at_ms IS NULL
     ) SELECT * FROM pending
     WHERE json_extract(valid_origin, '$.origin.consentScope') = ?
       AND json_extract(valid_origin, '$.origin.contextId') = ?
       AND json_extract(valid_origin, '$.origin.classification') = ?
-    ORDER BY created_at_ms,event_id LIMIT ?`
+    ORDER BY created_at_ms,recorded_order LIMIT ?`
     )
     .all(
       delivery.origin.consentScope,

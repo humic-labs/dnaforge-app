@@ -534,10 +534,12 @@ test.describe('Sequence view state persists across close→reopen', () => {
     );
 
     await page.waitForFunction(
-      () =>
-        (
-          window as unknown as DesktopTestWindow
-        ).__test?.workspaceViewer?.isInitialViewportRestoreComplete?.() === true,
+      () => {
+        const viewer = (window as unknown as DesktopTestWindow).__test?.workspaceViewer;
+        if (viewer?.isInitialViewportRestoreComplete?.() !== true) return false;
+        const bounds = viewer.getWebglCameraZoomBounds();
+        return bounds !== null && Number.isFinite(bounds.max) && bounds.max !== 5000;
+      },
       null,
       { timeout: 20_000 }
     );

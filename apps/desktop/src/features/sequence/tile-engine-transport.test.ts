@@ -43,7 +43,7 @@ function alignmentRequest(
     kind: 'alignment',
     level: 0,
     tileIndex,
-    body: { bamPath: '/fake.bam', segments: [] },
+    body: { bamPath: '/fake.bam', chrom: 'chr16' },
     priority,
   };
 }
@@ -146,6 +146,9 @@ describe('tile-engine transport scheduling', () => {
     try {
       await settleTilePromises();
       expect(started).toEqual([0]);
+      expect(limited.debugSnapshot().active).toMatchObject([
+        { kind: 'alignment', chrom: 'chr16', level: 0, tileIndex: 0 },
+      ]);
       pending.push(
         limited(
           coverageRequest(1, {
@@ -166,6 +169,10 @@ describe('tile-engine transport scheduling', () => {
           signal
         )
       );
+      expect(limited.debugSnapshot().queued).toMatchObject([
+        { kind: 'coverage-assembly', chrom: null, level: 6, tileIndex: 1 },
+        { kind: 'alignment', chrom: 'chr16', level: 0, tileIndex: 2 },
+      ]);
       await settleTilePromises();
       expect(started).toContain(1);
       expect(started).toContain(2);
@@ -176,7 +183,7 @@ describe('tile-engine transport scheduling', () => {
   });
 
   describe('native remote required read scheduling', () => {
-    function harness(optIn = true, initialLevel = 0) {
+    function harness(optIn = true, initialLevel = 0, limit = 8) {
       const started: Array<{
         req: Parameters<TileTransport>[0];
         signal: AbortSignal;
@@ -198,7 +205,7 @@ describe('tile-engine transport scheduling', () => {
             active -= 1;
           });
         },
-        8,
+        limit,
         {
           canAbortActive: (req) => req.kind === 'alignment',
           currentReadAlignmentLevel: optIn ? () => level : undefined,
@@ -237,6 +244,36 @@ describe('tile-engine transport scheduling', () => {
         body: { bamPath: source },
       };
     }
+
+    it('starts the required read neighbor before ahead-of-pan coverage', async () => {
+      const h = harness(true, 2, 6);
+      const panLead = {
+        ...coverageRequest(24, {
+          purpose: 'pan-lead',
+          epoch: 7,
+          core: true,
+          marginDistanceTiles: 0,
+        }),
+        level: 3,
+        body: { bamPath: '/remote.cram', segments: [] },
+      };
+      try {
+        for (const index of [34, 35, 36, 37, 38]) {
+          h.submit(request(index, 2));
+        }
+        h.submit(panLead);
+        h.submit(request(40, 2, false));
+        await settleTilePromises();
+        expect(h.started.map(({ req }) => req.tileIndex)).toEqual([34, 35, 36, 37, 38, 40]);
+
+        h.started[0]!.result.resolve(okCoverage());
+        await settleTilePromises();
+        expect(h.started.at(-1)?.req).toBe(panLead);
+        expect(h.peak()).toBe(6);
+      } finally {
+        await h.finish();
+      }
+    });
 
     it('defers same-source coarse current cores and future reads until all five required reads settle', async () => {
       const h = harness();
