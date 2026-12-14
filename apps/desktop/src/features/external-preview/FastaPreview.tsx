@@ -1,10 +1,22 @@
 import type { SourceDocumentPresentationData } from '../../shared/source-document-package';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseFasta, type ParsedFastaSequence } from '@waypoint/plasmid-viewer/parsers';
 import { classifyMoleculeType, PARSER_DISPATCH_LIMITS } from '@waypoint/sequence-utils';
+import { toUserMessage } from '@waypoint/user-messages';
 import { Button, Select } from '../../components/ui';
+import { handlerFamily } from '../../shared/file-associations';
+import { alignFasta } from './align-fasta';
+import { FastaAlignment } from './FastaAlignment';
 import { DocumentInfoRow } from './DocumentInfoRow';
 import { usePreviewSource, useDisplayedSnapshot, type PreviewProps } from './use-preview-source';
+
+const FASTA_FILES = handlerFamily('fasta')
+  .extensions.map((ext) => '.' + ext)
+  .join(',');
+type Alignment =
+  | { status: 'running' }
+  | { status: 'failed'; reason: string }
+  | { status: 'ready'; rows: Awaited<ReturnType<typeof alignFasta>> };
 
 const SYMBOLS_PER_PAGE = 4000;
 const RECORDS_PER_PAGE = 250;
@@ -29,6 +41,26 @@ function FastaRecords({
   const [localOrdinal, setOrdinal] = useState(0);
   const ordinal = Math.min(records.length - 1, Math.max(0, recordIndex ?? localOrdinal));
   const [page, setPage] = useState(0);
+  const [alignment, setAlignment] = useState<Alignment | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  async function align(files: File[]) {
+    const controller = new AbortController();
+    request.current = controller;
+    setAlignment({ status: 'running' });
+    try {
+      const rows = await alignFasta(records, files, controller.signal);
+      if (!controller.signal.aborted) setAlignment({ status: 'ready', rows });
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setAlignment({
+          status: 'failed',
+          reason: toUserMessage(error, 'alignment.fastaInvalid'),
+        });
+    }
+  }
+
   const record = records[ordinal];
   const recordGroup = Math.floor(ordinal / RECORDS_PER_PAGE) * RECORDS_PER_PAGE;
   const options = useMemo(
@@ -48,6 +80,14 @@ function FastaRecords({
     onRecordChange?.(index);
     setPage(0);
   };
+  if (alignment?.status === 'ready')
+    return (
+      <FastaAlignment
+        rows={alignment.rows}
+        preview={!!controls}
+        onBack={() => setAlignment(null)}
+      />
+    );
   const start = page * SYMBOLS_PER_PAGE;
   const end = Math.min(start + SYMBOLS_PER_PAGE, record.length);
   return (
@@ -81,7 +121,45 @@ function FastaRecords({
             Next records
           </Button>
         )}
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          accept={FASTA_FILES}
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = '';
+            if (files.length) void align(files);
+          }}
+        />
+        {alignment?.status === 'running' ? (
+          <>
+            <span role="status">Aligning…</span>
+            <Button
+              variant="appbar"
+              onClick={() => {
+                request.current?.abort();
+                setAlignment(null);
+              }}
+            >
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <Button
+            variant="appbar"
+            onClick={() => (records.length > 1 ? void align([]) : picker.current?.click())}
+          >
+            {records.length > 1 ? 'Align all' : 'Align with files…'}
+          </Button>
+        )}
       </DocumentInfoRow>
+      {alignment?.status === 'failed' && (
+        <p role="alert" className="px-5 pt-4 text-sm text-warning">
+          {alignment.reason}
+        </p>
+      )}
       <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
         <h2 className="break-words font-semibold">{record.name}</h2>
         {record.description && (
@@ -149,7 +227,7 @@ export function FastaPreview({
     );
   return (
     <FastaRecords
-      key={path}
+      key={`${path}:${state.sha256}`}
       records={state.document}
       controls={controls}
       recordIndex={recordIndex}
