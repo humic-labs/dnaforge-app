@@ -66,7 +66,7 @@ node /absolute/control/scripts/ci/preflight.mjs syntax \
 ## Gotchas
 
 Development preflight is admission evidence. It is not broad qualification or
-the external Electron E2E matrix. After integration, the existing broad CI runs
+the full Electron E2E suite. After integration, the existing broad CI runs
 on every development commit; staging and production promotions use that same
 broad suite and require the separate Electron E2E result.
 

@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { assessQualification, branchPolicy, hotfixBaseFor, includesAncestor, policy, proposedRules, selectWorkflowRun } from './merge-policy.mjs';
+import { assessQualification, branchPolicy, hotfixBaseFor, includesAncestor, policy, proposedRules, requiredWorkflows, selectWorkflowRun } from './merge-policy.mjs';
 
 const repositoryRoute = `repos/${policy.repository.name}`;
 const SHA = /^[a-f0-9]{40}$/u;
@@ -77,7 +77,7 @@ export function inspectPullRequest(number, { expectedHead, sourceSha, api = gith
     checks: inventory(api, `${repositoryRoute}/commits/${candidate.head.sha}/check-runs`, 'check_runs'),
     jobs: {}, ancestry: {},
   };
-  const latestRuns = [config.workflow, policy.authority.claWorkflow].map((path) =>
+  const latestRuns = requiredWorkflows(config).map((path) =>
     selectWorkflowRun(observation.runs, path, candidate.head.sha));
   for (const run of latestRuns.filter(Boolean)) {
     observation.jobs[run.id] = inventory(api, `${repositoryRoute}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs`, 'jobs');

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { proposedRules, selectRequiredWork } from './merge-policy.mjs';
 
 const repositoryName = 'humic-labs/dnaforge-app';
 const route = `repos/${repositoryName}`;
-const publisher = (check) => (check === 'Electron E2E' ? 5792306 : 15368);
+const publisher = 15368;
 const head = '1'.repeat(40);
 const base = '2'.repeat(40);
 const source = '3'.repeat(40);
@@ -21,7 +20,9 @@ function observedFixture(target) {
   const names = development
     ? [cla, 'PR Preflight']
     : [cla, 'Promotion qualification', 'Electron E2E'];
-  const paths = [development ? preflightPath : broadPath, claPath];
+  const paths = development
+    ? [preflightPath, claPath]
+    : [broadPath, claPath, '.github/workflows/electron-e2e.yml'];
   const candidate = {
     number: 99,
     node_id: 'PR_example',
@@ -51,7 +52,7 @@ function observedFixture(target) {
         strict_required_status_checks_policy: false,
         required_status_checks: names.map((context) => ({
           context,
-          integration_id: publisher(context),
+          integration_id: publisher,
         })),
       },
     },
@@ -67,6 +68,9 @@ function observedFixture(target) {
   const runs = paths.map((path, index) => ({
     id: 10 + index,
     run_attempt: 2,
+    pull_requests: [
+      { number: candidate.number, head: { sha: head }, base: { ref: target, sha: base } },
+    ],
     event: 'pull_request',
     path,
     head_sha: head,
@@ -82,10 +86,10 @@ function observedFixture(target) {
     name,
     head_sha: head,
     check_suite: { id: name === cla ? 21 : name === 'Electron E2E' ? 22 : 20 },
-    app: { id: publisher(name) },
+    app: { id: publisher },
     status: 'completed',
     conclusion: 'success',
-    details_url: `https://github.com/${repository.full_name}/actions/runs/${name === cla ? 11 : 10}/job/${30 + index}`,
+    details_url: `https://github.com/${repository.full_name}/actions/runs/${name === cla ? 11 : name === 'Electron E2E' ? 12 : 10}/job/${30 + index}`,
   }));
   const jobs = Object.fromEntries(
     runs.map((run) => [
@@ -124,8 +128,13 @@ function observedFixture(target) {
   };
   if (!development) {
     observation.qualification = qualificationReport(broadPath);
-    const external = checks.find((check) => check.name === 'Electron E2E');
-    bindElectronReceipt(external, candidate, repository);
+    jobs[12].push(
+      ...['Linux shard 1', 'macOS group 1'].map((name) => ({
+        name,
+        status: 'completed',
+        conclusion: 'success',
+      }))
+    );
   }
   return { candidate, observation };
 }
@@ -148,29 +157,6 @@ function qualificationReport(workflow) {
     },
     desktop: { files: 5, passed: 20 },
   };
-}
-
-function bindElectronReceipt(external, candidate, repository) {
-  const receipt = {
-    schema: 'dnaforge.public-electron-qualification.v2',
-    repository: repository.full_name,
-    repositoryId: repository.id,
-    pullRequest: candidate.number,
-    target: candidate.base.ref,
-    headSha: head,
-    baseSha: base,
-    mergeSha: source,
-    treeSha: tree,
-    proofSha256: 'c'.repeat(64),
-    rosterSha256: 'a'.repeat(64),
-    evidenceSha256: 'b'.repeat(64),
-    status: 'passed',
-    counts: { passed: 20, skipped: 0, flaky: 0, failedAttempts: 0, reports: 2 },
-  };
-  const text = JSON.stringify(receipt);
-  external.output = { text };
-  external.external_id = `${receipt.schema}:${createHash('sha256').update(text).digest('hex')}`;
-  external.details_url = `https://github.com/humic-labs/dnaforge-app/commit/${head}/checks`;
 }
 
 function startPreflight(observation, retainPreviousRun) {
