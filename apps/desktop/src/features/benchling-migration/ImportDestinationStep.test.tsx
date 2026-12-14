@@ -113,6 +113,84 @@ describe('Benchling import destination step', () => {
     );
   });
 
+  it('previews bulk table choices, preserves overrides and submits every table in order', () => {
+    const onImport = vi.fn();
+    const records = {
+      archiveSha256: 'a'.repeat(64),
+      entryPath: 'Supplies.csv',
+      entrySha256: 'b'.repeat(64),
+      entrySizeBytes: 32,
+      status: 'ready' as const,
+      headersSha256: 'c'.repeat(64),
+      headers: ['Code', 'Name'],
+      suggestedNameColumn: 1,
+      rowCount: 1,
+      previewRows: [['007', 'Paper']],
+    };
+    const registryTables = [
+      records,
+      {
+        ...records,
+        entryPath: 'Notes.csv',
+        headers: ['Note', 'Date'],
+        suggestedNameColumn: undefined,
+      },
+      {
+        archiveSha256: records.archiveSha256,
+        entryPath: 'Invalid.csv',
+        entrySha256: 'e'.repeat(64),
+        entrySizeBytes: 10,
+        status: 'unavailable' as const,
+        reason: 'Invalid encoding',
+      },
+    ];
+    render(
+      <ImportDestinationStep
+        selection={{ ...selection([]), registryTables }}
+        pending={false}
+        onBack={vi.fn()}
+        onImport={onImport}
+      />
+    );
+    const confirm = screen.getByTestId('benchling-import-confirm-destination');
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep all in ZIP' }));
+    expect(confirm).toBeEnabled();
+    expect(screen.getByLabelText('How to import Supplies.csv')).toHaveValue('source_only');
+    fireEvent.click(screen.getByRole('button', { name: 'Convert eligible tables' }));
+    expect(screen.getByLabelText('How to import Supplies.csv')).toHaveValue('records');
+    expect(screen.getByLabelText('How to import Notes.csv')).toHaveValue('source_only');
+    expect(screen.getByLabelText('How to import Invalid.csv')).toHaveValue('source_only');
+    expect(confirm).toBeEnabled();
+    expect(onImport).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('How to import Notes.csv'), {
+      target: { value: 'records' },
+    });
+    expect(confirm).toBeDisabled();
+    const notes = within(screen.getByRole('group', { name: 'Notes.csv' }));
+    expect(notes.getByLabelText('Column 2 role')).toHaveValue('text');
+    fireEvent.change(notes.getByLabelText('Column 1 role'), { target: { value: 'name' } });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    expect(onImport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reviewedTables: [
+          expect.objectContaining({
+            outcome: expect.objectContaining({
+              columns: [{ kind: 'field', label: 'Code', type: 'text' }, { kind: 'name' }],
+            }),
+          }),
+          expect.objectContaining({
+            outcome: expect.objectContaining({
+              columns: [{ kind: 'name' }, { kind: 'field', label: 'Date', type: 'text' }],
+            }),
+          }),
+          expect.objectContaining({ outcome: { kind: 'source_only', reason: expect.any(String) } }),
+        ],
+      })
+    );
+  });
+
   it('requires a reason before keeping an unreadable table source-only', () => {
     const onImport = vi.fn();
     const table = {
