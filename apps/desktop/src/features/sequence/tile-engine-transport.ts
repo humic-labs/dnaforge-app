@@ -9,7 +9,9 @@ export interface TileTransportQueueSnapshot {
   readonly currentReadLevel: number | null;
   readonly active: ReadonlyArray<{
     kind: Parameters<TileTransport>[0]['kind'];
+    chrom: string | null;
     level: number;
+    tileIndex: number;
     epoch: number | null;
     purpose: string | null;
     core: boolean;
@@ -170,7 +172,9 @@ export function limitConcurrency(
       const now = Date.now();
       const describe = (req: Parameters<TileTransport>[0], at: number | undefined) => ({
         kind: req.kind,
+        chrom: typeof req.body.chrom === 'string' ? req.body.chrom : null,
         level: req.level,
+        tileIndex: req.tileIndex,
         epoch: req.priority?.epoch ?? null,
         purpose: req.priority?.purpose ?? null,
         core: req.priority?.core === true,
