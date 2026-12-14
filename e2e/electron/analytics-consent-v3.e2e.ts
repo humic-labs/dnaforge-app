@@ -1771,6 +1771,14 @@ test.describe('consent regime boundaries', () => {
           }),
           contentType: 'application/json',
         });
+        await collector.waitForAcceptedEvent(
+          (event) =>
+            event.event === 'project_lifecycle_observed' &&
+            event.properties?.project_source === 'sample' &&
+            event.properties?.workspace_source === 'automatic_sample' &&
+            event.properties?.project_phase === 'indexed',
+          { after: startupCursor, timeoutMs: 40_000 }
+        );
         await collector.waitForTrafficQuiet({ quietMs: 1_000, timeoutMs: 10_000 });
         const rateLimitCursor = collector.cursor();
         const failureCursor = collectorFailures.length;
