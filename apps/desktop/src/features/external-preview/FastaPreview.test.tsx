@@ -90,6 +90,11 @@ it('shows every record in source order with its own case, name, description, alp
   fireEvent.click(screen.getByRole('combobox', { name: 'FASTA record' }));
   fireEvent.click(screen.getByRole('option', { name: '3. rna' }));
   expect(screen.getByText('RNA-like · 24 symbols')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Align all' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Align protein and nucleotide records separately'
+  );
+  expect(screen.getByLabelText('Sequence')).toHaveTextContent('ACGU'.repeat(6));
   await waitFor(() =>
     expect(snapshot).toHaveBeenLastCalledWith(createHash('sha256').update(bytes).digest('hex'))
   );
@@ -114,6 +119,7 @@ it('retains every position of a long record through the last page', async () => 
     new TextEncoder().encode('>long\n' + 'ACGT'.repeat(1000) + 'taa\n')
   );
   render(<FastaPreview path="/long.fa" />);
+  expect(await screen.findByRole('button', { name: 'Align with files…' })).toBeVisible();
   fireEvent.click(await screen.findByRole('button', { name: 'Next positions' }));
   expect(screen.getByLabelText('Sequence')).toHaveTextContent('taa');
   expect(screen.getByText('4,001–4,003 of 4,003')).toBeVisible();
