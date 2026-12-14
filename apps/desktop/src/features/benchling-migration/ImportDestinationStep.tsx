@@ -1,4 +1,4 @@
-import { TextField } from '../../components/ui';
+import { Button, TextField } from '../../components/ui';
 import { useMemo, useState } from 'react';
 import { FolderOpenIcon, PlusIcon } from '../../components/icons/glyphs';
 import type {
@@ -6,8 +6,12 @@ import type {
   BenchlingImportDestinationSelection,
 } from './types';
 import { PrimaryButton, SecondaryButton } from './WizardPrimitives';
-import { RegistryTableReview } from './RegistryTableReview';
-import type { RegistryTableMappingDecision } from '../../shared/benchling-registry-table-review';
+import {
+  RegistryTableReview,
+  decisionForDraft,
+  defaultTableDraft,
+  type TableDraft,
+} from './RegistryTableReview';
 
 const NEW_WORKSPACE_VALUE = 'new_workspace';
 const MAX_WORKSPACE_NAME_LENGTH = 120;
@@ -76,18 +80,26 @@ export function ImportDestinationStep({
     )
   );
   const trimmedWorkspaceName = workspaceName.trim();
-  const [tableAnswers, setTableAnswers] = useState<
-    ReadonlyMap<string, RegistryTableMappingDecision>
-  >(new Map());
+  const [mode, setMode] = useState<TableDraft['kind']>('');
+  const [overrides, setOverrides] = useState<ReadonlyMap<string, TableDraft>>(new Map());
   const tables = selection.registryTables ?? [];
-  const reviewedTables = tables.flatMap((table) => {
-    const answer = tableAnswers.get(`${table.archiveSha256}:${table.entryPath}`);
-    return answer ? [answer] : [];
+  const reviews = tables.map((table) => {
+    const key = `${table.archiveSha256}:${table.entryPath}`;
+    const draft = overrides.get(key) ?? defaultTableDraft(table, mode);
+    return { table, key, draft, decision: decisionForDraft(table, draft) };
   });
+  const reviewedTables = reviews.flatMap(({ decision }) => (decision ? [decision] : []));
+  const eligible = reviews.filter(
+    ({ table, key }) =>
+      !overrides.has(key) && table.status === 'ready' && table.suggestedNameColumn !== undefined
+  ).length;
+  const remaining = tables.length - overrides.size;
+  const recordTables = reviewedTables.flatMap(({ outcome }) =>
+    outcome.kind === 'records' ? [outcome] : []
+  );
+  const recordCount = recordTables.reduce((count, table) => count + table.rowCount, 0);
   const allTablesReviewed = reviewedTables.length === tables.length;
-  const hasImportableContent =
-    selection.archiveObjectCount > 0 ||
-    reviewedTables.some((table) => table.outcome.kind === 'records' && table.outcome.rowCount > 0);
+  const hasImportableContent = selection.archiveObjectCount > 0 || recordCount > 0;
   const workspaceNameAlreadyExists = candidates.some(
     (candidate) =>
       normalizeWorkspaceName(candidate.workspaceName) === normalizeWorkspaceName(workspaceName)
@@ -265,36 +277,84 @@ export function ImportDestinationStep({
 
       {tables.length > 0 ? (
         <section aria-label="Review exported tables" className="mx-auto max-w-4xl space-y-3">
-          <h4 className="text-sm font-semibold text-fg">Review exported tables</h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-sm font-semibold text-fg">Review exported tables</h4>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={pending || remaining === 0}
+                aria-pressed={mode === 'source_only'}
+                onClick={() => setMode('source_only')}
+              >
+                {overrides.size ? 'Keep remaining in ZIP' : 'Keep all in ZIP'}
+              </Button>
+              <Button
+                disabled={pending || eligible === 0}
+                aria-pressed={mode === 'records'}
+                onClick={() => setMode('records')}
+              >
+                Convert eligible tables
+              </Button>
+            </div>
+          </div>
           <p className="text-sm text-fg-muted">
-            These tables have no schema. Choose what to turn into editable Registry records.
+            {remaining > 0 && (
+              <>
+                DNAForge can convert {eligible} of {remaining} {overrides.size ? 'remaining ' : ''}
+                {remaining === 1 ? 'table' : 'tables'} automatically.{' '}
+              </>
+            )}
+            Each record needs a name. Other columns start as text. Tables without a clear name
+            column stay in the ZIP unless you map them below.
+            {overrides.size > 0 && ' Bulk choices keep your edits.'}
           </p>
-          {tables.map((table) => {
-            const key = `${table.archiveSha256}:${table.entryPath}`;
-            return (
-              <RegistryTableReview
-                key={key}
-                candidate={table}
-                pending={pending}
-                onChange={(decision) =>
-                  setTableAnswers((previous) => {
-                    const next = new Map(previous);
-                    if (decision) next.set(key, decision);
-                    else next.delete(key);
-                    return next;
-                  })
-                }
-              />
-            );
-          })}
+          {reviews.map(({ table, key, draft }) => (
+            <RegistryTableReview
+              key={key}
+              candidate={table}
+              pending={pending}
+              draft={draft}
+              automatic={!overrides.has(key)}
+              hasBulkChoice={mode !== ''}
+              update={(nextDraft) =>
+                setOverrides((previous) => {
+                  const next = new Map(previous);
+                  if (nextDraft.kind) next.set(key, nextDraft);
+                  else next.delete(key);
+                  return next;
+                })
+              }
+            />
+          ))}
         </section>
       ) : null}
 
-      <div className="flex items-center justify-end gap-2">
+      <div
+        className={`flex items-center justify-end gap-2 ${
+          tables.length
+            ? 'sticky -bottom-4 z-10 -mx-5 -mb-4 flex-wrap border-t border-border bg-bg px-5 py-3'
+            : ''
+        }`}
+      >
         {allTablesReviewed && !hasImportableContent && tables.length > 0 ? (
           <p role="status" className="mr-auto text-xs text-fg-muted">
             Choose at least one table as Registry records, or go back. Source-only tables stay in
             the original ZIP.
+          </p>
+        ) : tables.length > 0 ? (
+          <p role="status" className="mr-auto text-sm font-medium text-fg">
+            {recordTables.length > 0 && (
+              <>
+                {recordCount.toLocaleString()} {recordCount === 1 ? 'record' : 'records'} from{' '}
+                {recordTables.length} {recordTables.length === 1 ? 'table' : 'tables'} ·{' '}
+              </>
+            )}
+            {reviewedTables.length > 0 && (
+              <>
+                {reviewedTables.length - recordTables.length} in ZIP only
+                {!allTablesReviewed && ' · '}
+              </>
+            )}
+            {!allTablesReviewed && `${tables.length - reviewedTables.length} to review`}
           </p>
         ) : null}
         <SecondaryButton label="Back" pending={pending} onClick={onBack} />
