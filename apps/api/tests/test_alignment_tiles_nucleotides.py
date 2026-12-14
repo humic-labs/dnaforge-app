@@ -114,6 +114,40 @@ def _aligned_read(
     return read
 
 
+@pytest.mark.parametrize("flag", [0, 16])
+@pytest.mark.parametrize("qualities", ["ABCDE", None])
+def test_contiguous_md_substitutions_skip_matching_pairs(flag, qualities) -> None:
+    read = _aligned_read(
+        name="substitutions",
+        sequence="CGTAN",
+        start=123,
+        cigar=[(0, 5)],
+        tags=[("NM", 3), ("MD", "0A0T2C0")],
+        flag=flag,
+        qualities=qualities,
+    )
+    if qualities is None:
+        read.query_qualities = None
+
+    class ContiguousRead:
+        def __getattr__(self, name):
+            return getattr(read, name)
+
+        def get_aligned_pairs(self, **kwargs):
+            pytest.fail("contiguous substitutions do not require one pair per base")
+
+    events = alignment_tiles._events_from_md(ContiguousRead())
+    expected = [
+        {"pos": 123, "kind": "sub", "length": 1, "refBase": "A", "readBase": "C"},
+        {"pos": 124, "kind": "sub", "length": 1, "refBase": "T", "readBase": "G"},
+        {"pos": 127, "kind": "sub", "length": 1, "refBase": "C", "readBase": "N"},
+    ]
+    if qualities is not None:
+        for event, quality in zip(expected, [32, 33, 36], strict=True):
+            event["baseQ"] = quality
+    assert events == expected
+
+
 @pytest.mark.parametrize("operation", [0, 7, 8])
 def test_reference_fallback_skips_per_base_work_for_matching_cigar_blocks(
     operation: int,

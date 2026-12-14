@@ -81,6 +81,28 @@ describe('main analytics — real posthog-node egress ', () => {
     expect(body).toContain('550e8400-e29b-41d4-a716-446655440002');
   }, 20000);
 
+  it('delivers events captured before a quit that came before the window reported identity', async () => {
+    const received: string[] = [];
+    let host: string;
+    ({ host, server } = await startCaptureServer(received));
+
+    const analytics = await import('../analytics');
+    analytics.initAnalyticsMain(
+      { POSTHOG_API_KEY: 'phc_test_egress_key', POSTHOG_HOST: host },
+      { consent: 'true', version: '3', basis: 'explicit' }
+    );
+
+    analytics.trackMainProcessError('uncaught_exception');
+    await analytics.shutdownAnalytics();
+
+    const deadline = Date.now() + 3000;
+    while (received.length === 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+
+    expect(received.join('\n')).toContain('desktop_main_error_captured');
+  }, 20000);
+
   it('sends NOTHING when the user has explicitly opted out (consent=false)', async () => {
     const received: string[] = [];
     let host: string;

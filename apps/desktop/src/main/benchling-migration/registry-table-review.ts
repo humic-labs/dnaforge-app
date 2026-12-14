@@ -26,6 +26,15 @@ import {
   type RegistryTableRow,
 } from './registry-table-input';
 
+function suggestNameColumn({ headers, rows }: ReturnType<typeof parseRegistryDelimitedTable>) {
+  const matches = headers.flatMap((header, index) =>
+    /^(?:name|record name|display name|label)$/iu.test(header.trim()) ? [index] : []
+  );
+  if (matches.length !== 1 || rows.length === 0) return undefined;
+  const [index] = matches;
+  return rows.every((row) => row[index].trim() !== '') ? index : undefined;
+}
+
 export async function surveyRegistryTableReviews(
   archive: ValidatedNativeExportArchive
 ): Promise<readonly RegistryTableReviewCandidate[]> {
@@ -89,6 +98,7 @@ export async function surveyRegistryTableReviews(
         ...source,
         status: 'ready',
         headers,
+        suggestedNameColumn: suggestNameColumn(table),
         headersSha256: createHash('sha256').update(JSON.stringify(table.headers)).digest('hex'),
         rowCount: table.rows.length,
         previewRows,

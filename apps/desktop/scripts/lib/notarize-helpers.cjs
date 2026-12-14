@@ -33,10 +33,10 @@ function decideAfterSignNotarize(context, env) {
   return { skip: false };
 }
 
-function isStaplerNetworkFailure(output) {
+function isAppleNetworkFailure(output) {
   return /NSURLErrorDomain Code=-10(01|05|09)\b|network connection was lost|request timed out/i.test(
     String(output)
   );
 }
 
-module.exports = { REQUIRED_ENV, validateAppleEnv, decideAfterSignNotarize, isStaplerNetworkFailure };
+module.exports = { REQUIRED_ENV, validateAppleEnv, decideAfterSignNotarize, isAppleNetworkFailure };

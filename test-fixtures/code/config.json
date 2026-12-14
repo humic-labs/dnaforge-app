@@ -1,0 +1,12 @@
+{
+  "$schema": "https://example.invalid/dnaforge/codon-table.schema.json",
+  "name": "standard-codon-table",
+  "version": 1,
+  "synthetic": true,
+  "table": {
+    "ATG": "M",
+    "TTT": "F",
+    "TAA": "*"
+  },
+  "tags": ["fixture", "deterministic"]
+}

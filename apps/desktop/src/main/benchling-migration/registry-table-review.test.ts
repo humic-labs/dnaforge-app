@@ -53,6 +53,22 @@ async function mapped(
 }
 
 describe('reviewed registry table intake', () => {
+  it.each([
+    ['Name,Count\nPaper,2\nPaper,3', 0],
+    ['ID, Record Name \n001,Paper', 1],
+    ['DISPLAY NAME\nPaper', 0],
+    ['Label\nPaper', 0],
+    ['Name,Count\nPaper,2\nInk,3\nPens,4\n  ,5', undefined],
+    ['Name,Name\nPaper,Ink', undefined],
+    ['Label,Name\nPaper,Ink', undefined],
+    ['Name,Count\n', undefined],
+    ['ID,Item\n001,Paper', undefined],
+  ] as const)('suggests only one fully populated name column for %j', async (csv, expected) => {
+    const [candidate] = await surveyRegistryTableReviews(await archive(csv));
+    if (candidate.status !== 'ready') throw new Error(candidate.reason);
+    expect(candidate.suggestedNameColumn).toBe(expected);
+  });
+
   it('rejects choices for an unselected ZIP while accepting several selected archives', async () => {
     const input = await archive();
     const decision = await mapped(input);

@@ -1,0 +1,49 @@
+name: Desktop release tools
+description: Install the release scripts and load this run's verified signed artifacts and release plan
+inputs:
+  version:
+    description: Exact desktop version
+    required: true
+  artifacts:
+    description: Download every signed build artifact and verify it against its SHA256SUMS
+    default: 'true'
+  plan:
+    description: Download the release plan prepared before approval
+    default: 'true'
+outputs:
+  mirror-owner:
+    description: Owner of the update mirror repository
+    value: ${{ steps.mirror.outputs.owner }}
+  mirror-name:
+    description: Name of the update mirror repository
+    value: ${{ steps.mirror.outputs.name }}
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version-file: .nvmrc
+    - shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+      run: pnpm install --frozen-lockfile --ignore-scripts --filter dnaforge
+    - id: mirror
+      shell: bash
+      run: |
+        repo="${UPDATE_MIRROR_REPO:-humic-labs/dnaforge-update-mirror}"
+        echo "owner=${repo%%/*}" >> "$GITHUB_OUTPUT"
+        echo "name=${repo#*/}" >> "$GITHUB_OUTPUT"
+    - if: inputs.artifacts == 'true'
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        pattern: desktop-*-${{ inputs.version }}
+        path: ${{ runner.temp }}/downloads
+    - if: inputs.artifacts == 'true'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: node scripts/release/desktop-publication-artifacts.mjs collect "$RUNNER_TEMP/downloads" "$RUNNER_TEMP/artifacts" "$VERSION"
+    - if: inputs.plan == 'true'
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      with:
+        name: release-plan-${{ inputs.version }}
+        path: ${{ runner.temp }}/plan

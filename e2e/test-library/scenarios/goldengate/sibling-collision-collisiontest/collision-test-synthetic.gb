@@ -1,0 +1,87 @@
+LOCUS       CollisionTest           3000 bp    DNA     circular SYN 23-JAN-2026
+DEFINITION  Synthetic plasmid designed to test sibling collision detection.
+            Contains 4 BsaI sites with deliberately duplicate overhangs.
+ACCESSION   CollisionTest
+VERSION     CollisionTest.1
+KEYWORDS    GoldenGate; BsaI; collision; test fixture.
+SOURCE      synthetic construct
+  ORGANISM  synthetic construct
+            other sequences; artificial sequences.
+COMMENT     This is a SYNTHETIC test fixture. It is NOT a real plasmid.
+            Created to test sibling overhang collision detection in GoldenGate
+            assembly workflows.
+
+            Design:
+            - 4 BsaI cut sites creating duplicate AAAA overhang
+            - Two junctions share the same 4bp overhang
+            - This creates a sibling collision scenario
+
+            BsaI recognition: GGTCTC, cuts at N+1/N+5
+FEATURES             Location/Qualifiers
+     source          1..3000
+                     /organism="synthetic construct"
+                     /mol_type="other DNA"
+     misc_feature    100..110
+                     /label="BsaI_site_1"
+                     /note="Creates AAAA overhang"
+     misc_feature    850..860
+                     /label="BsaI_site_2"
+                     /note="Creates CCCC overhang"
+     misc_feature    1600..1610
+                     /label="BsaI_site_3"
+                     /note="Creates AAAA overhang (DUPLICATE!)"
+     misc_feature    2350..2360
+                     /label="BsaI_site_4"
+                     /note="Creates GGGG overhang"
+ORIGIN
+        1 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+       61 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc ggtctcgaaaa atgcatgca
+      121 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      181 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      241 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      301 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      361 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      421 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      481 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      541 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      601 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      661 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      721 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      781 tgcatgcatg catgcatgca tgcatgcatg catgcatgca tgcatgcatg catgcatgca
+      841 tgcatgcatg ggtctcgcccc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+      901 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+      961 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     1021 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     1081 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     1141 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     1201 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     1261 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     1321 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     1381 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     1441 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     1501 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     1561 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc ggtctcgaaaa atgcatgcat
+     1621 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     1681 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     1741 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     1801 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     1861 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     1921 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     1981 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     2041 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     2101 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     2161 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     2221 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     2281 gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat
+     2341 gcatgcatgc ggtctcggggg atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     2401 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     2461 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     2521 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     2581 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     2641 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     2701 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     2761 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     2821 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     2881 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+     2941 atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc atgcatgcat gcatgcatgc
+//

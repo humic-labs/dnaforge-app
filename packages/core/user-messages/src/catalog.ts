@@ -1045,6 +1045,15 @@ export const USER_MESSAGES = {
     'This action belongs to a different assistant. Choose the assistant again.',
   'failure.dnaforge-agent-could-not-start-this-message-try-again-or-choose-anothe':
     'DNAForge agent could not start this message. Try again or choose another host.',
+  'alignment.fastaCount': 'Choose between 2 and 128 records for one alignment.',
+  'alignment.fastaSize': 'This alignment is too large. Choose fewer or shorter sequences.',
+  'alignment.fastaMixed': 'Align protein and nucleotide records separately.',
+  'alignment.fastaInvalid': 'Check that each FASTA record has a header and valid sequence symbols.',
+  'alignment.fastaTimeout': 'Alignment timed out. Choose fewer or shorter sequences.',
+  'alignment.fastaService':
+    'Could not run the alignment. Check that the local alignment service is available and try again.',
+  'alignment.fastaResult':
+    'The result did not preserve every input record. Try the alignment again.',
   'alignment.failed':
     'We couldn’t complete this alignment action. Check your inputs and try again.',
   'failure.session-name-is-required': 'Session name is required',

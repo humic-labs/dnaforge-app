@@ -22,3 +22,9 @@ On both development ports, open and close documents repeatedly and check for zer
 On disposable desktops, record the effective handlers for each GenBank suffix, SnapGene DNA and an unrelated file. Use the installed application's File Handling control and confirm the system's choice. Open real files via Finder or Explorer while DNAForge is closed and again while it is running. Match each received document to the source. Check the competing and unrelated formats after the change. Record cancellation and restoration separately. Keep the screenshots and receipts outside the checkout.
 
 The macOS default-change verifier is `apps/desktop/scripts/verify-macos-default-file-open.mjs`. The macOS candidate inspector and Windows default-change verifier are `apps/desktop/scripts/verify-macos-file-associations.mjs` and `apps/desktop/scripts/verify-windows-file-associations.ps1`. Candidate enumeration and an Open With selection provide evidence for different steps from a default launch. Record which actions ran with the installed candidate and which require a disposable desktop.
+
+## Align FASTA records
+
+1. Open a local multi-record FASTA in Files. Choose **Align all** in the preview. Compare every row against its source in file order, including repeated names. Removing alignment gaps should recover every original sequence regardless of case. Check that the rows have the same width.
+2. Open one of those records as a separate FASTA. Choose **Align with files…** and select the other records together. Confirm the result contains the current record followed by every selected record. Cancel the picker once and check the preview remains unchanged.
+3. Check a protein file and a nucleotide file separately. Combine them and verify the message explains how to correct the input. Return to the original records and verify the source files have their original digests.

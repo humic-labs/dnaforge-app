@@ -3,6 +3,7 @@ import {
   encodeAnnotationRoleSidecarV1,
   type AssemblyAnnotationRoleSidecarDiskDescriptorV1,
 } from './assembly-annotation-role-sidecar';
+import { readSceneManifest } from './annotation-scene-manifest-read';
 import { createHash } from 'crypto';
 import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'fs/promises';
 import {
@@ -1465,8 +1466,6 @@ export async function readAssemblyAnnotationSceneCacheIndex(
     input.scope
   );
   if (!companionKey) return null;
-  const readFn = deps.readFileImpl ?? defaultRead;
-
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const fingerprint = await computeAssemblyAnnotationSceneSourceFingerprint(input, deps);
     if (!fingerprint) return null;
@@ -1477,18 +1476,16 @@ export async function readAssemblyAnnotationSceneCacheIndex(
       sourceBuildFingerprint: compilerContractFingerprint,
     };
     try {
-      const diskManifest = JSON.parse(
-        (
-          await readFn(
-            annotationSceneManifestPath(
-              input.workspaceRoot,
-              input.assemblyId,
-              fingerprint,
-              companionKey
-            )
-          )
-        ).toString('utf-8')
-      ) as AssemblyAnnotationSceneDiskManifestV6;
+      const manifestPath = annotationSceneManifestPath(
+        input.workspaceRoot,
+        input.assemblyId,
+        fingerprint,
+        companionKey
+      );
+      const diskManifest = (await readSceneManifest(
+        manifestPath,
+        deps.readFileImpl
+      )) as AssemblyAnnotationSceneDiskManifestV6;
       const payloadSha256 = diskManifest.sceneManifest?.integrity?.payloadSha256;
       const expectedSceneFile =
         typeof payloadSha256 === 'string' && /^[0-9a-f]{64}$/.test(payloadSha256)

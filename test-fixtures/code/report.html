@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>DNAForge QC Report</title>
+    <style>
+      body {
+        font-family: -apple-system, system-ui, sans-serif;
+        background: #ffffff;
+        color: #111111;
+        margin: 24px;
+      }
+      h1 {
+        color: #0a7d5a;
+        font-size: 20px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 6px;
+        background: #0a7d5a;
+        color: #ffffff;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      Self-contained fixture for HTML viewer L3
+      (e2e/electron/html-viewer.e2e.ts). Inline styles + an inline script that
+      flips #script-status: lets the test prove (a) the page RENDERS (the h1
+      paints) and (b) scripts are OFF by default ('scripts-did-not-run') but ON
+      after the explicit opt-in ('scripts-ran'). All inline — no external
+      subresources — so it renders under the app's COEP/CSP without network.
+    -->
+    <h1 id="report-title">DNAForge QC Report</h1>
+    <p class="badge" id="qc-badge">All checks passed</p>
+    <p id="script-status">scripts-did-not-run</p>
+    <script>
+      document.getElementById('script-status').textContent = 'scripts-ran';
+    </script>
+  </body>
+</html>

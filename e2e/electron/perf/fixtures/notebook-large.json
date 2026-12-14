@@ -1,0 +1,1370 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 1
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Construct assembly and characterization"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Resuspended the lyophilized oligo pool in nuclease-free water to a working concentration of one hundred micromolar. Aliquoted ten microliter portions "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "page-1777086048520-uv11gul",
+            "label": "Cas9 structure",
+            "entityType": "page",
+            "entityId": "page-1777086048520-uv11gul"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "into individual tubes and stored at minus twenty degrees Celsius for routine use, with a backup set archived at minus eighty."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Set up the standard restriction digest using the published reaction conditions, with two hundred nanograms of plasmid template, one microliter of enzyme, and the "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "page-1774217931767-0bu7z3k",
+            "label": "earlier write-up",
+            "entityType": "page",
+            "entityId": "page-1774217931767-0bu7z3k"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "recommended buffer at the recommended temperature for one hour. Inactivated the enzyme by heating to sixty five degrees Celsius for twenty minutes before downstream cleanup."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ran the digest on a one percent agarose gel with the standard ladder in the first lane. Bands resolved cleanly at the "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "page-1774239130773-us2wx4e",
+            "label": "method draft",
+            "entityType": "page",
+            "entityId": "page-1774239130773-us2wx4e"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "expected sizes; no detectable star activity or partial digestion was visible. Excised the band of interest under long-wavelength ultraviolet light to minimize nicking."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Performed the gel extraction following the spin-column protocol, eluting in thirty microliters of warm elution buffer. Quantified the eluate "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "page-1772996807672-4gcnill",
+            "label": "induction notes",
+            "entityType": "page",
+            "entityId": "page-1772996807672-4gcnill"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "by spectrophotometry; yield was within the typical range for this construct family and the two-sixty over two-eighty ratio looked clean."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Assembled the construct by isothermal one-pot reaction at fifty degrees Celsius for fifteen minutes, using equimolar fragment ratios and a stock master mix "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "seq-fixture-1",
+            "label": "pET-construct-A",
+            "entityType": "sequence",
+            "entityId": "seq-fixture-1"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "prepared the previous week. Transformed two microliters of the assembly into competent cells and recovered for an hour at thirty seven degrees Celsius."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 2"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Plated dilutions of the recovery culture on selective agar plates and incubated overnight. Picked four colonies into two milliliter cultures the "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "seq-fixture-2",
+            "label": "pET-construct-B",
+            "entityType": "sequence",
+            "entityId": "seq-fixture-2"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "next morning and grew to saturation for miniprep. Recovered between five and ten micrograms of plasmid from each colony as expected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Verified the assembly junctions by Sanger sequencing using primers flanking each junction. Two of the four colonies had perfect reads through every junction; the other "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "primer-fixture-1",
+            "label": "fwd-junction-1",
+            "entityType": "primer",
+            "entityId": "primer-fixture-1"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "two showed the expected scar at one site but a single point mutation at another site, likely a synthesis error in the original oligo pool."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Selected the cleanest clone for downstream work and prepared a glycerol stock at fifteen percent final glycerol "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "primer-fixture-2",
+            "label": "rev-junction-1",
+            "entityType": "primer",
+            "entityId": "primer-fixture-2"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "concentration. Logged the stock location in the freezer index and updated the construct registry with the verified sequence."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Measured the optical density of the overnight culture at six hundred nanometers and back-diluted into fresh media to start the day at "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "page-1775103090857-hm32ftc",
+            "label": "pilot run",
+            "entityType": "page",
+            "entityId": "page-1775103090857-hm32ftc"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "the typical low density. Tracked growth every thirty minutes for the first two hours and then every fifteen minutes through the linear phase."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Induced expression at the target density by adding the inducer stock to the standard final concentration. Continued incubation at "
+        },
+        {
+          "type": "mention",
+          "attrs": {
+            "id": "page-1777053376351-yy13fpz",
+            "label": "next-day plan",
+            "entityType": "page",
+            "entityId": "page-1777053376351-yy13fpz"
+          }
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "text",
+          "text": "the lower temperature for the remainder of the day and harvested the cells by centrifugation in the early evening."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 3"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Lysed the cell pellet using the standard buffer with freshly added protease inhibitors and lysozyme. Sonicated on ice in three short bursts to avoid local heating, then clarified the lysate by high-speed centrifugation for thirty minutes at four degrees Celsius."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ran the clarified lysate over a small affinity column equilibrated with binding buffer. Washed with five column volumes of wash buffer and eluted in three column volumes of elution buffer, collecting half-milliliter fractions across the elution peak."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Analyzed the elution fractions by polyacrylamide gel electrophoresis under denaturing conditions. The protein of interest ran at the expected apparent molecular weight with minimal contaminating bands. Pooled the cleanest fractions and exchanged into storage buffer using a desalting column."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Concentrated the pooled and exchanged sample to the working concentration using a centrifugal concentrator with the appropriate molecular weight cutoff. Quantified the final preparation by absorbance at two-eighty using the predicted extinction coefficient."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Aliquoted the final preparation into single-use portions, snap-froze in liquid nitrogen, and stored at minus eighty degrees Celsius. Reserved one aliquot at four degrees Celsius for the immediate downstream activity assay."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 4"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Set up the activity assay in a ninety-six well plate with three technical replicates per condition. Substrate was added last, immediately before the plate reader run, and the reader was prewarmed to the assay temperature with the appropriate filter set selected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Collected kinetic traces over thirty minutes with reads every fifteen seconds. Initial rates extracted from the linear region of each trace gave activity values consistent with previous batches of the same construct, suggesting the preparation behaved as expected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Updated the lab notebook with the day's plate map, raw kinetic export, and analysis spreadsheet. Cross-referenced the construct identifier with the registry and the freezer location and confirmed all three were consistent."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Scheduled the follow-up cell-based assay for the day after next, allowing time for the indicator cells to recover from passage. Prepared the media and additives in advance and stored them in the assay refrigerator labeled clearly with the project tag."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Wrote a short summary of the day's results and circulated it to the project channel. Noted the two open questions that emerged: whether the lower-density induction would improve specific activity, and whether the alternative buffer system would reduce the apparent aggregation observed during concentration."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 5"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Resuspended the lyophilized oligo pool in nuclease-free water to a working concentration of one hundred micromolar. Aliquoted ten microliter portions into individual tubes and stored at minus twenty degrees Celsius for routine use, with a backup set archived at minus eighty."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Set up the standard restriction digest using the published reaction conditions, with two hundred nanograms of plasmid template, one microliter of enzyme, and the recommended buffer at the recommended temperature for one hour. Inactivated the enzyme by heating to sixty five degrees Celsius for twenty minutes before downstream cleanup."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ran the digest on a one percent agarose gel with the standard ladder in the first lane. Bands resolved cleanly at the expected sizes; no detectable star activity or partial digestion was visible. Excised the band of interest under long-wavelength ultraviolet light to minimize nicking."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Performed the gel extraction following the spin-column protocol, eluting in thirty microliters of warm elution buffer. Quantified the eluate by spectrophotometry; yield was within the typical range for this construct family and the two-sixty over two-eighty ratio looked clean."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Assembled the construct by isothermal one-pot reaction at fifty degrees Celsius for fifteen minutes, using equimolar fragment ratios and a stock master mix prepared the previous week. Transformed two microliters of the assembly into competent cells and recovered for an hour at thirty seven degrees Celsius."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 6"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Plated dilutions of the recovery culture on selective agar plates and incubated overnight. Picked four colonies into two milliliter cultures the next morning and grew to saturation for miniprep. Recovered between five and ten micrograms of plasmid from each colony as expected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Verified the assembly junctions by Sanger sequencing using primers flanking each junction. Two of the four colonies had perfect reads through every junction; the other two showed the expected scar at one site but a single point mutation at another site, likely a synthesis error in the original oligo pool."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Selected the cleanest clone for downstream work and prepared a glycerol stock at fifteen percent final glycerol concentration. Logged the stock location in the freezer index and updated the construct registry with the verified sequence."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Measured the optical density of the overnight culture at six hundred nanometers and back-diluted into fresh media to start the day at the typical low density. Tracked growth every thirty minutes for the first two hours and then every fifteen minutes through the linear phase."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Induced expression at the target density by adding the inducer stock to the standard final concentration. Continued incubation at the lower temperature for the remainder of the day and harvested the cells by centrifugation in the early evening."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 7"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Lysed the cell pellet using the standard buffer with freshly added protease inhibitors and lysozyme. Sonicated on ice in three short bursts to avoid local heating, then clarified the lysate by high-speed centrifugation for thirty minutes at four degrees Celsius."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ran the clarified lysate over a small affinity column equilibrated with binding buffer. Washed with five column volumes of wash buffer and eluted in three column volumes of elution buffer, collecting half-milliliter fractions across the elution peak."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Analyzed the elution fractions by polyacrylamide gel electrophoresis under denaturing conditions. The protein of interest ran at the expected apparent molecular weight with minimal contaminating bands. Pooled the cleanest fractions and exchanged into storage buffer using a desalting column."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Concentrated the pooled and exchanged sample to the working concentration using a centrifugal concentrator with the appropriate molecular weight cutoff. Quantified the final preparation by absorbance at two-eighty using the predicted extinction coefficient."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Aliquoted the final preparation into single-use portions, snap-froze in liquid nitrogen, and stored at minus eighty degrees Celsius. Reserved one aliquot at four degrees Celsius for the immediate downstream activity assay."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 8"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Set up the activity assay in a ninety-six well plate with three technical replicates per condition. Substrate was added last, immediately before the plate reader run, and the reader was prewarmed to the assay temperature with the appropriate filter set selected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Collected kinetic traces over thirty minutes with reads every fifteen seconds. Initial rates extracted from the linear region of each trace gave activity values consistent with previous batches of the same construct, suggesting the preparation behaved as expected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Updated the lab notebook with the day's plate map, raw kinetic export, and analysis spreadsheet. Cross-referenced the construct identifier with the registry and the freezer location and confirmed all three were consistent."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Scheduled the follow-up cell-based assay for the day after next, allowing time for the indicator cells to recover from passage. Prepared the media and additives in advance and stored them in the assay refrigerator labeled clearly with the project tag."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Wrote a short summary of the day's results and circulated it to the project channel. Noted the two open questions that emerged: whether the lower-density induction would improve specific activity, and whether the alternative buffer system would reduce the apparent aggregation observed during concentration."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 9"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Resuspended the lyophilized oligo pool in nuclease-free water to a working concentration of one hundred micromolar. Aliquoted ten microliter portions into individual tubes and stored at minus twenty degrees Celsius for routine use, with a backup set archived at minus eighty."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Set up the standard restriction digest using the published reaction conditions, with two hundred nanograms of plasmid template, one microliter of enzyme, and the recommended buffer at the recommended temperature for one hour. Inactivated the enzyme by heating to sixty five degrees Celsius for twenty minutes before downstream cleanup."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ran the digest on a one percent agarose gel with the standard ladder in the first lane. Bands resolved cleanly at the expected sizes; no detectable star activity or partial digestion was visible. Excised the band of interest under long-wavelength ultraviolet light to minimize nicking."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Performed the gel extraction following the spin-column protocol, eluting in thirty microliters of warm elution buffer. Quantified the eluate by spectrophotometry; yield was within the typical range for this construct family and the two-sixty over two-eighty ratio looked clean."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Assembled the construct by isothermal one-pot reaction at fifty degrees Celsius for fifteen minutes, using equimolar fragment ratios and a stock master mix prepared the previous week. Transformed two microliters of the assembly into competent cells and recovered for an hour at thirty seven degrees Celsius."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 10"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Plated dilutions of the recovery culture on selective agar plates and incubated overnight. Picked four colonies into two milliliter cultures the next morning and grew to saturation for miniprep. Recovered between five and ten micrograms of plasmid from each colony as expected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Verified the assembly junctions by Sanger sequencing using primers flanking each junction. Two of the four colonies had perfect reads through every junction; the other two showed the expected scar at one site but a single point mutation at another site, likely a synthesis error in the original oligo pool."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Selected the cleanest clone for downstream work and prepared a glycerol stock at fifteen percent final glycerol concentration. Logged the stock location in the freezer index and updated the construct registry with the verified sequence."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Measured the optical density of the overnight culture at six hundred nanometers and back-diluted into fresh media to start the day at the typical low density. Tracked growth every thirty minutes for the first two hours and then every fifteen minutes through the linear phase."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Induced expression at the target density by adding the inducer stock to the standard final concentration. Continued incubation at the lower temperature for the remainder of the day and harvested the cells by centrifugation in the early evening."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 11"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Lysed the cell pellet using the standard buffer with freshly added protease inhibitors and lysozyme. Sonicated on ice in three short bursts to avoid local heating, then clarified the lysate by high-speed centrifugation for thirty minutes at four degrees Celsius."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ran the clarified lysate over a small affinity column equilibrated with binding buffer. Washed with five column volumes of wash buffer and eluted in three column volumes of elution buffer, collecting half-milliliter fractions across the elution peak."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Analyzed the elution fractions by polyacrylamide gel electrophoresis under denaturing conditions. The protein of interest ran at the expected apparent molecular weight with minimal contaminating bands. Pooled the cleanest fractions and exchanged into storage buffer using a desalting column."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Concentrated the pooled and exchanged sample to the working concentration using a centrifugal concentrator with the appropriate molecular weight cutoff. Quantified the final preparation by absorbance at two-eighty using the predicted extinction coefficient."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Aliquoted the final preparation into single-use portions, snap-froze in liquid nitrogen, and stored at minus eighty degrees Celsius. Reserved one aliquot at four degrees Celsius for the immediate downstream activity assay."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 12"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Set up the activity assay in a ninety-six well plate with three technical replicates per condition. Substrate was added last, immediately before the plate reader run, and the reader was prewarmed to the assay temperature with the appropriate filter set selected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Collected kinetic traces over thirty minutes with reads every fifteen seconds. Initial rates extracted from the linear region of each trace gave activity values consistent with previous batches of the same construct, suggesting the preparation behaved as expected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Updated the lab notebook with the day's plate map, raw kinetic export, and analysis spreadsheet. Cross-referenced the construct identifier with the registry and the freezer location and confirmed all three were consistent."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Scheduled the follow-up cell-based assay for the day after next, allowing time for the indicator cells to recover from passage. Prepared the media and additives in advance and stored them in the assay refrigerator labeled clearly with the project tag."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Wrote a short summary of the day's results and circulated it to the project channel. Noted the two open questions that emerged: whether the lower-density induction would improve specific activity, and whether the alternative buffer system would reduce the apparent aggregation observed during concentration."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 13"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Resuspended the lyophilized oligo pool in nuclease-free water to a working concentration of one hundred micromolar. Aliquoted ten microliter portions into individual tubes and stored at minus twenty degrees Celsius for routine use, with a backup set archived at minus eighty."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Set up the standard restriction digest using the published reaction conditions, with two hundred nanograms of plasmid template, one microliter of enzyme, and the recommended buffer at the recommended temperature for one hour. Inactivated the enzyme by heating to sixty five degrees Celsius for twenty minutes before downstream cleanup."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ran the digest on a one percent agarose gel with the standard ladder in the first lane. Bands resolved cleanly at the expected sizes; no detectable star activity or partial digestion was visible. Excised the band of interest under long-wavelength ultraviolet light to minimize nicking."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Performed the gel extraction following the spin-column protocol, eluting in thirty microliters of warm elution buffer. Quantified the eluate by spectrophotometry; yield was within the typical range for this construct family and the two-sixty over two-eighty ratio looked clean."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Assembled the construct by isothermal one-pot reaction at fifty degrees Celsius for fifteen minutes, using equimolar fragment ratios and a stock master mix prepared the previous week. Transformed two microliters of the assembly into competent cells and recovered for an hour at thirty seven degrees Celsius."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 14"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Plated dilutions of the recovery culture on selective agar plates and incubated overnight. Picked four colonies into two milliliter cultures the next morning and grew to saturation for miniprep. Recovered between five and ten micrograms of plasmid from each colony as expected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Verified the assembly junctions by Sanger sequencing using primers flanking each junction. Two of the four colonies had perfect reads through every junction; the other two showed the expected scar at one site but a single point mutation at another site, likely a synthesis error in the original oligo pool."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Selected the cleanest clone for downstream work and prepared a glycerol stock at fifteen percent final glycerol concentration. Logged the stock location in the freezer index and updated the construct registry with the verified sequence."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Measured the optical density of the overnight culture at six hundred nanometers and back-diluted into fresh media to start the day at the typical low density. Tracked growth every thirty minutes for the first two hours and then every fifteen minutes through the linear phase."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Induced expression at the target density by adding the inducer stock to the standard final concentration. Continued incubation at the lower temperature for the remainder of the day and harvested the cells by centrifugation in the early evening."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 15"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Lysed the cell pellet using the standard buffer with freshly added protease inhibitors and lysozyme. Sonicated on ice in three short bursts to avoid local heating, then clarified the lysate by high-speed centrifugation for thirty minutes at four degrees Celsius."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Ran the clarified lysate over a small affinity column equilibrated with binding buffer. Washed with five column volumes of wash buffer and eluted in three column volumes of elution buffer, collecting half-milliliter fractions across the elution peak."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Analyzed the elution fractions by polyacrylamide gel electrophoresis under denaturing conditions. The protein of interest ran at the expected apparent molecular weight with minimal contaminating bands. Pooled the cleanest fractions and exchanged into storage buffer using a desalting column."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Concentrated the pooled and exchanged sample to the working concentration using a centrifugal concentrator with the appropriate molecular weight cutoff. Quantified the final preparation by absorbance at two-eighty using the predicted extinction coefficient."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Aliquoted the final preparation into single-use portions, snap-froze in liquid nitrogen, and stored at minus eighty degrees Celsius. Reserved one aliquot at four degrees Celsius for the immediate downstream activity assay."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 16"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Set up the activity assay in a ninety-six well plate with three technical replicates per condition. Substrate was added last, immediately before the plate reader run, and the reader was prewarmed to the assay temperature with the appropriate filter set selected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Collected kinetic traces over thirty minutes with reads every fifteen seconds. Initial rates extracted from the linear region of each trace gave activity values consistent with previous batches of the same construct, suggesting the preparation behaved as expected."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Updated the lab notebook with the day's plate map, raw kinetic export, and analysis spreadsheet. Cross-referenced the construct identifier with the registry and the freezer location and confirmed all three were consistent."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Scheduled the follow-up cell-based assay for the day after next, allowing time for the indicator cells to recover from passage. Prepared the media and additives in advance and stored them in the assay refrigerator labeled clearly with the project tag."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Wrote a short summary of the day's results and circulated it to the project channel. Noted the two open questions that emerged: whether the lower-density induction would improve specific activity, and whether the alternative buffer system would reduce the apparent aggregation observed during concentration."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Section 17"
+        }
+      ]
+    },
+    {
+      "type": "embed",
+      "attrs": {
+        "type": "structure3d",
+        "refId": "structure3d-fixture-1",
+        "data": {
+          "_fresh": false,
+          "source": "pdb",
+          "sourceId": "4OO8",
+          "label": "4OO8",
+          "title": "Crystal structure of Streptococcus pyogenes Cas9 in complex with guide RNA and target DNA",
+          "resolution": 2.5,
+          "method": "X-RAY DIFFRACTION",
+          "cameraSnapshot": null,
+          "activePresetId": null,
+          "representation": "illustrative",
+          "colorMode": "bfactor",
+          "showWater": false,
+          "spin": false,
+          "enableOutlines": false,
+          "enableAO": false,
+          "showSurfaceOverlay": false
+        }
+      }
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "indent": 0
+      }
+    }
+  ]
+}

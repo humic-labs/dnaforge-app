@@ -11,6 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Readable, Writable } from 'node:stream';
@@ -498,9 +499,9 @@ export async function probeGrokModelCatalog(
   } finally {
     controller.abort();
     client.rpc.close();
-    const cleanupAfterExit = client.processExited.then(() => {
-      rmSync(runtimeRoot, { recursive: true, force: true });
-    });
+    const cleanupAfterExit = client.processExited.then(() =>
+      rm(runtimeRoot, { recursive: true, force: true })
+    );
     await Promise.race([
       cleanupAfterExit,
       new Promise<void>((resolve) => {
