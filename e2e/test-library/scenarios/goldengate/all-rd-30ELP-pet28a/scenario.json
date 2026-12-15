@@ -1,0 +1,107 @@
+{
+  "id": "gg-all-rd-30ELP-pet28a",
+  "name": "30ELP pet28a — Golden Gate All Restriction Digest",
+  "category": "goldengate",
+  "description": "Real 3-fragment Golden Gate assembly where ALL fragments are restriction digest products (no PCR, no primers). This is the hardest case for the engine: zero primer evidence, all attribution must come from sequence alignment and enzyme site context.",
+
+  "product": {
+    "id": "seq_rdy3oEBGkP",
+    "name": "30ELP pet28a",
+    "length": 6544,
+    "circular": true
+  },
+
+  "assembly": {
+    "method": "GOLDEN_GATE",
+    "enzymeId": 137,
+    "fragmentCount": 3,
+    "fragmentTypes": ["RD", "RD", "RD"]
+  },
+
+  "fragments": [
+    {
+      "index": 0,
+      "type": "RD",
+      "templateId": "seq_dkmALsIz6D",
+      "templateName": "pet28a carb T3",
+      "productStart": 0,
+      "productEnd": 5325,
+      "length": 5333,
+      "primerPairId": null,
+      "notes": "Large backbone fragment from pet28a variant with carbR and T3 promoter"
+    },
+    {
+      "index": 1,
+      "type": "RD",
+      "templateId": "seq_U8OdLb8xLY",
+      "templateName": "30xELP-10TAG",
+      "productStart": 5329,
+      "productEnd": 5799,
+      "length": 478,
+      "primerPairId": null,
+      "notes": "30-repeat elastin-like polypeptide with amber stop codon"
+    },
+    {
+      "index": 2,
+      "type": "RD",
+      "templateId": "seq_NkF4q16T",
+      "templateName": "pBP098 / sfGFP_T3b",
+      "productStart": 5803,
+      "productEnd": 6540,
+      "length": 745,
+      "primerPairId": null,
+      "notes": "sfGFP fluorescent reporter from pBP098"
+    }
+  ],
+
+  "expectedBehavior": {
+    "junctions": [
+      {
+        "between": [0, 1],
+        "type": "gg-rd-rd",
+        "notes": "Both fragments are restriction digest products; 4bp overhang ligation"
+      },
+      {
+        "between": [1, 2],
+        "type": "gg-rd-rd",
+        "notes": "Both fragments are restriction digest products; 4bp overhang ligation"
+      },
+      {
+        "between": [2, 0],
+        "type": "gg-rd-rd",
+        "notes": "Circular junction; both fragments are restriction digest products"
+      }
+    ],
+    "templateAttribution": "ALL fragments must be attributed purely by sequence alignment — no primer evidence exists",
+    "keyChallenge": "Zero primer pairs in the entire assembly. The engine must rely entirely on exact sequence matching between product regions and template sequences, plus enzyme recognition site detection on the templates to confirm the assembly method."
+  },
+
+  "sourceFiles": [
+    {
+      "path": "assembly.json",
+      "role": "product-assembly",
+      "notes": "Full Benchling assembly record"
+    },
+    {
+      "path": "templates/seq_dkmALsIz6D.json",
+      "role": "source-template",
+      "notes": "pet28a backbone (F0 source)"
+    },
+    {
+      "path": "templates/seq_U8OdLb8xLY.json",
+      "role": "source-template",
+      "notes": "30xELP-10TAG insert (F1 source)"
+    },
+    {
+      "path": "templates/seq_NkF4q16T.json",
+      "role": "source-template",
+      "notes": "sfGFP reporter (F2 source)"
+    }
+  ],
+
+  "discoveredFrom": {
+    "source": "wp-assets/benchling-crawl",
+    "date": "2026-03-28",
+    "method": "Promoted from Benchling crawl assemblies as v4 engine benchmark fixture — selected for all-RD (zero primer) case"
+  }
+}

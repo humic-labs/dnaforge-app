@@ -92,12 +92,13 @@ export function readNotebookPublicationInDb(
       'SELECT source_fingerprint,extractor_version FROM notebook_reference_projections WHERE document_id=?'
     )
     .get(input.documentId) as { source_fingerprint: string; extractor_version: number } | undefined;
+  const pageFingerprint = page && notebookProjectionFingerprint(page.title, page.content);
   const settled =
     workspace &&
     resolve(workspace.root) === resolve(input.workspaceRoot) &&
     resolve(workspace.path) === resolve(input.path) &&
     page &&
-    notebookProjectionFingerprint(page.title, page.content) === fingerprint &&
+    pageFingerprint === fingerprint &&
     receipt?.synchronized_fingerprint === fingerprint &&
     references?.source_fingerprint === fingerprint &&
     references.extractor_version === NOTEBOOK_REFERENCE_EXTRACTOR_VERSION &&
@@ -108,8 +109,8 @@ export function readNotebookPublicationInDb(
     workspace.name === input.title;
   if (
     page &&
-    notebookProjectionFingerprint(page.title, page.content) !== fingerprint &&
-    receipt?.synchronized_fingerprint !== notebookProjectionFingerprint(page.title, page.content)
+    pageFingerprint !== fingerprint &&
+    receipt?.synchronized_fingerprint !== pageFingerprint
   )
     return {
       status: 'conflict',

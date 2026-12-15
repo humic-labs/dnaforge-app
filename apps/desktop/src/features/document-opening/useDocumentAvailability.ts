@@ -29,7 +29,6 @@ export function useDocumentAvailability(
   isPackage = false
 ): DocumentAvailability | typeof checking | undefined {
   const canCheck = Boolean(workspaceRoot && path && platform().workspace?.checkDocument);
-  const refresh = useWorkspaceStore((state) => (canCheck ? state.fileTreeRefreshToken : 0));
   const [result, setResult] = useState<{
     workspaceRoot: string | undefined;
     path: string;
@@ -116,15 +115,19 @@ export function useDocumentAvailability(
         if (runtimeBlocked) check();
       }
     });
+    const stopRefresh = useWorkspaceStore.subscribe((state, previous) => {
+      if (state.fileTreeRefreshToken !== previous.fileTreeRefreshToken) check();
+    });
     watch(path);
     check();
     return () => {
       disposed = true;
+      stopRefresh();
       stopListening();
       stopRuntime();
       for (const [target, watcher] of watches) unwatch(target, watcher);
     };
-  }, [canCheck, workspaceRoot, path, refresh, isPackage]);
+  }, [canCheck, workspaceRoot, path, isPackage]);
 
   if (!path) return;
   if (!canCheck) return unchecked;

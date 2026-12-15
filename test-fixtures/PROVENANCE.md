@@ -10,6 +10,15 @@ Sources, licenses and digests below describe fixtures included in this public so
 - **License:** DNAForge-owned synthetic test data, GPL-3.0-only.
 - **SHA-256:** `79ffd866dde7571e6754b36196850f8f4bca327bc50dd67b9c24ba8943be95b5`
 
+## test-fixtures/loose-sequences/dnaforge-damaged-sequence.dnas
+
+- **Source:** DNAForge-generated FASTA-format `.dnas` file: 338 bases drawn
+  deterministically from SHA-256, with one backtick inserted at line 4,
+  column 18 to reproduce an unreadable symbol in a legacy sequence file. No
+  biological source data.
+- **License:** DNAForge-owned synthetic test data, GPL-3.0-only.
+- **SHA-256:** `8e0019804eb1bd1a9d85db05b19b4288e77ce6852a38d29b6951d673b9508143`
+
 ## test-fixtures/import-formats/pUC19.dna
 
 - **Source:** Original biological pUC19 SnapGene binary from

@@ -1271,7 +1271,10 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     }
   });
 
-  it('dispatches all five required remote HTTP reads on a jump whose pan lead overlaps the current collar', async () => {
+  it.each([
+    { name: 'dispatches all five required remote HTTP reads before pan lookahead', entersLead: false },
+    { name: 'dispatches the queued pan-lead read when the camera enters its tile', entersLead: true },
+  ])('$name', async ({ entersLead }) => {
     const started: Array<{
       level: number;
       index: number;
@@ -1339,6 +1342,18 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
       expect(queue?.active.every((entry) => entry.purpose === 'current')).toBe(true);
       expect(queue?.queued.some((entry) => entry.purpose === 'pan-lead')).toBe(true);
       expect(queue?.queued.some((entry) => entry.level > 0)).toBe(true);
+      if (entersLead) {
+        const lead = queue.queued.find(
+          (entry) => entry.kind === 'alignment' && entry.level === 0 && entry.purpose === 'pan-lead'
+        )!;
+        expect(lead).toBeDefined();
+        const start = lead.tileIndex * tileSpanBp(lead.level);
+        driver.presentViewport({ start: start + 1, end: start + tileSpanBp(lead.level) - 1 }, 2204);
+        await flushMicrotasks();
+        expect(started).toHaveLength(6);
+        expect(started.at(-1)).toMatchObject({ level: lead.level, index: lead.tileIndex });
+        return;
+      }
       for (const item of started.filter(({ index }) => index !== 1_904_596))
         item.result.resolve(response(item.level, item.index));
       await flushFeedCycle();
@@ -1529,6 +1544,57 @@ describe('TileEngineDriver  P5 engine-as-data-source)', () => {
     } finally {
       driver.dispose();
       for (const result of started) result.resolve({ ok: true, status: 200, body: {} });
+      await flushMicrotasks();
+    }
+  });
+
+  it('starts a queued alignment tile when zoom makes it visible with a free request slot', async () => {
+    const assembly = buildAssembly('zoom', 'zoom', [
+      { id: 'chr1', displayName: 'chr1', length: 2048, cytobands: [] },
+    ]);
+    const olderCoverage = deferred<void>();
+    const respond = fakeTransport();
+    const currentTile = vi.fn();
+    const fetchImpl: typeof fetch = async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      const [, , kind, level, index] = path.split('/');
+      if (path === '/tiles/coverage-assembly/0/1') await olderCoverage.promise;
+      if (path === '/tiles/alignment/1/0') currentTile();
+      const result = await respond(
+        {
+          kind: kind as Parameters<TileTransport>[0]['kind'],
+          level: Number(level),
+          tileIndex: Number(index),
+          body: JSON.parse(String(init?.body)),
+        },
+        init!.signal!
+      );
+      return Response.json(result.body, { status: result.status });
+    };
+    const driver = new TileEngineDriver({
+      assembly,
+      source: { bamPath: '/local/reads.bam' },
+      baseUrl: 'http://sidecar',
+      onFeed: () => undefined,
+      fetchImpl,
+      corridorFloorLoader: async () => null,
+    });
+    try {
+      driver.setViewport({ start: 64, end: 576 }, 512);
+      await flushFeedCycle();
+      const queue = driver.debugSnapshot().transportQueue;
+      expect(currentTile).not.toHaveBeenCalled();
+      expect(queue.active).toHaveLength(1);
+      expect(queue.queued).toContainEqual(
+        expect.objectContaining({ kind: 'alignment', level: 1, purpose: 'coarser' })
+      );
+
+      driver.setViewport({ start: 0, end: 640 }, 512);
+      await flushMicrotasks();
+      expect(currentTile).toHaveBeenCalledTimes(1);
+    } finally {
+      driver.dispose();
+      olderCoverage.resolve();
       await flushMicrotasks();
     }
   });

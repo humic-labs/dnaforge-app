@@ -1,0 +1,851 @@
+name: Desktop release
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    branches: [dev]
+    paths:
+      - .github/workflows/desktop-release.yml
+      - .github/workflows/desktop-native-update.yml
+      - .github/actions/desktop-release-tools/**
+      - scripts/release/**
+      - scripts/lib/desktop-native-release-state.mjs
+      - scripts/lib/patch-update-feed-base.mjs
+      - scripts/lib/update-acceptance-outage.mjs
+      - scripts/lib/semver.mjs
+      - scripts/lib/macos-signing-identity.mjs
+      - scripts/lib/macos-signing-keychain.mjs
+      - scripts/lib/apple-stapler-retry.mjs
+      - scripts/lib/packaged-main-graph.mjs
+      - apps/desktop/scripts/verify-windows-install-smoke.ps1
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  SIDECAR_UV_VERSION: '0.13.5'
+jobs:
+  select:
+    name: Select the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.select.outputs.version }}
+      signed: ${{ steps.select.outputs.signed }}
+      channel: ${{ steps.select.outputs.channel }}
+      publication: ${{ steps.select.outputs.publication }}
+      prefix: ${{ steps.select.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = tag ]; then
+            version="${REF_NAME#v}"
+            node scripts/release/set-desktop-version.mjs "$version" >/dev/null
+            git checkout -- apps/desktop/package.json
+            git fetch --no-tags origin '+refs/heads/dev:refs/remotes/origin/dev' '+refs/heads/prod:refs/remotes/origin/prod' '+refs/heads/release/*:refs/remotes/origin/release/*'
+            if [ -z "$(git branch -r --contains "$SHA" --format='%(refname:short)' | grep -E '^origin/(dev|prod|release/.+)$' || true)" ]; then
+              echo "::error::$REF_NAME ($SHA) is not on dev, prod or a release branch."
+              exit 1
+            fi
+            signed=true
+          else
+            version=0.0.0-rc.0
+            signed=false
+          fi
+          case "$version" in *-*) channel=closed_beta ;; *) channel=prod ;; esac
+          publication=none
+          prefix=
+          if [ "$signed" = true ] && [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            publication=customer
+          elif [ "$signed" = true ] && [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            publication=dry-run
+            prefix="dryrun/$version/run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/"
+          fi
+          {
+            echo "version=$version"
+            echo "signed=$signed"
+            echo "channel=$channel"
+            echo "publication=$publication"
+            echo "prefix=$prefix"
+          } >> "$GITHUB_OUTPUT"
+          previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-rc.*' "$SHA^" 2>/dev/null || true)
+          {
+            echo "## Desktop release $version"
+            echo
+            echo "Commit \`$SHA\`. Signed: $signed. Publication: $publication${prefix:+ (candidates bucket, \`$prefix\`)}."
+            echo
+            if [ -n "$previous" ]; then
+              echo "### Workflow and release-script changes since $previous"
+              echo
+              echo '```'
+              git diff --stat "$previous" "$SHA" -- .github scripts/release scripts/lib || true
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    needs: select
+    environment: ${{ needs.select.outputs.signed == 'true' && 'desktop-signing' || '' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest, nuitka-jobs: '1', timeout: 300 }
+          - { arch: x64, runner: macos-15-intel, nuitka-jobs: '2', timeout: 330 }
+    env:
+      VERSION: ${{ needs.select.outputs.version }}
+      SIGNED: ${{ needs.select.outputs.signed }}
+      ARCH: ${{ matrix.arch }}
+      SIDECAR_NUITKA_JOBS: ${{ matrix.nuitka-jobs }}
+      RELEASE_SOURCE_SHA: ${{ github.sha }}
+      DNAFORGE_DISTRIBUTION: official
+      DNAFORGE_RELEASE_BUILD: ${{ needs.select.outputs.signed == 'true' && '1' || '' }}
+      DNAFORGE_RELEASE_CHANNEL: ${{ needs.select.outputs.channel }}
+      DNAFORGE_BUILD_TAG: v${{ needs.select.outputs.version }}
+      DNAFORGE_UPDATE_CHANNEL: stable
+      DNAFORGE_MAC_TEAM_ID_CUTOVER: '0'
+      DNAFORGE_MAC_EXPECTED_SIGNER: ${{ vars.DNAFORGE_MAC_EXPECTED_SIGNER || 'humic' }}
+      DNAFORGE_MACOS_VULKAN_LOADER_REQUIRED: '1'
+      VITE_BENCHLING_FILE_MIGRATION_ENABLED: '1'
+      DNAFORGE_QUALIFICATION_EPHEMERAL_AUTH: '0'
+      DNAFORGE_HOSTED_AI_RELEASE_A_DISABLED: '1'
+      DNAFORGE_RELEASE_B_HOSTED: ${{ vars.DNAFORGE_RELEASE_B_HOSTED }}
+      DNAFORGE_HOSTED_AI_GATEWAY_URL: ${{ vars.DNAFORGE_HOSTED_AI_GATEWAY_URL }}
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+      VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+      POSTHOG_API_KEY: ${{ secrets.POSTHOG_KEY }}
+      VITE_POSTHOG_API_KEY: ${{ secrets.POSTHOG_KEY }}
+      TELEMETRY_ACTOR_ASSERTION_PUBLIC_KEY: ${{ secrets.TELEMETRY_ACTOR_ASSERTION_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: ${{ env.SIDECAR_UV_VERSION }}
+          enable-cache: false
+      - name: Install security-patched Python
+        run: node scripts/ci-setup-secure-python.mjs --version 3.12 --arch "$ARCH"
+      - name: Stamp the version
+        run: node scripts/release/set-desktop-version.mjs "$VERSION"
+      - run: pnpm install --frozen-lockfile
+      - &electron-version
+        id: electron
+        name: Read the Electron version
+        shell: bash
+        run: echo "version=$(node -p "require('electron/package.json').version")" >> "$GITHUB_OUTPUT"
+      - &electron-cache-restore
+        id: electron-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: &electron-cache ${{ runner.temp }}/electron-download-cache
+          key: &electron-cache-key desktop-release-electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
+      - &electron-download
+        name: Download Electron, retrying transient failures
+        shell: bash
+        env:
+          electron_config_cache: *electron-cache
+        run: |
+          for delay in 15 30 45 60 75 0; do
+            node node_modules/electron/install.js && exit 0
+            sleep "$delay"
+          done
+          exit 1
+      - &electron-cache-save
+        if: steps.electron-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: *electron-cache
+          key: *electron-cache-key
+      - name: Build the Vulkan loader from pinned sources
+        run: |
+          set -euo pipefail
+          node scripts/release/build-macos-vulkan-loader.mjs --arch "$ARCH" --out "$RUNNER_TEMP/vulkan-loader"
+          {
+            echo "DNAFORGE_MACOS_VULKAN_LOADER_DIR=$RUNNER_TEMP/vulkan-loader"
+            echo "DNAFORGE_PACKAGING_RECIPE_SHA256=$(shasum -a 256 scripts/release/build-macos-vulkan-loader.mjs | cut -d' ' -f1)"
+          } >> "$GITHUB_ENV"
+      - working-directory: apps/desktop
+        run: node scripts/ensure-dugite-git.cjs
+      - name: Build the sidecar from locked sources
+        env:
+          ARCH_OVERRIDE: ${{ matrix.arch == 'x64' && 'x86_64' || 'arm64' }}
+        run: bash apps/api/scripts/build-sidecar.sh
+      - name: Verify the sidecar
+        run: |
+          set -euo pipefail
+          triple=${{ matrix.arch == 'x64' && 'x86_64-apple-darwin' || 'aarch64-apple-darwin' }}
+          dir="apps/desktop/resources/binaries/waypoint-api-$triple"
+          node scripts/sidecar-build-receipt.cjs verify --repo-root "$GITHUB_WORKSPACE" --sidecar-dir "$GITHUB_WORKSPACE/$dir" --target "$triple"
+          python apps/api/scripts/verify_sidecar_architecture.py --target "$triple" --binary "$dir/waypoint-api"
+          sync=(uv sync --locked --inexact --extra sidecar --extra genome --python "$VIRTUAL_ENV/bin/python")
+          (cd apps/api && { "${sync[@]}" --offline || UV_HTTP_RETRIES=8 "${sync[@]}"; })
+      - working-directory: apps/desktop
+        run: node scripts/build-helpers.cjs dna-indexer dna-coverage
+      - run: ./apps/desktop/scripts/bundle-bio-tools.sh
+      - name: Rebuild native modules
+        working-directory: apps/desktop
+        env:
+          EXPLICIT_REBUILD: '1'
+          ARCH: ${{ matrix.arch == 'x64' && 'x64' || '' }}
+        run: node scripts/rebuild-native.cjs
+      - name: Build app bundles
+        working-directory: apps/desktop
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npx electron-vite build
+      - name: Prepare the signing keychain
+        if: env.SIGNED == 'true'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTS }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+        run: node scripts/release/prepare-macos-signing-keychain.mjs
+      - name: Package the signed app
+        if: env.SIGNED == 'true'
+        working-directory: apps/desktop
+        env:
+          WAYPOINT_SKIP_NOTARIZE: '1'
+          CSC_FOR_PULL_REQUEST: 'true'
+        run: |
+          set -euo pipefail
+          node scripts/run-electron-builder.cjs --mac zip "--$ARCH" --publish never --config electron-builder.yml --config.detectUpdateChannel=false
+          app=$(find dist-electron -maxdepth 2 -name DNAForge.app -type d | head -1)
+          test -n "$app" && test -f "$app/Contents/Resources/app-update.yml"
+          echo "APP=$PWD/$app" >> "$GITHUB_ENV"
+      - name: Verify the package
+        if: env.SIGNED == 'true'
+        working-directory: apps/desktop
+        run: node scripts/verify-package.cjs --arch "$ARCH" --expected-source-commit "$(git rev-parse HEAD)" --require-release-stamp --hosted-release-mode
+      - name: Notarize the app, build the DMG and ZIP, notarize the DMG
+        if: env.SIGNED == 'true'
+        working-directory: apps/desktop
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          node --input-type=module -e "import { verifyNotaryTeam } from '../../scripts/lib/macos-signing-identity.mjs'; verifyNotaryTeam(process.env.DNAFORGE_MAC_EXPECTED_SIGNER, process.env.APPLE_TEAM_ID)"
+          if [ "$ARCH" = arm64 ]; then dmg="DNAForge-$VERSION-arm64.dmg"; zip="DNAForge-$VERSION-arm64-mac.zip"; else dmg="DNAForge-$VERSION.dmg"; zip="DNAForge-$VERSION-mac.zip"; fi
+          node scripts/notarize-app.cjs "$APP"
+          node ../../scripts/release/verified-macos-container.mjs "$APP" "dist-electron/$dmg" "dist-electron/$zip"
+          node scripts/run-electron-builder.cjs --mac zip "--$ARCH" --prepackaged "$APP" --publish never --config electron-builder.yml --config.detectUpdateChannel=false
+          node ../../scripts/release/verified-macos-container.mjs --verify-zip dist-electron/container-integrity.json "dist-electron/$zip"
+          ../../scripts/release/notarize-dmg.sh "dist-electron/$dmg"
+          node ../../scripts/release/finalize-macos-update-manifest.mjs --manifest dist-electron/latest-mac.yml --artifact-directory dist-electron
+          codesign -dvv "$APP" 2>&1 | grep -qx 'TeamIdentifier=Q2CH437K54'
+          spctl -a -vvv -t exec "$APP" 2>&1 | grep -q 'source=Notarized Developer ID'
+          spctl -a -vvv -t open --context context:primary-signature "dist-electron/$dmg" 2>&1 | grep -q 'source=Notarized Developer ID'
+          xcrun stapler validate "dist-electron/$dmg"
+          stage="$RUNNER_TEMP/stage"
+          mkdir -p "$stage"
+          cp "dist-electron/$dmg" "dist-electron/$zip" "dist-electron/$zip.blockmap" dist-electron/container-integrity.json "$stage/"
+          cp dist-electron/latest-mac.yml "$stage/latest-mac-$ARCH.yml"
+          cp "$RUNNER_TEMP/notarytool-submit-$dmg.json" "$stage/"
+          (cd "$stage" && shasum -a 256 -- * > "SHA256SUMS-macos-$ARCH")
+          echo "STAGE=$stage" >> "$GITHUB_ENV"
+      - name: Remove the signing keychain
+        if: always() && env.SIGNED == 'true'
+        continue-on-error: true
+        run: node scripts/release/prepare-macos-signing-keychain.mjs --cleanup
+      - if: env.SIGNED == 'true'
+        uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
+        with:
+          subject-path: |
+            ${{ env.STAGE }}/*.dmg
+            ${{ env.STAGE }}/*.zip
+      - if: env.SIGNED == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-macos-${{ matrix.arch }}-${{ needs.select.outputs.version }}
+          path: ${{ env.STAGE }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+      - name: Upload the candidate
+        if: env.SIGNED == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.CANDIDATE_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CANDIDATE_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          BUCKET: ${{ secrets.CANDIDATE_R2_BUCKET_NAME }}
+          ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          for attempt in 1 2 3; do
+            aws s3 cp "$STAGE" "s3://$BUCKET/desktop/$VERSION/run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT/macos-$ARCH/" --recursive --endpoint-url "https://$ACCOUNT.r2.cloudflarestorage.com" --only-show-errors && exit 0
+            echo "::warning::Candidate upload attempt $attempt failed"
+            [ "$attempt" = 3 ] || sleep $((attempt * 30))
+          done
+          exit 1
+
+  windows:
+    name: Windows x64
+    needs: select
+    environment: ${{ needs.select.outputs.signed == 'true' && 'desktop-signing' || '' }}
+    runs-on: windows-latest
+    timeout-minutes: 330
+    defaults:
+      run:
+        shell: pwsh
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.select.outputs.version }}
+      SIGNED: ${{ needs.select.outputs.signed }}
+      SIDECAR_NUITKA_JOBS: '3'
+      RELEASE_SOURCE_SHA: ${{ github.sha }}
+      NODE_OPTIONS: --max-old-space-size=8192
+      npm_config_arch: x64
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+      ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: true
+      PYTHON: python
+      DNAFORGE_DISTRIBUTION: official
+      DNAFORGE_RELEASE_BUILD: ${{ needs.select.outputs.signed == 'true' && '1' || '' }}
+      DNAFORGE_RELEASE_CHANNEL: ${{ needs.select.outputs.channel }}
+      DNAFORGE_BUILD_TAG: v${{ needs.select.outputs.version }}
+      DNAFORGE_UPDATE_CHANNEL: stable
+      DNAFORGE_MAC_TEAM_ID_CUTOVER: '0'
+      VITE_BENCHLING_FILE_MIGRATION_ENABLED: '1'
+      DNAFORGE_QUALIFICATION_EPHEMERAL_AUTH: '0'
+      DNAFORGE_HOSTED_AI_RELEASE_A_DISABLED: '1'
+      DNAFORGE_RELEASE_B_HOSTED: ${{ vars.DNAFORGE_RELEASE_B_HOSTED }}
+      DNAFORGE_HOSTED_AI_GATEWAY_URL: ${{ vars.DNAFORGE_HOSTED_AI_GATEWAY_URL }}
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+      VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+      POSTHOG_API_KEY: ${{ secrets.POSTHOG_KEY }}
+      VITE_POSTHOG_API_KEY: ${{ secrets.POSTHOG_KEY }}
+      TELEMETRY_ACTOR_ASSERTION_PUBLIC_KEY: ${{ secrets.TELEMETRY_ACTOR_ASSERTION_PUBLIC_KEY }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: ${{ env.SIDECAR_UV_VERSION }}
+          enable-cache: false
+      - name: Install security-patched Python
+        run: node scripts/ci-setup-secure-python.mjs --version 3.12 --arch x64
+      - name: Stamp the version
+        run: node scripts/release/set-desktop-version.mjs $env:VERSION
+      - run: pnpm install --frozen-lockfile
+      - *electron-version
+      - *electron-cache-restore
+      - *electron-download
+      - *electron-cache-save
+      - name: Build app bundles
+        working-directory: apps/desktop
+        run: pnpm exec electron-vite build
+      - name: Build the sidecar from locked sources
+        run: |
+          node apps/desktop/scripts/build-windows-sidecar.cjs --force
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/sidecar-build-receipt.cjs verify --repo-root $env:GITHUB_WORKSPACE --sidecar-dir apps/desktop/resources/binaries/waypoint-api-x86_64-pc-windows-msvc --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884
+        with:
+          msystem: MINGW64
+          release: false
+          cache: false
+          update: true
+          install: base-devel diffutils tar gzip curl make mingw-w64-x86_64-binutils mingw-w64-x86_64-gcc
+      - working-directory: apps/api
+        run: |
+          $sync = @('sync', '--locked', '--inexact', '--extra', 'sidecar', '--python', "$env:VIRTUAL_ENV/Scripts/python.exe")
+          uv @sync --offline
+          if ($LASTEXITCODE -ne 0) { $env:UV_HTTP_RETRIES = '8'; uv @sync }
+      - name: Build native tools
+        run: ./scripts/release/windows-build-operations.ps1 native-helpers
+      - name: Build the signed installer
+        if: env.SIGNED == 'true'
+        working-directory: apps/desktop
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          node scripts/run-electron-builder.cjs --win nsis --publish never --config electron-builder.yml --config.detectUpdateChannel=false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify the signature and package, stage
+        if: env.SIGNED == 'true'
+        run: ./scripts/release/windows-build-operations.ps1 verify-stage
+      - if: env.SIGNED == 'true'
+        uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
+        with:
+          subject-path: ${{ env.STAGE }}/*.exe
+      - if: env.SIGNED == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-windows-x64-${{ needs.select.outputs.version }}
+          path: ${{ env.STAGE }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+      - name: Upload the candidate
+        if: env.SIGNED == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.CANDIDATE_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CANDIDATE_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          BUCKET: ${{ secrets.CANDIDATE_R2_BUCKET_NAME }}
+          ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          foreach ($attempt in 1..3) {
+            aws s3 cp $env:STAGE "s3://$env:BUCKET/desktop/$env:VERSION/run-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT/windows-x64/" --recursive --endpoint-url "https://$env:ACCOUNT.r2.cloudflarestorage.com" --only-show-errors
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            Write-Output "::warning::Candidate upload attempt $attempt failed"
+            if ($attempt -lt 3) { Start-Sleep -Seconds (30 * $attempt) }
+          }
+          exit 1
+
+  qualify_macos:
+    name: Qualify macOS ${{ matrix.arch }} install
+    needs: [select, macos]
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.macos.result == 'success' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions: { contents: read }
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-latest }
+          - { arch: x64, runner: macos-15-intel }
+    env:
+      VERSION: ${{ needs.select.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      GH_TOKEN: ${{ github.token }}
+      UPDATE_MIRROR_REPO: ${{ vars.UPDATE_MIRROR_REPO }}
+      UPDATE_MIRROR_PAGES_URL: ${{ vars.UPDATE_MIRROR_PAGES_URL }}
+      DNAFORGE_MAC_EXPECTED_SIGNER: ${{ vars.DNAFORGE_MAC_EXPECTED_SIGNER || 'humic' }}
+      WAYPOINT_E2E_FORCE_SWIFTSHADER: ${{ matrix.arch == 'x64' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version-file: .nvmrc }
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Stamp the version
+        run: node scripts/release/set-desktop-version.mjs "$VERSION"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-macos-${{ matrix.arch }}-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/candidate
+      - name: Check the candidate against its SHA256SUMS and fetch the current Stable installer
+        run: node scripts/release/desktop-qualify.mjs prepare-macos "$RUNNER_TEMP/candidate"
+      - name: Fresh install, launch, quit, and install over the current Stable
+        env:
+          DIRECT_INSTALL_EVIDENCE_DIR: ${{ runner.temp }}/evidence
+          DIRECT_INSTALL_STARTUP_TIMEOUT: '300'
+          DIRECT_INSTALL_SOURCE_SHA: ${{ github.sha }}
+          DIRECT_INSTALL_ARCH: ${{ matrix.arch }}
+          DNAFORGE_ACCEPTANCE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./scripts/release/verify-macos-direct-download-install.sh "$CANDIDATE_DMG" "$VERSION" "$PREVIOUS_DMG" "$STABLE"
+      - name: Verify the signed disk image and extract the app it installs
+        run: |
+          set -euo pipefail
+          node scripts/release/verify-macos-signed-artifact.mjs dmg "$DNAFORGE_MAC_EXPECTED_SIGNER" "$CANDIDATE_DMG"
+          node scripts/release/desktop-qualify.mjs extract-macos
+      - name: Verify the signed app it installs
+        run: node scripts/release/verify-macos-signed-artifact.mjs app "$DNAFORGE_MAC_EXPECTED_SIGNER" "$WAYPOINT_APP_PATH"
+      - name: Installed sidecar, real computation and clean quit
+        env:
+          VERIFY_TIMEOUT: '300'
+          STARTUP_BUDGET: '300'
+          VERIFY_EXPECTED_VERSION: ${{ needs.select.outputs.version }}
+          VERIFY_OUTPUT_DIR: ${{ runner.temp }}/evidence
+        run: |
+          set -euo pipefail
+          ./scripts/release/verify-packaged-app.sh | tee "$RUNNER_TEMP/evidence/retained.log"
+      - name: Damaged-sequence recovery in the installed app
+        env:
+          DNAFORGE_EXPECTED_PACKAGED_VERSION: ${{ needs.select.outputs.version }}
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/evidence/sequence-recovery-results.json
+          PLAYWRIGHT_HTML_REPORT: ${{ runner.temp }}/evidence/sequence-recovery-html
+        run: |
+          set -euo pipefail
+          pnpm exec playwright test --config e2e/electron/playwright.packaged-sequence-recovery.config.ts --reporter=list,json,html --output="$RUNNER_TEMP/evidence/sequence-recovery-artifacts"
+          node scripts/release/desktop-qualify.mjs require-playwright "$PLAYWRIGHT_JSON_OUTPUT_NAME"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-qualify-macos-${{ matrix.arch }}-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 90
+
+  qualify_telemetry:
+    name: Qualify telemetry from the signed macOS app
+    needs: [select, macos]
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.macos.result == 'success' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions: { contents: read }
+    env:
+      VERSION: ${{ needs.select.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version-file: .nvmrc }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-macos-arm64-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/candidate
+      - name: Mount the signed app and read its baked telemetry route
+        run: node scripts/release/desktop-qualify.mjs prepare-telemetry "$RUNNER_TEMP/candidate"
+      - name: Drive a real session in the signed app through the canary proxy
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/evidence/telemetry-playwright.json
+          DNAFORGE_TELEMETRY_SCREENSHOT_PATH: ${{ runner.temp }}/evidence/packaged-settings-privacy.png
+        run: |
+          set -euo pipefail
+          pnpm exec playwright test --config e2e/electron/playwright.packaged.config.ts e2e/electron/telemetry-ingestion-canary.e2e.ts --workers=1 --reporter=list,json
+          node scripts/release/desktop-qualify.mjs require-playwright "$PLAYWRIGHT_JSON_OUTPUT_NAME"
+      - name: Apply the release telemetry checks to the session PostHog accepted
+        run: node scripts/release/desktop-qualify.mjs require-telemetry-session
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-qualify-telemetry-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 90
+      - if: always()
+        run: node scripts/release/desktop-qualify.mjs cleanup-telemetry
+
+  qualify_windows:
+    name: Qualify Windows x64 install
+    needs: [select, windows]
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.windows.result == 'success' }}
+    runs-on: windows-latest
+    timeout-minutes: 75
+    permissions: { contents: read }
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.select.outputs.version }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: { node-version-file: .nvmrc }
+      - uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39
+        with:
+          version: ${{ env.SIDECAR_UV_VERSION }}
+          enable-cache: false
+      - name: Install the security-patched Python the sidecar pins
+        run: |
+          $python = (Get-Content apps/api/.python-version -Raw).Trim()
+          node scripts/ci-setup-secure-python.mjs --version $python --arch x64
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Stamp the version
+        run: node scripts/release/set-desktop-version.mjs $env:VERSION
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: desktop-windows-x64-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/candidate
+      - name: Check the candidate against its SHA256SUMS
+        run: node scripts/release/desktop-qualify.mjs prepare-windows "$env:RUNNER_TEMP/candidate"
+      - name: Verify the Authenticode signature
+        run: |
+          $sig = Get-AuthenticodeSignature -LiteralPath $env:INSTALLER
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike '*Humic Labs Inc.*') {
+            throw "Installer signature is not a valid Humic Labs Inc. signature: $($sig.Status)"
+          }
+      - name: Prepare annotation databases
+        timeout-minutes: 20
+        run: node scripts/release/desktop-qualify.mjs prepare-databases "$env:RUNNER_TEMP/annotation-data"
+      - name: Fresh install, launch, sidecar and real computation
+        run: |
+          pwsh -NoLogo -NoProfile -File ./apps/desktop/scripts/verify-windows-install-smoke.ps1 -InstallerPath $env:INSTALLER -StartupSeconds 300 -LogDir "$env:RUNNER_TEMP/evidence" -AnnotationDataDir "$env:RUNNER_TEMP/annotation-data" -UseDefaultInstallDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-qualify-windows-x64-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 90
+
+  stage:
+    name: Prepare the release plan
+    needs: [select, macos, windows, qualify_macos, qualify_telemetry, qualify_windows]
+    if: ${{ !cancelled() && needs.select.outputs.publication != 'none' && needs.select.result == 'success' && needs.macos.result == 'success' && needs.windows.result == 'success' && needs.qualify_macos.result == 'success' && needs.qualify_telemetry.result == 'success' && needs.qualify_windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read, actions: read }
+    env: &publication
+      VERSION: ${{ needs.select.outputs.version }}
+      DESKTOP_PUBLICATION_MODE: ${{ needs.select.outputs.publication }}
+      DESKTOP_PUBLICATION_PREFIX: ${{ needs.select.outputs.prefix }}
+      UPDATE_MIRROR_REPO: ${{ vars.UPDATE_MIRROR_REPO }}
+      UPDATE_MIRROR_PAGES_URL: ${{ vars.UPDATE_MIRROR_PAGES_URL }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ needs.select.outputs.version }}', plan: 'false' }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          node scripts/release/desktop-native-release.mjs prepare "$VERSION" "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/release-plan"
+          cat "$RUNNER_TEMP/release-plan/approval.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-plan-${{ needs.select.outputs.version }}
+          path: ${{ runner.temp }}/release-plan
+          if-no-files-found: error
+          retention-days: 90
+
+  approve:
+    needs: [select, stage]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.stage.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: desktop-production
+      url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - env:
+          VERSION: ${{ needs.select.outputs.version }}
+          PUBLICATION: ${{ needs.select.outputs.publication }}
+        run: echo "Approved $VERSION for $PUBLICATION publication to beta and stable."
+
+  beta:
+    needs: [select, stage, approve]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.stage.result == 'success' && needs.approve.result == 'success' }}
+    environment: &publisher desktop-publish
+    concurrency: &manifests
+      group: ${{ needs.select.outputs.publication == 'customer' && 'desktop-publish-manifests' || format('desktop-dry-run-{0}', github.run_id) }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read, actions: read }
+    env: *publication
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - id: tools
+        uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ needs.select.outputs.version }}', plan: 'false' }
+      - &mirror-token
+        id: mirror
+        if: needs.select.outputs.publication == 'customer'
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        with:
+          app-id: ${{ vars.UPDATE_MIRROR_APP_ID }}
+          private-key: ${{ secrets.UPDATE_MIRROR_APP_PRIVATE_KEY }}
+          owner: ${{ steps.tools.outputs.mirror-owner }}
+          repositories: ${{ steps.tools.outputs.mirror-name }}
+          permission-contents: write
+      - &telemetry-gate
+        name: Require production telemetry from this exact build
+        env:
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_READONLY_API_KEY }}
+          POSTHOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+        run: |
+          attempts=1
+          [ "$DESKTOP_PUBLICATION_MODE" = customer ] && attempts=20
+          for attempt in $(seq "$attempts"); do
+            if node scripts/release/require-release-telemetry-proof.mjs --version "$VERSION"; then exit 0; fi
+            [ "$attempt" = "$attempts" ] || sleep 30
+          done
+          [ "$DESKTOP_PUBLICATION_MODE" = dry-run ] || exit 1
+          echo "::warning::DRY RUN: the telemetry gate would block a customer release of this build."
+      - name: Seed the dry-run prefix with the current customer feeds
+        if: needs.select.outputs.publication == 'dry-run'
+        env: &writer
+          GH_TOKEN: ${{ github.token }}
+          MIRROR_TOKEN: ${{ steps.mirror.outputs.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          CANDIDATE_R2_BUCKET_NAME: ${{ secrets.CANDIDATE_R2_BUCKET_NAME }}
+          R2_BUCKET_NAME: ${{ needs.select.outputs.publication == 'customer' && secrets.R2_BUCKET_NAME || needs.select.outputs.publication == 'dry-run' && secrets.CANDIDATE_R2_BUCKET_NAME || '' }}
+          AWS_ACCESS_KEY_ID: ${{ needs.select.outputs.publication == 'customer' && secrets.R2_ACCESS_KEY_ID || needs.select.outputs.publication == 'dry-run' && secrets.CANDIDATE_R2_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ needs.select.outputs.publication == 'customer' && secrets.R2_SECRET_ACCESS_KEY || needs.select.outputs.publication == 'dry-run' && secrets.CANDIDATE_R2_SECRET_ACCESS_KEY || '' }}
+          AWS_DEFAULT_REGION: auto
+          DESKTOP_NATIVE_PLAN: ${{ runner.temp }}/plan/native-plan.json
+        run: node scripts/release/desktop-publication-artifacts.mjs seed "$VERSION"
+      - name: Publish the beta channel on both update authorities
+        env: *writer
+        run: node scripts/release/desktop-publish-channel.mjs --channel beta --version "$VERSION" --dir "$RUNNER_TEMP/artifacts"
+
+  native_canary:
+    needs: [select, approve, beta]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.approve.result == 'success' && needs.beta.result == 'success' }}
+    uses: ./.github/workflows/desktop-native-update.yml
+    with:
+      version: ${{ needs.select.outputs.version }}
+      mode: canary
+      publication: ${{ needs.select.outputs.publication }}
+      prefix: ${{ needs.select.outputs.prefix }}
+      publisher_environment: *publisher
+      expected_signer: ${{ vars.DNAFORGE_MAC_EXPECTED_SIGNER || 'humic' }}
+    secrets: inherit
+    permissions: { contents: read, actions: read }
+
+  stable:
+    needs: [select, beta, native_canary]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.beta.result == 'success' && needs.native_canary.result == 'success' }}
+    environment: *publisher
+    concurrency: *manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: read, actions: read }
+    env: *publication
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - id: tools
+        uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ needs.select.outputs.version }}' }
+      - *mirror-token
+      - *telemetry-gate
+      - name: Move Stable to the canary-certified build on both update authorities
+        env: *writer
+        run: node scripts/release/desktop-publish-channel.mjs --channel stable --version "$VERSION" --dir "$RUNNER_TEMP/artifacts"
+
+  native_production:
+    needs: [select, stable]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.stable.result == 'success' }}
+    uses: ./.github/workflows/desktop-native-update.yml
+    with:
+      version: ${{ needs.select.outputs.version }}
+      mode: production
+      publication: ${{ needs.select.outputs.publication }}
+      prefix: ${{ needs.select.outputs.prefix }}
+      publisher_environment: *publisher
+      expected_signer: ${{ vars.DNAFORGE_MAC_EXPECTED_SIGNER || 'humic' }}
+    secrets: inherit
+    permissions: { contents: read, actions: read }
+
+  finalize:
+    needs: [select, native_production]
+    if: ${{ !cancelled() && needs.select.result == 'success' && needs.native_production.result == 'success' }}
+    environment: *publisher
+    concurrency: *manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: write, actions: read }
+    env: *publication
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - id: tools
+        uses: ./.github/actions/desktop-release-tools
+        with: { version: '${{ needs.select.outputs.version }}' }
+      - *mirror-token
+      - *telemetry-gate
+      - name: Confirm production on both authorities and mark the mirror release latest
+        env: *writer
+        run: node scripts/release/desktop-native-release.mjs finalize "$VERSION" "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/plan/native-plan.json"
+      - name: GitHub Release for the tag
+        if: needs.select.outputs.publication == 'customer'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/artifacts"
+          cat "$dir"/SHA256SUMS-* > "$RUNNER_TEMP/SHA256SUMS"
+          {
+            echo "Signed DNAForge $VERSION for macOS and Windows."
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/SHA256SUMS"
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+          if ! gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release create "v$VERSION" --verify-tag --draft --title "DNAForge $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft)" = true ]; then
+            gh release upload "v$VERSION" --clobber "$dir"/*.dmg "$dir"/*.zip "$dir"/*.blockmap "$dir"/*.exe "$dir"/latest*.yml "$RUNNER_TEMP/SHA256SUMS"
+            gh release edit "v$VERSION" --draft=false --latest
+          fi
+
+  restore_stable:
+    if: ${{ always() && needs.native_canary.result == 'success' && (needs.stable.result != 'success' || needs.native_production.result != 'success') }}
+    needs: [select, native_canary, stable, native_production]
+    uses: ./.github/workflows/desktop-native-update.yml
+    with:
+      version: ${{ needs.select.outputs.version }}
+      mode: restore
+      publication: ${{ needs.select.outputs.publication }}
+      prefix: ${{ needs.select.outputs.prefix }}
+      publisher_environment: *publisher
+    secrets: inherit
+    permissions: { contents: read, actions: read }
+
+  release_verdict:
+    if: ${{ always() }}
+    needs:
+      - select
+      - macos
+      - windows
+      - qualify_macos
+      - qualify_telemetry
+      - qualify_windows
+      - stage
+      - approve
+      - beta
+      - native_canary
+      - stable
+      - native_production
+      - finalize
+      - restore_stable
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: { RELEASE_RESULTS: '${{ toJSON(needs) }}' }
+        run: |
+          node --input-type=module <<'NODE'
+          const jobs = JSON.parse(process.env.RELEASE_RESULTS);
+          const publication = jobs.select.outputs?.publication ?? 'none';
+          const qualifying = ['qualify_macos', 'qualify_telemetry', 'qualify_windows'];
+          const publishing = ['stage', 'approve', 'beta', 'native_canary', 'stable', 'native_production', 'finalize'];
+          const expected = Object.fromEntries(['select', 'macos', 'windows'].map((name) => [name, 'success']));
+          for (const name of [...qualifying, ...publishing]) expected[name] = publication === 'none' ? 'skipped' : 'success';
+          expected.restore_stable = 'skipped';
+          for (const [name, result] of Object.entries(expected)) {
+            if (jobs[name]?.result !== result) throw new Error(`Incomplete desktop release: ${name}=${jobs[name]?.result}; required ${result}`);
+          }
+          console.log(publication === 'none'
+            ? 'Signed artifacts built; this run publishes nothing.'
+            : publication === 'dry-run'
+              ? `DRY RUN complete under ${jobs.select.outputs.prefix} in the candidates bucket. Native installed-update lanes were NOT exercised and nothing reached customers.`
+              : 'All signed-artifact, install qualification, approval, native update and publication jobs completed.');
+          NODE

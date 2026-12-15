@@ -484,6 +484,24 @@ export function ReferenceGenomePicker({
   useEffect(() => {
     if (!open) return;
     const generation = ++openLifecycleGenerationRef.current;
+    return () => {
+      queueMicrotask(() => {
+        if (openLifecycleGenerationRef.current !== generation) return;
+        activeImportOperationIdRef.current = null;
+        portableViewOperationIdRef.current = null;
+        portableViewActivationRef.current?.dispose();
+        portableViewActivationRef.current = null;
+        portableViewOpenInFlightRef.current = false;
+        if (backgroundFileOpen) finishBackgroundFileOpen(null);
+      });
+    };
+  }, [backgroundFileOpen, finishBackgroundFileOpen, open]);
+
+  const showReferenceLibrary =
+    !backgroundFileOpen ||
+    Boolean(portableReferenceRecovery || portableRecovery || portableViewError);
+  useEffect(() => {
+    if (!open || !showReferenceLibrary) return;
     let cancelled = false;
     void platform()
       .referenceAssets.listLocal()
@@ -575,17 +593,8 @@ export function ReferenceGenomePicker({
       cancelled = true;
       unsubscribe();
       unsubscribeHosted();
-      queueMicrotask(() => {
-        if (openLifecycleGenerationRef.current !== generation) return;
-        activeImportOperationIdRef.current = null;
-        portableViewOperationIdRef.current = null;
-        portableViewActivationRef.current?.dispose();
-        portableViewActivationRef.current = null;
-        portableViewOpenInFlightRef.current = false;
-        if (backgroundFileOpen) finishBackgroundFileOpen(null);
-      });
     };
-  }, [backgroundFileOpen, finishBackgroundFileOpen, open]);
+  }, [open, showReferenceLibrary]);
 
   useEffect(() => {
     if (!open) return;

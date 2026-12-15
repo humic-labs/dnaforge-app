@@ -33,7 +33,7 @@ if (typeof value !== 'string' || !/^[A-Za-z0-9@._-]+$/.test(value) || value === 
 }
 process.stdout.write(value);
 '@
-  $value = & node -e $readYaml (Join-Path $script:RepoRoot 'scripts\vendor\database-recovery-yaml.cjs') $Path
+  $value = & node -e $readYaml (Join-Path $script:RepoRoot 'node_modules\yaml') $Path
   if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($value)) { throw 'Could not read the installed updater cache directory.' }
   return $value
 }
@@ -145,7 +145,7 @@ function Stop-ExactApp {
 function Seed-Profile {
   param([Parameter(Mandatory = $true)][string]$Profile, [Parameter(Mandatory = $true)][ValidateSet('eligible', 'ineligible')][string]$Admission)
   New-Item -ItemType Directory -Force -Path $Profile | Out-Null
-  node (Join-Path $script:RepoRoot 'scripts\telemetry-suppression-fence.mjs') create `
+  node (Join-Path $script:RepoRoot 'scripts\release\telemetry-suppression-fence.mjs') create `
     --user-data-dir $Profile --reason packaged_update_test --lifetime-seconds 3600 | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "Could not seed telemetry suppression in $Profile" }
   if ($Admission -eq 'eligible') {
@@ -177,14 +177,14 @@ function Assert-UserDataPreserved {
   if (!(Test-Path -LiteralPath $sentinel) -or [System.IO.File]::ReadAllText($sentinel) -ne $script:UserDataSentinelValue) {
     throw 'Native replacement did not preserve the exact user-data sentinel.'
   }
-  node --no-warnings (Join-Path $script:RepoRoot 'scripts\profile-preservation-sentinel.mjs') assert `
+  node --no-warnings (Join-Path $script:RepoRoot 'scripts\release\profile-preservation-sentinel.mjs') assert `
     (Join-Path $Profile 'dnaforge.db') $script:DatabaseSentinelKey $script:DatabaseSentinelValue
   if ($LASTEXITCODE -ne 0) { throw 'Native replacement did not preserve the predecessor database sentinel.' }
 }
 
 function Seed-DatabaseSentinel {
   param([Parameter(Mandatory = $true)][string]$Profile)
-  node --no-warnings (Join-Path $script:RepoRoot 'scripts\profile-preservation-sentinel.mjs') seed `
+  node --no-warnings (Join-Path $script:RepoRoot 'scripts\release\profile-preservation-sentinel.mjs') seed `
     (Join-Path $Profile 'dnaforge.db') $script:DatabaseSentinelKey $script:DatabaseSentinelValue
   if ($LASTEXITCODE -ne 0) { throw 'Could not commit the sentinel into the predecessor database.' }
 }
@@ -390,10 +390,10 @@ function Wait-ForCandidateRelaunch {
   $readyPid = 0
   do {
     Assert-LegacyRescueState
-    if ((Get-ExecutableVersion $script:InstalledExe) -eq $CandidateVersion -and (Test-Path -LiteralPath $BootLog)) {
+    if ((Get-ExecutableVersion $script:InstalledExe) -eq (Normalize-ProductVersion $CandidateVersion) -and (Test-Path -LiteralPath $BootLog)) {
       $main = Get-ExactMainProcess
       $live = if ($main) { '1' } else { '0' }
-      $raw = node (Join-Path $script:RepoRoot 'scripts\startup-boot-oracle.mjs') $BootLog $BootOffset $CandidateVersion 1 $live win32
+      $raw = node (Join-Path $script:RepoRoot 'scripts\release\startup-boot-oracle.mjs') $BootLog $BootOffset $CandidateVersion 1 $live win32
       if ($LASTEXITCODE -ne 0) { throw 'The candidate startup oracle failed.' }
       $oracle = $raw | ConvertFrom-Json
       Copy-Item -LiteralPath $BootLog -Destination (Join-Path $LogDir "$Label.main-boot.log") -Force
@@ -465,7 +465,7 @@ if (!$LogDir) { $LogDir = Join-Path $env:RUNNER_TEMP 'dnaforge-public-update-win
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $script:ProofLog = Join-Path $LogDir 'acceptance.log'
 $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
-$outage = node (Join-Path $script:RepoRoot 'scripts\update-acceptance-outage.mjs') $PreviousVersion $PrimaryUpdateFeedBase | ConvertFrom-Json
+$outage = node (Join-Path $script:RepoRoot 'scripts\release\update-acceptance-outage.mjs') $PreviousVersion $PrimaryUpdateFeedBase | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the declared predecessor outage.' }
 $candidateConnectionRefusedVerified = 'false'
 $fallbackPayloadFresh = 'false'
@@ -514,7 +514,7 @@ try {
   Write-ProofLog "Candidate fallback authority: $CandidateFallbackUpdateFeedBase"
   $cacheRoot = Join-Path $env:LOCALAPPDATA $script:UpdaterCacheName
   if (Test-Path -LiteralPath $cacheRoot) {
-    node (Join-Path $script:RepoRoot 'scripts\verify-windows-installer-cache-baseline.mjs') `
+    node (Join-Path $script:RepoRoot 'scripts\release\verify-windows-installer-cache-baseline.mjs') `
       --cache-directory $cacheRoot --expected-installer $script:PreviousInstaller
     if ($LASTEXITCODE -ne 0) { throw 'Refusing an unowned pre-existing updater cache.' }
   }

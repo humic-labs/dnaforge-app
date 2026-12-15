@@ -11,6 +11,7 @@ import type {
 } from '../shared/notebook-conflict';
 import { createKeyedMutex } from './workspace-git/keyed-mutex';
 import { randomUUID, createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import type { JSONContent } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
 import { stripWorkspaceScope } from '../shared/workspace-scoped-identity';
@@ -194,6 +195,15 @@ interface NotebookCopy {
   >;
   receiptBytes: number;
 }
+function sameNotebookContent(left: JSONContent, right: JSONContent): boolean {
+  return (
+    left === right ||
+    (left.content?.length === right.content?.length &&
+      (isDeepStrictEqual(left, right) ||
+        canonicalNotebookJson(left) === canonicalNotebookJson(right)))
+  );
+}
+
 const refused = (code: string, message: string) =>
   new NativeDocumentCommandError(code, message, false);
 export class NativeNotebookWorkingCopyOwner {
@@ -486,10 +496,7 @@ export class NativeNotebookWorkingCopyOwner {
                 if (result.scope) copy.scope = result.scope;
                 copy.warnings = result.warnings;
                 copy.model.apply(transaction);
-                if (
-                  canonicalNotebookJson(copy.model.content) !==
-                  canonicalNotebookJson(result.source.content)
-                )
+                if (!sameNotebookContent(copy.model.content, result.source.content))
                   copy.model = new NotebookDocumentModel(
                     result.source.content,
                     result.source.title
@@ -564,10 +571,7 @@ export class NativeNotebookWorkingCopyOwner {
     previousContent: JSONContent,
     copy: NotebookCopy
   ) {
-    if (
-      content !== previousContent &&
-      canonicalNotebookJson(content) !== canonicalNotebookJson(previousContent)
-    ) {
+    if (!sameNotebookContent(content, previousContent)) {
       const legacy =
         normalizeNotebookReferenceOccurrences(previousContent, { documentId: scope.documentId }) !==
         previousContent;
@@ -590,10 +594,9 @@ export class NativeNotebookWorkingCopyOwner {
     if (!prepare) return;
     const source = copy.source;
     const baseline = await prepare(copy.scope, source.content);
-    const current =
-      canonicalNotebookJson(copy.model.content) === canonicalNotebookJson(source.content)
-        ? baseline
-        : await prepare(copy.scope, copy.model.content);
+    const current = sameNotebookContent(copy.model.content, source.content)
+      ? baseline
+      : await prepare(copy.scope, copy.model.content);
     const recovery = copy.recovery ? await prepare(copy.scope, copy.recovery.content) : undefined;
     await baseline.verify();
     if (current !== baseline) await current.verify();
@@ -601,10 +604,7 @@ export class NativeNotebookWorkingCopyOwner {
     copy.scope.assertCurrent();
     copy.tableAliasBaseline = { source, content: baseline.content };
     copy.tableAliasConflict = baseline.conflict ?? current.conflict ?? recovery?.conflict;
-    if (
-      !current.conflict &&
-      canonicalNotebookJson(current.content) !== canonicalNotebookJson(copy.model.content)
-    ) {
+    if (!current.conflict && !sameNotebookContent(current.content, copy.model.content)) {
       copy.model.canonicalize(current.content);
       copy.version++;
       if (!this.dirty(copy)) copy.persistedRevision = this.revision(copy);
@@ -968,8 +968,7 @@ export class NativeNotebookWorkingCopyOwner {
               : 'legacy:' + operation.baseline;
             if (
               copy.recovery &&
-              canonicalNotebookJson(copy.recovery.content) ===
-                canonicalNotebookJson(operation.content) &&
+              sameNotebookContent(copy.recovery.content, operation.content) &&
               copy.recovery.baselineFingerprint === retainedBaseline
             )
               return this.snapshot(copy);
@@ -1378,10 +1377,10 @@ export class NativeNotebookWorkingCopyOwner {
   private dirty(copy: NotebookCopy): boolean {
     const baseline = copy.tableAliasBaseline;
     return (
-      canonicalNotebookJson(copy.model.content) !==
-        canonicalNotebookJson(
-          baseline?.source === copy.source ? baseline.content : copy.source.content
-        ) || copy.model.title !== copy.source.title
+      !sameNotebookContent(
+        copy.model.content,
+        baseline?.source === copy.source ? baseline.content : copy.source.content
+      ) || copy.model.title !== copy.source.title
     );
   }
   private snapshot(copy: NotebookCopy, offset = 0, limit = 0): NotebookDocumentSnapshot {
@@ -1549,7 +1548,7 @@ export class NativeNotebookWorkingCopyOwner {
       const aliases = await this.options.prepareTableAliases?.(scope, references.content);
       await aliases?.verify();
       if (aliases?.conflict) throw refused('TABLE_ALIAS_CONFLICT', aliases.conflict);
-      if (aliases && canonicalNotebookJson(aliases.content) !== canonicalNotebookJson(content))
+      if (aliases && !sameNotebookContent(aliases.content, content))
         throw refused(
           'TABLE_ALIAS_CHANGED',
           'Inspect the canonical table placement before saving.'

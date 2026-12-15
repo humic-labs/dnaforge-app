@@ -8,12 +8,16 @@ description:
 
 # Verify DNAForge desktop workflows
 
+To check Home, open Files and select Home from the sidebar. Confirm the
+assistant composer is visible and recently edited files appear when available.
+Check that the personal task list, Add task, and task reminders are absent.
+
 For window and divider resizing with a wrapped sequence above its plasmid map,
 follow the [split sequence viewer checks](features/split-sequence-map.md).
 
 For the Ask Agent button on a local coordinate file, follow the [structure chat check](features/structure-chat.md).
 
-For native document delivery, preview and import, follow the
+For native document delivery, preview, import and FASTA alignment, follow the
 [external files workflow](features/external-files.md).
 
 Notebook repair claims also use the focused
@@ -37,6 +41,9 @@ agent structure commands on a tab the person has not selected, and the
 [protein inspection map](features/inspection-structure-tab.md) for unselected
 inspection tabs and retained inspection proteins. The sections below describe
 the [palette and enzyme journey](features/palettes-and-enzymes.md).
+
+For migrating a ZIP with CSV or TSV exports, follow the
+[Benchling table review check](features/benchling-table-review.md).
 
 ## Launch
 

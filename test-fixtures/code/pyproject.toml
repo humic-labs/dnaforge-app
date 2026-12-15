@@ -1,0 +1,14 @@
+# Deterministic-synthetic TOML fixture.
+[project]
+name = "codon-fixture"
+version = "1.0.0"
+description = "Synthetic fixture for the language-aware code viewer"
+
+[project.table]
+ATG = "M"
+TTT = "F"
+TAA = "*"
+
+[tool.fixture]
+synthetic = true
+tags = ["fixture", "deterministic"]

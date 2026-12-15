@@ -29,6 +29,27 @@ describe('main analytics renderer-context queue', () => {
     expect(emit).toHaveBeenCalledWith(event('app_session_started'), CONTEXT);
   });
 
+  it('keeps the identity of a window that reports eight seconds after launch', () => {
+    vi.useFakeTimers();
+    try {
+      const emit = vi.fn();
+      const queue = new MainAnalyticsContextQueue({ emit });
+
+      queue.setConsent(true);
+      queue.offer(event('app_first_opened'));
+      queue.offer(event('app_session_started'));
+      vi.advanceTimersByTime(8_100);
+
+      expect(queue.syncContext(CONTEXT)).toBe(true);
+      expect(emit.mock.calls).toEqual([
+        [event('app_first_opened'), CONTEXT],
+        [event('app_session_started'), CONTEXT],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rejects malformed, same-generation, and stale identity updates', () => {
     const queue = new MainAnalyticsContextQueue({ emit: vi.fn() });
     queue.setConsent(true);

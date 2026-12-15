@@ -56,6 +56,7 @@ export class WheelMotion {
   }
 }
 
+const NATIVE_WHEEL_METADATA_WAIT_MS = 32;
 const nativeDocuments = new WeakSet<Document>();
 const nativeInputs = new WeakMap<Event, Readonly<NativeWheelInput>>();
 const nativePrecision = new WeakMap<Event, boolean>();
@@ -172,10 +173,16 @@ export function installNativeWheelMetadataSource(
   subscribe: (listener: (packet: NativeWheelMetadata) => void) => () => void
 ): () => void {
   const packets: NativeWheelMetadata[] = [];
-  const unresolved: Array<{ event: WheelEvent; wallClock: number }> = [];
+  const unresolved: Array<{
+    event: WheelEvent;
+    wallClock: number;
+    timer: ReturnType<typeof setTimeout>;
+  }> = [];
   const settle = (entry: (typeof unresolved)[number]) => {
     const index = unresolved.indexOf(entry);
-    if (index >= 0) unresolved.splice(index, 1);
+    if (index < 0) return;
+    unresolved.splice(index, 1);
+    clearTimeout(entry.timer);
     settlePrecision(entry.event);
   };
   const disposeSource = installNativeWheelSource(document);
@@ -208,15 +215,13 @@ export function installNativeWheelMetadataSource(
         Object.defineProperty(event, 'nativeSequenceWheel', { value: input });
       }
     } else if (!packet && event.deltaMode === 0) {
-      const entry = { event, wallClock };
+      const entry = {
+        event,
+        wallClock,
+        timer: setTimeout(() => settle(entry), NATIVE_WHEEL_METADATA_WAIT_MS),
+      };
       unresolved.push(entry);
       unresolvedPrecision.set(event, []);
-      const channel = new MessageChannel();
-      channel.port1.onmessage = () => {
-        channel.port1.close();
-        settle(entry);
-      };
-      channel.port2.postMessage(null);
     }
   };
   document.addEventListener('wheel', onWheel, { capture: true, passive: true });
