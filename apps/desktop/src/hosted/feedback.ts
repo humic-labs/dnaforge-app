@@ -5,6 +5,8 @@ import { sendFeedbackTransport } from '../shared/feedback-transport';
 export function createHostedFeedback(): FeedbackPort {
   const active = new Map<string, Set<AbortController>>();
   return {
+    contactProfile: async () => null,
+    submitContact: async () => false,
     async send(payload: FeedbackPayload): Promise<FeedbackResult> {
       const id = payload.submission_id ?? crypto.randomUUID();
       const controller = new AbortController();

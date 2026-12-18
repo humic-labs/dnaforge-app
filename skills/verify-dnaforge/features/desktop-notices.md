@@ -69,3 +69,26 @@ distribution skips them.
    Record architecture, whether the binary ran under translation, the app source,
    and the receiver used. Installer and signed-release qualification require
    their own runs.
+
+## Invitation to talk
+
+Use an isolated official development build with `WAYPOINT_WEB_BASE_URL` set
+to an HTTP receiver on 127.0.0.1 with an explicit port. Use a local mailbox
+or a receiver that accepts a synthetic six-digit code. Keep usage sharing
+off and use a new profile for each branch.
+
+1. Open a local document manually twice. Confirm there is no invitation or
+   contact request. Advance the renderer clock by one calendar day, then open
+   another document manually. Check that the invitation appears without taking
+   focus. Choose **No thanks**, keep working and relaunch. It must stay hidden.
+2. Repeat with a fresh profile and select **I'm interested**. Verify the blank
+   email field and unchecked permission box. Enter a synthetic address. Check
+   that **Send code** requires permission. Inspect the local request for the
+   exact installation ID and work summary. No document details should leave.
+3. Reject one code. The form must stay open and allow a retry. Accept the next
+   code and check that the confirmation appears and survives as a suppressed
+   invitation on relaunch. Check analytics and replay for the absence of the
+   email and code.
+4. Repeat with a synthetic signed-in account. Check the prefilled email, blank
+   checkbox and authenticated requests. Switching accounts must remove the
+   old form. Check that a community build never offers the invitation.

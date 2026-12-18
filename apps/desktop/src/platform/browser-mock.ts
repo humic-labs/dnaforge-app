@@ -1494,6 +1494,8 @@ ORIGIN
     restartSidecar: async () => 'ready',
   },
   feedback: {
+    contactProfile: async () => null,
+    submitContact: async () => false,
     report: async () => ({
       ok: false,
       code: 'FEEDBACK_UNAVAILABLE',

@@ -88,6 +88,7 @@ import {
 } from './features/lims/components/RegistryCreateDestinationDialog';
 import { useLimsOverlayStore } from './features/lims/lims-overlay-store';
 import { useDevLimsSeedPrompt } from './features/lims/useDevLimsSeedPrompt';
+import { ContactInvitation } from './components/ContactInvitation';
 import { ToastContainer } from './components/ToastContainer';
 import { TelemetryBlockedSurface } from './components/TelemetryBlockedSurface';
 import { ScreenViewTelemetryObserver } from './components/ScreenViewTelemetryObserver';
@@ -1903,6 +1904,7 @@ function App({ onShellReady }: { onShellReady?: () => Promise<void> } = {}) {
           />
         ) : null}
         <ToastContainer />
+        {isDesktopRuntime() && <ContactInvitation />}
 
         {benchlingMigrationOpen ? (
           <BenchlingMigrationWizard

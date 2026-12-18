@@ -18,6 +18,7 @@ import {
   configureFeedbackTelemetry,
   replayFeedbackTelemetry,
 } from '../feedback-queue';
+import { contactEndpoint, submitContact } from '../contact-permission';
 import { isCommunityBuild } from '../distribution';
 
 const INSTALL_ID_FILE = 'install-id';
@@ -105,6 +106,8 @@ export function registerFeedbackHandlers(metrics?: {
   configureFeedbackTelemetry(metrics ?? null);
   if (isCommunityBuild()) {
     handleGroup(feedbackContract, {
+      contactProfile: async () => null,
+      submitContact: async () => false,
       send: async (): Promise<FeedbackResult> => ({ success: false, error: 'service_unavailable' }),
       cancel: (_event, id) => cancelFeedback(app.getPath('userData'), id),
     });
@@ -112,6 +115,10 @@ export function registerFeedbackHandlers(metrics?: {
   }
   const feedbackUrl = process.env['FEEDBACK_URL'] || DEFAULT_FEEDBACK_URL;
   handleGroup(feedbackContract, {
+    contactProfile: async () =>
+      contactEndpoint() ? getDurableInstallId(app.getPath('userData')) : null,
+    submitContact: (_event, input) =>
+      submitContact(input, getDurableInstallId(app.getPath('userData'))),
     send: (_event, payload) => sendFeedback(payload, feedbackUrl, app.getPath('userData')),
     cancel: (_event, id) => cancelFeedback(app.getPath('userData'), id),
   });
