@@ -83,7 +83,9 @@ export async function submitContact(
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
     });
-    return response.status === ('code' in input ? 200 : 202) && (await response.json()).ok === true;
+    if (response.status !== ('code' in input ? 200 : 202)) return false;
+    const result: unknown = await response.json();
+    return typeof result === 'object' && result !== null && 'ok' in result && result.ok === true;
   } catch {
     return false;
   }

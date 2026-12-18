@@ -115,7 +115,7 @@ export function InvitationForm({
           <div className="flex justify-end gap-2">
             <Button onClick={() => close('closed')}>No thanks</Button>
             <Button variant="primary" onClick={() => setStep('email')}>
-              I'm interested
+              I&apos;m interested
             </Button>
           </div>
         </>

@@ -7,7 +7,7 @@ import {
   normalizePlatformFamily,
   normalizeReleaseChannel,
 } from '../shared/analytics-allowlist';
-import { getInstallId } from './ipc/feedback';
+import { getInstallId } from './install-id';
 import { buildTagFromTelemetryStamp } from './release-stamp';
 import { resolveTelemetryActorContext } from './telemetry-actor-context';
 export {
