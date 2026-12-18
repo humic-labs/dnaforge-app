@@ -921,6 +921,8 @@ export const electronBridge: PlatformBridge = {
   },
   feedback: {
     ...forwardGroup(agentFeedbackContract, () => api().feedback),
+    contactProfile: () => api().feedback.contactProfile(),
+    submitContact: (input) => api().feedback.submitContact(input),
     send: (payload) => api().feedback.send(payload),
     cancel: (id) => api().feedback.cancel(id),
   },

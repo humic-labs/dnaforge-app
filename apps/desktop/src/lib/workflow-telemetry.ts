@@ -1,3 +1,4 @@
+import { observeContactActivity } from './contact-activity';
 import type {
   WorkflowResultMetadata,
   WorkflowCountBucket,
@@ -187,6 +188,7 @@ export function beginWorkflowAction(
     if (consumed) return false;
     consumed = true;
     openWorkflowActions.delete(operation);
+    if (success) observeContactActivity({ ...input, ...metadata }, actionId);
     if (!startAccepted && !(startCapture.suppressed && phase === 'error')) return false;
     const terminalAt = now();
     const workflowStatus =
@@ -281,6 +283,7 @@ export function observeWorkflowAction(
   const actionId = input.actionId ?? createId();
   const workflowStatus = input.status ?? (input.success === false ? 'failed' : 'success');
   const success = input.success ?? true;
+  if (success) observeContactActivity(input, actionId);
   const { accepted } = captureWorkflowObservation(
     track,
     {
