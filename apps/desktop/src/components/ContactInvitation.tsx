@@ -13,7 +13,7 @@ export function ContactInvitation() {
   const hydrated = useAuthStore((s) => s.hydrated);
   useEffect(() => {
     void platform()
-      .feedback.contactProfile?.()
+      .feedback?.contactProfile?.()
       .then(setInstallationId)
       .catch(() => {});
   }, []);
