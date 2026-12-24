@@ -1,6 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
+import { parseTextIntervalTrack } from '@waypoint/genome-data';
 import { assemblyAccession, parseGff3Track } from '@waypoint/genome-data/annotation-catalog';
 import { describe, expect, it } from 'vitest';
 
@@ -135,5 +137,113 @@ describe('bundled tracks', () => {
           record.endEvidence === 'gene-derived'
       )
     ).toBe(true);
+  });
+
+  it('ships GRCh38/hg38 EPDnew promoters and predicted TATA-box tracks with verified coordinates and provenance', async () => {
+    const grch38Root = resolve(__dirname, '../../../resources/tracks', 'GCF_000001405.40');
+    const tracks = (await readdir(grch38Root, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    expect(tracks).toEqual(['epdnew-human-predicted-tata-box', 'epdnew-human-promoters']);
+
+    const loadGrch38Track = async (track: string) => {
+      const trackDir = join(grch38Root, track);
+      const current = parseTrackCurrent(
+        JSON.parse(await readFile(join(trackDir, 'current.json'), 'utf8'))
+      );
+      const versionDir = join(trackDir, current.version);
+      const metaJson = JSON.parse(await readFile(join(versionDir, 'meta.json'), 'utf8')) as {
+        recordCount: number;
+      };
+      const meta = parseTrackMeta(metaJson);
+      const bytes = new Uint8Array(await readFile(join(versionDir, meta.file.name)));
+      expect(meta.file.sha256).toBe(sha256Hex(bytes));
+      expect(meta.file.byteLength).toBe(bytes.byteLength);
+      expect(meta.version).toBe(versionIdOf(bytes));
+      expect(current.version).toBe(meta.version);
+      expect(meta.license.spdx).toBe('CC-BY-4.0');
+      expect(meta.assembly.accession).toBe('GCF_000001405.40');
+      expect(meta.assembly.aliases).toEqual(expect.arrayContaining(['GRCh38', 'hg38']));
+      const text = gunzipSync(bytes).toString('utf8');
+      const parsed = parseTextIntervalTrack('gff3', text, { scientificKind: 'interval' });
+      expect(parsed.records).toHaveLength(metaJson.recordCount);
+      return { meta, parsed };
+    };
+
+    const promoters = await loadGrch38Track('epdnew-human-promoters');
+    const tata = await loadGrch38Track('epdnew-human-predicted-tata-box');
+
+    expect(promoters.parsed.records).toHaveLength(29_598);
+    expect(tata.parsed.records).toHaveLength(3_065);
+    expect(promoters.meta.evidence).toBe('measured');
+    expect(tata.meta.evidence).toBe('computed');
+    expect(tata.meta.label).toMatch(/predicted/i);
+
+    const promoterByName = new Map(
+      promoters.parsed.records.map((record) => [
+        ('name' in record ? record.name : '') ?? '',
+        record,
+      ])
+    );
+    const tataByPromoter = new Map(
+      tata.parsed.records.map((record) => {
+        const attrs = (record.extra as { attributes?: Record<string, string[]> } | undefined)
+          ?.attributes;
+        return [attrs?.promoter?.[0] ?? '', record];
+      })
+    );
+
+    expect(promoterByName.get('ISG15_1')).toMatchObject({
+      chrom: 'chr1',
+      start: 1_013_447,
+      end: 1_013_507,
+      strand: '+',
+    });
+    expect(tataByPromoter.get('ISG15_1')).toMatchObject({
+      chrom: 'chr1',
+      start: 1_013_464,
+      end: 1_013_479,
+      strand: '+',
+      name: 'Predicted TATA-box (ISG15_1)',
+    });
+
+    expect(promoterByName.get('ISG15_2')).toMatchObject({
+      chrom: 'chr1',
+      start: 1_000_461,
+      end: 1_000_521,
+      strand: '+',
+    });
+    expect(tataByPromoter.get('ISG15_2')).toBeUndefined();
+
+    expect(promoterByName.get('HES4_1')).toMatchObject({
+      chrom: 'chr1',
+      start: 1_000_086,
+      end: 1_000_146,
+      strand: '-',
+    });
+    expect(tataByPromoter.get('HES4_1')).toMatchObject({
+      chrom: 'chr1',
+      start: 1_000_112,
+      end: 1_000_127,
+      strand: '-',
+      name: 'Predicted TATA-box (HES4_1)',
+    });
+
+    expect(promoterByName.get('NOC2L_1')).toMatchObject({
+      chrom: 'chr1',
+      start: 959_245,
+      end: 959_305,
+      strand: '-',
+    });
+    expect(tataByPromoter.get('NOC2L_1')).toBeUndefined();
+
+    for (const record of tata.parsed.records) {
+      const attrs = (record.extra as { attributes?: Record<string, string[]> } | undefined)
+        ?.attributes;
+      expect(attrs?.prediction?.[0]).toBe('true');
+      expect('name' in record ? record.name : '').toMatch(/^Predicted TATA-box \(/);
+      expect(record.end - record.start).toBe(15);
+    }
   });
 });

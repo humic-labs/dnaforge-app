@@ -1,0 +1,76 @@
+{
+  "schema": "dnaforge.track-meta.v1",
+  "track": "epdnew-human-predicted-tata-box",
+  "version": "fde9a9a92b1a",
+  "assembly": {
+    "accession": "GCF_000001405.40",
+    "lengthBp": 3088269832,
+    "aliases": ["GRCh38", "GRCh38.p14", "hg38", "grch38"]
+  },
+  "file": {
+    "name": "epdnew-human-predicted-tata-box.gff3.gz",
+    "format": "gff3",
+    "sha256": "fde9a9a92b1a8370859f30416242623b57a3a49dca88313d3f5cb4a28f3ab8ea",
+    "byteLength": 128931
+  },
+  "residency": {
+    "kind": "managed"
+  },
+  "kinds": ["promoter"],
+  "label": "Predicted TATA-box motifs",
+  "evidence": "computed",
+  "license": {
+    "spdx": "CC-BY-4.0",
+    "attribution": "Eukaryotic Promoter Database (EPDnew, Hs_EPDnew_006 on GRCh38/hg38), SIB Swiss Institute of Bioinformatics, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+    "evidenceUrl": "https://epd.expasy.org/ftp/epd/EPD_Copyright",
+    "note": "The Eukaryotic Promoter Database files on epd.expasy.org/ftp are distributed under the Creative Commons Attribution 4.0 International Public License (CC BY 4.0)."
+  },
+  "citation": "Meylan P, Dreos R, Ambrosini G, Groux R, Bucher P. 2020. EPD in 2020: enhanced data visualization and extension to ncRNA promoters. Nucleic Acids Research 48(D1):D65-D69. Motif model: Bucher P. 1990. Weight matrix descriptions of four eukaryotic RNA polymerase II promoter elements derived from 502 unrelated promoter sequences. Journal of Molecular Biology 212(4):563-578.",
+  "url": "https://epd.expasy.org/epd/EPDnew_select.php",
+  "doi": "10.1016/0022-2836(90)90223-9",
+  "datasetVersion": "Predicted from Hs_EPDnew_006_hg38 using EPD FindM TATA-box.wmx (Bucher 1990 Table 3, 79.00% cutoff)",
+  "recordCount": 3065,
+  "countsByKind": {
+    "TATA_box": 3065
+  },
+  "provenance": {
+    "producedBy": {
+      "tool": "scripts/annotation-datasets/grch38-epdnew/build.py"
+    },
+    "inputs": [
+      {
+        "url": "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/Hs_EPDnew_006_hg38.bed",
+        "sha256": "3ecac81b26ed99cc4d91e84f9dedd123de250a42981920d8d065e09c2ca114f8",
+        "bytes": 1676348
+      },
+      {
+        "url": "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/Hs_EPDnew_006_hg38.sga",
+        "sha256": "9b800362010198aa123943e21d2402ab3a3af247b4c04014f683cf92a6004a9b",
+        "bytes": 1140769
+      },
+      {
+        "url": "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/db/promoter_sequence.txt",
+        "sha256": "6c466bbdce113e0ef5127dfaea17bbe6d2b3bf7fbd0ec0dd0691d281154f05e7",
+        "bytes": 2053950
+      },
+      {
+        "url": "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/db/promoter_motifs.txt",
+        "sha256": "1e7692f5368816e7e777e910a04065f02c6d4318be6f073c17c6bd20d3a628b0",
+        "bytes": 485293
+      },
+      {
+        "url": "https://epd.expasy.org/ftp/pwmlib/TATA-box.wmx",
+        "sha256": "9250569b837984368d3a3211cfc4f81a2d01cfa57d9febbeedcab2e462ed4eb0",
+        "bytes": 620
+      }
+    ],
+    "derivedFrom": ["epdnew-human-promoters"],
+    "notes": [
+      "Computational motif predictions (not experimentally assayed binding sites) near strand-aware Hs_EPDnew_006_hg38 TSS positions.",
+      "Motif model: Bucher 1990 Table 3 15-bp TATA-box PWM (TATA-box.wmx, positions -3..+11, reference position 0 at index 3, SCMI=-38.93). Threshold: FindM default CO=79.00% (normalized log-odds score >= -8.1753).",
+      "Search window: reference position 0 scanned at offsets [-31, -26] relative to the strand-aware TSS (EPD's documented -28 +/- 3 bp FindM selection criterion; 15-bp motif contained in [-34, -15]). Best-scoring match retained per promoter (zero exact score ties).",
+      "Verified 100% concordance against EPDnew 006 db/promoter_motifs.txt: TP=3065, FP=0, FN=0, TN=26533 across 29598 promoters.",
+      "Coordinate convention: GFF3 1-based closed 15-bp intervals on GRCh38/hg38 (+ strand: [tss + offset - 3, tss + offset + 11]; - strand: [tss - offset - 11, tss - offset + 3])."
+    ]
+  }
+}

@@ -9,8 +9,10 @@ import {
   type LocalIndexedTrackAuthorityRequest,
 } from '../shared/local-indexed-track-authority';
 import { getDb } from './ipc/database';
+import { registerDialogGrantedPath } from './admitted-project-roots';
 import { SidecarSessionUnavailableError } from './sidecar-session-authority';
 import { sidecarSessionAuthority } from './sidecar-session-runtime';
+import { trackStoreLocations } from './track-store';
 import { findKnownWorkspaceRoot } from './workspace-sync-mutation-lease';
 import { isDisposableScenarioProfileAuthorized } from './scenario-profile';
 import { isScenarioMutationRequested } from '../shared/scenario-mutation';
@@ -173,13 +175,17 @@ function isTrackManifestPath(path: string): boolean {
   return lower.endsWith('.dnaforge-track.json') || lower.endsWith('.dnaforge-tracks.json');
 }
 
-function isCanonicalChild(manifestPath: string, candidatePath: string): boolean {
-  const manifestDirectory = normalizePath(dirname(manifestPath));
+function isInsideCanonicalDirectory(directoryPath: string, candidatePath: string): boolean {
+  const directory = normalizePath(directoryPath);
   const candidate = normalizePath(candidatePath);
-  const windowsStyle = /^[a-z]:\//i.test(manifestDirectory);
-  const boundary = windowsStyle ? manifestDirectory.toLocaleLowerCase('en-US') : manifestDirectory;
+  const windowsStyle = /^[a-z]:\//i.test(directory);
+  const boundary = windowsStyle ? directory.toLocaleLowerCase('en-US') : directory;
   const comparable = windowsStyle ? candidate.toLocaleLowerCase('en-US') : candidate;
   return comparable.startsWith(`${boundary}/`);
+}
+
+function isCanonicalChild(manifestPath: string, candidatePath: string): boolean {
+  return isInsideCanonicalDirectory(dirname(manifestPath), candidatePath);
 }
 
 function normalizePath(value: string): string {
@@ -226,6 +232,18 @@ export function resolveSelectedLocalFilePath(path: string): string {
 export function issueLocalIndexedTrackAuthority(
   request: LocalIndexedTrackAuthorityRequest
 ): LocalIndexedTrackAuthorityReceipt {
+  if (request.bundledTrackStore) {
+    const storeRoot = realpathSync.native(trackStoreLocations().storeRoot);
+    const canonicalPath = realpathSync.native(request.path);
+    if (
+      !statSync(canonicalPath).isFile() ||
+      !isAllowedBundledTrackStorePath(canonicalPath, storeRoot)
+    ) {
+      throw new Error('The requested local track is outside the DNAForge track store.');
+    }
+    productionRegistry.registerEphemeralPaths([canonicalPath]);
+    registerDialogGrantedPath(canonicalPath);
+  }
   if (request.devScenarioFixture) {
     const allowed = isAllowedDevScenarioIndexedTrackFixture(request.path, {
       scenarioMutationAllowed: isScenarioMutationAllowed(),
@@ -237,6 +255,10 @@ export function issueLocalIndexedTrackAuthority(
     productionRegistry.registerEphemeralPaths([request.path]);
   }
   return productionRegistry.issue(request);
+}
+
+export function isAllowedBundledTrackStorePath(candidatePath: string, storeRoot: string): boolean {
+  return isInsideCanonicalDirectory(storeRoot, candidatePath);
 }
 
 function isScenarioMutationAllowed(): boolean {

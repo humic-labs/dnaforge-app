@@ -25,13 +25,18 @@ export interface IntervalHitTestArgs<TRecord extends IntervalLike> {
   readonly nameOf?: (record: TRecord) => string | undefined;
 }
 
-export function hitTestIntervalTrack<TRecord extends IntervalLike>({
+export interface IntervalRecordHit<TRecord extends IntervalLike> {
+  readonly record: TRecord;
+  readonly index: number;
+  readonly lane: number;
+}
+
+export function findIntervalRecordAtPointer<TRecord extends IntervalLike>({
   pointer,
   records,
   assignment,
   rowHeightPx,
-  nameOf,
-}: IntervalHitTestArgs<TRecord>): TrackHitResult | null {
+}: Omit<IntervalHitTestArgs<TRecord>, 'nameOf'>): IntervalRecordHit<TRecord> | null {
   if (records.length === 0 || rowHeightPx <= 0) return null;
   const { localX, localY, viewportWidthPx, pathMapper, viewportBpRange } = pointer;
   if (localX < 0 || localX > viewportWidthPx) return null;
@@ -57,12 +62,23 @@ export function hitTestIntervalTrack<TRecord extends IntervalLike>({
     if (candidate.end - candidate.start < incumbent.end - incumbent.start) best = index;
   }
 
-  const record = records[best]!;
-  const name = nameOf?.(record);
+  return { record: records[best]!, index: best, lane };
+}
+
+export function hitTestIntervalTrack<TRecord extends IntervalLike>({
+  pointer,
+  records,
+  assignment,
+  rowHeightPx,
+  nameOf,
+}: IntervalHitTestArgs<TRecord>): TrackHitResult | null {
+  const hit = findIntervalRecordAtPointer({ pointer, records, assignment, rowHeightPx });
+  if (!hit) return null;
+  const name = nameOf?.(hit.record);
   return {
     kind: 'select-bp-range',
-    startBp: record.start,
-    endBp: record.end,
+    startBp: hit.record.start,
+    endBp: hit.record.end,
     chromosomeId: pointer.chromosome.id,
     ...(name ? { name } : {}),
   };

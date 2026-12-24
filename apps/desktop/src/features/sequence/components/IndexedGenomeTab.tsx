@@ -112,6 +112,7 @@ import { indexedGenomeDataTrackFromLane } from '../ucsc-track-persistence';
 import { indexedGenomeSignalReadPileupViewFromLane } from '../experimental-hybrid-pileup';
 import { usePersistedVariantTrack } from './usePersistedVariantTrack';
 import { usePersistedDataTracks } from './usePersistedUcscTracks';
+import { useBundledReferenceTracks } from './useBundledReferenceTracks';
 import { usePersistedSignalReadPileupViews } from './usePersistedSignalReadPileupViews';
 import type { FeatureDetailsState } from './useIndexedFeatureDetails';
 import {
@@ -410,8 +411,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
   }));
   const assemblyAdmissionReady =
     !assembly ||
-    (assemblyAdmission.assemblyId === assembly.assemblyId &&
-      assemblyAdmission.status === 'ready');
+    (assemblyAdmission.assemblyId === assembly.assemblyId && assemblyAdmission.status === 'ready');
   const assemblyIdeogramOnly = Boolean(assembly) && !assemblySourceReady;
   const allowTrackOnlyInteraction = assemblyIdeogramOnly;
   const assemblyChromIds = useMemo(() => assembly?.chromosomes.map((c) => c.chrom), [assembly]);
@@ -1165,8 +1165,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
       }),
     [assembly, indexedState?.chrom, manifest?.chrom, sourceChrom, tab.id]
   );
-  const rangeEnd =
-    length > 0 ? Math.min(length, rangeStart + windowSize) : rangeStart + windowSize;
+  const rangeEnd = length > 0 ? Math.min(length, rangeStart + windowSize) : rangeStart + windowSize;
   const displayedViewportRange = liveViewportRange ?? { start: rangeStart, end: rangeEnd };
   const [annotationMapperPolicy, setAnnotationMapperPolicy] =
     useState<IndexedGenomeAnnotationMapperPolicy>(() => {
@@ -1574,6 +1573,15 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
     pairedBamTracks: indexedState?.bamTracks ?? [],
     pairedSourcesReady: bamTrackRestore.status === 'ready',
     onChange: persistDataTracks,
+  });
+  const bundledTracks = useBundledReferenceTracks({
+    laneOwnerId: tab.id,
+    assemblyId: laneAssemblyId,
+    assemblyDisplayName: assembly?.displayName,
+    references: variantReferences,
+    enabled: dataTrackRestore.status === 'ready',
+    hasPersistedDataTracks:
+      indexedState?.dataTracks !== undefined || indexedState?.ucscTracks !== undefined,
   });
   usePersistedSignalReadPileupViews({
     laneOwnerId: tab.id,
@@ -2906,6 +2914,7 @@ export function IndexedGenomeTab({ tab, isActive = true }: IndexedGenomeTabProps
             message,
           })),
           ...dataTrackRestore.issues,
+          ...bundledTracks.issues,
           ...bamTrackRestore.issues.filter((issue) => issue.kind === 'remote-signal'),
         ]}
         featureDetailsState={featureDetailsState}

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  isAllowedBundledTrackStorePath,
   isAllowedDevScenarioIndexedTrackFixture,
   LocalIndexedTrackAuthorityRegistry,
 } from './local-indexed-track-authority';
@@ -178,5 +179,19 @@ describe('dev-scenario indexed-track fixture authority', () => {
         isPackaged: true,
       })
     ).toBe(false);
+  });
+
+  it('allows bundled track-store paths only inside the canonical track-store root', () => {
+    expect(
+      isAllowedBundledTrackStorePath(
+        '/data/tracks/GCF_000001405.40/epdnew-human-promoters/2910be1a43ac/epdnew-human-promoters.gff3.gz',
+        '/data/tracks'
+      )
+    ).toBe(true);
+    expect(isAllowedBundledTrackStorePath('/data/tracks', '/data/tracks')).toBe(false);
+    expect(isAllowedBundledTrackStorePath('/data/tracks-other/file.gff3.gz', '/data/tracks')).toBe(
+      false
+    );
+    expect(isAllowedBundledTrackStorePath('/etc/passwd', '/data/tracks')).toBe(false);
   });
 });

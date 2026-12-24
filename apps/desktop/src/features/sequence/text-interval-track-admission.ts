@@ -55,6 +55,7 @@ export async function admitTextIntervalTrackRequest(input: {
     path: parsed.source.path,
     ...(input.localAuthorityContext === 'dev-scenario-fixture' ? { devScenarioFixture: true } : {}),
     ...(input.localAuthorityContext === 'workspace-grounded' ? { workspaceGrounded: true } : {}),
+    ...(input.localAuthorityContext === 'bundled-track-store' ? { bundledTrackStore: true } : {}),
   });
   const initialStat = await platform().fs.stat(authority.canonicalPath);
   assertReadableSource(initialStat, formatId);
@@ -120,6 +121,9 @@ export async function admitTextIntervalTrackRequest(input: {
         label: trackAdmissionRequestLabel(request),
         ...(input.localAuthorityContext === 'dev-scenario-fixture'
           ? { devScenarioFixture: true as const }
+          : {}),
+        ...(input.localAuthorityContext === 'bundled-track-store'
+          ? { bundledTrackStore: true as const }
           : {}),
       },
       expectedValidators: { contentLength: initialStat.size },

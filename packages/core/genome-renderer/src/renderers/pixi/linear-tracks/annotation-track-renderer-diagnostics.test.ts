@@ -271,4 +271,70 @@ describe('PixiAnnotationTrackRenderer.getDiagnostics — overflow detection', ()
     expect(diag.utilizationFraction).toBe(0.75);
     expect(diag.overflow).toBe(false);
   });
+
+  it('formats hover tooltips with chromosome-local 1-based coordinates, strand, TSS, and prediction details', async () => {
+    const { formatIntervalHoverTooltip } = await import('./annotation-track-renderer');
+    const assembly = {
+      id: 'grch38',
+      displayName: 'GRCh38',
+      totalLengthBp: 500_000_000,
+      chromosomes: [
+        {
+          chromosome: { id: 'chr1', displayName: 'chr1', length: 248_956_422, cytobands: [] },
+          globalStartBp: 0,
+          globalEndBp: 248_956_422,
+          order: 0,
+        },
+        {
+          chromosome: { id: 'chr2', displayName: 'chr2', length: 242_193_529, cytobands: [] },
+          globalStartBp: 248_956_422,
+          globalEndBp: 491_149_951,
+          order: 1,
+        },
+      ],
+    };
+
+    const promoterTooltip = formatIntervalHoverTooltip(
+      {
+        chrom: 'chr1',
+        start: 1_000_086,
+        end: 1_000_146,
+        name: 'HES4_1',
+        strand: '-',
+        extra: {
+          attributes: {
+            tss: ['1000097'],
+            source_version: ['Hs_EPDnew_006_hg38'],
+          },
+        },
+      },
+      { chromosomeId: 'chr1', assembly }
+    );
+    expect(promoterTooltip).toBe(
+      'HES4_1 (-) · chr1:1,000,087–1,000,146 · TSS 1,000,097 · Hs_EPDnew_006_hg38'
+    );
+
+    const tataTooltip = formatIntervalHoverTooltip(
+      {
+        chrom: 'chr2',
+        start: 248_956_422 + 100,
+        end: 248_956_422 + 115,
+        name: 'Predicted TATA-box (GENE_1)',
+        strand: '+',
+        extra: {
+          attributes: {
+            tss: ['144'],
+            prediction: ['true'],
+            tss_offset: ['-29'],
+            pwm_score: ['-5.58'],
+            motif_seq: ['TTATAATAGGGCCGG'],
+          },
+        },
+      },
+      { chromosomeId: 'chr1', assembly }
+    );
+    expect(tataTooltip).toBe(
+      'Predicted TATA-box (GENE_1) (+) · chr2:101–115\nPrediction · TSS 144 · -29 bp from TSS · score -5.58 · TTATAATAGGGCCGG'
+    );
+  });
 });

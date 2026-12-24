@@ -193,6 +193,7 @@ const admittedSource = z
         label: text.optional(),
         parentPath: z.array(text).optional(),
         devScenarioFixture: z.literal(true).optional(),
+        bundledTrackStore: z.literal(true).optional(),
       })
       .strict(),
     expectedValidators: z
