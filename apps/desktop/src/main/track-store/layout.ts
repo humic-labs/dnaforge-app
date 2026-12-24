@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 
 import { HARD_CAP_BYTES } from '../../shared/oversized-guard';
 import {
@@ -225,7 +226,12 @@ export async function readTrackFileText(storeRoot: string, ref: TrackRef): Promi
       `${path} is ${size} bytes; the renderer reads track files up to ${HARD_CAP_BYTES} bytes.`
     );
   }
-  return { meta, path, text: await readFile(path, 'utf8') };
+  const raw = await readFile(path);
+  const bytes =
+    raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b
+      ? gunzipSync(raw, { maxOutputLength: HARD_CAP_BYTES })
+      : raw;
+  return { meta, path, text: bytes.toString('utf8') };
 }
 
 async function writeJsonAtomic(path: string, value: unknown): Promise<void> {

@@ -1,0 +1,57 @@
+{
+  "schema": "dnaforge.track-meta.v1",
+  "track": "epdnew-human-promoters",
+  "version": "2910be1a43ac",
+  "assembly": {
+    "accession": "GCF_000001405.40",
+    "lengthBp": 3088269832,
+    "aliases": ["GRCh38", "GRCh38.p14", "hg38", "grch38"]
+  },
+  "file": {
+    "name": "epdnew-human-promoters.gff3.gz",
+    "format": "gff3",
+    "sha256": "2910be1a43acb70e20b05fbfeaf1d8a2de01cc6a817cb7ed4fda39b5e4dcc4c5",
+    "byteLength": 619842
+  },
+  "residency": {
+    "kind": "managed"
+  },
+  "kinds": ["promoter"],
+  "label": "EPDnew promoters / TSS",
+  "evidence": "measured",
+  "license": {
+    "spdx": "CC-BY-4.0",
+    "attribution": "Eukaryotic Promoter Database (EPDnew, Hs_EPDnew_006 on GRCh38/hg38), SIB Swiss Institute of Bioinformatics, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).",
+    "evidenceUrl": "https://epd.expasy.org/ftp/epd/EPD_Copyright",
+    "note": "The Eukaryotic Promoter Database files on epd.expasy.org/ftp are distributed under the Creative Commons Attribution 4.0 International Public License (CC BY 4.0)."
+  },
+  "citation": "Meylan P, Dreos R, Ambrosini G, Groux R, Bucher P. 2020. EPD in 2020: enhanced data visualization and extension to ncRNA promoters. Nucleic Acids Research 48(D1):D65-D69.",
+  "url": "https://epd.expasy.org/epd/human/human_database.php",
+  "doi": "10.1093/nar/gkz1014",
+  "datasetVersion": "Hs_EPDnew_006 (GRCh38/hg38, 29,598 promoters across 16,455 genes)",
+  "recordCount": 29598,
+  "countsByKind": {
+    "promoter": 29598
+  },
+  "provenance": {
+    "producedBy": {
+      "tool": "scripts/annotation-datasets/grch38-epdnew/build.py"
+    },
+    "inputs": [
+      {
+        "url": "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/Hs_EPDnew_006_hg38.bed",
+        "sha256": "3ecac81b26ed99cc4d91e84f9dedd123de250a42981920d8d065e09c2ca114f8",
+        "bytes": 1676348
+      },
+      {
+        "url": "https://epd.expasy.org/ftp/epdnew/H_sapiens/006/Hs_EPDnew_006_hg38.sga",
+        "sha256": "9b800362010198aa123943e21d2402ab3a3af247b4c04014f683cf92a6004a9b",
+        "bytes": 1140769
+      }
+    ],
+    "notes": [
+      "Experimentally supported human Pol II promoters from Hs_EPDnew_006 mapped to GRCh38/hg38 primary chromosomes (chr1-22, chrX, chrY).",
+      "Coordinate convention: GFF3 1-based closed intervals covering [-49, +10] relative to the strand-aware TSS (60 bp, matching Hs_EPDnew_006_hg38.bed); the exact 1-based TSS position from Hs_EPDnew_006_hg38.sga is recorded in the tss attribute. Strand is + or -."
+    ]
+  }
+}

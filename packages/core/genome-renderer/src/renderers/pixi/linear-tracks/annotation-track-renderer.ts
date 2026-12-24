@@ -6,9 +6,11 @@ import {
   BufferUsage,
   Geometry,
   GlProgram,
+  Graphics,
   Mesh,
   Shader,
   State,
+  Text,
   TextStyle,
 } from 'pixi.js';
 
@@ -17,6 +19,7 @@ import { TextPool } from '../shared/text-pool';
 
 import type { AnnotationRecord } from '@waypoint/genome-data';
 
+import type { Assembly } from '../../../assembly';
 import {
   BP_COORDINATE_CHUNK_SIZE,
   bpCoordinateChunk,
@@ -26,7 +29,7 @@ import { retainedSubpixelOpacityPolicy } from '../overview/retained-subpixel-aa'
 import { webglAnnotationColorForMode } from '../shared/theme';
 import { buildAnnotationRecordVertices } from './annotation-record-vertices';
 import { assignAnnotationLanes, type AnnotationLaneAssignment } from './annotation-track-draw-ops';
-import { hitTestIntervalTrack } from './interval-hit-test';
+import { findIntervalRecordAtPointer, hitTestIntervalTrack } from './interval-hit-test';
 import { planBoundedIntervalLabels } from './interval-label-layout';
 import { normalizeTrackColor, trackMaxRows, trackRowHeightPx } from './track-presentation';
 import type {
@@ -304,10 +307,14 @@ interface ContainerState {
   cachedRowHeightPx: number;
   cachedMaxRows: number;
   displayColor: string | null;
+  themeMode: 'light' | 'dark';
   geometryBuildCount: number;
   meshState: MeshState | null;
   labelPool: TextPool | null;
   labelCount: number;
+  hoverOutline: Graphics | null;
+  hoverTooltipBg: Graphics | null;
+  hoverTooltipText: Text | null;
 }
 
 export interface AnnotationTrackDiagnostics {
@@ -354,7 +361,7 @@ export class PixiAnnotationTrackRenderer implements PixiLinearTrackRenderer<Anno
     }
   }
 
-  mount(_args: TrackMountArgs): Container {
+  mount(args: TrackMountArgs): Container {
     const container = new Container();
     container.eventMode = 'none';
     const labelPool = this.maxLabels > 0 ? new TextPool(container, intervalLabelStyle()) : null;
@@ -365,10 +372,14 @@ export class PixiAnnotationTrackRenderer implements PixiLinearTrackRenderer<Anno
       cachedRowHeightPx: DEFAULT_LANE_HEIGHT_PX,
       cachedMaxRows: DEFAULT_MAX_LANES,
       displayColor: null,
+      themeMode: args.theme.mode,
       geometryBuildCount: 0,
       meshState: null,
       labelPool,
       labelCount: 0,
+      hoverOutline: null,
+      hoverTooltipBg: null,
+      hoverTooltipText: null,
     });
     return container;
   }
@@ -389,6 +400,7 @@ export class PixiAnnotationTrackRenderer implements PixiLinearTrackRenderer<Anno
     const maxRows = trackMaxRows(args.presentation, DEFAULT_MAX_LANES);
     const displayColor = normalizeTrackColor(args.presentation.color);
     state.displayColor = displayColor;
+    state.themeMode = args.theme?.mode ?? 'light';
 
     if (!args.data || args.data.records.length === 0) {
       if (state.meshState) state.meshState.mesh.visible = false;
@@ -441,9 +453,104 @@ export class PixiAnnotationTrackRenderer implements PixiLinearTrackRenderer<Anno
     });
   }
 
+  updateHover(args: TrackHoverArgs): void {
+    const state = this.containerState.get(args.container);
+    if (!state?.cachedRecordsRef || !state.cachedAssignment) return;
+    const hit = findIntervalRecordAtPointer({
+      pointer: args,
+      records: state.cachedRecordsRef,
+      assignment: state.cachedAssignment,
+      rowHeightPx: state.cachedRowHeightPx,
+    });
+    if (!hit) {
+      this.clearHover(args.container);
+      return;
+    }
+
+    if (!state.hoverOutline) {
+      state.hoverOutline = new Graphics();
+      state.hoverOutline.eventMode = 'none';
+      state.container.addChild(state.hoverOutline);
+    }
+    if (!state.hoverTooltipBg) {
+      state.hoverTooltipBg = new Graphics();
+      state.hoverTooltipBg.eventMode = 'none';
+      state.container.addChild(state.hoverTooltipBg);
+    }
+    if (!state.hoverTooltipText) {
+      state.hoverTooltipText = new Text({
+        text: '',
+        style: new TextStyle({
+          fontFamily: SEQUENCE_LABEL_FONT_FAMILY,
+          fontSize: 10,
+          fontWeight: '500',
+          lineHeight: 13,
+          fill: 0xf8fafc,
+        }),
+      });
+      state.hoverTooltipText.eventMode = 'none';
+      state.container.addChild(state.hoverTooltipText);
+    }
+
+    const dark = state.themeMode === 'dark';
+    const x1 = args.pathMapper.bpLeftX(hit.record.start);
+    const x2 = args.pathMapper.bpLeftX(hit.record.end);
+    const width = Math.max(4, x2 - x1);
+    const y = hit.lane * state.cachedRowHeightPx;
+    state.hoverOutline.clear();
+    state.hoverOutline
+      .rect(x1, y, width, state.cachedRowHeightPx)
+      .stroke({ color: dark ? 0xf8fafc : 0x0f172a, width: 1.5 });
+    state.hoverOutline.visible = true;
+
+    const label = formatIntervalHoverTooltip(hit.record, {
+      chromosomeId: args.chromosome.id,
+      assembly: args.assembly,
+    });
+    state.hoverTooltipText.text = label;
+    state.hoverTooltipText.style.fill = dark ? 0xf8fafc : 0x0f172a;
+    const padX = 6;
+    const padY = 3;
+    const boxW = Math.ceil(state.hoverTooltipText.width) + padX * 2;
+    const boxH = Math.ceil(state.hoverTooltipText.height) + padY * 2;
+    const clampedX = Math.max(4, Math.min(args.localX + 10, args.viewportWidthPx - boxW - 4));
+    const belowY = y + state.cachedRowHeightPx + 4;
+    const aboveY = y - boxH - 4;
+    const clampedY =
+      belowY + boxH <= args.layoutEntry.height
+        ? belowY
+        : Math.max(2, aboveY >= 2 ? aboveY : args.layoutEntry.height - boxH - 2);
+
+    state.hoverTooltipBg.clear();
+    state.hoverTooltipBg
+      .roundRect(clampedX, clampedY, boxW, boxH, 4)
+      .fill({ color: dark ? 0x1e293b : 0xffffff, alpha: 0.96 })
+      .stroke({ color: dark ? 0x475569 : 0xcbd5e1, width: 1 });
+    state.hoverTooltipBg.visible = true;
+    state.hoverTooltipText.position.set(clampedX + padX, clampedY + padY);
+    state.hoverTooltipText.visible = true;
+  }
+
+  clearHover(container: Container): void {
+    const state = this.containerState.get(container);
+    if (!state) return;
+    if (state.hoverOutline) {
+      state.hoverOutline.clear();
+      state.hoverOutline.visible = false;
+    }
+    if (state.hoverTooltipBg) {
+      state.hoverTooltipBg.clear();
+      state.hoverTooltipBg.visible = false;
+    }
+    if (state.hoverTooltipText) {
+      state.hoverTooltipText.visible = false;
+    }
+  }
+
   unmount(container: Container): void {
     const state = this.containerState.get(container);
     if (state) {
+      this.clearHover(container);
       state.labelPool?.destroy();
       this.disposeMesh(state);
     }
@@ -701,4 +808,52 @@ function intervalLabelTint(record: AnnotationRecord, displayColor: string | null
   const blue = background & 0xff;
   const luminance = (red * 299 + green * 587 + blue * 114) / 255_000;
   return luminance > 0.58 ? 0x0f172a : 0xffffff;
+}
+
+function gffAttribute(record: AnnotationRecord, key: string): string | undefined {
+  const extra = record.extra as
+    | { attributes?: Readonly<Record<string, ReadonlyArray<string>>> }
+    | undefined;
+  const values = extra?.attributes?.[key];
+  return Array.isArray(values) && typeof values[0] === 'string' && values[0].length > 0
+    ? values[0]
+    : undefined;
+}
+
+export function formatIntervalHoverTooltip(
+  record: AnnotationRecord,
+  context: { readonly chromosomeId: string; readonly assembly?: Assembly }
+): string {
+  const placement = context.assembly?.chromosomes.find(
+    (entry) => record.start >= entry.globalStartBp && record.start < entry.globalEndBp
+  );
+  const localStart1 = placement ? record.start - placement.globalStartBp + 1 : record.start + 1;
+  const localEnd1 = placement ? record.end - placement.globalStartBp : record.end;
+  const chrom = placement?.chromosome.id ?? (record.chrom || context.chromosomeId);
+  const strand = record.strand === '+' || record.strand === '-' ? ` (${record.strand})` : '';
+  const name = record.name?.trim() || 'Interval';
+  const parts: string[] = [
+    `${name}${strand}`,
+    `${chrom}:${localStart1.toLocaleString('en-US')}–${localEnd1.toLocaleString('en-US')}`,
+  ];
+  const tss = gffAttribute(record, 'tss');
+  const tssText = tss
+    ? `TSS ${Number.isFinite(Number(tss)) ? Number(tss).toLocaleString('en-US') : tss}`
+    : null;
+  const prediction = gffAttribute(record, 'prediction');
+  if (prediction === 'true') {
+    const details: string[] = ['Prediction'];
+    if (tssText) details.push(tssText);
+    const offset = gffAttribute(record, 'tss_offset');
+    const score = gffAttribute(record, 'pwm_score');
+    const motif = gffAttribute(record, 'motif_seq');
+    if (offset) details.push(`${offset} bp from TSS`);
+    if (score) details.push(`score ${score}`);
+    if (motif) details.push(motif);
+    return `${parts.join(' · ')}\n${details.join(' · ')}`;
+  }
+  if (tssText) parts.push(tssText);
+  const sourceVersion = gffAttribute(record, 'source_version');
+  if (sourceVersion) parts.push(sourceVersion);
+  return parts.join(' · ');
 }

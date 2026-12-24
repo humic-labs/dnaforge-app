@@ -7,6 +7,7 @@ export interface TextIntervalTrackProvenance extends TrackSourceProvenance {
   readonly sourceKind: 'local-file';
   readonly label: string;
   readonly devScenarioFixture?: true;
+  readonly bundledTrackStore?: true;
 }
 
 export interface TextIntervalTrackSource extends Omit<
@@ -48,6 +49,8 @@ export function isTextIntervalTrackSource(
     typeof source.provenance.label === 'string' &&
     source.provenance.label.trim().length > 0 &&
     (source.provenance.devScenarioFixture === undefined ||
-      source.provenance.devScenarioFixture === true)
+      source.provenance.devScenarioFixture === true) &&
+    (source.provenance.bundledTrackStore === undefined ||
+      source.provenance.bundledTrackStore === true)
   );
 }

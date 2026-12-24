@@ -59,6 +59,7 @@ export function createTextIntervalSourceSession(input: {
       const authority = await platform().dialog.authorizeLocalIndexedTrack({
         path: localPath,
         ...(input.source.provenance.devScenarioFixture ? { devScenarioFixture: true } : {}),
+        ...(input.source.provenance.bundledTrackStore ? { bundledTrackStore: true } : {}),
       });
       throwIfAborted(lifecycle.signal);
       const before = await platform().fs.stat(authority.canonicalPath);

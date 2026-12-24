@@ -38,6 +38,7 @@ export interface TrackSourceProvenance {
   readonly label?: string;
   readonly parentPath?: ReadonlyArray<string>;
   readonly devScenarioFixture?: true;
+  readonly bundledTrackStore?: true;
 }
 
 export interface AdmittedSourceValidators {
