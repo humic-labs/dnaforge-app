@@ -20,7 +20,7 @@ dependencies = [
     "ijson>=3.3.0",
 
 
-    "idna==3.20",
+    "idna==3.22",
 
 
 
@@ -28,7 +28,7 @@ dependencies = [
 
 
 
-    "mcp==2.3.0",
+    "mcp==2.4.0",
     "jsonschema>=4.26.0,<5",
     "referencing>=0.37.0,<1",
     "cryptography==48.0.1; sys_platform == 'darwin' and platform_machine == 'x86_64'",
